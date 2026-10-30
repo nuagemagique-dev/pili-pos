@@ -137,6 +137,7 @@ pub struct OrderItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OrderOption {
+    #[serde(default)]
     pub option_list_name: String,
     pub name: String,
     #[serde(default, rename = "ref")]

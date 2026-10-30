@@ -832,6 +832,9 @@ export interface WebshopState {
   resolution: 'ok' | 'needs_review'
   attention: WebshopAttention[]
   warnings: WebshopAttention[]
+  /** What the sale is signed for: the total without the charges left
+   * to the platform. */
+  net_total_cents: number
 }
 
 export interface WebshopAcceptResult {

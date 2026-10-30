@@ -100,9 +100,10 @@ const columns = computed(() => [
 ])
 
 // ── Waiting orders ───────────────────────────────────────────────
-// An order nobody answered for 5 minutes raises the alarm: platforms
-// cancel orders left unanswered.
+// An order nobody answered for 5 minutes raises the alarm, 2 on a
+// platform: Just Eat and Deliveroo give up on an order after 3.
 const ALARM_MINUTES = 5
+const PLATFORM_ALARM_MINUTES = 2
 
 function waitingMinutes(order: WebshopOrderSummary): number | null {
   const created = parseTimestamp(order.created_at)
@@ -114,7 +115,8 @@ function isLate(order: WebshopOrderSummary): boolean {
   if (fiscalOf(order) !== 'pending') return false
   const s = statusOf(order)
   if (s !== 'new' && s !== 'received') return false
-  return (waitingMinutes(order) ?? 0) >= ALARM_MINUTES
+  const limit = order.webshop?.channel_kind === 'platform' ? PLATFORM_ALARM_MINUTES : ALARM_MINUTES
+  return (waitingMinutes(order) ?? 0) >= limit
 }
 
 const lateCount = computed(() => store.orders.filter(isLate).length)
@@ -358,10 +360,16 @@ function canReject(order: WebshopOrderSummary): boolean {
   return fiscalOf(order) === 'pending' && (s === 'new' || s === 'received')
 }
 
-/** Delaying the ready time only makes sense while the kitchen works on it. */
+/**
+ * Delaying the ready time only makes sense while the kitchen works on
+ * it and the customer can hear of it: a platform takes no new time once
+ * the order is accepted, except Deliveroo until the kitchen starts.
+ */
 function canDelay(order: WebshopOrderSummary): boolean {
   const s = statusOf(order)
-  return s === 'accepted' || s === 'in_preparation'
+  if (s !== 'accepted' && s !== 'in_preparation') return false
+  if (order.webshop?.channel_kind !== 'platform') return true
+  return s === 'accepted' && (order.source?.toLowerCase() ?? '').includes('deliveroo')
 }
 
 /** Reprints once the order is taken and not finished yet. */

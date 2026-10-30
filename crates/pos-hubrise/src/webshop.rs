@@ -213,16 +213,160 @@ impl Resolution {
     }
 }
 
-/// The channel key of an order: its lower-cased channel, `webshop`
-/// without one.
+/// The channel key of an order: the platform its channel (or, without
+/// one, the connection that created it) names, else its lower-cased
+/// channel, `webshop` without one. The bridges' channel texts vary by
+/// country and are not documented, so they are matched loosely.
 pub fn channel_key(order: &Order) -> String {
-    order
-        .channel
-        .as_deref()
-        .map(str::trim)
-        .filter(|c| !c.is_empty())
+    let channel = non_blank(order.channel.as_deref());
+    if channel.is_some_and(|c| c.eq_ignore_ascii_case("takeaway.com")) {
+        return "takeaway.com".to_owned();
+    }
+    let platform = [
+        channel,
+        non_blank(order.connection_name.as_deref()),
+        non_blank(order.created_by.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(platform_key);
+    match platform {
+        Some(key) => key.to_owned(),
+        None => channel.unwrap_or("webshop").to_lowercase(),
+    }
+}
+
+fn non_blank(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// The `hubrise_channels` row of the platform `name` refers to.
+fn platform_key(name: &str) -> Option<&'static str> {
+    let name = name.to_lowercase();
+    let has = |needles: &[&str]| needles.iter().any(|n| name.contains(n));
+    if name.contains("deliveroo") {
+        Some("deliveroo")
+    } else if name.starts_with("uber") || has(&[" uber", "uber eats", "ubereats", "uber-eats"]) {
+        Some("uber eats")
+    } else if name.starts_with("takeaway")
+        || has(&[
+            "just eat",
+            "just-eat",
+            "justeat",
+            "thuisbezorgd",
+            "lieferando",
+            "pyszne",
+        ])
+    {
+        Some("just eat takeaway")
+    } else {
+        None
+    }
+}
+
+/// True when the restaurant's driver takes the order: platforms only
+/// send an address for the deliveries they leave to the restaurant.
+fn restaurant_delivers(order: &Order) -> bool {
+    order.service_type == Some(ServiceType::Delivery)
+        && order.customer.as_ref().is_some_and(|c| {
+            [&c.address_1, &c.address_2, &c.postal_code, &c.city]
+                .into_iter()
+                .any(|part| non_blank(part.as_deref()).is_some())
+        })
+}
+
+/// The text the board shows for an order's origin.
+fn source_of(order: &Order) -> String {
+    let platform = [
+        order.connection_name.as_deref(),
+        order.created_by.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|name| platform_key(name).is_some());
+    non_blank(order.channel.as_deref())
+        .or(platform)
         .unwrap_or("webshop")
-        .to_lowercase()
+        .to_owned()
+}
+
+/// The name of an item for people. Deliveroo sends the ref code as the
+/// product name whenever the product has one: the menu then gives the
+/// real name.
+pub fn product_display_name(
+    conn: &Connection,
+    product_name: &str,
+    sku_ref: Option<&str>,
+) -> Result<String> {
+    if sku_ref == Some(product_name)
+        && let Some((id, _)) = menu_item(conn, product_name, "product")?
+    {
+        return Ok(
+            pos_db::queries::menu::resolve_catalogue_line(conn, id, true, FISCAL_LANG)?.name,
+        );
+    }
+    Ok(product_name.to_owned())
+}
+
+/// The name of an option for people: as [`product_display_name`], for
+/// the option of the item `sku_ref`.
+pub fn option_display_name(
+    conn: &Connection,
+    sku_ref: Option<&str>,
+    option_name: &str,
+    option_ref: Option<&str>,
+) -> Result<String> {
+    if option_ref == Some(option_name)
+        && let Some(sku_ref) = sku_ref
+        && let Some((id, _)) = menu_item(conn, sku_ref, "product")?
+    {
+        let suffix = format!("|{option_name}");
+        let name: Option<String> = conn
+            .query_row(
+                "SELECT t.value FROM modifiers m
+                 JOIN modifier_groups g ON g.id = m.group_id
+                 JOIN translations t ON t.entity_type = 'modifier' AND t.entity_id = m.id
+                     AND t.field = 'name' AND t.lang = ?3
+                 WHERE g.menu_item_id = ?1 AND substr(m.external_id, -length(?2)) = ?2
+                 LIMIT 1",
+                params![id, suffix, FISCAL_LANG],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(name) = name {
+            return Ok(name);
+        }
+    }
+    Ok(option_name.to_owned())
+}
+
+/// `order` with the names people read: see [`product_display_name`].
+pub fn with_display_names(conn: &Connection, mut order: Order) -> Result<Order> {
+    for item in &mut order.items {
+        for option in &mut item.options {
+            option.name = option_display_name(
+                conn,
+                item.sku_ref.as_deref(),
+                &option.name,
+                option.ref_.as_deref(),
+            )?;
+        }
+        item.product_name =
+            product_display_name(conn, &item.product_name, item.sku_ref.as_deref())?;
+    }
+    Ok(order)
+}
+
+/// What the driver needs at the door: the customer's delivery notes
+/// and, unless they already carry it, the phone access code.
+pub fn delivery_instructions(notes: Option<&str>, access_code: Option<&str>) -> Option<String> {
+    let notes = non_blank(notes);
+    match (notes, non_blank(access_code)) {
+        (Some(n), Some(code)) if !n.contains(code) => Some(format!("Code: {code}. {n}")),
+        (Some(n), _) => Some(n.to_owned()),
+        (None, Some(code)) => Some(format!("Code: {code}")),
+        (None, None) => None,
+    }
 }
 
 pub fn channel(conn: &Connection, key: &str) -> Result<Option<Channel>> {
@@ -388,12 +532,14 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
                     option_ref: opt.name.clone(),
                 }),
             }
+            let option_name =
+                option_display_name(conn, Some(sku_ref), &opt.name, opt.ref_.as_deref())?;
             let name = if opt.removed {
-                format!("sans {}", opt.name)
+                format!("sans {option_name}")
             } else if qty > 1 {
-                format!("{qty}x {}", opt.name)
+                format!("{qty}x {option_name}")
             } else {
-                opt.name.clone()
+                option_name
             };
             option_names.push(name);
         }
@@ -446,13 +592,21 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
     for charge in order.charges.iter().filter(|c| !c.deleted) {
         let at = charge.ref_.clone().unwrap_or_else(|| charge.name.clone());
         let price = cents(&charge.price, &at, &mut attention);
-        if !include_charges {
-            excluded_cents += price;
-            continue;
-        }
+        // On a platform a charge is the platform's turnover (its rider,
+        // its service fee), unless the restaurant's driver delivers and
+        // the bridge maps the charge to one of the catalog's.
         let key = format!("charge:{}", charge.ref_.as_deref().unwrap_or_default());
-        let Some((id, _)) = menu_item(conn, &key, "charge")? else {
-            attention.push(Attention::UnknownCharge { charge_ref: at });
+        let known = if include_charges || restaurant_delivers(order) {
+            menu_item(conn, &key, "charge")?
+        } else {
+            None
+        };
+        let Some((id, _)) = known else {
+            if include_charges {
+                attention.push(Attention::UnknownCharge { charge_ref: at });
+            } else {
+                excluded_cents += price;
+            }
             continue;
         };
         let menu = pos_db::queries::menu::resolve_catalogue_line(conn, id, takeaway, FISCAL_LANG)?;
@@ -661,10 +815,7 @@ pub fn ingest(conn: &Connection, order: &Order) -> Result<Ingested> {
         .as_deref()
         .and_then(|t| parse_cents(t).ok())
         .unwrap_or(0);
-    let source = order
-        .channel
-        .clone()
-        .unwrap_or_else(|| "webshop".to_string());
+    let source = source_of(order);
     let raw_json = serde_json::to_string(order)?;
     let previous: Option<String> = conn
         .query_row(
@@ -914,6 +1065,10 @@ pub struct WebshopState {
     pub attention: Vec<Attention>,
     pub warnings: Vec<Warning>,
     pub lines: Vec<ResolvedLine>,
+    /// What the sale of the order is signed for: its total without the
+    /// charges left to the platform. An unpaid order is collected for
+    /// this amount.
+    pub net_total_cents: i64,
 }
 
 pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
@@ -939,6 +1094,7 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
                         attention: Vec::new(),
                         warnings: Vec::new(),
                         lines: Vec::new(),
+                        net_total_cents: 0,
                     },
                     r.get::<_, String>(9)?,
                     r.get::<_, String>(10)?,
@@ -953,5 +1109,6 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
     state.attention = serde_json::from_str(&attention)?;
     state.warnings = serde_json::from_str(&warnings)?;
     state.lines = serde_json::from_str(&lines)?;
+    state.net_total_cents = net_total_cents(&state.lines);
     Ok(Some(state))
 }

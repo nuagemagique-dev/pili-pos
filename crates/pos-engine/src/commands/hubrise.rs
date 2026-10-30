@@ -308,6 +308,7 @@ struct CustomerAddress {
 /// time from a stored HubRise Order JSON blob. Any parse error
 /// degrades to empty/None defaults so the card still renders.
 fn summary_from_raw(
+    conn: &rusqlite::Connection,
     raw: Option<String>,
 ) -> (
     Vec<WebshopOrderItem>,
@@ -327,11 +328,13 @@ fn summary_from_raw(
     let mut items: Vec<WebshopOrderItem> = Vec::new();
     if let Some(arr) = value.get("items").and_then(|v| v.as_array()) {
         for raw_item in arr {
-            let product_name = raw_item
+            let sku_ref = raw_item.get("sku_ref").and_then(|v| v.as_str());
+            let raw_name = raw_item
                 .get("product_name")
                 .and_then(|v| v.as_str())
-                .unwrap_or("(item)")
-                .to_string();
+                .unwrap_or("(item)");
+            let product_name = pos_hubrise::webshop::product_display_name(conn, raw_name, sku_ref)
+                .unwrap_or_else(|_| raw_name.to_string());
             // HubRise encodes quantity as a string, fall back to 1.
             let quantity = raw_item
                 .get("quantity")
@@ -348,7 +351,13 @@ fn summary_from_raw(
             if let Some(opts) = raw_item.get("options").and_then(|v| v.as_array()) {
                 for opt in opts {
                     if let Some(name) = opt.get("name").and_then(|v| v.as_str()) {
-                        options.push(name.to_string());
+                        let option_ref = opt.get("ref").and_then(|v| v.as_str());
+                        options.push(
+                            pos_hubrise::webshop::option_display_name(
+                                conn, sku_ref, name, option_ref,
+                            )
+                            .unwrap_or_else(|_| name.to_string()),
+                        );
                     }
                 }
             }
@@ -372,6 +381,16 @@ fn summary_from_raw(
         .get("customer_notes")
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
+    let delivery = value.get("customer").and_then(|c| {
+        pos_hubrise::webshop::delivery_instructions(
+            c.get("delivery_notes").and_then(|v| v.as_str()),
+            c.get("phone_access_code").and_then(|v| v.as_str()),
+        )
+    });
+    let customer_notes = match (customer_notes, delivery) {
+        (Some(notes), Some(door)) if !notes.contains(&door) => Some(format!("{notes} - {door}")),
+        (notes, door) => notes.or(door),
+    };
     let customer_name = value.get("customer").and_then(|c| {
         let first = c.get("first_name").and_then(|v| v.as_str()).unwrap_or("");
         let last = c.get("last_name").and_then(|v| v.as_str()).unwrap_or("");
@@ -382,9 +401,11 @@ fn summary_from_raw(
             Some(joined)
         }
     });
-    let confirmed_time = value
-        .get("confirmed_time")
-        .and_then(|v| v.as_str())
+    // The time the platform or the customer asked for stands until the
+    // restaurant says otherwise: accepting must not move it.
+    let confirmed_time = ["confirmed_time", "expected_time"]
+        .iter()
+        .find_map(|key| value.get(*key).and_then(|v| v.as_str()))
         .map(|s| s.to_string());
 
     let address = value
@@ -430,7 +451,7 @@ pub fn do_list_webshop_orders(state: &AppState) -> Result<Vec<WebshopOrderSummar
         .query_map([], |row| {
             let raw_json: Option<String> = row.get(8)?;
             let (items, customer_notes, customer_name, confirmed_time, address) =
-                summary_from_raw(raw_json);
+                summary_from_raw(&db, raw_json);
             Ok(WebshopOrderSummary {
                 id: row.get(0)?,
                 hubrise_order_id: row.get(1)?,

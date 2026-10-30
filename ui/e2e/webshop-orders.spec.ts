@@ -47,6 +47,7 @@ const SAMPLE_ORDER = {
     resolution: 'ok',
     attention: [] as { code: string; sku_ref?: string }[],
     warnings: [],
+    net_total_cents: 2850,
   },
 }
 
@@ -385,6 +386,30 @@ test.describe('Webshop Orders View - signing', () => {
     await expect(page.locator('.column-ready .card')).toHaveCount(0)
   })
 
+  test('an unpaid order is collected for what its sale is signed for', async ({ page }) => {
+    await board(page, [
+      variant(
+        4,
+        { hubrise_status: 'awaiting_collection', service_type: 'delivery', total_cents: 3000 },
+        {
+          payment_mode: 'unpaid',
+          payment_type: null,
+          fiscal_state: 'signed_p',
+          net_total_cents: 2850,
+        },
+      ),
+    ])
+    await page
+      .locator('.column-ready .card')
+      .getByRole('button', { name: 'Encaisser carte' })
+      .click()
+    const calls = await ipcCalls(page, 'webshop_handover_order')
+    expect(calls[0].req).toEqual({
+      order_id: 4,
+      payments: [{ method: 'card', amount_cents: 2850 }],
+    })
+  })
+
   test('a prepaid order ready for collection is completed without a sale', async ({ page }) => {
     await board(page, [
       variant(5, { hubrise_status: 'awaiting_collection' }, { fiscal_state: 'signed_n' }),
@@ -459,6 +484,31 @@ test.describe('Webshop Orders View - signing', () => {
     await expect(page.locator('.key-time-alarm')).toHaveCount(1)
     await page.locator('.column-new .card').first().locator('.btn-primary').click()
     await expect(page.getByTestId('stale-alarm')).toHaveCount(0)
+  })
+
+  test('a platform order raises the alarm after 2 minutes, the own webshop after 5', async ({
+    page,
+  }) => {
+    const sqlite = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ')
+    const threeMinutesAgo = sqlite(new Date(Date.now() - 3 * 60_000))
+    await board(page, [
+      variant(10, { created_at: threeMinutesAgo }),
+      variant(11, { created_at: threeMinutesAgo, source: 'Website' }, { channel_kind: 'webshop' }),
+    ])
+    await expect(page.locator('.key-time-alarm')).toHaveCount(1)
+  })
+
+  test('the delay is only offered when the customer can hear of it', async ({ page }) => {
+    const signed = { fiscal_state: 'signed_n' }
+    const accepted = { hubrise_status: 'accepted' }
+    await board(page, [
+      variant(20, { ...accepted, source: 'Uber Eats' }, signed),
+      variant(21, { hubrise_status: 'in_preparation' }, signed),
+      variant(22, accepted, signed),
+      variant(23, { ...accepted, source: 'Website' }, { ...signed, channel_kind: 'webshop' }),
+    ])
+    await expect(page.locator('.column-kitchen .card')).toHaveCount(4)
+    await expect(page.locator('.column-kitchen .delay-row')).toHaveCount(2)
   })
 
   test('the pending badge counts cancelled orders waiting for staff', async ({ page }) => {

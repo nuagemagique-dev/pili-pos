@@ -59,6 +59,7 @@ class WebshopOrdersStoreTest {
     private fun state(
         fiscal: String = "pending",
         orderId: Long = 1,
+        netTotalCents: Long = 2_000,
     ) = WebshopState(
         orderId = orderId,
         hubriseOrderId = "h$orderId",
@@ -72,6 +73,7 @@ class WebshopOrdersStoreTest {
         attention = emptyList(),
         warnings = emptyList(),
         lines = emptyList(),
+        netTotalCents = netTotalCents,
     )
 
     private fun order(
@@ -82,6 +84,7 @@ class WebshopOrdersStoreTest {
         service: String? = "collection",
         confirmed: String? = null,
         totalCents: Long = 2_000,
+        netTotalCents: Long? = null,
     ) = WebshopOrderSummary(
         id = id,
         hubriseOrderId = "h$id",
@@ -99,7 +102,7 @@ class WebshopOrdersStoreTest {
         customerAddress2 = null,
         customerPostalCode = null,
         customerCity = null,
-        webshop = fiscal?.let { state(it, id) },
+        webshop = fiscal?.let { state(it, id, netTotalCents ?: totalCents) },
     )
 
     private fun sale(
@@ -502,6 +505,19 @@ class WebshopOrdersStoreTest {
             assertTrue(r.store.collectOrder(o, PaymentMethod.CARD))
 
             assertEquals(PaymentMethod.CARD, request.captured.payments[0].method)
+            assertEquals(1_850L, request.captured.payments[0].amountCents)
+        }
+
+    @Test
+    fun aCardPaymentLeavesOutTheChargesTheSaleIsNotSignedFor() =
+        runTest {
+            val o = order(54, fiscal = "signed_p", hubrise = "awaiting_collection", totalCents = 2_000, netTotalCents = 1_850)
+            val r = rig(listOf(o))
+            val request = slot<HandoverRequest>()
+            coEvery { r.f.engine.webshopHandoverOrder(capture(request)) } returns sale()
+
+            assertTrue(r.store.collectOrder(o, PaymentMethod.CARD))
+
             assertEquals(1_850L, request.captured.payments[0].amountCents)
         }
 

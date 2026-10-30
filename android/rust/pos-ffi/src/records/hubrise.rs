@@ -118,6 +118,7 @@ pub struct WebshopState {
     pub attention: Vec<Attention>,
     pub warnings: Vec<Warning>,
     pub lines: Vec<ResolvedLine>,
+    pub net_total_cents: i64,
 }
 
 /// `pos_hubrise::webshop::Attention`: why an order cannot be accepted as it is.

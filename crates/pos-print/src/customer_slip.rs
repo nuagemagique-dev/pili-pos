@@ -21,8 +21,11 @@ pub struct CustomerInfo {
     pub name: Option<String>,
     pub phone: Option<String>,
     pub address_1: Option<String>,
+    pub address_2: Option<String>,
     pub postal_code: Option<String>,
     pub city: Option<String>,
+    /// Door code, access code, how to find the place.
+    pub delivery_notes: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -37,6 +40,9 @@ pub struct CustomerSlip {
     pub lines: Vec<CustomerLine>,
     pub total_cents: i64,
     pub customer: CustomerInfo,
+    /// The page a platform gives the restaurant's own driver to track
+    /// the delivery; printed as a QR code.
+    pub driver_pickup_url: Option<String>,
 }
 
 /// Build the ESC/POS byte stream for a customer slip.
@@ -85,8 +91,10 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
     let has_customer = c.name.is_some()
         || c.phone.is_some()
         || c.address_1.is_some()
+        || c.address_2.is_some()
         || c.postal_code.is_some()
-        || c.city.is_some();
+        || c.city.is_some()
+        || c.delivery_notes.is_some();
     if has_customer {
         p.align(Alignment::Left);
         if let Some(name) = &c.name {
@@ -103,6 +111,9 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
         if let Some(addr) = &c.address_1 {
             p.textln(addr);
         }
+        if let Some(addr) = &c.address_2 {
+            p.textln(addr);
+        }
         let city_line = match (&c.postal_code, &c.city) {
             (Some(pc), Some(city)) => Some(format!("{} {}", pc, city)),
             (Some(pc), None) => Some(pc.clone()),
@@ -112,6 +123,27 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
         if let Some(line) = city_line {
             p.textln(&line);
         }
+        if let Some(notes) = &c.delivery_notes {
+            p.style(TextStyle {
+                bold: true,
+                ..Default::default()
+            });
+            p.textln_wrapped(notes);
+            p.style_reset();
+        }
+        p.separator('-');
+    }
+
+    // ── Driver tracking page ─────────────────────────────────────
+    if let Some(url) = slip
+        .driver_pickup_url
+        .as_deref()
+        .filter(|u| !u.trim().is_empty())
+    {
+        p.align(Alignment::Center);
+        p.textln("Livreur: scanner ce code");
+        p.qr_code(url, 6);
+        p.feed(1);
         p.separator('-');
     }
 
@@ -164,12 +196,15 @@ mod tests {
                 },
             ],
             total_cents: 2700,
+            driver_pickup_url: None,
             customer: CustomerInfo {
                 name: Some("Alice Martin".to_string()),
                 phone: Some("+32475111111".to_string()),
                 address_1: Some("Rue Leopold 12".to_string()),
+                address_2: None,
                 postal_code: Some("4000".to_string()),
                 city: Some("Liege".to_string()),
+                delivery_notes: None,
             },
         }
     }
@@ -179,6 +214,32 @@ mod tests {
         crate::render::assert_58_mm_prints_the_80_mm_words(|paper| {
             format_customer_slip(&sample(), paper)
         });
+    }
+
+    fn contains(bytes: &[u8], text: &[u8]) -> bool {
+        bytes.windows(text.len()).any(|w| w == text)
+    }
+
+    #[test]
+    fn a_delivery_carries_the_door_instructions() {
+        let mut slip = sample();
+        slip.customer.address_2 = Some("Boite 3".to_string());
+        slip.customer.delivery_notes = Some("Code: 1234. Sonner fort".to_string());
+        let bytes = format_customer_slip(&slip, PaperWidth::Mm80);
+        assert!(contains(&bytes, b"Boite 3"));
+        assert!(contains(&bytes, b"Code: 1234. Sonner fort"));
+    }
+
+    #[test]
+    fn the_driver_page_is_a_qr_code_only_when_the_platform_gives_one() {
+        let url = b"https://uber.example/track/abc";
+        let without = format_customer_slip(&sample(), PaperWidth::Mm80);
+        assert!(!contains(&without, b"Livreur"));
+        let mut slip = sample();
+        slip.driver_pickup_url = Some("https://uber.example/track/abc".to_string());
+        let with = format_customer_slip(&slip, PaperWidth::Mm80);
+        assert!(contains(&with, b"Livreur"));
+        assert!(contains(&with, url));
     }
 
     #[test]

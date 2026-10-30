@@ -542,3 +542,97 @@ async fn a_prepaid_order_is_completed_once_without_signing_again() {
     assert_eq!(w.mock.order(&prepaid_hr)["status"], "completed");
     assert_eq!(w.events().len(), 2, "the N and the P, nothing more");
 }
+
+impl World {
+    /// As [`World::order`], for an order built by hand.
+    async fn order_from(&self, body: Value) -> i64 {
+        let hr = self.mock.inject_body(body);
+        let hr_id = hr["id"].as_str().unwrap().to_owned();
+        poll_once(&poller(&self.app)).await.unwrap();
+        self.app
+            .state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT id FROM orders WHERE hubrise_order_id = ?1",
+                [&hr_id],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+}
+
+/// Paid at the door on Uber Eats: the delivery is the restaurant's,
+/// the fee is the platform's.
+fn own_driver_unpaid() -> Value {
+    let builder = pos_hubrise_mock::builders::OrderBuilder::new("Uber Eats", "delivery")
+        .item("MISO-1", "Soupe miso", 350, 1)
+        .charge("UBER_FEE", "Frais de plateforme", 150)
+        .charge("DELIVERY", "Livraison", 250)
+        .customer(serde_json::json!({ "address_1": "Rue de Test 1" }));
+    builder.payment("CASH", "Especes", 750).build()
+}
+
+#[tokio::test]
+async fn an_unpaid_order_is_signed_and_collected_without_the_platforms_charge() {
+    let w = world().await;
+    let id = w.order_from(own_driver_unpaid()).await;
+    let state = w.state_of(id);
+    assert_eq!(state.resolution, "ok", "{:?}", state.attention);
+    assert_eq!(state.payment_mode.as_deref(), Some("unpaid"));
+    assert_eq!(state.net_total_cents, 600);
+    do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+
+    // The whole bill is more than the sale: the engine refuses it, so
+    // the screens ask for what the sale is signed for.
+    let card = |cents| [PaymentPart::of(CheckoutPaymentMethod::Card, cents)];
+    let refused = do_handover_webshop_order(&w.app.state, id, &card(750), None)
+        .await
+        .unwrap();
+    assert!(!refused.success);
+    let sale = do_handover_webshop_order(&w.app.state, id, &card(600), None)
+        .await
+        .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    assert_eq!(w.state_of(id).fiscal_state, "signed_n");
+}
+
+#[tokio::test]
+async fn the_kitchen_and_the_driver_read_names_time_and_door_instructions() {
+    let w = world().await;
+    let id = w
+        .order_from(
+            pos_hubrise_mock::builders::OrderBuilder::new("Deliveroo", "delivery")
+                .item("MAKI-SAUMON-12", "MAKI-SAUMON-12", 1000, 1)
+                .option("Sauce", "SAUCE-SUCREE", "SAUCE-SUCREE", 50)
+                .paid_by("DELIVEROO", "Deliveroo")
+                .field("expected_time", "2026-10-30T19:05:00+01:00")
+                .field("driver_pickup_url", "https://uber.example/track/abc")
+                .customer(serde_json::json!({
+                    "first_name": "Alex",
+                    "address_1": "Rue de Test 1",
+                    "address_2": "Boite 3",
+                    "delivery_notes": "Sonner fort",
+                    "phone_access_code": "4321",
+                }))
+                .build(),
+        )
+        .await;
+    do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+    pos_engine::commands::print::do_print_webshop_customer(&w.app.state, id)
+        .await
+        .unwrap();
+    let printed = w.printer.settle(1).await.join("\n");
+    assert!(printed.contains("Maki saumon"), "{printed}");
+    assert!(printed.contains("Soja sucr"), "{printed}");
+    assert!(!printed.contains("MAKI-SAUMON-12"), "{printed}");
+    assert!(printed.contains("19:05"), "{printed}");
+    assert!(printed.contains("Boite 3"), "{printed}");
+    assert!(printed.contains("Code: 4321. Sonner fort"), "{printed}");
+    assert!(printed.contains("Livreur"), "{printed}");
+}

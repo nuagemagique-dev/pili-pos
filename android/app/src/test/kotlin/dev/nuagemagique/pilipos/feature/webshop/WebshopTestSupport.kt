@@ -107,6 +107,7 @@ internal fun webshopState(
     attention = attention,
     warnings = emptyList(),
     lines = emptyList(),
+    netTotalCents = 0,
 )
 
 internal fun item(
@@ -140,7 +141,7 @@ internal fun webshopOrder(
     customer: String? = "Client",
     notes: String? = null,
     address: List<String?> = listOf(null, null, null, null),
-    state: WebshopState? = fiscal?.let { webshopState(id, it) },
+    state: WebshopState? = fiscal?.let { webshopState(id, it).copy(netTotalCents = totalCents) },
 ) = WebshopOrderSummary(
     id = id,
     hubriseOrderId = "h$id",

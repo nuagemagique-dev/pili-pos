@@ -457,6 +457,7 @@ fn a_webshop_state_with_discounts_and_charges_converts() {
                 discounts: Vec::new(),
             },
         ],
+        net_total_cents: 1000,
     };
     let record: rec::WebshopState = out_equal(&state);
     // `discounts` is left out when empty, like the engine's JSON, and read back as empty.

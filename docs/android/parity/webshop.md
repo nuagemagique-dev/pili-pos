@@ -32,11 +32,14 @@ the store.
   Vue (the logos' colours) are not ported: the colours come from the theme tokens only.
 - **Same three columns, same buttons.** New, in the kitchen, ready (or, behind the "Terminées" button, finished). The
   column of an order, its primary action per status, the refund only for a manager, the review block, the
-  banners and the 5-minute alarm follow the script of the Vue view one to one (`WebshopRules.kt`); the unit tests
+  banners and the alarm (5 minutes, 2 on a platform) follow the script of the Vue view one to one (`WebshopRules.kt`); the unit tests
   cover the primary action of every status.
 - **Own driver on a platform order.** Both UIs show the address, the "En livraison" step and the 40-minute window on a
   delivery of the own webshop, and on a platform's when it carries an address (platforms only send one for the orders
   the restaurant delivers itself). A platform's rider keeps the short card, one finishing button and 30 minutes.
+- **Platform rules.** Both UIs collect an unpaid order for `net_total_cents` (what its sale is signed for, without the
+  charges left to the platform) and only offer the delay when the customer can hear of it: on a platform, Deliveroo
+  before the kitchen starts, never Uber Eats or Takeaway.
 - **Confirmations (added).** Vue refuses an order, and sends a refund, with one tap. Here "Refuser" asks for a
   confirmation first (the refusal goes to the platform and cannot be undone), and "Rembourser" asks the logged-in
   manager to confirm the engine's amount; the manager's INSZ is the one sent to `webshop_refund_order`. Without a

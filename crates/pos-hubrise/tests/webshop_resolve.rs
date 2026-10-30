@@ -435,9 +435,43 @@ fn an_excluded_charge_is_not_a_line_and_still_adds_up() {
         },
     )
     .unwrap();
-    let r = resolve(&conn, &templated("webshop_cash_delivery")).unwrap();
+    let body = OrderBuilder::new("Website", "delivery")
+        .item("MAKI-SAUMON-12", "Maki saumon", 1000, 1)
+        .charge("NOT-IN-THE-CATALOG", "Frais", 250)
+        .paid_by("ONLINE", "En ligne")
+        .build();
+    let r = resolve(&conn, &as_order(body)).unwrap();
     assert!(r.is_ok(), "{:?}", r.attention);
     assert!(r.lines.iter().all(|l| l.kind == LineKind::Product));
+}
+
+#[test]
+fn the_restaurants_driver_earns_a_charge_the_catalog_knows() {
+    let conn = seeded();
+    let order = |customer: serde_json::Value| {
+        OrderBuilder::new("Uber Eats", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .charge("DELIVERY", "Livraison", 250)
+            .charge("UBER_FEE", "Frais de plateforme", 150)
+            .paid_by("UBER_EATS", "Uber Eats")
+            .customer(customer)
+            .build()
+    };
+    let own = resolve(
+        &conn,
+        &as_order(order(serde_json::json!({ "address_1": "Rue de Test 1" }))),
+    )
+    .unwrap();
+    assert!(own.is_ok(), "{:?}", own.attention);
+    assert_eq!(charge_lines(&own).len(), 1, "the delivery, not the fee");
+
+    let rider = resolve(
+        &conn,
+        &as_order(order(serde_json::json!({ "first_name": "Sam" }))),
+    )
+    .unwrap();
+    assert!(rider.is_ok(), "{:?}", rider.attention);
+    assert!(charge_lines(&rider).is_empty(), "the platform's rider");
 }
 
 #[test]

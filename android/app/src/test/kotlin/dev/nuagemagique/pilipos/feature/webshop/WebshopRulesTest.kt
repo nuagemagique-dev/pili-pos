@@ -75,6 +75,33 @@ class WebshopRulesTest {
     }
 
     @Test
+    fun aDelayIsOnlyOfferedWhenTheCustomerCanHearOfIt() {
+        fun platform(
+            id: Long,
+            source: String,
+            hubrise: String,
+        ) = webshopOrder(id, hubrise = hubrise, state = webshopState(id, "signed_n").copy(channelKind = "platform"))
+            .copy(source = source)
+
+        assertTrue(WebshopRules.canDelay(platform(1, "Deliveroo", "accepted")))
+        assertFalse(WebshopRules.canDelay(platform(2, "Deliveroo", "in_preparation")))
+        assertFalse(WebshopRules.canDelay(platform(3, "Uber Eats", "accepted")))
+        assertFalse(WebshopRules.canDelay(platform(4, "Just Eat", "accepted")))
+        assertTrue(WebshopRules.canDelay(webshopOrder(5, hubrise = "in_preparation", fiscal = "signed_n")))
+    }
+
+    @Test
+    fun aPlatformOrderIsLateAfterTwoMinutesTheOwnWebshopAfterFive() {
+        val now = Instant.parse("2026-10-09T10:03:00Z")
+        val created = "2026-10-09T10:00:00Z"
+        val platform = webshopOrder(1, state = webshopState(1, "pending").copy(channelKind = "platform")).copy(createdAt = created)
+        val own = webshopOrder(2, state = webshopState(2, "pending").copy(channelKind = "webshop")).copy(createdAt = created)
+
+        assertTrue(WebshopRules.isLate(platform, now))
+        assertFalse(WebshopRules.isLate(own, now))
+    }
+
+    @Test
     fun theButtonsOfACardFollowItsState() {
         val new = webshopOrder(1)
         val kitchen = webshopOrder(2, hubrise = "accepted", fiscal = "signed_n")

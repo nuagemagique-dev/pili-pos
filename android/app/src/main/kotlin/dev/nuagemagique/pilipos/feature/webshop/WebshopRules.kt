@@ -79,6 +79,9 @@ internal sealed interface KeyTime {
 /** An order nobody answered for this long raises the alarm: platforms cancel orders left unanswered. */
 internal const val ALARM_MINUTES = 5L
 
+/** On a platform: Just Eat and Deliveroo give up on an order after 3 minutes. */
+internal const val PLATFORM_ALARM_MINUTES = 2L
+
 private const val DELAY_SHORT_MINUTES = 15
 private const val DELAY_MEDIUM_MINUTES = 30
 private const val DELAY_LONG_MINUTES = 45
@@ -165,8 +168,20 @@ internal object WebshopRules {
     /** Refusing is only possible before the order is signed. */
     fun canReject(order: WebshopOrderSummary): Boolean = fiscalOf(order) == FISCAL_PENDING && isNew(statusOf(order))
 
-    /** Delaying the ready time only makes sense while the kitchen works on it. */
-    fun canDelay(order: WebshopOrderSummary): Boolean = statusOf(order).let { it == STATUS_ACCEPTED || it == STATUS_IN_PREPARATION }
+    /**
+     * Delaying the ready time only makes sense while the kitchen works on it and the customer can hear of it: a
+     * platform takes no new time once the order is accepted, except Deliveroo until the kitchen starts.
+     */
+    fun canDelay(order: WebshopOrderSummary): Boolean {
+        val status = statusOf(order)
+        return when {
+            status != STATUS_ACCEPTED && status != STATUS_IN_PREPARATION -> false
+            !isPlatform(order) -> true
+            else -> status == STATUS_ACCEPTED && order.source.contains("deliveroo", ignoreCase = true)
+        }
+    }
+
+    private fun isPlatform(order: WebshopOrderSummary): Boolean = order.webshop?.channelKind == "platform"
 
     /** Reprints once the order is taken and not finished yet. */
     fun canReprint(order: WebshopOrderSummary): Boolean = stageOf(order).let { it == Stage.KITCHEN || it == Stage.READY }
@@ -281,11 +296,14 @@ internal object WebshopRules {
         now: Instant,
     ): Long? = PosDateTime.parseTimestamp(order.createdAt)?.let { ChronoUnit.MINUTES.between(it, now).coerceAtLeast(0L) }
 
-    /** True for an unanswered new order that waited for [ALARM_MINUTES] or more. */
+    /** True for an unanswered new order that waited for [ALARM_MINUTES] or more, [PLATFORM_ALARM_MINUTES] on a platform. */
     fun isLate(
         order: WebshopOrderSummary,
         now: Instant,
-    ): Boolean = fiscalOf(order) == FISCAL_PENDING && isNew(statusOf(order)) && (waitingMinutes(order, now) ?: 0L) >= ALARM_MINUTES
+    ): Boolean {
+        val limit = if (isPlatform(order)) PLATFORM_ALARM_MINUTES else ALARM_MINUTES
+        return fiscalOf(order) == FISCAL_PENDING && isNew(statusOf(order)) && (waitingMinutes(order, now) ?: 0L) >= limit
+    }
 
     /** The Vue key of the outcome of a finished order. */
     fun doneLabelKey(order: WebshopOrderSummary): String =

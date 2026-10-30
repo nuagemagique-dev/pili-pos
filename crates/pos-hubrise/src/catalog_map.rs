@@ -110,6 +110,16 @@ pub fn to_neutral(data: &CatalogData) -> (Catalog, Vec<Issue>) {
                 names.insert(lang.into(), value);
             }
         }
+        // The publisher of the shop writes the other languages as tags,
+        // a description reaching the customers on the platforms.
+        for tag in &cat.tags {
+            if let Some((lang, name)) = tag.strip_prefix("name:").and_then(|t| t.split_once(':'))
+                && ["fr", "en", "nl", "zh"].contains(&lang)
+                && !name.trim().is_empty()
+            {
+                names.insert(lang.into(), name.trim().to_owned());
+            }
+        }
         names.entry("fr".into()).or_insert_with(|| cat.name.clone());
         out.categories.push(Category {
             key: cat.ref_field.clone(),
@@ -744,6 +754,19 @@ mod tests {
             !c.categories[0].names.contains_key("nl"),
             "empty names are left out"
         );
+    }
+
+    #[test]
+    fn category_names_come_from_the_tags_of_the_publisher() {
+        let mut v = sample();
+        v["categories"][0]["name"] = json!("Sushis");
+        v["categories"][0]["tags"] = json!(["name:zh:寿司", "name:en:Sushi", "name:xx:No", "menu"]);
+        let (c, _) = to_neutral(&data(v));
+        let names = &c.categories[0].names;
+        assert_eq!(names["fr"], "Sushis");
+        assert_eq!(names["zh"], "寿司");
+        assert_eq!(names["en"], "Sushi");
+        assert!(!names.contains_key("xx"), "only the menu's languages");
     }
 
     #[test]

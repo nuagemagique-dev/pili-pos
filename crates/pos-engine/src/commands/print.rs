@@ -80,7 +80,8 @@ fn load_webshop_order(state: &AppState, order_id: i64) -> Result<Order, String> 
         )
         .map_err(|e| e.to_string())?;
     let raw = raw.ok_or_else(|| "order has no HubRise payload".to_string())?;
-    serde_json::from_str::<Order>(&raw).map_err(|e| e.to_string())
+    let order = serde_json::from_str::<Order>(&raw).map_err(|e| e.to_string())?;
+    pos_hubrise::webshop::with_display_names(&db, order).map_err(|e| e.to_string())
 }
 
 /// Pull the configured printer address from `AppState.config` or
@@ -166,7 +167,11 @@ pub(crate) async fn print_webshop_kitchen_ticket(
         source: order.channel.clone().unwrap_or_else(|| "Web".to_string()),
         service_type: service_type_label(order.service_type),
         short_ref: short_ref(&order),
-        ready_at: order.confirmed_time.as_deref().and_then(hhmm_from_rfc3339),
+        ready_at: order
+            .confirmed_time
+            .as_deref()
+            .or(order.expected_time.as_deref())
+            .and_then(hhmm_from_rfc3339),
         items,
         order_notes: order.customer_notes.clone(),
     };
@@ -230,8 +235,13 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
                 name,
                 phone: c.phone.clone(),
                 address_1: c.address_1.clone(),
+                address_2: c.address_2.clone(),
                 postal_code: c.postal_code.clone(),
                 city: c.city.clone(),
+                delivery_notes: pos_hubrise::webshop::delivery_instructions(
+                    c.delivery_notes.as_deref(),
+                    c.phone_access_code.as_deref(),
+                ),
             }
         })
         .unwrap_or_default();
@@ -248,6 +258,7 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
         lines,
         total_cents,
         customer,
+        driver_pickup_url: order.driver_pickup_url.clone(),
     };
 
     let bytes = format_customer_slip(&slip, paper);

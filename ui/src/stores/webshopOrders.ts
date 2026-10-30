@@ -49,6 +49,11 @@ function defaultPrepMinutes(order: WebshopOrderSummary): number {
   return restaurantDelivers(order) ? 40 : 30
 }
 
+/** What an unpaid order is collected for: what its sale is signed for. */
+function amountToCollect(order: WebshopOrderSummary): number {
+  return order.webshop?.net_total_cents ?? order.total_cents
+}
+
 interface WebshopOrdersState {
   orders: WebshopOrderSummary[]
   loading: boolean
@@ -147,7 +152,7 @@ export const useWebshopOrdersStore = /* #__PURE__ */ defineStore('webshopOrders'
         return
       }
       const payments =
-        method === 'cash' ? [{ method }] : [{ method, amount_cents: order.total_cents }]
+        method === 'cash' ? [{ method }] : [{ method, amount_cents: amountToCollect(order) }]
       await this.runSale(() => webshopHandoverOrder(order.id, payments))
     },
 
@@ -167,8 +172,8 @@ export const useWebshopOrdersStore = /* #__PURE__ */ defineStore('webshopOrders'
           if (!(await eft.verify(waiting))) return
         }
         const paid = eft.approved.reduce((sum, p) => sum + p.amount_cents, 0)
-        if (paid < order.total_cents && !(await eft.charge(order.id, order.total_cents - paid)))
-          return
+        const due = amountToCollect(order)
+        if (paid < due && !(await eft.charge(order.id, due - paid))) return
         const payments = eft.approved.map((p) => ({
           method: 'card' as const,
           amount_cents: p.amount_cents,

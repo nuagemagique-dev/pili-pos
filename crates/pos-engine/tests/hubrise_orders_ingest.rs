@@ -248,3 +248,193 @@ async fn the_board_keeps_the_order_details() {
     assert_eq!(state.lines.len(), 3, "two products and the delivery charge");
     assert_eq!(order.total_cents, 1600);
 }
+
+/// The board row of `body` once fetched.
+async fn on_board(
+    body: serde_json::Value,
+) -> (cmd::WebshopOrderSummary, TestApp, tempfile::TempDir) {
+    let (app, db, mock) = started().await;
+    mock.inject_body(body);
+    poll_once(&poller(&app)).await.unwrap();
+    let order = board(&app).remove(0);
+    (order, app, db)
+}
+
+#[tokio::test]
+async fn ref_codes_sent_as_names_show_the_menu_names() {
+    // Deliveroo puts the ref code where the name should be.
+    let (order, _app, _db) = on_board(
+        OrderBuilder::new("Deliveroo", "delivery")
+            .item("MAKI-SAUMON-12", "MAKI-SAUMON-12", 1000, 1)
+            .option("Sauce", "SAUCE-SUCREE", "SAUCE-SUCREE", 50)
+            .paid_by("DELIVEROO", "Deliveroo")
+            .build(),
+    )
+    .await;
+    let item = &order.items[0];
+    assert!(item.product_name.starts_with("Maki saumon"), "{item:?}");
+    assert_eq!(item.options, vec!["Soja sucrée"]);
+    let state = order.webshop.unwrap();
+    assert_eq!(state.resolution, "ok", "{:?}", state.attention);
+    assert!(
+        state.lines[0].name.contains("Soja sucrée"),
+        "the fiscal line reads {}",
+        state.lines[0].name
+    );
+}
+
+#[tokio::test]
+async fn a_name_that_is_not_the_ref_is_left_alone() {
+    let (order, _app, _db) = on_board(
+        OrderBuilder::new("Uber Eats", "delivery")
+            .item("MISO-1", "Miso de la maison", 350, 1)
+            .paid_by("UBER_EATS", "Uber Eats")
+            .build(),
+    )
+    .await;
+    assert_eq!(order.items[0].product_name, "Miso de la maison");
+}
+
+#[tokio::test]
+async fn the_time_the_platform_asked_for_stands_until_the_restaurant_answers() {
+    let order = |fields: &[(&str, &str)]| {
+        let mut b = OrderBuilder::new("Uber Eats", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .paid_by("UBER_EATS", "Uber Eats");
+        for (key, value) in fields {
+            b = b.field(key, *value);
+        }
+        b.build()
+    };
+    let (expected, _app, _db) =
+        on_board(order(&[("expected_time", "2026-10-30T19:00:00+01:00")])).await;
+    assert_eq!(
+        expected.confirmed_time.as_deref(),
+        Some("2026-10-30T19:00:00+01:00")
+    );
+    let (both, _app, _db) = on_board(order(&[
+        ("expected_time", "2026-10-30T19:00:00+01:00"),
+        ("confirmed_time", "2026-10-30T19:20:00+01:00"),
+    ]))
+    .await;
+    assert_eq!(
+        both.confirmed_time.as_deref(),
+        Some("2026-10-30T19:20:00+01:00")
+    );
+}
+
+#[tokio::test]
+async fn the_bridges_channel_names_all_find_their_platform() {
+    for (channel, key) in [
+        ("Deliveroo", "deliveroo"),
+        ("Deliveroo BE", "deliveroo"),
+        ("Uber Eats", "uber eats"),
+        ("UberEats", "uber eats"),
+        ("uber_eats", "uber eats"),
+        ("Just Eat", "just eat takeaway"),
+        ("Just Eat Takeaway", "just eat takeaway"),
+        ("JustEat Flyt", "just eat takeaway"),
+        ("Takeaway", "just eat takeaway"),
+        ("Takeaway.com", "takeaway.com"),
+        ("Thuisbezorgd.nl", "just eat takeaway"),
+    ] {
+        let (order, _app, _db) = on_board(
+            OrderBuilder::new(channel, "delivery")
+                .item("MISO-1", "Soupe miso", 350, 1)
+                .paid_by("APP", "App")
+                .build(),
+        )
+        .await;
+        let state = order.webshop.unwrap();
+        assert_eq!(state.channel, key, "{channel}");
+        assert_eq!(state.channel_kind.as_deref(), Some("platform"), "{channel}");
+        assert_eq!(order.source, channel);
+    }
+}
+
+#[tokio::test]
+async fn a_platform_is_found_by_its_connection_when_the_channel_is_empty() {
+    let (order, _app, _db) = on_board(
+        OrderBuilder::new("", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .paid_by("APP", "App")
+            .field("connection_name", "Uber Eats Bridge")
+            .build(),
+    )
+    .await;
+    assert_eq!(order.webshop.unwrap().channel, "uber eats");
+    assert_eq!(order.source, "Uber Eats Bridge");
+}
+
+#[tokio::test]
+async fn an_unrelated_channel_is_not_taken_for_a_platform() {
+    let (order, _app, _db) = on_board(
+        OrderBuilder::new("Auberge Direct", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .paid_by("APP", "App")
+            .build(),
+    )
+    .await;
+    let state = order.webshop.unwrap();
+    assert_eq!(state.channel, "auberge direct");
+    assert_eq!(state.resolution, "needs_review");
+}
+
+#[tokio::test]
+async fn a_delivery_shows_the_door_instructions() {
+    let (order, _app, _db) = on_board(
+        OrderBuilder::new("Deliveroo", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .paid_by("DELIVEROO", "Deliveroo")
+            .field("customer_notes", "Sans wasabi")
+            .customer(serde_json::json!({
+                "first_name": "Alex",
+                "address_1": "Rue de Test 1",
+                "delivery_notes": "Phone access code: 4321. Deuxieme etage",
+                "phone_access_code": "4321",
+            }))
+            .build(),
+    )
+    .await;
+    assert_eq!(
+        order.customer_notes.as_deref(),
+        Some("Sans wasabi - Phone access code: 4321. Deuxieme etage")
+    );
+}
+
+#[tokio::test]
+async fn a_platform_charge_counts_only_when_the_catalog_knows_it() {
+    // The fee of the platform stays out of the sale, the delivery the
+    // restaurant's driver makes (mapped to the catalog's charge) is in.
+    let (order, _app, _db) = on_board(
+        OrderBuilder::new("Uber Eats", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .charge("UBER_FEE", "Frais de plateforme", 150)
+            .charge("DELIVERY", "Livraison", 250)
+            .paid_by("UBER_EATS", "Uber Eats")
+            .customer(serde_json::json!({ "address_1": "Rue de Test 1" }))
+            .build(),
+    )
+    .await;
+    assert_eq!(order.total_cents, 750);
+    let state = order.webshop.unwrap();
+    assert_eq!(state.resolution, "ok", "{:?}", state.attention);
+    assert_eq!(state.lines.len(), 2, "the product and the delivery");
+    assert_eq!(state.net_total_cents, 600);
+}
+
+#[tokio::test]
+async fn an_option_without_its_list_name_is_still_read() {
+    let mut body = OrderBuilder::new("Deliveroo", "delivery")
+        .item("MAKI-SAUMON-12", "Maki saumon", 1000, 1)
+        .option("Sauce", "Soja", "SAUCE-SOJA", 0)
+        .paid_by("DELIVEROO", "Deliveroo")
+        .build();
+    body["items"][0]["options"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("option_list_name");
+    let (order, _app, _db) = on_board(body).await;
+    assert_eq!(order.items[0].options, vec!["Soja"]);
+    assert_eq!(order.webshop.unwrap().resolution, "ok");
+}

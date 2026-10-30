@@ -209,7 +209,7 @@ class WebshopOrdersStore
         ): Boolean {
             // A linked terminal charges the card first (the overlay of the checkout); the handover then carries it.
             if (method == PaymentMethod.CARD && eft.active()) return collectOnTerminal(order)
-            val part = PaymentPart(method, if (method == PaymentMethod.CASH) null else order.totalCents)
+            val part = PaymentPart(method, if (method == PaymentMethod.CASH) null else amountToCollect(order))
             val request = HandoverRequest(order.id, listOf(part), null)
             return runSale(order.id) { gateway.call { engine -> engine.webshopHandoverOrder(request) } }
         }
@@ -241,10 +241,13 @@ class WebshopOrdersStore
             // The UI computes no money: what is left is the cash row of the engine's settlement over the approved
             // card payments plus a cash part without amount.
             val held = eft.approved().map { PaymentPart(PaymentMethod.CARD, it.amountCents) }
-            val preview = helpers.settlePreview(order.totalCents, held + PaymentPart(PaymentMethod.CASH, null))
+            val preview = helpers.settlePreview(amountToCollect(order), held + PaymentPart(PaymentMethod.CASH, null))
             val rest = preview.payments.firstOrNull { it.method == PaymentMethod.CASH }?.amountCents ?: 0L
             return rest == 0L || eft.charge(order.id, rest) != null
         }
+
+        /** What an unpaid order is collected for: what its sale is signed for. */
+        private fun amountToCollect(order: WebshopOrderSummary): Long = order.webshop?.netTotalCents ?: order.totalCents
 
         /** A prepaid order leaves: its sale is already signed. */
         suspend fun completeOrder(order: WebshopOrderSummary): Boolean =
