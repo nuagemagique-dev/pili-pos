@@ -22,16 +22,31 @@ import type { CheckoutResult, CheckoutPaymentMethod } from '../types'
 import { describeError, errorCode } from '../utils/errorMessages'
 
 /**
+ * True when the restaurant's own driver takes the order: every delivery
+ * of the own webshop, and a platform's (Deliveroo / Uber Eats / Takeaway)
+ * when it carries an address, which platforms only send for the orders
+ * the restaurant delivers itself.
+ */
+export function restaurantDelivers(order: WebshopOrderSummary): boolean {
+  if (order.service_type !== 'delivery') return false
+  const isOwnWebshop = (order.source?.toLowerCase() ?? '').includes('web')
+  const address = [
+    order.customer_address_1,
+    order.customer_address_2,
+    order.customer_postal_code,
+    order.customer_city,
+  ]
+  return isOwnWebshop || address.some((part) => (part ?? '').trim() !== '')
+}
+
+/**
  * Default preparation window in minutes, applied automatically on
- * Accepter. The TSB webshop delivery bucket gets a longer default
- * because TSB's own driver covers the transit, while aggregators
- * (Deliveroo / Uber Eats / Takeaway) handle their own driver logistics.
- * Collection orders use the base prep window.
+ * Accepter. A delivery by the restaurant's own driver gets a longer
+ * default because the driver covers the transit. A platform's rider
+ * and collection orders use the base prep window.
  */
 function defaultPrepMinutes(order: WebshopOrderSummary): number {
-  const isTsbWeb = (order.source?.toLowerCase() ?? '').includes('web')
-  if (isTsbWeb && order.service_type === 'delivery') return 40
-  return 30
+  return restaurantDelivers(order) ? 40 : 30
 }
 
 interface WebshopOrdersState {

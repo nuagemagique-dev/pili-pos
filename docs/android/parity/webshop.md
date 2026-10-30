@@ -34,6 +34,9 @@ the store.
   column of an order, its primary action per status, the refund only for a manager, the review block, the
   banners and the 5-minute alarm follow the script of the Vue view one to one (`WebshopRules.kt`); the unit tests
   cover the primary action of every status.
+- **Own driver on a platform order.** Both UIs show the address, the "En livraison" step and the 40-minute window on a
+  delivery of the own webshop, and on a platform's when it carries an address (platforms only send one for the orders
+  the restaurant delivers itself). A platform's rider keeps the short card, one finishing button and 30 minutes.
 - **Confirmations (added).** Vue refuses an order, and sends a refund, with one tap. Here "Refuser" asks for a
   confirmation first (the refusal goes to the platform and cannot be undone), and "Rembourser" asks the logged-in
   manager to confirm the engine's amount; the manager's INSZ is the one sent to `webshop_refund_order`. Without a

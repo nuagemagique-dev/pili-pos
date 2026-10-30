@@ -256,6 +256,28 @@ test.describe('Webshop Orders View - stages', () => {
     await expect(card.locator('.chip-delay')).toHaveCount(0)
   })
 
+  test('a platform order with an address goes through "En livraison"', async ({ page }) => {
+    await board(page, [
+      at('awaiting_collection', {
+        id: 6,
+        hubrise_order_id: 'own-driver-1',
+        customer_address_1: 'Rue Léopold 12',
+        customer_postal_code: '4000',
+        customer_city: 'Liège',
+      }),
+    ])
+    const card = page.locator('.column-ready .card')
+    await expect(card.locator('.delivery-address')).toContainText('Rue Léopold 12, 4000 Liège')
+    await expect(card.locator('.btn-primary')).toContainText('En livraison')
+  })
+
+  test('a platform order without an address is delivered by its rider', async ({ page }) => {
+    await board(page, [at('awaiting_collection', { id: 6, hubrise_order_id: 'rider-1' })])
+    const card = page.locator('.column-ready .card')
+    await expect(card.locator('.delivery-address')).toHaveCount(0)
+    await expect(card.locator('.btn-primary')).not.toContainText('En livraison')
+  })
+
   test('Réimprimer reveals kitchen and customer tickets', async ({ page }) => {
     const card = page.locator('.column-kitchen .card')
     await expect(card.locator('.print-row')).toHaveCount(0)

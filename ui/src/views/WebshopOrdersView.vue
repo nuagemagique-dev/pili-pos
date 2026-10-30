@@ -8,7 +8,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { usePosStore } from '../stores/pos'
-import { useWebshopOrdersStore } from '../stores/webshopOrders'
+import { restaurantDelivers, useWebshopOrdersStore } from '../stores/webshopOrders'
 import { useI18n } from '../i18n'
 import { formatPrice } from '../utils/format'
 import { formatTime, parseTimestamp } from '../utils/datetime'
@@ -222,12 +222,12 @@ function isOwnWebshop(order: WebshopOrderSummary): boolean {
 }
 
 /**
- * Full delivery address only on own-webshop delivery orders: the
+ * Full delivery address of a delivery order, when it has one: the
  * restaurant's driver decides from the distance whether to accept.
- * Aggregators deliver themselves, so their cards stay uncluttered.
+ * A platform only sends it for the orders the restaurant delivers itself.
  */
 function deliveryAddress(order: WebshopOrderSummary): string | null {
-  if (!isOwnWebshop(order) || order.service_type !== 'delivery') return null
+  if (order.service_type !== 'delivery') return null
   const street = [order.customer_address_1, order.customer_address_2]
     .filter(Boolean)
     .join(' ')
@@ -248,9 +248,9 @@ function itemName(item: WebshopOrderItem) {
 // ── Actions ──────────────────────────────────────────────────────
 //
 // Most channels collapse `awaiting_collection → completed` in one
-// button: an external driver or the customer takes the bag. Own-webshop
-// delivery is driven by the restaurant, so it gets an explicit
-// "En livraison" step between Prête and Terminer.
+// button: an external driver or the customer takes the bag. A delivery by
+// the restaurant's own driver gets an explicit "En livraison" step between
+// Prête and Terminer.
 function nextAction(
   order: WebshopOrderSummary,
 ): { label: string; run: () => Promise<void> } | null {
@@ -281,7 +281,7 @@ function nextAction(
     case 'in_preparation':
       return { label: t('webshop_action_ready'), run: () => store.markReady(id) }
     case 'awaiting_collection':
-      if (isOwnWebshop(order) && order.service_type === 'delivery') {
+      if (restaurantDelivers(order)) {
         return {
           label: t('webshop_action_out_for_delivery'),
           run: () => store.markOutForDelivery(id),
