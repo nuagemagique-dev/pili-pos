@@ -113,8 +113,7 @@ const stateClass = computed(() => {
 
       <div v-if="!disabled && !invalid" class="rows">
         <div v-if="status.endpoint" class="row">
-          <span>{{ t('endpoint') }}</span
-          ><span class="value">{{ status.endpoint }}</span>
+          <span>{{ t('endpoint') }}</span><span class="value">{{ status.endpoint }}</span>
         </div>
         <div class="row">
           <span>{{ t('last_export') }}</span>
@@ -142,8 +141,7 @@ const stateClass = computed(() => {
           <span>{{ t('kept', { n: status.kept, days: status.keepDays }) }}</span>
         </div>
         <div v-if="status.dropped > 0" class="row">
-          <span>{{ t('dropped') }}</span
-          ><span class="value">{{ status.dropped }}</span>
+          <span>{{ t('dropped') }}</span><span class="value">{{ status.dropped }}</span>
         </div>
       </div>
     </template>
