@@ -116,9 +116,7 @@ async function verify(pin: string) {
 <template>
   <div class="overlay" @click.self="emit('cancel')">
     <div class="modal" role="dialog" :aria-label="t('reports_pc_title')" data-testid="pc-dialog">
-      <h3>
-        {{ t('reports_pc_title') }}<span class="modal-ticket"> · #{{ ticketNumber }}</span>
-      </h3>
+      <h3>{{ t('reports_pc_title') }}<span class="modal-ticket"> · #{{ ticketNumber }}</span></h3>
 
       <p v-if="loadError" class="refusal" data-testid="pc-refusal">{{ loadError }}</p>
       <p v-else-if="!sale" class="muted">…</p>

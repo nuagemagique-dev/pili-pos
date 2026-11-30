@@ -1125,8 +1125,7 @@ function goBack() {
               class="line-change"
               data-testid="summary-change"
             >
-              <span>{{ c.name }}</span
-              ><span>{{ formatPrice(c.amount_cents) }}</span>
+              <span>{{ c.name }}</span><span>{{ formatPrice(c.amount_cents) }}</span>
             </div>
           </div>
         </div>
@@ -1143,8 +1142,7 @@ function goBack() {
             </div>
           </template>
           <div class="foot-row total-row">
-            <span>{{ t('total') }}</span
-            ><span>{{ formatPrice(totalCents) }} €</span>
+            <span>{{ t('total') }}</span><span>{{ formatPrice(totalCents) }} €</span>
           </div>
           <div
             v-for="(p, i) in parts"

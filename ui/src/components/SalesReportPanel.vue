@@ -288,8 +288,7 @@ async function print(): Promise<void> {
           </div>
         </div>
         <div class="cols">
-          <span>{{ t('sales_col_product') }}</span
-          ><span>{{ t('sales_col_qty') }}</span
+          <span>{{ t('sales_col_product') }}</span><span>{{ t('sales_col_qty') }}</span
           ><span>{{ t('sales_col_amount') }}</span>
         </div>
         <ul class="rows scroll-touch">

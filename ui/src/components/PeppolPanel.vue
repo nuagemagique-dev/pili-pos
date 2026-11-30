@@ -84,16 +84,13 @@ onUnmounted(() => {
 
     <div class="counts">
       <div class="count" data-testid="peppol-queued">
-        <span class="n">{{ panel.queued }}</span
-        ><span class="l">{{ t('peppol_queued') }}</span>
+        <span class="n">{{ panel.queued }}</span><span class="l">{{ t('peppol_queued') }}</span>
       </div>
       <div class="count ok" data-testid="peppol-accepted">
-        <span class="n">{{ panel.accepted }}</span
-        ><span class="l">{{ t('peppol_accepted') }}</span>
+        <span class="n">{{ panel.accepted }}</span><span class="l">{{ t('peppol_accepted') }}</span>
       </div>
       <div class="count" :class="{ bad: panel.failed > 0 }" data-testid="peppol-failed">
-        <span class="n">{{ panel.failed }}</span
-        ><span class="l">{{ t('peppol_failed') }}</span>
+        <span class="n">{{ panel.failed }}</span><span class="l">{{ t('peppol_failed') }}</span>
       </div>
     </div>
 

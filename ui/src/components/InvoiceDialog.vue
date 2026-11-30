@@ -217,8 +217,7 @@ const fields: { id: CustomerField; label: string; wide?: boolean }[] = [
             <section class="pv-col">
               <h4>{{ t('invoice_preview_customer') }}</h4>
               <p class="pv-customer">
-                <strong>{{ inv.form.name }}</strong
-                ><br />
+                <strong>{{ inv.form.name }}</strong><br />
                 {{ inv.form.street }}<br />
                 {{ inv.form.postalCode }} {{ inv.form.city }} ({{ inv.form.countryCode }})<br />
                 <span class="mono">{{ inv.form.vatNumber }}</span>
