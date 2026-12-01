@@ -38,6 +38,6 @@
     "vue-tsc": "^3.3.14"
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
   }
 }
