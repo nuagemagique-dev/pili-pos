@@ -397,8 +397,8 @@ async fn live_fdm_simulated_condition() {
 /// What the FDM answers outside the happy path, for the mock's
 /// fixtures (`PILI_LIVE_RECORD_DIR`): the capitalised `Status`
 /// spelling, no token, a wrong token, a malformed query, the Q110
-/// multi-language status, an unknown posId and a posDateTime with
-/// microseconds. 7 calls.
+/// multi-language status, an unknown posId (refused) and a posDateTime
+/// with microseconds (reported, not asserted). 7 calls.
 #[tokio::test]
 #[ignore = "live run against the real FDM: needs PILI_LIVE_FDM_URL and an explicit go-ahead"]
 async fn live_fdm_protocol_edges() {
@@ -461,13 +461,26 @@ async fn live_fdm_protocol_edges() {
         .await;
     assert!(refused.is_err(), "an unknown posId is refused");
 
+    // Microseconds with the Brussels offset of now (the one the POS wrote),
+    // so that only the fraction differs from a normal request. RFC 3339
+    // allows them and the POS description (posDateTime) asks for the finest
+    // detail the POS keeps: module2 refuses them, the Pili FDM signs them.
+    // Noted, not asserted.
     let mut input = pos_fiscal::event::build_work_in_out(&config, &ident(), 1, INSZ, &booking);
-    input.common.pos_date_time = format!("{}.123456+02:00", &input.common.pos_date_time[..19]);
+    let written = &input.common.pos_date_time;
+    let offset = &written[written.len() - 6..];
+    input.common.pos_date_time = format!("{}.123456{offset}", &written[..19]);
     record_as("signWorkIn_microseconds");
-    let refused = pos_fiscal::fdm_client::FdmClient::from_config(&config)
+    let microseconds = pos_fiscal::fdm_client::FdmClient::from_config(&config)
         .sign_work_in(input, Mode::Normal)
         .await;
-    assert!(refused.is_err(), "microseconds are refused");
+    eprintln!(
+        "microseconds: {}",
+        match &microseconds {
+            Ok(_) => "signed".to_owned(),
+            Err(error) => format!("refused ({error})"),
+        }
+    );
     eprintln!("{} live calls", live_requests());
 }
 
