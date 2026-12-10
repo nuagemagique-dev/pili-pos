@@ -19,9 +19,9 @@
     "captures": "PW_CAPTURES=1 playwright test --project=captures"
   },
   "dependencies": {
-    "@fontsource/archivo": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "@fontsource/noto-sans": "^5.3.0",
+    "@fontsource/archivo": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/noto-sans": "^5.3.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "pinia": "^4.1.0",
@@ -35,7 +35,7 @@
     "@vitejs/plugin-vue": "^6.1.1",
     "typescript": "^6.0.3",
     "vite-plus": "1.7.0",
-    "vue-tsc": "^3.4.0"
+    "vue-tsc": "^3.4.1"
   },
   "overrides": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000"
