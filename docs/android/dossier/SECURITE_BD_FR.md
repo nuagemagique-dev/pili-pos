@@ -469,21 +469,24 @@ Données de l'équipe :
 - Badges (option) : jamais le numéro du badge, seulement une empreinte HMAC-SHA256 avec une clé propre à l'appareil, hors de la base, des sauvegardes et des exports (§2.5) ; usage limité à la présence et à la connexion ; aucune donnée biométrique ; le badge est facultatif pour l'employé.
 - Aucun INSZ n'est écrit dans les journaux applicatifs.
 
-Données de clients. Le binaire certifié contient l'intégration HubRise
-(désactivée par défaut, activée par installation :
-`COMMANDES_EN_LIGNE_FR.md` §2). Dès qu'elle est activée, le POS traite
-des données de clients, ce qu'il ne faisait pas sans elle :
+Données de clients. Le binaire certifié contient les commandes en
+ligne (désactivées par défaut, activées par installation :
+`COMMANDES_EN_LIGNE_FR.md` §2). Elles arrivent par pili-api, le serveur
+Pili ; le POS ne parle ni à HubRise ni à une plateforme. Dès qu'elles
+sont activées, le POS traite des données de clients, ce qu'il ne
+faisait pas sans elles :
 
-- **Commandes en ligne.** Chaque commande reçue est conservée telle que
-  HubRise l'envoie dans `orders.raw_hubrise_json`, avec les données du
-  client (nom, téléphone, adresse de livraison, notes), et dans
-  `hubrise_events.payload_json`. Le ticket client non fiscal imprime le
-  nom, le téléphone et l'adresse. Aucune purge automatique de ces
-  colonnes n'existe : elles suivent la conservation de la base.
-- **Ventes de la caisse renvoyées à HubRise.** Quand l'intégration est
-  activée, chaque vente de la caisse est mise en file dans
-  `hubrise_outbox` puis envoyée à HubRise (lignes, totaux, paiements ;
-  pas de données de client).
+- **Commandes en ligne.** Chaque commande reçue de pili-api est
+  conservée dans `orders.raw_hubrise_json` (nom de colonne historique),
+  avec les données du client (nom, téléphone, adresse de livraison,
+  notes). Une commande que le POS ne peut lire est gardée telle quelle
+  dans `pili_api_failed_orders.raw_json`. Le ticket client non fiscal
+  imprime le nom, le téléphone et l'adresse. Aucune purge automatique
+  de ces colonnes n'existe : elles suivent la conservation de la base.
+- **Ce que le POS envoie à pili-api.** Les changements de statut des
+  commandes en ligne (`hubrise_outbox`), l'état « épuisé » des produits
+  et, à la demande d'un Gérant, la carte. Les ventes de la caisse ne
+  sont pas envoyées ; aucune donnée de client ne part de la caisse.
 - **Ticket numérique par e-mail.** L'adresse saisie est conservée en
   clair dans `ticket_deliveries.recipient` le temps de l'envoi, puis
   effacée (envoi réussi, repli papier, ou au plus tard 72 h après) ; une
@@ -498,12 +501,15 @@ des données de clients, ce qu'il ne faisait pas sans elle :
   alors envoyé au point d'accès Peppol (Storecove). Aucune donnée de
   particulier : une facture est établie pour un numéro de TVA contrôlé.
 
-Jeton HubRise. `hubrise_connection.access_token` (jeton d'accès OAuth au
-compte HubRise de l'établissement) est stocké **en clair** dans
-`pos.db`. Il est donc présent dans chaque sauvegarde de la base et dans
-la copie de `pos.db` de l'export SPF (§8). Il est protégé comme le reste
-de la base : bac à sable de l'application (§3.1) ; chiffrement du
-stockage, §3.6. Il est supprimé à la déconnexion de HubRise.
+Jeton pili-api. Aucun jeton HubRise n'est plus dans le POS : la
+migration 94 vide `hubrise_connection`, que plus rien n'écrit, et le
+POS n'a ni connexion OAuth ni rappel HubRise. Le jeton porteur de
+pili-api (un par installation, créé et révocable par pili-api) est un
+fichier désigné par `pili_api.token_file` de `pos.json`, au même régime
+que les autres fichiers secrets de la configuration (§3.1). Il n'est ni
+dans la base, ni dans `pos.json`, ni dans un journal, ni à l'écran ;
+il n'est donc dans aucune sauvegarde ni dans la copie de `pos.db` de
+l'export SPF (§8).
 
 Alertes du propriétaire (facultatives). Un message Telegram ne contient jamais de donnée personnelle : ni nom
 d'employé ou de client, ni adresse, ni téléphone, ni montant, ni numéro de ticket ou de commande ; il contient le nom
@@ -514,7 +520,7 @@ Bons cadeaux. Le code complet d'un bon n'est imprimé que sur le bon ; il est ma
 aucune demande signée. Aucune donnée de client n'est associée à un bon.
 
 Export : par défaut, le POS n'exporte automatiquement aucune donnée
-fiscale ; les seuls flux sortants sont ceux ci-dessus (HubRise,
+fiscale ; les seuls flux sortants sont ceux ci-dessus (pili-api,
 Scaleway et, pour les alertes du propriétaire, Telegram, selon la configuration de l'installation), la communication
 avec le FDM et, si la section `export` de `pos.json` est renseignée,
 l'export nocturne (§5.1) : une sauvegarde chiffrée de bout en bout, que

@@ -15,10 +15,9 @@ compte de contrôle, ni fichier à éditer, ni accès à distance
 initiale se préparent sur le poste du producteur et entrent dans la caisse
 par le **lot de mise en service signé** (`MANUEL_INSTALLATION_FR.md` §2
 et §3.4) : `pos.json` et, facultativement,
-`seed.sql`. Ensuite, un Gérant gère les employés dans "Config" (§6) et,
-quand HubRise gère le catalogue, le menu par HubRise (§4.5). Sinon le
-Gérant crée et modifie la carte depuis "Config", panneau "Carte"
-(`EDITEUR_CARTE_FR.md`). Les réglages de l'écran sont au §15.
+`seed.sql`. Ensuite, un Gérant gère les employés dans "Config" (§6) et
+crée et modifie la carte depuis "Config", panneau "Carte"
+(`EDITEUR_CARTE_FR.md`, §4.5). Les réglages de l'écran sont au §15.
 
 ## 1. Accès en mode programmation
 
@@ -35,8 +34,8 @@ signe avec sa clé de production (`minisign -S`) et importe le lot au banc
 contrôle `pos.json`, puis applique `seed.sql` **une seule fois, à une base
 qui n'existe pas encore** (format du lot : `docs/android/APP.md` §3). Si
 la base existe déjà, la graine est ignorée. Le moteur la refuse aussi
-dès qu'un événement fiscal est enregistré ou que le menu est géré par une
-source externe, et la charge en une transaction : tout ou rien.
+dès qu'un événement fiscal est enregistré, et la charge en une
+transaction : tout ou rien.
 
 ### 1.2 Outils disponibles
 
@@ -81,7 +80,7 @@ VALUES
 
 `sort_order` et `active` (1 ou 0) se fixent dans l'`INSERT`. Sur une
 caisse en service, ni l'ordre ni l'état d'une catégorie ne se changent
-plus par SQL : seul HubRise le fait (§4.5).
+plus par SQL : l'éditeur de carte le fait (§4.5).
 
 Attention : Ne JAMAIS faire de `DELETE FROM categories` si la catégorie
 contient des `menu_items` référencés dans des `order_lines` -
@@ -128,34 +127,34 @@ Deux colonnes facultatives complètent l'article :
 ### 4.3 Modifier le prix d'un article
 
 Sur une caisse en service, un prix ne se change pas par SQL : modifier
-l'article dans HubRise (§4.5). Les `order_lines` existantes conservent le
+l'article dans l'éditeur de carte (§4.5). Les `order_lines` existantes conservent le
 prix au moment de leur ajout (champ dénormalisé `unit_price_cents`) - le
 changement n'affecte que les futures commandes. C'est le comportement
 attendu fiscalement.
 
 ### 4.4 Désactiver un article (rupture, retrait carte)
 
-Dans HubRise (§4.5), ou `active = 0` dans la graine. Il disparaît de la
+Dans l'éditeur de carte (« Visible à la caisse » décoché, §4.5), ou `active = 0` dans la graine ; pour une rupture du jour, le mode « Épuisé » (*PRODUIT_EPUISE_FR.md*). Il disparaît de la
 grille de menu pour les nouvelles commandes mais reste consultable dans
 l'historique fiscal.
 
-### 4.5 Menu géré par HubRise
+### 4.5 Carte éditée à la caisse
 
 C'est la **seule voie d'évolution du catalogue d'une caisse en
-service**. Le Gérant reprend le catalogue dans "Config" (panneau
-"HubRise", bouton "Reprendre le menu", `MANUEL_UTILISATEUR_FR.md` §12.7) ;
-le catalogue de la caisse est alors le miroir de celui de HubRise.
-Chaque synchronisation **écrase** les articles, catégories et options
-gérés, et l'écran refuse de modifier le menu ("Menu géré par HubRise :
-les produits se modifient dans HubRise."). Sans HubRise, le catalogue
-reste celui de la graine livrée au banc : le faire évoluer sur place
-suppose HubRise activé (`COMMANDES_EN_LIGNE_FR.md`).
+service** : un Gérant modifie la carte dans "Config", panneau "Carte"
+(`EDITEUR_CARTE_FR.md`, `MANUEL_UTILISATEUR_FR.md` §12 bis), même hors
+ligne. La carte est celle de la caisse : rien venant de l'extérieur ne
+l'écrase ni ne la verrouille. Avec les commandes en ligne activées, un
+Gérant l'envoie au serveur Pili (pili-api) par "Exporter le catalogue"
+(panneau "Commandes en ligne", `MANUEL_UTILISATEUR_FR.md` §12.7) ;
+rien n'est envoyé automatiquement (`COMMANDES_EN_LIGNE_FR.md` §8).
 
 ## 5. Gestion des modificateurs
 
 Les groupes d'options sont proposés à l'écran de commande (fenêtre
-"Options") quand HubRise est activé sur l'installation. Quand HubRise
-est désactivé, un article s'ajoute directement, sans fenêtre d'options.
+"Options") quand les commandes en ligne sont activées sur l'installation.
+Quand elles sont désactivées, un article s'ajoute directement, sans
+fenêtre d'options.
 Dans la graine, avec des identifiants explicites :
 
 ```sql
@@ -376,7 +375,7 @@ en SQL. Le tableau dit où lire leur état.
 | Service en plusieurs temps | panneau « Service en plusieurs temps » | `owner_settings` (clé `courses`), `order_line_courses`, `order_course_releases`, `kitchen_slip_entries` | *SERVICES_CUISINE_FR.md* |
 | Vente au poids | section `scale` de `pos.json`, produit et tare dans l'éditeur de carte | `menu_items.sold_by_weight`, `menu_items.scale_tare_grams`, `scale_weighings`, `scale_check_log` | *BALANCE_FR.md* |
 | Bons cadeaux | panneau « Bons cadeaux » | `owner_settings` (clé `gift_vouchers`), `gift_vouchers`, `gift_voucher_movements`, `gift_voucher_prints` | *BONS_CADEAUX_FR.md* |
-| Allergènes | éditeur de carte, ou catalogue HubRise | `menu_item_allergens`, `modifier_allergens`, `allergen_declarations`, `allergen_change_log` | *ALLERGENES_FR.md* |
+| Allergènes | éditeur de carte | `menu_item_allergens`, `modifier_allergens`, `allergen_declarations`, `allergen_change_log` | *ALLERGENES_FR.md* |
 
 Une clé absente de `owner_settings` veut dire « fonction éteinte ». Les journaux (`owner_settings_log`,
 `owner_alert_log`, `allergen_change_log`) et les trois tables de bons cadeaux sont en ajout seul : leurs
@@ -435,7 +434,7 @@ producteur, jamais à une exécution automatique.
 | Bypass de FDM en production | Bloquer la vente - exigence cert |
 | `training_mode: true` en production | Toujours `false` dans le lot livré |
 | Suppression d'une catégorie ayant des items | `active = 0` |
-| Modifier un menu géré par HubRise ailleurs que dans HubRise | Modifier le produit dans HubRise (la synchronisation écrase le reste, §4.5) |
+| Modifier la carte d'une caisse en service par SQL | Éditeur de carte de "Config" (§4.5) : le journal `menu_change_log` garde la trace |
 | Modifier en SQL `owner_settings`, `gift_vouchers` ou `allergen_declarations` | Régler à l'écran (§12 bis) : les journaux inaltérables gardent la trace et les déclencheurs refusent la modification des bons |
 | Restaurer une sauvegarde par-dessus `pos.db` | Ne jamais restaurer ; contacter le distributeur (§10.2) |
 | Réinitialiser aux paramètres d'usine ou désinstaller un terminal en service | La base fiscale disparaît avec l'application : exporter et contacter le distributeur (§10.2) |
@@ -446,8 +445,8 @@ producteur, jamais à une exécution automatique.
 
 Ce que la caisse permet de changer en exploitation, avec les libellés de
 l'écran Paramètres (français par défaut). Les règles (qui peut créer un
-compte, vérification des PIN, refus de couper HubRise avec des commandes
-en ligne non terminées) sont celles du moteur
+compte, vérification des PIN, refus de couper les commandes en ligne avec
+des commandes en ligne non terminées) sont celles du moteur
 (`docs/android/parity/settings.md`).
 
 | Panneau ou ligne | Qui | Ce qu'on y règle |
@@ -458,8 +457,8 @@ en ligne non terminées) sont celles du moteur
 | "Employés" | Gérant | liste, "Ajouter l'employé", "Code PIN", "Désactiver" (§6) ; un employé fixe son propre PIN en touchant son nom |
 | "Informations" | tous | lecture seule : POS ID, Terminal, Restaurant, FDM, Imprimante |
 | "Tickets par email" | tous | état des envois (`MANUEL_UTILISATEUR_FR.md` §12.5) |
-| "Intégrations" | interrupteur : Gérant | "Activer" ou "Désactiver" HubRise, "Historique" (§4.5) |
-| "HubRise" | Gérant, HubRise activé | connexion, catalogue, "Reprendre le menu", "Canaux" |
+| "Intégrations" | interrupteur : Gérant | "Activer" ou "Désactiver" les commandes en ligne, "Historique" (`MANUEL_UTILISATEUR_FR.md` §12.7) |
+| "Commandes en ligne" | tous ; catalogue et canaux : Gérant ; commandes en ligne activées | état de la liaison avec le serveur Pili, "Dernière réception", "Actualiser les commandes", "Exporter le catalogue", "Canaux" (§4.5) |
 | "Autres réglages" | selon la ligne | "À propos" (tous), "Export pour le SPF", "Mise à jour" (Gérant), "Export nocturne" |
 
 Tout le reste (identité fiscale, FDM, imprimantes, `language`,

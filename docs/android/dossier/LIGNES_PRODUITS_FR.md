@@ -22,7 +22,7 @@ rejoués tels que définis (les fixtures référencent ces `productId`).
   les quatre langues de l'écran (FR/EN/NL/DE) : ce sont les
   `productName` et `departmentName` envoyés au FDM.
 - En exploitation, chaque établissement charge son propre catalogue
-  (graine de son lot, ou HubRise, `MANUEL_PROGRAMMATION_FR.md` §4) ;
+  (graine de son lot, puis éditeur de carte, `MANUEL_PROGRAMMATION_FR.md` §4) ;
   l'APK `pili-pos-android` est identique (le catalogue est de la
   donnée, pas du code).
 

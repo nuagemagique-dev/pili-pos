@@ -56,7 +56,7 @@ refuse de toute façon une action interdite au profil
 | Rapport de ventes (§10.4), édition de la carte et panneau Peppol (§12 bis) | - | - | ☑ |
 | Clôturer une vente sans paiement (client parti sans payer, §7.5, avec son PIN) | - | - | ☑ |
 | Commandes en ligne : "Rembourser" | - | - | ☑ |
-| Mode formation, employés (ajouter, "Désactiver", PIN des autres), HubRise (activer, catalogue, canaux), configuration | - | - | ☑ |
+| Mode formation, employés (ajouter, "Désactiver", PIN des autres), commandes en ligne (activer, exporter le catalogue, canaux), configuration | - | - | ☑ |
 | Lecteur de badges (réglages, §12.13), lier ou retirer le badge d'un employé (§12.3, avec son PIN) | - | - | ☑ |
 | Se connecter ou pointer avec un badge (§2.1, §3), si le Gérant a activé le lecteur ; le Gérant garde toujours son PIN | ☑ | ☑ | ☑ (pointage seul) |
 | "Export nocturne", "À propos", "Export pour le SPF", "Mise à jour" (§12.9 à §12.12) | - | - | ☑ |
@@ -77,7 +77,8 @@ L'écran de connexion est coupé en deux.
   et "Imprimante cuisine" ("prête", "injoignable" ou "non configuré"),
   "Terminal de paiement" (seulement si un terminal est relié à la
   caisse : "connecté", "paiement en cours" ou "injoignable"),
-  "HubRise" (seulement s'il est activé : "connecté" ou "non connecté")
+  "Commandes en ligne" (seulement si elles sont activées : "connecté" ou
+  "non connecté")
   et "Email tickets" ("joignable", "injoignable" ou "non configuré"). Le
   nom de l'établissement et l'identifiant du terminal sont en bas, avec
   la version du logiciel ("Version pili-pos-android/<numéro>").
@@ -276,7 +277,8 @@ L'en-tête montre en permanence :
 - les voyants des appareils : **FDM** (la "boîte noire"), **Ticket**
   (imprimante de tickets), **Cuisine** (imprimante du bar ou de la
   cuisine), **Terminal** (le terminal de paiement relié, seulement s'il
-  y en a un) et **HubRise** (seulement s'il est activé). Vert : tout va
+  y en a un) et **Commandes en ligne** (seulement si elles sont
+  activées). Vert : tout va
   bien. Orange ou rouge : un problème. Gris : appareil non configuré. Le
   FDM est interrogé toutes les 30 secondes (moins souvent tant qu'il ne
   répond pas) ; son message en clair s'affiche dans un bandeau sous
@@ -290,8 +292,8 @@ L'en-tête montre en permanence :
 - le nom de l'employé connecté, son profil et "PIN" (le toucher pour
   changer son PIN, §2.2), puis la table ("Table 4") ou "À emporter", et
   l'heure ;
-- les boutons "Tables", "À emporter", "En ligne" (seulement si HubRise
-  est activé), "Rapports" et "Config" (ces deux derniers pour le Gérant
+- les boutons "Tables", "À emporter", "En ligne" (seulement si les
+  commandes en ligne sont activées), "Rapports" et "Config" (ces deux derniers pour le Gérant
   seulement) et "Verrouiller".
 
 **Rappel du rapport Z** : un bandeau "Rapport Z non effectué
@@ -436,7 +438,7 @@ vente sans paiement (§7.5). (capture A12 : ventes à emporter en cours).
   prix : taper les chiffres comme sur un terminal de paiement
   (2 0 0 0 = 20,00 €), puis "Valider" ("Retour" annule).
   (capture A14 : fenêtre Prix libre).
-- **Options** : quand HubRise est activé (§12.7), un article qui a des
+- **Options** : quand les commandes en ligne sont activées (§12.7), un article qui a des
   groupes d'options ouvre la fenêtre "Options". Chaque groupe indique sa
   règle : "Choisir {min}", "{min} à {max}", "Jusqu'à {max}" ou
   "Facultatif". Un groupe à un seul choix remplace la sélection
@@ -466,8 +468,8 @@ réactivation" et "Disponible". Hors du mode, un produit épuisé est grisé
 et porte la pastille "Épuisé" ; le toucher affiche "Ce produit est
 épuisé." et rien n'est ajouté. Le bouton "Produits épuisés (n)" liste
 les produits concernés, et "Remettre en vente" en rend un disponible.
-Si la caisse est reliée à HubRise, l'état est transmis au stock en
-ligne. La fonction ne produit aucun ticket et ne modifie aucun rapport
+Si les commandes en ligne sont activées, l'état est transmis au serveur
+Pili, qui le reporte sur les plateformes. La fonction ne produit aucun ticket et ne modifie aucun rapport
 (`PRODUIT_EPUISE_FR.md`). (Captures : A179 mode « Épuisé » ; A180 choix de disponibilité ; A181 produit refusé ; A182 liste « Produits épuisés ».)
 
 ## 6. Commande enregistrée et addition (événements P)
@@ -1219,51 +1221,60 @@ d'assistance à distance, ni bouton, ni bandeau, ni mot de passe à lire
 au téléphone. Le technicien intervient sur place
 (`PLATEFORME_ANDROID_FR.md` §7).
 
-### 12.7 Intégrations et HubRise
+### 12.7 Intégrations et commandes en ligne
 
 Panneau "Intégrations". Les commandes des plateformes de livraison et
-du webshop ne sont reçues que si HubRise est activé sur cette caisse
-(désactivé à l'installation, sauf demande du client). HubRise est
-inclus dans le programme certifié : seul l'interrupteur décide s'il
-fonctionne. (capture A49 : panneau Intégrations).
+du webshop ne sont reçues que si les "Commandes en ligne" sont activées
+sur cette caisse (désactivées à l'installation, sauf demande du
+client). Elles arrivent par le serveur Pili (pili-api), qui se relie
+lui-même aux plateformes ; la caisse ne se connecte à aucune
+plateforme. La fonction est incluse dans le programme certifié : seul
+l'interrupteur décide si elle fonctionne. (capture A49 : panneau
+Intégrations).
 
 - **"Activer" / "Désactiver"** : réservé au Gérant. Chaque changement
   est inscrit dans "Historique" (date, gérant ou fichier de
   configuration) et ne peut pas être effacé.
 - Tant qu'une commande en ligne n'est pas terminée, "Désactiver" est
-  refusé et le panneau indique "<n> commande(s) en ligne à terminer".
+  refusé et le panneau indique "<n> commande(s) en ligne à terminer.".
 
-Une fois HubRise activé, le panneau "HubRise" apparaît dans "Config" :
+Une fois les commandes en ligne activées, le panneau "Commandes en
+ligne" apparaît dans "Config". Il n'y a rien à connecter à la caisse :
+l'adresse du serveur Pili et la clé de la caisse sont posées par
+l'installateur (`MANUEL_INSTALLATION_FR.md` §4.2). (capture A51 :
+panneau Commandes en ligne).
 
-- **Connexion** : "Se connecter à HubRise". La caisse n'a pas de
-  navigateur : elle affiche un QR code. Le scanner avec un téléphone, se
-  connecter à HubRise, choisir l'établissement, puis taper le code
-  affiché ("Code d'autorisation") et toucher "Valider la connexion". Le
-  panneau indique ensuite "Connecté", le compte, l'établissement et le
-  catalogue ; "Déconnecter" demande d'abord confirmation ("Les
-  commandes en ligne ne seront plus reçues tant que HubRise n'est pas
-  reconnecté.") puis met fin à la connexion.
-  (capture A50 : connexion à HubRise par QR code; capture A51 : HubRise connecté).
-- **Catalogue** : la date de la dernière synchronisation ("Synchronisé
-  …") et "Resynchroniser". Si HubRise refuse un catalogue, "Catalogue
-  refusé : le menu précédent reste en place." et la liste des anomalies
-  s'affichent. À la première connexion, "Reprise du menu" permet au Gérant
-  de cocher les produits locaux qui gardent leur historique, puis
-  "Reprendre le menu" ; les autres sont désactivés. Tant qu'une commande est ouverte, la reprise est refusée avec le message « Clôturez d'abord toutes les commandes ouvertes. » (capture A123).
-- **Menu géré par HubRise** : une fois le catalogue repris, le bandeau
-  "Menu géré par HubRise : les produits se modifient dans HubRise."
-  s'affiche. Les produits se modifient dans HubRise, pas à la caisse.
-- **Canaux** : un canal par plateforme ou par webshop (Plateforme ou
-  Webshop, "Frais inclus" ou "Frais exclus"), avec "Ajouter un canal".
-  Une commande d'un canal inconnu reste bloquée jusqu'à ce que le canal
-  soit enregistré.
-- Le panneau signale aussi une connexion refusée ("HubRise refuse la
-  connexion : reconnectez-vous."), des envois en attente et des messages
-  non traités.
+- **État** : "Liaison OK", "Problème de liaison" ou "Non configuré", et
+  "<n> en attente". Non configuré, le panneau indique "Les commandes en
+  ligne arrivent par le serveur Pili. L'installateur doit l'ajouter à la
+  configuration de la caisse."
+- **Réception** : "Dernière réception" (date et heure, ou "Jamais") et
+  le bouton "Actualiser les commandes", qui va chercher tout de suite
+  les commandes (la caisse le fait seule toutes les 30 secondes) et
+  affiche "<n> commande(s) reçue(s)".
+- **Problèmes** : "Le serveur Pili refuse la clé de cette caisse :
+  l'installateur doit la remplacer." ; "La dernière réception a échoué,
+  la caisse réessaie toute seule." ; "<n> envoi(s) vers le serveur Pili
+  en attente" ; "<n> envoi(s) refusé(s) par le serveur Pili" ; "<n>
+  commande(s) illisible(s) mise(s) de côté : prévenez le support."
+- **Catalogue** (Gérant) : "La carte se modifie sur la caisse. Pour la
+  mettre à jour sur les plateformes, envoyez-la ici : rien n'est envoyé
+  tout seul." "Dernier envoi" donne la date du dernier envoi réussi ;
+  "Exporter le catalogue" envoie la carte ("Catalogue envoyé : <n>
+  produit(s), <n> catégorie(s)"). Les points que le serveur refuse sont
+  listés ("<n> point(s) refusé(s) par le serveur, le reste est
+  passé :") ; un envoi manqué affiche "Le dernier envoi du catalogue a
+  échoué.". La carte reste celle de la caisse : rien venant du serveur
+  ne la modifie (§12 bis).
+- **Canaux** (Gérant) : un canal par plateforme ou par webshop
+  ("Plateforme" ou "Webshop", "Frais inclus" ou "Frais exclus"), avec
+  "Ajouter un canal". Une commande d'un canal inconnu reste bloquée
+  jusqu'à ce que le canal soit enregistré ("Canal enregistré (<n>
+  commande(s) débloquée(s))").
 
 ### 12.8 Commandes en ligne
 
-Le bouton "En ligne" de l'en-tête (seulement si HubRise est activé)
+Le bouton "En ligne" de l'en-tête (seulement si les commandes en ligne sont activées)
 ouvre le tableau des commandes reçues, en trois colonnes : "Nouvelles",
 "En cuisine" et "Prêtes". Un filtre "Terminées" montre les commandes
 closes. Une alarme s'affiche quand des commandes attendent depuis plus
@@ -1278,8 +1289,10 @@ L'avancement d'une commande suit ces boutons :
   caisse TVA imprimé ; une commande "À encaisser" est enregistrée
   (événement P) et le bon part en cuisine. **"Refuser"** : la caisse
   demande confirmation ("La plateforme et le client seront prévenus du
-  refus. Cette action est définitive."), puis la commande est refusée ;
-  rien n'est signé.
+  refus. Cette action est définitive.") et un "Motif du refus" ("Rupture
+  de stock", "Trop de commandes", "Restaurant fermé" ou "Autre"), puis
+  la commande est refusée ; le motif part au serveur Pili ; rien n'est
+  signé.
 - **"Préparer"** (la commande passe en "En cuisine"), puis **"Prête"**
   (colonne "Prêtes"), pour tous les profils.
 - **"Retarder"** (commande acceptée ou en préparation) : une fenêtre
@@ -1294,7 +1307,9 @@ L'avancement d'une commande suit ces boutons :
   réimprimer les bons ("Ticket envoyé à l'imprimante").
 - **"À vérifier"** : la commande ne correspond pas au menu (produit
   absent, TVA différente, total incohérent...) ; elle ne peut pas être
-  acceptée. "Resynchroniser" relit le menu, sinon la refuser.
+  acceptée. Corriger la carte (§12 bis) ou le canal (§12.7), puis
+  "Resynchroniser" : la caisse relit les commandes et les rapproche à
+  nouveau du menu. Sinon, la refuser.
 - **"Rembourser"** (Gérant) : une commande annulée par la plateforme
   après la vente ; la caisse demande de confirmer le montant
   ("Rembourser {montant} ? Le remboursement est enregistré au nom de
@@ -1561,17 +1576,17 @@ réel peut encore être utilisé (la caisse refuse : les clients gardent des bon
 **12 ter.4 Allergènes dans l'éditeur de carte.** La fiche d'un produit ou d'une option (§12 bis) montre les 14
 allergènes : un toucher fait passer de « aucun » à « contient » puis à « peut contenir » ; l'interrupteur « déclaré »
 distingue une liste vide déclarée d'une absence de déclaration. Le même bouton « Enregistrer » écrit la fiche puis
-la liste (un produit neuf s'enregistre d'abord). L'éditeur reste verrouillé tant qu'un catalogue externe gère la
-carte ; le produit système « Bon cadeau » n'y apparaît jamais. (Captures : A185 allergènes d'une fiche ; A186 « Carte enregistrée ».)
+la liste (un produit neuf s'enregistre d'abord). Le produit système « Bon cadeau » n'y apparaît jamais. (Captures : A185 allergènes d'une fiche ; A186 « Carte enregistrée ».)
 
 ### 12 bis. Carte et panneau Peppol
 
 **Carte.** Panneau "Carte" (Gérant) : "Édition de la carte". Le Gérant
 crée et modifie catégories, produits (noms, prix, code de TVA sur place
 et à emporter), groupes d'options et options ; rien ne se supprime, un
-élément se masque. "Historique" liste les modifications. Tant qu'un
-catalogue HubRise gère la carte, l'édition est refusée et l'écran
-l'indique (`EDITEUR_CARTE_FR.md`). Une modification s'applique aux
+élément se masque. "Historique" liste les modifications. La carte est
+toujours modifiable, même hors ligne : rien venant de l'extérieur ne
+la verrouille ni ne l'écrase ; le Gérant l'envoie au serveur Pili par
+"Exporter le catalogue" (§12.7, `EDITEUR_CARTE_FR.md`). Une modification s'applique aux
 commandes suivantes ; les ventes déjà signées ne changent pas.
 (Captures : A183 liste ; A184 fiche d'un produit ; A185 allergènes ; A186 enregistrement ; A187 fiche d'une catégorie.)
 
@@ -1712,7 +1727,6 @@ Les captures ci-dessous ont été prises le 18.10.2026 sur le profil `sunmi_d3_p
 
 | Id | Ce que montre l'écran | Section |
 |---|---|---|
-| A50b | Connexion à HubRise, code refusé : QR code et lien d'autorisation, code « abc123 » saisi, message rouge « HubRise a refusé ce code ou ne répond pas : vérifiez le code et la connexion, puis réessayez » avec le détail de la réponse (400) | §12.7 |
 | A112 | Écran « En ligne » : deux commandes « Nouvelles » (Webshop et Deliveroo, payées) avec l'encadré « À vérifier · Produit absent du menu » et les boutons « Refuser » et « Resynchroniser » | §12.8 |
 | A127b | Config, lecteur de badges : fenêtre « Saisir le PIN » (« Confirmez avec votre PIN de gérant ») ouverte avant de lier un badge, sur le panneau « Lecteur de badges » réglé sur « Lecteur USB », « Connexion par badge » activée et réglages du lecteur | §12.13 |
 | A130 | Config, panneau « Service en plusieurs temps » à « Inactif » : liste « Temps de chaque catégorie » (Direct, Entrées, Plats, Desserts) ; à côté, les panneaux « Plan de salle », « Lecteur de badges » et « Alertes sur téléphone » (inactives, « Robot Telegram absent ») | §12 ter.2 |

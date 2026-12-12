@@ -115,7 +115,7 @@ Intégration activée, le POS traite des données de clients (voir
 | Commande payée (webshop) | Acceptation | N | `ONLINE` | Ticket de caisse TVA papier |
 | Commande à payer | Acceptation | P (`signOrder`) | aucun | Bon de cuisine (« ceci n'est pas un ticket de caisse TVA valable ») |
 | Commande à payer | Remise et encaissement | N, qui clôt le P (FAQ Q203 b) | espèces, carte, chèques-repas, comme à la caisse | Ticket de caisse TVA papier |
-| Commande refusée | Refus | aucun | aucun | aucun |
+| Commande refusée | Refus, avec un motif (« Rupture de stock », « Trop de commandes », « Restaurant fermé » ou « Autre ») envoyé à pili-api (`out_of_stock`, `too_busy`, `closed`, ou aucun) | aucun | aucun | aucun |
 
 Chaque commande porte un `costCenter` :
 
@@ -152,9 +152,10 @@ est toujours une vente réelle.
   l'établissement est vendu comme une ligne, sa TVA répartie sur les
   taux des produits de la commande au prorata de leur montant net. Un
   frais perçu par la plateforme n'est pas le chiffre d'affaires de
-  l'établissement : il est exclu par défaut pour les plateformes
-  (`hubrise_channels.charge_policy`), et un Gérant peut l'inclure canal
-  par canal.
+  l'établissement : pili-api le retire déjà des commandes qu'il envoie.
+  Les frais reçus sont donc ceux de l'établissement et sont inclus
+  (`hubrise_channels.charge_policy` = `include` pour tous les canaux,
+  migration 94) ; un Gérant peut les exclure canal par canal.
 
 ## 6. Annulations et remboursements
 
@@ -164,9 +165,9 @@ est toujours une vente réelle.
 | Après le N (commande payée) | La commande passe « remboursement à faire ». Rien n'est signé automatiquement. Un Gérant confirme le remboursement avec son PIN : un N de remboursement (`negQuantityReason` `REFUND`) reprend chaque ligne au prix de la vente, frais et remises compris, avec la `fdmRef` de la vente d'origine (FAQ Q301 a). Paiement `APP` ou `ONLINE` : la plateforme ou le prestataire de paiement rembourse le client, le tiroir reste fermé. |
 | Après le P (commande à payer) | La commande passe « clôture à faire ». Chaque ligne est corrigée (`CORRECTION`), puis un N à 0,00 EUR avec un tableau `financials` vide (FAQ Q206 b) clôt le P avec le même `costCenter`, et son ticket de caisse TVA est imprimé (FAQ Q206, Q209). |
 
-Une annulation reçue pendant que la caisse était éteinte est trouvée
-au démarrage suivant : pili-pos-android relit les commandes signées des deux
-derniers jours.
+Une annulation faite pendant que la caisse était éteinte est trouvée à
+la réception suivante : pili-api renvoie toute commande changée depuis
+le dernier curseur lu (`pili_api_sync.order_seq`).
 
 ## 7. Pannes
 
@@ -203,7 +204,7 @@ D. Le taux sur place fixe la TVA d'une consommation sur place, le taux
 
 ## 9. Schéma
 
-Migrations 20 à 25 (`crates/pos-db/src/schema_hubrise.rs`,
+Migrations 20 à 25 et 94 (`crates/pos-db/src/schema_hubrise.rs`,
 `crates/pos-db/src/schema_catalog.rs`), détaillées dans
 `SCHEMA_BD_FR.md` §5 :
 
@@ -213,8 +214,9 @@ Migrations 20 à 25 (`crates/pos-db/src/schema_hubrise.rs`,
 | 21 | Identifiants externes des articles (gardés pour l'export de la carte) ; l'état de synchronisation n'est plus utilisé depuis la migration 94 |
 | 22 | `webshop_orders`, `hubrise_channels`, `hubrise_cash_payment_refs` |
 | 23 | `order_price_changes` (ajout seul) |
-| 24 | Frais des plateformes exclus par défaut |
+| 24 | Frais des plateformes exclus par défaut (remis à inclus par la migration 94) |
 | 25 | `integration_switches`, `integration_switch_log` (ajout seul) |
+| 94 | Liaison pili-api : `pili_api_sync` (curseur, état de la liaison, dernier export de la carte), `pili_api_failed_orders` (commandes illisibles mises de côté) ; vide l'ancienne connexion HubRise, met de côté ce qui lui était destiné et libère le menu |
 
 ## 10. Preuves
 
@@ -225,7 +227,7 @@ simulé dans le processus (`cargo test -p pos-engine --no-default-features --fea
 |---|---|
 | `crates/pos-engine/tests/hubrise_orders_ingest.rs` | Réception, contrôle, « à vérifier », exclusion des tables et ventes à emporter |
 | `crates/pos-engine/tests/hubrise_orders_signing.rs` | N à l'acceptation (APP, ONLINE), TVA B sur place et C en livraison, P puis N à la remise avec le même `costCenter`, refus jamais signé, double appui, FDM injoignable, arrêt brutal, mode formation et Apprenti refusés |
-| `crates/pos-engine/tests/hubrise_cancellations.rs` | Annulation avant acceptation, remboursement par un Gérant avec `fdmRef`, clôture d'un P par corrections et N à 0,00 EUR, annulation trouvée au démarrage |
+| `crates/pos-engine/tests/hubrise_cancellations.rs` | Annulation avant acceptation, remboursement par un Gérant avec `fdmRef`, clôture d'un P par corrections et N à 0,00 EUR, annulation faite caisse éteinte trouvée à la réception suivante |
 | `crates/pos-engine/tests/hubrise_discounts.rs` | Remises en `priceChanges` sur le N, le P et le remboursement |
 | `crates/pos-engine/tests/hubrise_switch.rs` | Intégration coupée : aucun appel, aucune acceptation ; une commande signée reste soldable ; changements par un Gérant seulement, journalisés ; coupure refusée tant qu'une commande n'est pas soldée |
 | `crates/pos-engine/tests/pili_api_catalog_export.rs` | Export manuel de la carte : réservé au Gérant, clés stables, points refusés affichés |

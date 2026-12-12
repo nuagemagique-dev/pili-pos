@@ -93,8 +93,9 @@ bons réels ne servent pas en formation.
   de T.V.A. du module fiscal, les paiements sont groupés par identité, nom et type. Le Z imprimé
   nomme le paiement « Bon cadeau » (fr), « Cadeaubon » (nl), « Geschenkgutschein » (de) (l'anglais
   et le chinois impriment en français).
-- **HubRise.** L'écho d'une vente de comptoir laisse de côté la vente qui vend un bon (aucune
-  ligne de bon n'est envoyée) ; un paiement par bon y est nommé « Other ».
+- **Commandes en ligne.** Les ventes de comptoir ne sont envoyées à aucun serveur : rien d'un bon
+  ne quitte la caisse. Le produit système « Bon cadeau » n'est jamais dans la carte exportée vers
+  pili-api.
 
 ## 6. Tickets imprimés
 

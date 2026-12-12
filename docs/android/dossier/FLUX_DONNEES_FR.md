@@ -261,7 +261,7 @@ annulé ni expiré et que son solde couvre la part (`gift_voucher_not_found`, `_
 `_insufficient`, `_payment_invalid`). 4. Dans la transaction d'archive qui suit la réponse du module fiscal, le
 mouvement `redeem` débite le bon ; la table `payments` reçoit la ligne avec la méthode `other`. 5. Si le bon laisse un
 solde, un petit ticket « solde du bon » s'imprime après le ticket de T.V.A. Rien ne quitte la caisse : une vente qui
-vend un bon n'est pas renvoyée à HubRise.
+vend un bon n'est envoyée à aucun serveur (les ventes de la caisse ne partent jamais vers pili-api).
 
 **Remboursement.** Rembourser la ligne d'un bon non utilisé l'annule (mouvement `cancel`, même transaction que le N
 négatif) ; un bon utilisé ne se rembourse pas. Une vente payée avec un bon se rembourse en espèces (choix de
@@ -564,17 +564,21 @@ compteur, ni requête au FDM.
 Seulement si les commandes en ligne sont activées pour l'installation
 (`COMMANDES_EN_LIGNE_FR.md` §2).
 
-**Déclencheur.** `pos_hubrise::poller::run_loop` lit les événements
-HubRise toutes les 30 secondes (`POLL_INTERVAL`), et au démarrage
-`pos_hubrise::poller::start` reprend les commandes nouvelles et relit
-celles signées depuis deux jours.
+**Déclencheur.** `pos_pili_api::poller::run_loop` tire de pili-api, le
+serveur Pili (`GET /orders?after=<curseur>`), les commandes changées
+depuis le dernier curseur (`pili_api_sync.order_seq`), toutes les 30
+secondes (`POLL_INTERVAL`), au démarrage et sur « Actualiser les
+commandes » (`pull_online_orders`). La caisse ne parle ni à HubRise ni
+aux plateformes. Une commande illisible est gardée dans
+`pili_api_failed_orders` et le curseur avance.
 
 **Circulation des données.**
 
 1. Réception : ligne `orders` (`source` = canal, `is_fiscal = 0`, ouverte par l'identité système)
    et ligne `webshop_orders` (`fiscal_state = 'pending'`), lignes
    rapprochées du menu dans `lines_json`. Statut `received` mis en
-   file pour HubRise (`hubrise_outbox`). Rien n'est envoyé au FDM.
+   file pour pili-api (`hubrise_outbox`, nom historique). Rien n'est
+   envoyé au FDM.
 2. Acceptation par un employé (`do_accept_webshop_order`) : réservation
    `pending` → `signing`, écriture des lignes dans le journal
    `order_entries`, puis :
@@ -584,11 +588,14 @@ celles signées depuis deux jours.
    - commande à payer : `signOrder` (P) avec le même `costCenter`.
 3. Dans la transaction qui archive l'événement (`fiscal_events`) :
    `webshop_orders.fiscal_state` = `signed_n` ou `signed_p`,
-   `orders.is_fiscal = 1`, statut `accepted` mis en file pour HubRise.
+   `orders.is_fiscal = 1`, statut `accepted` mis en file pour pili-api.
 4. Commande à payer, à la remise : `signSale` (N) avec le même
    `costCenter`, paiement encaissé à la caisse ; statut `completed`.
-5. `pos_hubrise::outbox::run_loop` envoie les statuts en file, dans
-   l'ordre par commande, avec nouvelles tentatives.
+5. `pos_pili_api::outbox::run_loop` envoie les statuts en file à
+   pili-api (`PATCH /orders/{id}`), dans l'ordre par commande, avec
+   nouvelles tentatives, puis les produits épuisés (`PUT /inventory`).
+   Un refus est envoyé avec son motif (`out_of_stock`, `too_busy`,
+   `closed` ou aucun) ; rien n'est signé.
 
 Si le FDM échoue à l'étape 2, la commande revient à `pending` et rien
 n'est mis en file.

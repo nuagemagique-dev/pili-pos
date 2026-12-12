@@ -204,7 +204,7 @@ Aucun accès à distance n'est implémenté ni autorisé
 | Empreinte du badge d'un employé (HMAC-SHA256, jamais le numéro du badge), historique des liens et retraits, journal des passages (heure, INSZ, résultat) ; option désactivée par défaut | Employé | Art. 6.1.f - Intérêt légitime de l'employeur (enregistrer la présence, art. 1, 9° et art. 9 de l'AM du 29 avril 2024, et sécuriser l'accès à la caisse) | `staff_badges.badge_hash`, `badge_log`, `badge_scans` ; la clé n'est pas dans la base (`badge.key`) |
 | TVA client B2B | Client professionnel | Art. 6.1.c - Obligation légale facturation | `peppol_deliveries.customer_endpoint_id`, payload UBL |
 | Nom et adresse client B2B | Client professionnel | Idem | Payload UBL stocké dans `peppol_deliveries.ubl_xml` |
-| Nom, téléphone et adresse de livraison du client d'une commande en ligne (HubRise, activé par installation, coupé par défaut) | Client B2C | Art. 6.1.b - Exécution de la commande passée par le client auprès du webshop ou de la plateforme | `orders.raw_hubrise_json`, `hubrise_events.payload_json` (JSON reçu de HubRise) ; bon client non fiscal imprimé |
+| Nom, téléphone et adresse de livraison du client d'une commande en ligne (reçue de pili-api, activé par installation, coupé par défaut) | Client B2C | Art. 6.1.b - Exécution de la commande passée par le client auprès du webshop ou de la plateforme | `orders.raw_hubrise_json` (nom historique), `pili_api_failed_orders.raw_json` (commande illisible) ; bon client non fiscal imprimé |
 | Adresse e-mail (ticket numérique, §III.H) | Client B2C | Art. 6.1.a - Consentement/demande explicite du client à la caisse (le support "E-mail" n'est jamais activé par défaut ; l'opérateur ne le choisit qu'à la demande du client) | `ticket_deliveries.recipient` (en clair, 72 h max) puis `recipient_hint` (masqué, indéfiniment) |
 | Identifiants d'opérateur pseudonymisés de la copie statistique de l'export nocturne (facultatif, §6.5) | Employé | Art. 6.1.f - Intérêt légitime du responsable de traitement (suivi de l'activité de son établissement), avec minimisation : aucun nom ni INSZ | `stats-<identifiant>.sqlite`, colonne `user_ref` (fichier local `exports`, puis récepteur du propriétaire) |
 | Copie complète de `pos.db` de l'export nocturne (facultatif, §6.5) | Employé, client B2C | Mêmes bases légales que les données d'origine ; la copie n'est qu'une sauvegarde | `pos-<identifiant>.db.age`, chiffrée pour le responsable de traitement |
@@ -212,7 +212,7 @@ Aucun accès à distance n'est implémenté ni autorisé
 Les **données client B2C** traitées sont : l'adresse e-mail du ticket
 numérique, sur demande explicite et ponctuelle du client à la caisse ;
 et, seulement quand les commandes en ligne sont activées, le nom, le
-téléphone et l'adresse de livraison que HubRise transmet avec la commande
+téléphone et l'adresse de livraison que pili-api transmet avec la commande
 (`COMMANDES_EN_LIGNE_FR.md` §3 bis). Pas de programme de fidélité, pas
 de tracking, pas de WiFi guest, pas de base clients.
 
@@ -272,7 +272,7 @@ caisse (Serveurs et Apprentis ; un Gérant garde son PIN). Garanties :
   pas casser la FK depuis `fiscal_events`).
 - **Badge** (`staff_badges`, `badge_log`, `badge_scans`) : conservés avec les données de présence de l'employé. Le retrait du badge ou la désactivation de l'employé met fin à l'accès sans effacer la ligne (ajout seul, pour l'audit) ; l'empreinte est inutilisable sans la clé du terminal, qui n'est jamais exportée ni sauvegardée.
 - **Données client d'une commande en ligne** : conservées avec la
-  commande (`orders.raw_hubrise_json`, `hubrise_events.payload_json`) ;
+  commande (`orders.raw_hubrise_json`, `pili_api_failed_orders.raw_json`) ;
   aucune purge automatique n'est implémentée à ce jour.
 - **Export nocturne** (facultatif) : copies locales conservées
   `keep_days` jours (14 par défaut, 365 au plus) puis supprimées
@@ -315,13 +315,15 @@ configurée et pour un client belge) reçoit le document de la facture
 montants) pour le remettre au destinataire sur le réseau Peppol
 (`FACTURATION_PEPPOL_FR.md`, `DECISION_PEPPOL_AP_FR.md`).
 
-**HubRise** (concentrateur de commandes en ligne ; connexion HTTPS
-sortante vers `api.hubrise.com`, seulement quand `hubrise_enabled` est
-activé) est la source des données client des commandes en ligne (§6.1) et
-leur intermédiaire technique entre le webshop ou la plateforme de
-livraison et la caisse. La caisse lui renvoie les statuts de commande et
-les ventes (lignes, totaux, paiements), sans données de client
-(`COMMANDES_EN_LIGNE_FR.md` §3 bis).
+**pili-api** (le serveur Pili de l'éditeur ; connexion HTTPS sortante
+vers l'adresse `pili_api.url`, seulement quand `online_orders_enabled`
+est activé et la section `pili_api` configurée) est la seule source des
+données client des commandes en ligne pour la caisse (§6.1). Il reçoit
+lui-même les commandes du webshop et des plateformes de livraison par
+HubRise ; la caisse ne parle ni à HubRise ni aux plateformes. La caisse
+lui renvoie les statuts des commandes en ligne, les produits épuisés
+et, à la demande d'un Gérant, sa carte ; ni vente de la caisse ni
+donnée de client (`COMMANDES_EN_LIGNE_FR.md` §3 bis).
 
 **Scaleway** (SAS de droit français, hébergement/traitement dans la
 région `fr-par`, Union européenne) est le sous-traitant de l'envoi du
