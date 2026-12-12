@@ -307,7 +307,7 @@ fn switch_changes_convert_with_and_without_an_author() {
 
     // A whole answer, hand-built.
     let answer = EngineIntegrations {
-        online_orders_enabled: true,
+        hubrise_enabled: true,
         online_orders_open: 3,
         hubrise_log: vec![by_admin, by_config],
     };

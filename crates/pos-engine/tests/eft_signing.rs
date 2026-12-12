@@ -577,14 +577,14 @@ mod meal_voucher {
 #[cfg(feature = "hubrise")]
 mod webshop {
     use super::*;
-    use common::hubrise::{HubriseMock, connected_app, poller};
+    use common::pili_api::{PiliApiMock, connected_app, poller};
     use pos_engine::commands::webshop::{do_accept_webshop_order, do_handover_webshop_order};
-    use pos_hubrise::poller::{poll_once, start};
+    use pos_pili_api::poller::poll_once;
 
     struct World {
         app: TestApp,
         _db: tempfile::TempDir,
-        mock: HubriseMock,
+        mock: PiliApiMock,
         script: Arc<Script>,
     }
 
@@ -592,7 +592,6 @@ mod webshop {
         let (mut app, db, mock) = connected_app().await;
         app.use_admission_mock().await;
         let script = app.link_terminal();
-        start(&poller(&app)).await.unwrap();
         app.login_as(MANAGER, pos_core::user::UserRole::Cashier);
         World {
             app,
@@ -655,58 +654,6 @@ mod webshop {
         assert_eq!(request["financials"][0]["type"], "CARD_DEBIT");
         assert_eq!(request["financials"][0]["inputMethod"], "AUTOMATIC");
         assert_eq!(request["financials"][0]["provider"], "Bancontact");
-    }
-
-    #[tokio::test]
-    async fn the_hubrise_echo_names_a_terminal_meal_voucher_part_meal_voucher() {
-        let w = world().await;
-        let order = w.app.order_of(1000);
-        let id = {
-            w.script
-                .on_pay(Ok(approval(600, "Edenred", CardType::Unknown)));
-            do_eft_pay(&w.app.state, order, 600).await.unwrap().id
-        };
-        let sale = do_checkout_split(
-            &w.app.state,
-            order,
-            &[PaymentPart::terminal(600, id), PaymentPart::cash()],
-            None,
-        )
-        .await
-        .unwrap();
-        assert!(sale.success, "{:?}", sale.error);
-        let body: String = w
-            .app
-            .state
-            .db
-            .lock()
-            .unwrap()
-            .query_row(
-                "SELECT body_json FROM hubrise_outbox WHERE kind = 'create_order'",
-                [],
-                |r| r.get(0),
-            )
-            .expect("the till sale is queued for HubRise");
-        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
-        let payments: Vec<(String, String)> = body["payments"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|p| {
-                (
-                    p["name"].as_str().unwrap().to_string(),
-                    p["amount"].as_str().unwrap().to_string(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            payments,
-            [
-                ("Meal voucher".to_string(), "6.00 EUR".to_string()),
-                ("Cash".to_string(), "4.00 EUR".to_string()),
-            ],
-            "{body}"
-        );
     }
 
     #[tokio::test]

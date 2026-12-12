@@ -151,7 +151,7 @@ pub fn to_order(o: &ExternalOrder) -> serde_json::Result<Order> {
         "status": status(o.status),
         "service_type": o.service_type,
         "created_at": o.created_at,
-        "channel": o.source.channel(),
+        "channel": o.source.label(),
         "connection_name": o.source.label(),
         "expected_time": o.expected_time,
         "asap": o.asap,
@@ -204,7 +204,7 @@ mod tests {
         let o = to_order(&sample()).unwrap();
         assert_eq!(o.id, "ord_9f2");
         assert_eq!(o.status, OrderStatus::New);
-        assert_eq!(o.channel.as_deref(), Some("deliveroo"));
+        assert_eq!(o.channel.as_deref(), Some("Deliveroo"));
         assert_eq!(o.ref_.as_deref(), Some("#4821"));
         assert_eq!(o.items[0].sku_ref.as_deref(), Some("p-12"));
         assert_eq!(parse_cents(&o.items[0].price).unwrap(), 650);
@@ -282,6 +282,6 @@ mod tests {
         let mut v = serde_json::to_value(sample()).unwrap();
         v["source"] = json!("glovo");
         let e: ExternalOrder = serde_json::from_value(v).unwrap();
-        assert_eq!(to_order(&e).unwrap().channel.as_deref(), Some("other"));
+        assert_eq!(to_order(&e).unwrap().channel.as_deref(), Some("Other"));
     }
 }

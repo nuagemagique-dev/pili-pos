@@ -95,7 +95,7 @@ impl TestApp {
     }
 
     /// A `TestApp` whose UI and poller connections share one database
-    /// file, as in production: what the `HubRise` poller writes, the
+    /// file, as in production: what the order pull writes, the
     /// commands read. The file lives until the returned guard drops.
     pub async fn with_shared_db() -> (Self, tempfile::TempDir) {
         let dir = tempfile::tempdir().expect("tempdir");

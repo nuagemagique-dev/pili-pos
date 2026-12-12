@@ -1,4 +1,4 @@
-//! The `HubRise` and webshop facade (engine modules hubrise, webshop): 19 cert commands as async
+//! The online orders facade (engine modules hubrise, webshop): 13 cert commands as async
 //! methods of [`PosEngine`].
 //!
 //! Each method mirrors its Tauri wrapper (`src-tauri/src/ipc/{hubrise,webshop}.rs`): the same
@@ -10,9 +10,9 @@
 //! a command by its wrapper. Inputs go through `convert::inp`, outputs
 //! through `convert::out`; `hubrise_set_channel` answers an `i64` (the engine's `usize`).
 //!
-//! The `HubRise` commands refuse with the `hubrise_*` and `webshop_*` codes: `hubrise_disabled`
-//! while the integration is switched off, `hubrise_not_connected` without a connection,
-//! `hubrise_not_configured` for a release build without the `hubrise` section of `pos.json`.
+//! The online order commands refuse with the `hubrise_*` and `webshop_*` codes: `hubrise_disabled`
+//! while the integration is switched off, `hubrise_not_configured` without the `pili_api` section
+//! of `pos.json`, `hubrise_not_connected` when pili-api refuses the token.
 
 use pos_engine::commands::delivery::TicketDeliveryRequest as EngineDeliveryRequest;
 use pos_fiscal::payment::PaymentPart as EnginePaymentPart;
@@ -22,9 +22,8 @@ use crate::core::PosEngine;
 use crate::error::PosError;
 use crate::records::common::CheckoutResult;
 use crate::records::hubrise::{
-    AcceptRequest, AcceptResult, Adoption, ApplyOutcome, AuthorizeLink, Channel, HandoverRequest,
-    HubriseConnectionInfo, HubriseStatus, PatchStatusRequest, RefundRequest,
-    SetConfirmedTimeRequest, WebshopOrderSummary, count,
+    AcceptRequest, AcceptResult, Channel, HandoverRequest, OnlineOrdersStatus, PatchStatusRequest,
+    RefundRequest, SetConfirmedTimeRequest, WebshopOrderSummary, count,
 };
 
 // The closures name the engine function at the call, which `check_command_parity.py` looks for.
@@ -34,43 +33,6 @@ use crate::records::hubrise::{
 )]
 #[uniffi::export]
 impl PosEngine {
-    /// The current `HubRise` connection, if any.
-    pub async fn hubrise_get_connection_status(&self) -> Result<HubriseConnectionInfo, PosError> {
-        let info = self
-            .blocking(|state| {
-                pos_engine::commands::hubrise::do_hubrise_get_connection_status(state)
-            })
-            .await?;
-        convert::out(&info)
-    }
-
-    /// The `HubRise` page where the installer grants access, as a link and a QR code.
-    pub async fn hubrise_start_oauth_flow(&self) -> Result<AuthorizeLink, PosError> {
-        let link = self
-            .blocking(|state| pos_engine::commands::hubrise::do_hubrise_start_oauth_flow(state))
-            .await?;
-        convert::out(&link)
-    }
-
-    /// Exchange the code `HubRise` showed for this location's token and start the integration.
-    pub async fn hubrise_complete_oauth(
-        &self,
-        code: String,
-    ) -> Result<HubriseConnectionInfo, PosError> {
-        let info = self
-            .spawn(move |engine| async move {
-                pos_engine::commands::hubrise::do_hubrise_complete_oauth(&engine, &code).await
-            })
-            .await?;
-        convert::out(&info)
-    }
-
-    /// Forget the `HubRise` connection (the menu stays as last synced).
-    pub async fn hubrise_disconnect(&self) -> Result<(), PosError> {
-        self.blocking(|state| pos_engine::commands::hubrise::do_hubrise_disconnect(state))
-            .await
-    }
-
     /// The online orders kept locally, newest first.
     pub async fn hubrise_list_webshop_orders(&self) -> Result<Vec<WebshopOrderSummary>, PosError> {
         let orders = self
@@ -111,45 +73,22 @@ impl PosEngine {
         .await
     }
 
-    /// What the status lights and the settings panel show.
-    pub async fn hubrise_status(&self) -> Result<HubriseStatus, PosError> {
+    /// The online orders link: pili-api health, queue, failed and late orders.
+    pub async fn online_orders_status(&self) -> Result<OnlineOrdersStatus, PosError> {
         let status = self
-            .blocking(|state| pos_engine::commands::hubrise::do_hubrise_status(state))
+            .blocking(|state| pos_engine::commands::hubrise::do_online_orders_status(state))
             .await?;
         convert::out(&status)
     }
 
-    /// Fetch and apply the `HubRise` catalog now; `None` when nothing was applied.
-    pub async fn hubrise_sync_catalog(&self) -> Result<Option<ApplyOutcome>, PosError> {
-        let outcome =
-            self.spawn(|engine| async move {
-                pos_engine::commands::hubrise::do_sync_catalog(&engine).await
+    /// Pull the online orders from pili-api now; answers how many orders the pass read.
+    pub async fn pull_online_orders(&self) -> Result<i64, PosError> {
+        let read = self
+            .spawn(|engine| async move {
+                pos_engine::commands::hubrise::do_pull_online_orders(&engine).await
             })
             .await?;
-        convert::out(&outcome)
-    }
-
-    /// The local products that can keep their id when `HubRise` takes over the menu.
-    pub async fn hubrise_adoption_preview(&self) -> Result<Vec<Adoption>, PosError> {
-        let preview = self
-            .blocking(|state| pos_engine::commands::hubrise::do_adoption_preview(state))
-            .await?;
-        convert::out(&preview)
-    }
-
-    /// The manager confirms the take-over: the chosen products keep their id and the menu mirrors
-    /// `HubRise`.
-    pub async fn hubrise_adopt_catalog(
-        &self,
-        adoptions: Vec<Adoption>,
-    ) -> Result<ApplyOutcome, PosError> {
-        let adoptions: Vec<pos_catalog::Adoption> = convert::inp(&adoptions)?;
-        let outcome = self
-            .blocking(move |state| {
-                pos_engine::commands::hubrise::do_adopt_catalog(state, &adoptions)
-            })
-            .await?;
-        convert::out(&outcome)
+        count(read)
     }
 
     /// How each `HubRise` channel is signed.
@@ -208,10 +147,18 @@ impl PosEngine {
         convert::out(&result)
     }
 
-    /// Reject an online order (never signed).
-    pub async fn webshop_reject_order(&self, order_id: i64) -> Result<(), PosError> {
+    /// Reject an online order (never signed), with the reason staff gave, if any.
+    pub async fn webshop_reject_order(
+        &self,
+        order_id: i64,
+        reason: Option<String>,
+    ) -> Result<(), PosError> {
         self.blocking(move |state| {
-            pos_engine::commands::webshop::do_reject_webshop_order(state, order_id)
+            pos_engine::commands::webshop::do_reject_webshop_order(
+                state,
+                order_id,
+                reason.as_deref(),
+            )
         })
         .await
     }

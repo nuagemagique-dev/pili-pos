@@ -28,18 +28,7 @@ pub enum Source {
 }
 
 impl Source {
-    /// The channel the POS's channel table knows it by.
-    pub fn channel(self) -> &'static str {
-        match self {
-            Self::TakeawayCom => "takeaway.com",
-            Self::Deliveroo => "deliveroo",
-            Self::UberEats => "uber eats",
-            Self::Webshop => "webshop",
-            Self::Other => "other",
-        }
-    }
-
-    /// Shown to staff.
+    /// Shown to staff, and the channel (lower-cased) of the POS channel table.
     pub fn label(self) -> &'static str {
         match self {
             Self::TakeawayCom => "Takeaway.com",

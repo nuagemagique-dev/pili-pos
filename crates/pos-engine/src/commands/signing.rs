@@ -235,8 +235,6 @@ pub(crate) enum PendingContext {
         ticket: TicketDraft,
         bar_slip: Option<BarSlip>,
         webshop_order_id: Option<i64>,
-        /// The till sale echoed to `HubRise`.
-        hubrise_echo: Option<String>,
         /// The card payments the linked terminal took that this sale
         /// settles (`eft_payments.id`): marked used with the sale, in
         /// its archive transaction, also when the answer comes late.
@@ -631,7 +629,6 @@ fn apply(
             payments,
             delivery,
             ticket,
-            hubrise_echo,
             eft_payment_ids,
             gift_vouchers_issued,
             gift_voucher_redemptions,
@@ -656,15 +653,6 @@ fn apply(
             let ticket = FiscalTicket::from_draft(ticket, &results[0], identity);
             let delivery_id =
                 delivery::enqueue_in_tx(tx, event_ids[0], &delivery.resolved(), Some(&ticket))?;
-            #[cfg(feature = "hubrise")]
-            if let Some(body) = hubrise_echo
-                && let Err(e) = pos_hubrise::outbox::enqueue(tx, *order_id, body)
-            {
-                // Non-fatal: the sale stands, it only misses the echo.
-                tracing::warn!(%e, "outbox enqueue failed (non-fatal)");
-            }
-            #[cfg(not(feature = "hubrise"))]
-            let _ = hubrise_echo;
             Ok((Some(ticket), delivery_id))
         }
         PendingContext::Refund {

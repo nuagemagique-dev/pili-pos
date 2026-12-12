@@ -88,6 +88,32 @@ pub fn event_for_outcome(outcome: DispatchOutcome, event: CallbackEvent) -> Opti
     }
 }
 
+/// The event a pili-api order pull stands for: a new order (one got
+/// its acknowledgement queued) or changed ones. The UI only reloads the
+/// list, so the payload names the kind of change and nothing else.
+#[cfg(feature = "hubrise")]
+pub fn event_for_pull(report: pos_pili_api::poller::PollReport) -> EngineEvent {
+    let event = CallbackEvent {
+        id: "pili-api".to_string(),
+        resource_type: "order".to_string(),
+        event_type: if report.acknowledged > 0 {
+            "create"
+        } else {
+            "update"
+        }
+        .to_string(),
+        created_at: chrono::Utc::now().to_rfc3339(),
+        previous_state: None,
+        new_state: None,
+        extra: serde_json::Map::new(),
+    };
+    if report.acknowledged > 0 {
+        EngineEvent::WebshopOrderReceived(event)
+    } else {
+        EngineEvent::WebshopOrderUpdated(event)
+    }
+}
+
 /// Where the engine sends its events. Called from the background tasks
 /// and from the FDM client, so it must not block.
 pub trait EventSink: Send + Sync {

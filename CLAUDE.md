@@ -205,7 +205,7 @@ pili-pos/
 │   ├── src/
 │   │   ├── main.rs             # Tauri entry point: CLI, logging, window, health check, EngineConfig
 │   │   ├── lib.rs              # Library facade (cli, events, ipc, paths)
-│   │   ├── ipc/                # Tauri command wrappers (one call into pos-engine each, 164 in all, every one in every build)
+│   │   ├── ipc/                # Tauri command wrappers (one call into pos-engine each, 158 in all, every one in every build)
 │   │   ├── events.rs           # TauriEventSink (engine events to the webview)
 │   │   ├── cli.rs              # --version, --init-db, --check-config
 │   │   └── paths.rs            # Linux install paths
@@ -687,11 +687,6 @@ python3 scripts/android/check_ipc_wrappers.py --map
 
 # Live FDM (module2 simulator, by hand only, never in CI; reads .env.live)
 scripts/live_fdm.sh
-
-# Live HubRise (test location "Liège TEST" only, by hand, never in CI; free plan = 5 orders/month)
-scripts/live_hubrise_login.sh            # once: authorize URL, then `... CODE` stores target/live-hubrise/token.json
-scripts/live_hubrise.sh <test name>      # see crates/pos-engine/tests/live_hubrise.rs; recordings feed crates/pos-hubrise-mock/fixtures/hubrise
-scripts/live_combined.sh <test name>     # live HubRise + live module2 FDM together (crates/pos-engine/tests/live_combined.rs); PILI_LIVE_HUBRISE_REUSE_ORDER=<id> retakes an order a cut-short run placed
 
 # Online orders end to end, offline: the real cert binary vs the HubRise, FDM and printer mocks over WebDriver (Linux container)
 scripts/e2e_hubrise.sh                   # ui/e2e/real-binary/hubrise.test.mjs; logs and the app's database in target/e2e-hubrise/logs/

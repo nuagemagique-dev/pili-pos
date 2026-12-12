@@ -533,9 +533,23 @@ pub async fn do_handover_webshop_order(
     }
 }
 
-/// Refuse an order not yet accepted: voided here, `rejected` for
-/// `HubRise`, nothing signed.
-pub fn do_reject_webshop_order(state: &AppState, order_id: i64) -> Result<(), String> {
+/// Longest reason sent with a rejection (contract v1).
+const REJECT_REASON_MAX: usize = 200;
+
+/// The reason staff gave, trimmed and cut to [`REJECT_REASON_MAX`]
+/// characters; `None` when blank.
+fn reject_reason(reason: Option<&str>) -> Option<String> {
+    let reason = reason?.trim();
+    (!reason.is_empty()).then(|| reason.chars().take(REJECT_REASON_MAX).collect())
+}
+
+/// Refuse an order not yet accepted: voided here, `rejected` (with the
+/// reason staff gave, if any) for pili-api, nothing signed.
+pub fn do_reject_webshop_order(
+    state: &AppState,
+    order_id: i64,
+    reason: Option<&str>,
+) -> Result<(), String> {
     crate::commands::integrations::require_hubrise(state)?;
     access::operator(state, Access::Cashier)?;
     let ws = load(state, order_id)?;
@@ -563,7 +577,10 @@ pub fn do_reject_webshop_order(state: &AppState, order_id: i64) -> Result<(), St
         &tx,
         order_id,
         &ws.hubrise_order_id,
-        &json!({ "status": "rejected" }),
+        &match reject_reason(reason) {
+            Some(reason) => json!({ "status": "rejected", "reason": reason }),
+            None => json!({ "status": "rejected" }),
+        },
     )
     .map_err(errors::internal)?;
     tx.commit().map_err(errors::internal)?;

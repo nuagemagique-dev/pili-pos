@@ -1,4 +1,4 @@
-//! The installation's `HubRise` switch. Off: nothing reaches `HubRise` and
+//! The installation's online orders switch. Off: nothing reaches pili-api and
 //! no new online order is taken, but an order already signed is always
 //! settled. Admins switch it; every change is logged; off waits until
 //! the online orders are settled.
@@ -12,19 +12,19 @@
 use pos_engine_testkit as common;
 
 use common::TestApp;
-use common::hubrise::{connected_app, drain_outbox, poller};
+use common::pili_api::{connected_app, drain_outbox, poller};
 use pos_core::user::UserRole;
 use pos_engine::commands::checkout::PaymentPart;
 use pos_engine::commands::errors;
-use pos_engine::commands::hubrise::{do_hubrise_disconnect, do_hubrise_get_connection_status};
+use pos_engine::commands::hubrise::{do_online_orders_status, do_pull_online_orders};
 use pos_engine::commands::integrations::{do_get_integrations, do_set_hubrise_enabled};
 use pos_engine::commands::webshop::{do_accept_webshop_order, do_handover_webshop_order};
-use pos_hubrise::poller::{poll_once, start};
+use pos_pili_api::poller::poll_once;
 
 const CASHIER: &str = "12345678958";
 const MANAGER: &str = "85073003328";
 
-async fn app() -> (TestApp, tempfile::TempDir, common::hubrise::HubriseMock) {
+async fn app() -> (TestApp, tempfile::TempDir, common::pili_api::PiliApiMock) {
     let (app, db, mock) = connected_app().await;
     app.use_admission_mock().await;
     app.login_as(CASHIER, UserRole::Cashier);
@@ -87,14 +87,12 @@ async fn till_sale(app: &TestApp) -> pos_engine::commands::checkout::CheckoutRes
 }
 
 #[tokio::test]
-async fn off_nothing_reaches_hubrise() {
+async fn off_nothing_reaches_pili_api() {
     let (app, _db, mock) = app().await;
     app.state.hubrise_switch.set(false);
     mock.inject("deliveroo_prepaid");
-    start(&poller(&app)).await.unwrap();
     poll_once(&poller(&app)).await.unwrap();
-    assert!(mock.requests("GET", "/").is_empty(), "no call at all");
-    assert!(mock.requests("POST", "/").is_empty());
+    assert!(mock.inner().requests.is_empty(), "no call at all");
     let known: i64 = app
         .state
         .db
@@ -109,7 +107,7 @@ async fn off_nothing_reaches_hubrise() {
 async fn off_no_new_order_is_accepted_and_no_till_sale_is_sent() {
     let (app, _db, mock) = app().await;
     let hr = mock.inject("deliveroo_prepaid");
-    start(&poller(&app)).await.unwrap();
+    poll_once(&poller(&app)).await.unwrap();
     let id = order_id(&app, hr["id"].as_str().unwrap());
     app.state.hubrise_switch.set(false);
     let refused = do_accept_webshop_order(&app.state, id, None)
@@ -118,7 +116,7 @@ async fn off_no_new_order_is_accepted_and_no_till_sale_is_sent() {
     assert_eq!(refused, errors::hubrise::DISABLED);
     assert!(app.fiscal_events().is_empty());
 
-    // A till sale is not echoed to HubRise either.
+    // A till sale is never sent either.
     let sale = till_sale(&app).await;
     assert!(sale.success, "{:?}", sale.error);
     let queued: i64 = app
@@ -139,7 +137,7 @@ async fn off_no_new_order_is_accepted_and_no_till_sale_is_sent() {
 async fn an_order_already_signed_is_settled_with_the_switch_off() {
     let (app, _db, mock) = app().await;
     let hr = mock.inject("webshop_cash_collection");
-    start(&poller(&app)).await.unwrap();
+    poll_once(&poller(&app)).await.unwrap();
     let id = order_id(&app, hr["id"].as_str().unwrap());
     let p = do_accept_webshop_order(&app.state, id, None).await.unwrap();
     assert_eq!(p.fiscal_state, "signed_p");
@@ -156,7 +154,7 @@ async fn an_order_already_signed_is_settled_with_the_switch_off() {
         .map(|e| e.event_type)
         .collect();
     assert_eq!(labels, vec!["P", "N"]);
-    // HubRise hears of it once switched on again.
+    // pili-api hears of it once switched on again.
     drain_outbox(&app).await;
 }
 
@@ -201,7 +199,7 @@ async fn admins_switch_it_and_every_change_is_logged() {
 async fn off_waits_until_the_online_orders_are_settled() {
     let (app, _db, mock) = app().await;
     let hr = mock.inject("deliveroo_prepaid");
-    start(&poller(&app)).await.unwrap();
+    poll_once(&poller(&app)).await.unwrap();
     let id = order_id(&app, hr["id"].as_str().unwrap());
     app.login_as(MANAGER, UserRole::Admin);
     {
@@ -234,43 +232,48 @@ async fn off_waits_until_the_online_orders_are_settled() {
 }
 
 #[tokio::test]
-async fn disconnecting_needs_an_admin_and_settled_online_orders() {
+async fn without_the_pili_api_section_nothing_is_pulled_nor_queued() {
     let (app, _db, mock) = app().await;
     let hr = mock.inject("deliveroo_prepaid");
-    start(&poller(&app)).await.unwrap();
-    let id = order_id(&app, hr["id"].as_str().unwrap());
+    poll_once(&poller(&app)).await.unwrap();
+    app.state.config.lock().unwrap().pili_api = None;
+    mock.inner().requests.clear();
 
-    // A cashier cannot forget the connection, nor can a locked till.
     assert_eq!(
-        do_hubrise_disconnect(&app.state).unwrap_err(),
-        errors::FORBIDDEN
+        do_pull_online_orders(&app.state).await.unwrap_err(),
+        errors::hubrise::NOT_CONFIGURED
     );
+    poll_once(&poller(&app)).await.unwrap();
+    assert!(mock.inner().requests.is_empty(), "no call at all");
+    let status = do_online_orders_status(&app.state).unwrap();
+    assert!(!status.configured);
+    // Staff cannot queue a status change that could never leave.
+    assert_eq!(
+        pos_engine::commands::hubrise::do_patch_order_status(
+            &app.state,
+            hr["id"].as_str().unwrap(),
+            "in_preparation"
+        )
+        .unwrap_err(),
+        errors::hubrise::NOT_CONFIGURED
+    );
+}
+
+#[tokio::test]
+async fn pulling_now_needs_staff_and_reads_the_waiting_orders() {
+    let (app, _db, mock) = app().await;
+    mock.inject("deliveroo_prepaid");
+    mock.inject("ubereats_prepaid");
     *app.state.session.lock().unwrap() = None;
     assert_eq!(
-        do_hubrise_disconnect(&app.state).unwrap_err(),
+        do_pull_online_orders(&app.state).await.unwrap_err(),
         errors::NOT_LOGGED_IN
     );
-
-    // An admin waits until the online order is settled.
-    app.login_as(MANAGER, UserRole::Admin);
-    let refused = do_hubrise_disconnect(&app.state).unwrap_err();
-    assert!(
-        refused.starts_with(errors::hubrise::ONLINE_ORDERS_OPEN),
-        "{refused}"
-    );
-    assert!(
-        do_hubrise_get_connection_status(&app.state)
-            .unwrap()
-            .connected
-    );
-
     app.login_as(CASHIER, UserRole::Cashier);
-    do_accept_webshop_order(&app.state, id, None).await.unwrap();
-    app.login_as(MANAGER, UserRole::Admin);
-    do_hubrise_disconnect(&app.state).unwrap();
-    assert!(
-        !do_hubrise_get_connection_status(&app.state)
-            .unwrap()
-            .connected
-    );
+    assert_eq!(do_pull_online_orders(&app.state).await.unwrap(), 2);
+    assert_eq!(do_pull_online_orders(&app.state).await.unwrap(), 0);
+    let status = do_online_orders_status(&app.state).unwrap();
+    assert!(status.configured && !status.auth_error);
+    assert_eq!(status.sync.order_seq, 2);
+    assert!(status.sync.last_ok_at.is_some());
 }

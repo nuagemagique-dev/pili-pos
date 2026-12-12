@@ -76,13 +76,17 @@ Leaves the POS (moves to pili-api):
   confirmed time alone after acceptance).
 - `status`: `received`, `accepted`, `rejected`, `in_preparation`,
   `awaiting_collection`, `in_delivery`, `completed`.
-- `reason` with `rejected` (free text, at most 200 characters).
+- `reason` with `rejected` (free text, at most 200 characters, only
+  when staff typed one).
 - `idempotency_key` is `pili-pos-<outbox row id>`, the same on every
   retry: pili-api does it once.
 - 200: done. 409: cancelled upstream, the POS parks the change and pulls
   again. 422: refused for good (parked with the reason).
 - The webshop of pili-api itself follows the status the POS pushes
   (customer e-mails).
+- A change the POS pushed does not need to come back in the feed. If it
+  does, its `status` must already be the one the POS pushed (the POS
+  stores the feed's status as it comes).
 
 ## 3. Export the catalog (manual)
 
@@ -112,13 +116,23 @@ Leaves the POS (moves to pili-api):
   `item_key: null`.
 - 202 `{"catalog_version":"...", "issues":[{"key":"...","message":"..."}]}`.
 
-## 4. Push sold-out (optional, same as today's inventory push)
+## 4. Push sold-out
 
-`PUT /inventory`
+`PUT /inventory`, one product per request, sent by the same worker as the
+statuses when a cashier sets or clears "Épuisé" (only for a product that
+has a key, that is, one that was exported or came with a key).
 
 ```json
-{ "items": [{"key":"p-12","available":false}], "options": [{"key":"o-3","available":true}] }
+{ "items": [{ "key": "pos-i12", "available": false, "until": "2026-12-13T04:00:00+01:00" }] }
 ```
+
+- `available: false` with `until`: sold out for the business day (the
+  end of the day the Z closes). Without `until`: sold out until a
+  cashier puts it back. `available: true`: on sale again.
+- The body is the product's state at send time: several changes made
+  offline end as one request.
+- 2xx done; 400, 403, 404, 413, 422 parked with the reason; 401 marks the
+  token; anything else retried with backoff.
 
 ## ExternalOrder v1
 

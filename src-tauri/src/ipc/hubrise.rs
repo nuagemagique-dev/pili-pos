@@ -1,36 +1,10 @@
 use tauri::State;
 
 use pos_engine::commands::hubrise::{
-    AuthorizeLink, HubriseConnectionInfo, HubriseStatus, PatchStatusRequest,
-    SetConfirmedTimeRequest, WebshopOrderSummary,
+    OnlineOrdersStatus, PatchStatusRequest, SetConfirmedTimeRequest, WebshopOrderSummary,
 };
 
 use super::Managed;
-
-#[tauri::command(async)]
-pub fn hubrise_get_connection_status(
-    state: State<'_, Managed>,
-) -> Result<HubriseConnectionInfo, String> {
-    pos_engine::commands::hubrise::do_hubrise_get_connection_status(state.inner())
-}
-
-#[tauri::command(async)]
-pub fn hubrise_start_oauth_flow(state: State<'_, Managed>) -> Result<AuthorizeLink, String> {
-    pos_engine::commands::hubrise::do_hubrise_start_oauth_flow(state.inner())
-}
-
-#[tauri::command]
-pub async fn hubrise_complete_oauth(
-    state: State<'_, Managed>,
-    code: String,
-) -> Result<HubriseConnectionInfo, String> {
-    pos_engine::commands::hubrise::do_hubrise_complete_oauth(state.inner(), &code).await
-}
-
-#[tauri::command(async)]
-pub fn hubrise_disconnect(state: State<'_, Managed>) -> Result<(), String> {
-    pos_engine::commands::hubrise::do_hubrise_disconnect(state.inner())
-}
 
 #[tauri::command(async)]
 pub fn hubrise_list_webshop_orders(
@@ -64,38 +38,16 @@ pub async fn hubrise_set_confirmed_time(
     )
 }
 
+/// The online orders link: pili-api health, queue, failed and late orders.
 #[tauri::command(async)]
-pub fn hubrise_status(state: State<'_, Managed>) -> Result<HubriseStatus, String> {
-    pos_engine::commands::hubrise::do_hubrise_status(state.inner())
+pub fn online_orders_status(state: State<'_, Managed>) -> Result<OnlineOrdersStatus, String> {
+    pos_engine::commands::hubrise::do_online_orders_status(state.inner())
 }
 
-/// Fetch and apply the HubRise catalog now (Settings, "Resynchroniser").
+/// Pull the online orders from pili-api now.
 #[tauri::command]
-pub async fn hubrise_sync_catalog(
-    state: State<'_, Managed>,
-) -> Result<Option<pos_catalog::ApplyOutcome>, String> {
-    pos_engine::commands::hubrise::do_sync_catalog(state.inner()).await
-}
-
-/// The local products that can keep their id when HubRise takes over
-/// the menu (same French name and price as a catalog product).
-#[tauri::command(async)]
-pub fn hubrise_adoption_preview(
-    state: State<'_, Managed>,
-) -> Result<Vec<pos_catalog::Adoption>, String> {
-    pos_engine::commands::hubrise::do_adoption_preview(state.inner())
-}
-
-/// The manager confirms the take-over: the chosen products keep their
-/// id, every other hand-entered product is deactivated, and the menu
-/// mirrors HubRise. Refused while a POS order is open, since its
-/// products could vanish from the menu.
-#[tauri::command(async)]
-pub fn hubrise_adopt_catalog(
-    state: State<'_, Managed>,
-    adoptions: Vec<pos_catalog::Adoption>,
-) -> Result<pos_catalog::ApplyOutcome, String> {
-    pos_engine::commands::hubrise::do_adopt_catalog(state.inner(), &adoptions)
+pub async fn pull_online_orders(state: State<'_, Managed>) -> Result<usize, String> {
+    pos_engine::commands::hubrise::do_pull_online_orders(state.inner()).await
 }
 
 /// How each HubRise channel is signed (Settings).

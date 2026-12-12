@@ -13,8 +13,6 @@ use crate::commands::delivery::{self, DeliveryOutcome, TicketDeliveryRequest};
 use crate::commands::eft;
 use crate::commands::errors;
 use crate::commands::gift_vouchers::{self, GiftVoucherPrint};
-#[cfg(feature = "hubrise")]
-use crate::commands::hubrise_push;
 use crate::commands::signing::{
     self, ArchiveSpec, BarSlip, Begin, Kind, Op, PendingContext, Prepared, SignGuard,
     StoredDelivery, StoredPayment,
@@ -463,36 +461,6 @@ async fn sell_locked(
         })
         .collect();
 
-    // A till sale is echoed to HubRise through the outbox, queued with
-    // the sale.
-    #[cfg(feature = "hubrise")]
-    // A sale that sells a gift voucher is not echoed: HubRise has no such
-    // line, and the echo would not add up (V12-D31).
-    let hubrise_echo = (!unpaid
-        && !options.online
-        && voucher_plan.issued.is_empty()
-        && state.hubrise_switch.is_on())
-    .then(|| {
-        // A gift voucher is HubRise's generic "other" payment.
-        let payments: Vec<(&str, i64)> = settlement
-            .payments
-            .iter()
-            .map(|p| {
-                let name = if p.method == CheckoutPaymentMethod::GiftVoucher {
-                    "Other"
-                } else {
-                    payment_line_identity(p.payment_type()).1
-                };
-                (name, p.amount_cents)
-            })
-            .collect();
-        let discounts = hubrise_push::order_discounts(&line_changes);
-        let body = hubrise_push::build_hubrise_order_body(&order, &lines, &payments, &discounts);
-        serde_json::to_string(&body).unwrap_or_default()
-    });
-    #[cfg(not(feature = "hubrise"))]
-    let hubrise_echo = None;
-
     let context = PendingContext::Sale {
         order_id,
         training: label == EventLabel::T,
@@ -506,7 +474,6 @@ async fn sell_locked(
             table_number: order.table_number,
         }),
         webshop_order_id,
-        hubrise_echo,
         eft_payment_ids: terminal_cards.iter().map(|(id, _)| *id).collect(),
         gift_vouchers_issued: voucher_plan.issued,
         gift_voucher_redemptions: voucher_plan.redemptions,

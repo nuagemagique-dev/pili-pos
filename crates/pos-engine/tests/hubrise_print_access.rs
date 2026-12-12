@@ -4,7 +4,7 @@
 
 use pos_engine_testkit as common;
 
-use common::hubrise::connected_app;
+use common::pili_api::connected_app;
 use pos_engine::commands::errors;
 use pos_engine::commands::print::{do_print_webshop_customer, do_print_webshop_kitchen};
 

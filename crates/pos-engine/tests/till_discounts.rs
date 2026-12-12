@@ -1009,33 +1009,6 @@ async fn the_audit_keeps_who_why_and_how_much() {
     assert!(!last_sale.contains("staff_meal") && !last_sale.contains("repas"));
 }
 
-#[tokio::test]
-async fn the_echo_to_hubrise_carries_the_discount() {
-    let (app, _p) = world().await;
-    app.state.hubrise_switch.set(true);
-    let o = takeaway(&app);
-    add(&app, o, 2, 1);
-    apply(&app, o, pct(25)).await.unwrap();
-    sell(&app, o).await;
-
-    let body: String = app
-        .state
-        .db
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT body_json FROM hubrise_outbox WHERE kind = 'create_order'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    let body: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(body["discounts"][0]["name"], "Remise 25 %");
-    assert_eq!(body["discounts"][0]["price_off"], "3.00 EUR");
-    assert_eq!(body["total"], "9.00 EUR");
-    assert_eq!(body["payments"][0]["amount"], "9.00 EUR");
-}
-
 // ── Reports ────────────────────────────────────────────────────────
 
 async fn x_report(app: &TestApp) -> Value {

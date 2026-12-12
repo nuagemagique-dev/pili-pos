@@ -12,7 +12,7 @@
 
 use pos_engine_testkit as common;
 
-use common::hubrise::{HubriseMock, connected_app, drain_outbox, poller};
+use common::pili_api::{PiliApiMock, connected_app, drain_outbox, poller};
 use common::{PrinterSink, TestApp};
 use pos_core::user::UserRole;
 use pos_engine::commands::checkout::PaymentPart;
@@ -23,7 +23,7 @@ use pos_engine::commands::webshop::{
     do_accept_webshop_order, do_close_cancelled_webshop_order, do_handover_webshop_order,
     do_refund_webshop_order, do_reject_webshop_order, recover_webshop_orders,
 };
-use pos_hubrise::poller::{poll_once, start};
+use pos_pili_api::poller::poll_once;
 use serde_json::{Value, json};
 
 const CASHIER: &str = "12345678958";
@@ -32,7 +32,7 @@ const MANAGER: &str = "85073003328";
 struct World {
     app: TestApp,
     _db: tempfile::TempDir,
-    mock: HubriseMock,
+    mock: PiliApiMock,
     printer: PrinterSink,
 }
 
@@ -41,7 +41,6 @@ async fn world() -> World {
     app.use_admission_mock().await;
     let printer = PrinterSink::start().await;
     app.set_printer(&printer.addr);
-    start(&poller(&app)).await.unwrap();
     app.login_as(CASHIER, UserRole::Cashier);
     World {
         app,
@@ -386,10 +385,10 @@ async fn a_change_after_signing_is_flagged_not_signed() {
         .unwrap();
     drain_outbox(&w.app).await;
     // The platform drops the drink after the sale was signed.
-    let drink = w.mock.order(&hr_id)["items"][1]["id"].clone();
+    let drink = w.mock.order(&hr_id)["items"][1]["line_id"].clone();
     w.mock.update(
         &hr_id,
-        &json!({ "items": [{ "id": drink, "deleted": true }] }),
+        &json!({ "items": [{ "line_id": drink, "deleted": true }] }),
     );
     w.poll().await;
 
@@ -479,7 +478,7 @@ async fn an_interrupted_refund_or_closing_is_repaired_at_boot() {
 }
 
 #[tokio::test]
-async fn a_cancellation_while_the_pos_was_off_is_found_at_start() {
+async fn a_cancellation_while_the_pos_was_off_is_found_at_the_next_pull() {
     let w = world().await;
     let (id, hr_id) = w.order("deliveroo_prepaid").await;
     do_accept_webshop_order(&w.app.state, id, None)
@@ -487,22 +486,11 @@ async fn a_cancellation_while_the_pos_was_off_is_found_at_start() {
         .unwrap();
     drain_outbox(&w.app).await;
     assert_eq!(w.app.order_status(id).as_deref(), Some("closed"));
-    // Cancelled while the POS was off: its event is lost.
+    // Cancelled while the POS was off: the feed keeps it after the
+    // cursor, the first pull brings it.
     w.mock.update(&hr_id, &json!({ "status": "cancelled" }));
-    w.mock
-        .state
-        .inner
-        .lock()
-        .unwrap()
-        .clients
-        .get_mut(common::hubrise::POS_TOKEN)
-        .unwrap()
-        .events
-        .clear();
-    w.poll().await;
     assert_eq!(w.state_of(id).fiscal_state, "signed_n");
-
-    start(&poller(&w.app)).await.unwrap();
+    w.poll().await;
     assert_eq!(w.state_of(id).fiscal_state, "refund_pending");
     assert_eq!(w.labels(), vec!["N"], "nothing signed on its own");
 }
@@ -526,7 +514,7 @@ async fn an_order_with_a_charged_card_cannot_be_rejected() {
     let lines = do_list_order_lines(&w.app.state, id).unwrap().len();
     charge(&mut w, id, 100).await;
 
-    let refused = do_reject_webshop_order(&w.app.state, id).unwrap_err();
+    let refused = do_reject_webshop_order(&w.app.state, id, None).unwrap_err();
     assert_eq!(refused, "eft_below_charged|amount=1,00");
     assert_eq!(w.state_of(id).fiscal_state, "pending");
     assert_eq!(w.app.order_status(id).as_deref(), Some("open"));

@@ -198,25 +198,18 @@
 //! | `SaveProductInput` | `pos_engine::commands::menu_admin::SaveProductInput` | menu_admin | menu_save_product |
 //! | `AcceptRequest` | `pos_engine::commands::webshop::AcceptRequest` | hubrise | webshop_accept_order |
 //! | `AcceptResult` | `pos_engine::commands::webshop::AcceptResult` | hubrise | webshop_accept_order |
-//! | `Adoption` | `pos_catalog::apply::Adoption` | hubrise | hubrise_adopt_catalog, hubrise_adoption_preview |
-//! | `ApplyOutcome` | `pos_catalog::apply::ApplyOutcome` | hubrise | hubrise_adopt_catalog, hubrise_sync_catalog |
 //! | `Attention` | `pos_hubrise::webshop::Attention` | hubrise | hubrise_list_webshop_orders |
-//! | `AuthorizeLink` | `pos_engine::commands::hubrise::AuthorizeLink` | hubrise | hubrise_start_oauth_flow |
-//! | `Backlog` | `pos_hubrise::outbox::Backlog` | hubrise | hubrise_status |
+//! | `Backlog` | `pos_hubrise::outbox::Backlog` | hubrise | online_orders_status |
 //! | `Channel` | `pos_hubrise::webshop::Channel` | hubrise | hubrise_list_channels, hubrise_set_channel |
-//! | `ConnectionHealth` | `pos_hubrise::token_store::ConnectionHealth` | hubrise | hubrise_status |
 //! | `HandoverRequest` | `pos_engine::commands::webshop::HandoverRequest` | hubrise | webshop_handover_order |
-//! | `HubriseConnectionInfo` | `pos_engine::commands::hubrise::HubriseConnectionInfo` | hubrise | hubrise_complete_oauth, hubrise_get_connection_status |
-//! | `HubriseStatus` | `pos_engine::commands::hubrise::HubriseStatus` | hubrise | hubrise_status |
-//! | `Issue` | `pos_catalog::validate::Issue` | hubrise | hubrise_adopt_catalog, hubrise_status, hubrise_sync_catalog |
-//! | `IssueCode` | `pos_catalog::validate::IssueCode` | hubrise | hubrise_adopt_catalog, hubrise_status, hubrise_sync_catalog |
 //! | `LineDiscount` | `pos_hubrise::webshop::LineDiscount` | hubrise | hubrise_list_webshop_orders |
 //! | `LineKind` | `pos_hubrise::webshop::LineKind` | hubrise | hubrise_list_webshop_orders |
+//! | `OnlineOrdersStatus` | `pos_engine::commands::hubrise::OnlineOrdersStatus` | hubrise | online_orders_status |
 //! | `PatchStatusRequest` | `pos_engine::commands::hubrise::PatchStatusRequest` | hubrise | hubrise_patch_order_status |
+//! | `PiliApiHealth` | `pos_pili_api::sync_state::Health` | hubrise | online_orders_status (inside OnlineOrdersStatus) |
 //! | `RefundRequest` | `pos_engine::commands::webshop::RefundRequest` | hubrise | webshop_refund_order |
 //! | `ResolvedLine` | `pos_hubrise::webshop::ResolvedLine` | hubrise | hubrise_list_webshop_orders |
 //! | `SetConfirmedTimeRequest` | `pos_engine::commands::hubrise::SetConfirmedTimeRequest` | hubrise | hubrise_set_confirmed_time |
-//! | `SyncState` | `pos_catalog::apply::SyncState` | hubrise | hubrise_status |
 //! | `Warning` | `pos_hubrise::webshop::Warning` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopOrderItem` | `pos_engine::commands::hubrise::WebshopOrderItem` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopOrderSummary` | `pos_engine::commands::hubrise::WebshopOrderSummary` | hubrise | hubrise_list_webshop_orders |

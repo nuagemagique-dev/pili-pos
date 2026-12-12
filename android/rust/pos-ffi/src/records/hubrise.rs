@@ -1,61 +1,20 @@
-//! Records of the `HubRise` and webshop facade (PD56): the connection, the online-order board, the
-//! catalog sync and the signing of online orders.
+//! Records of the online orders facade (PD56): the online-order board, the link status and the
+//! signing of online orders.
 //!
 //! Owner: the `hubrise` domain (engine modules hubrise, webshop). Each type mirrors an engine type:
 //! same field names, same serde attributes, `deny_unknown_fields` on records. Shared types
 //! (`CheckoutResult`, `PaymentPart`, `TicketDeliveryRequest`, `VatCode`) come from [`super::common`].
 //!
-//! Types of the T4 table defined here: `AcceptRequest`, `AcceptResult`, `Adoption`, `ApplyOutcome`,
-//! `Attention`, `AuthorizeLink`, `Backlog`, `Channel`, `ConnectionHealth`, `HandoverRequest`,
-//! `HubriseConnectionInfo`, `HubriseStatus`, `Issue`, `IssueCode`, `LineDiscount`, `LineKind`,
-//! `PatchStatusRequest`, `RefundRequest` (the webshop one), `ResolvedLine`,
-//! `SetConfirmedTimeRequest`, `SyncState`, `Warning`, `WebshopOrderItem`, `WebshopOrderSummary`
-//! and `WebshopState`. No type outside the table is needed.
+//! Types of the T4 table defined here: `AcceptRequest`, `AcceptResult`, `Attention`, `Backlog`,
+//! `Channel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
+//! `PatchStatusRequest`, `PiliApiHealth`, `RefundRequest` (the webshop one), `ResolvedLine`,
+//! `SetConfirmedTimeRequest`, `Warning`, `WebshopOrderItem`, `WebshopOrderSummary` and
+//! `WebshopState`. No type outside the table is needed.
 //!
-//! One type is `// contract: custom`: [`HubriseStatus`]. The engine flattens `ConnectionHealth`
-//! into it (`#[serde(flatten)]`). serde cannot combine `flatten` with `deny_unknown_fields`, so
-//! the record carries the same `#[serde(flatten)]` on a `health` field and no
-//! `deny_unknown_fields`: it reads the engine's JSON (health keys at the top level) but would
-//! ignore a key the engine added. The contract test compares the engine's JSON with the record's
-//! for a real status, so a new engine field fails the test instead of being dropped silently.
-//!
-//! [`ApplyOutcome`] goes through `convert::out` like the other types: since the engine's
-//! `Rejected` became a struct variant (PD71), every variant has a serde form, the same on both
-//! sides.
-//!
-//! `Value`, chrono and unsigned fields do not occur in these types except the `usize` counts of
-//! [`ApplyOutcome::Applied`], which become `i64`.
+//! `Value`, chrono and unsigned fields do not occur in these types.
 
 use super::common::{CheckoutResult, PaymentPart, TicketDeliveryRequest, VatCode};
 use crate::error::PosError;
-
-// ───────────────────────────── Connection ─────────────────────────────
-
-/// `pos_engine::commands::hubrise::HubriseConnectionInfo`: what the screens know about the
-/// current `HubRise` connection.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-#[serde(deny_unknown_fields)]
-pub struct HubriseConnectionInfo {
-    pub connected: bool,
-    pub account_id: Option<String>,
-    pub account_name: Option<String>,
-    pub location_id: Option<String>,
-    pub location_name: Option<String>,
-    pub catalog_id: Option<String>,
-    pub catalog_name: Option<String>,
-    pub customer_list_id: Option<String>,
-    pub customer_list_name: Option<String>,
-}
-
-/// `pos_engine::commands::hubrise::AuthorizeLink`: the `HubRise` page where the installer grants
-/// access, and the same link as a QR code.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-#[serde(deny_unknown_fields)]
-pub struct AuthorizeLink {
-    pub url: String,
-    /// SVG markup, rendered from `url` only.
-    pub qr_svg: String,
-}
 
 // ───────────────────────────── Online orders board ─────────────────────────────
 
@@ -251,17 +210,18 @@ pub struct SetConfirmedTimeRequest {
 
 // ───────────────────────────── Status, catalog, channels ─────────────────────────────
 
-/// `pos_hubrise::token_store::ConnectionHealth`: what the status screen shows about the
-/// connection.
+/// `pos_pili_api::sync_state::Health`: the pull cursor, the last good answer and error of the
+/// pili-api link, and the last catalog export.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 #[serde(deny_unknown_fields)]
-pub struct ConnectionHealth {
-    pub connected: bool,
-    pub last_poll_at: Option<String>,
-    pub auth_error_at: Option<String>,
+pub struct PiliApiHealth {
+    pub order_seq: i64,
+    pub last_ok_at: Option<String>,
     pub last_error: Option<String>,
-    pub callback_registered_at: Option<String>,
-    pub last_catalog_sync_at: Option<String>,
+    pub auth_error_at: Option<String>,
+    pub catalog_exported_at: Option<String>,
+    pub catalog_version: Option<String>,
+    pub catalog_export_error: Option<String>,
 }
 
 /// `pos_hubrise::outbox::Backlog`: rows waiting to be sent, and rows parked on an error.
@@ -272,96 +232,22 @@ pub struct Backlog {
     pub parked: i64,
 }
 
-/// `pos_engine::commands::hubrise::HubriseStatus`: what the status lights and the settings panel
-/// show. The engine flattens `ConnectionHealth` into it: see the module doc.
-// contract: custom
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-pub struct HubriseStatus {
-    #[serde(flatten)]
-    pub health: ConnectionHealth,
+/// `pos_engine::commands::hubrise::OnlineOrdersStatus`: what the status lights and the settings
+/// panel show about the online orders link.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct OnlineOrdersStatus {
+    /// The installation has a `pili_api` section.
+    pub configured: bool,
+    /// pili-api refused the token since the last good answer.
+    pub auth_error: bool,
+    pub sync: PiliApiHealth,
     pub outbox: Backlog,
     pub outbox_error: Option<String>,
-    /// Events `HubRise` sent that could not be handled.
-    pub parked_events: i64,
+    /// Orders pili-api sent that the POS could not read or store.
+    pub failed_orders: i64,
     /// Online orders still waiting for staff after 5 minutes.
     pub stale_orders: i64,
-    /// The last catalog sync: when, and the issues of a refused one.
-    pub catalog: Option<SyncState>,
-    /// A first catalog waits for the manager to adopt local products.
-    pub catalog_awaiting_adoption: bool,
-}
-
-/// `pos_catalog::apply::SyncState`: what Settings shows about a source's catalog.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-#[serde(deny_unknown_fields)]
-pub struct SyncState {
-    pub source: String,
-    pub manages_menu: bool,
-    pub applied_at: Option<String>,
-    pub rejected_at: Option<String>,
-    pub issues: Vec<Issue>,
-}
-
-/// `pos_catalog::validate::Issue`: one problem of a catalog, with the key of the element at fault.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-#[serde(deny_unknown_fields)]
-pub struct Issue {
-    pub code: IssueCode,
-    /// The key of the category, item, group or option at fault; empty for the catalog itself.
-    pub key: String,
-}
-
-/// `pos_catalog::validate::IssueCode`.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, uniffi::Enum,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum IssueCode {
-    EmptyKey,
-    DuplicateKey,
-    UnknownCategory,
-    MissingName,
-    NameTooLong,
-    UnknownLanguage,
-    NegativePrice,
-    MinAboveMax,
-    NothingToSell,
-    BadPrice,
-    UnknownVatRate,
-    VatMismatch,
-    MissingVat,
-    UnknownOptionList,
-    UnknownAllergen,
-}
-
-/// `pos_catalog::apply::Adoption`: a local product that matches a catalog item and can take its
-/// key, keeping its id, before the first apply.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-#[serde(deny_unknown_fields)]
-pub struct Adoption {
-    pub menu_item_id: i64,
-    pub key: String,
-    pub name: String,
-    pub price_cents: i64,
-}
-
-/// `pos_catalog::apply::ApplyOutcome`: what applying a catalog did, tagged by `outcome`.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
-#[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum ApplyOutcome {
-    /// The menu now mirrors the catalog.
-    Applied {
-        hash: String,
-        active_items: i64,
-        /// Items on sale before and no longer.
-        deactivated_items: i64,
-    },
-    /// Same catalog as the last applied one: nothing written.
-    Unchanged,
-    /// First sync over a menu entered by hand: the catalog waits for the manager's adoption.
-    AwaitingAdoption,
-    /// The catalog has issues: the menu is untouched.
-    Rejected { issues: Vec<Issue> },
 }
 
 /// A count of the engine (`usize`) as the record's `i64`.

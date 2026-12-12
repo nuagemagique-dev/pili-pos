@@ -34,8 +34,8 @@ const MAX_PAGES: usize = 100;
 /// file works without a restart.
 pub type ClientSource = Arc<dyn Fn() -> std::result::Result<Option<Client>, String> + Send + Sync>;
 
-/// Called with the number of orders a pass stored, when not zero.
-pub type OrdersHook = Arc<dyn Fn(usize) + Send + Sync>;
+/// Called after a pass that read orders, with what it did.
+pub type OrdersHook = Arc<dyn Fn(PollReport) + Send + Sync>;
 
 pub struct PollerCtx {
     pub client: ClientSource,
@@ -152,7 +152,7 @@ pub async fn poll_once(ctx: &PollerCtx) -> Result<PollReport> {
     if report.orders > 0
         && let Some(hook) = &ctx.on_orders
     {
-        hook(report.orders);
+        hook(report);
     }
     Ok(report)
 }

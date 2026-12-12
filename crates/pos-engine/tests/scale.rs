@@ -29,7 +29,6 @@ use pos_engine::commands::discount::{
     DiscountInput, DiscountKind, DiscountReason, DiscountTarget, do_apply_discount,
 };
 use pos_engine::commands::errors;
-use pos_engine::commands::hubrise_push::build_hubrise_order_body;
 use pos_engine::commands::invoice::do_invoice_preview;
 use pos_engine::commands::order::{
     AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order, do_remove_order_line,
@@ -670,21 +669,6 @@ async fn a_training_sale_signs_the_kilos_too() {
     let product = &last_sale_line(&app)["mainProduct"];
     assert_eq!(product["quantityType"], "KILOGRAM");
     assert_eq!(product["quantity"], serde_json::json!(0.278));
-}
-
-#[tokio::test]
-async fn the_hubrise_echo_sends_the_kilos_and_the_price_per_kilo() {
-    let (app, scale) = app_with_scale().await;
-    let order_id = order(&app);
-    scale.load(278);
-    let line = weigh(&app, order_id).await.unwrap();
-    let order = {
-        let db = app.state.db.lock().unwrap();
-        pos_db::queries::orders::get_order(&db, order_id).unwrap()
-    };
-    let body = build_hubrise_order_body(&order, &[line], &[("card", 553)], &[]);
-    assert_eq!(body["items"][0]["quantity"], "0.278");
-    assert_eq!(body["items"][0]["price"], "19.90 EUR");
 }
 
 // ── The rest of the order flow ─────────────────────────────────────

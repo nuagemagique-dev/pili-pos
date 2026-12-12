@@ -1,4 +1,4 @@
-//! Sold-out products pushed to the `HubRise` inventory (V11-D15), against the in-process mock.
+//! Sold-out products pushed to pili-api (`PUT /inventory`, V11-D15), against the in-process mock.
 
 #![cfg(feature = "hubrise")]
 #![expect(
@@ -9,22 +9,20 @@
 use pos_engine_testkit as common;
 
 use common::TestApp;
-use common::hubrise::{HubriseMock, connected_app, drain_inventory, inventory_due_now, poller};
+use common::pili_api::{PiliApiMock, connected_app, drain_inventory, inventory_due_now, poller};
 use pos_core::order::OrderType;
 use pos_core::user::UserRole;
 use pos_engine::commands::errors;
 use pos_engine::commands::modifiers::{AddWithModifiersInput, do_add_order_line_with_modifiers};
 use pos_engine::commands::order::{CreateOrderInput, do_create_order};
 use pos_engine::commands::sold_out::{do_clear_sold_out, do_set_sold_out};
-use pos_hubrise::poller::start;
 use serde_json::{Value, json};
 
 const INSZ: &str = "12345678958";
-const PATH: &str = "/v1/catalogs/pili-dev-cat-1/location/inventory";
+const PATH: &str = "/inventory";
 
-async fn started() -> (TestApp, tempfile::TempDir, HubriseMock) {
+async fn started() -> (TestApp, tempfile::TempDir, PiliApiMock) {
     let (app, dir, mock) = connected_app().await;
-    start(&poller(&app)).await.unwrap();
     app.login_as(INSZ, UserRole::Cashier);
     (app, dir, mock)
 }
@@ -42,8 +40,8 @@ fn item(app: &TestApp, sku: &str) -> i64 {
         .unwrap()
 }
 
-fn patches(mock: &HubriseMock) -> Vec<Value> {
-    mock.requests("PATCH", PATH)
+fn patches(mock: &PiliApiMock) -> Vec<Value> {
+    mock.requests("PUT", PATH)
         .into_iter()
         .map(|r| r.body.unwrap())
         .collect()
@@ -64,7 +62,7 @@ fn state_of(app: &TestApp, id: i64) -> (i64, i64, i64, Option<String>) {
 }
 
 fn end_of_day(body: &Value) -> String {
-    body[0]["expires_at"].as_str().unwrap().to_string()
+    body["items"][0]["until"].as_str().unwrap().to_string()
 }
 
 #[tokio::test]
@@ -76,8 +74,8 @@ async fn sold_out_for_the_day_sends_zero_stock_with_the_end_of_the_day() {
     assert_eq!(drain_inventory(&app).await.sent, 1);
     let sent = patches(&mock);
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0][0]["sku_ref"], "CALIFORNIA-8");
-    assert_eq!(sent[0][0]["stock"], "0");
+    assert_eq!(sent[0]["items"][0]["key"], "CALIFORNIA-8");
+    assert_eq!(sent[0]["items"][0]["available"], false);
     // The end of the business day, with the Brussels offset.
     let expires = end_of_day(&sent[0]);
     assert!(
@@ -87,15 +85,8 @@ async fn sold_out_for_the_day_sends_zero_stock_with_the_end_of_the_day() {
     assert!(chrono::DateTime::parse_from_rfc3339(&expires).is_ok());
     assert_eq!(state_of(&app, id).0, 0, "no longer dirty");
 
-    // HubRise holds the entry.
-    let held = mock
-        .state
-        .inner
-        .lock()
-        .unwrap()
-        .inventory_of(Some("pili-dev-cat-1"));
-    assert_eq!(held.len(), 1);
-    assert_eq!(held[0].stock.as_deref(), Some("0"));
+    // pili-api got it.
+    assert_eq!(mock.inner().inventory.len(), 1);
 
     // Nothing more to send.
     assert_eq!(drain_inventory(&app).await.sent, 0);
@@ -110,21 +101,16 @@ async fn sold_out_until_re_enabled_has_no_expiry_and_clearing_removes_the_entry(
     drain_inventory(&app).await;
     assert_eq!(
         patches(&mock)[0],
-        json!([{"sku_ref": "CALIFORNIA-8", "stock": "0"}])
+        json!({"items": [{"key": "CALIFORNIA-8", "available": false}]})
     );
 
     do_clear_sold_out(&app.state, id, None).unwrap();
     drain_inventory(&app).await;
     let sent = patches(&mock);
     assert_eq!(sent.len(), 2);
-    assert_eq!(sent[1], json!([{"sku_ref": "CALIFORNIA-8", "stock": null}]));
-    assert!(
-        mock.state
-            .inner
-            .lock()
-            .unwrap()
-            .inventory_of(Some("pili-dev-cat-1"))
-            .is_empty()
+    assert_eq!(
+        sent[1],
+        json!({"items": [{"key": "CALIFORNIA-8", "available": true}]})
     );
 }
 
@@ -139,7 +125,10 @@ async fn several_changes_before_a_send_become_one_request_with_the_current_state
     assert_eq!(drain_inventory(&app).await.sent, 1);
     let sent = patches(&mock);
     assert_eq!(sent.len(), 1, "one request, not three");
-    assert_eq!(sent[0], json!([{"sku_ref": "CALIFORNIA-8", "stock": "0"}]));
+    assert_eq!(
+        sent[0],
+        json!({"items": [{"key": "CALIFORNIA-8", "available": false}]})
+    );
 
     // Set then cleared while offline: the current state is "available".
     do_set_sold_out(&app.state, id, true, None).unwrap();
@@ -147,7 +136,7 @@ async fn several_changes_before_a_send_become_one_request_with_the_current_state
     drain_inventory(&app).await;
     assert_eq!(
         patches(&mock)[1],
-        json!([{"sku_ref": "CALIFORNIA-8", "stock": null}])
+        json!({"items": [{"key": "CALIFORNIA-8", "available": true}]})
     );
 }
 
@@ -156,7 +145,7 @@ async fn a_transient_failure_is_retried_with_backoff_and_then_sent() {
     let (app, _dir, mock) = started().await;
     let id = item(&app, "CALIFORNIA-8");
     do_set_sold_out(&app.state, id, false, None).unwrap();
-    mock.fault("PATCH", PATH, 503, Some(1));
+    mock.fault("PUT", PATH, 503, Some(1));
 
     let pass = drain_inventory(&app).await;
     assert_eq!((pass.sent, pass.retried), (0, 1));
@@ -166,7 +155,7 @@ async fn a_transient_failure_is_retried_with_backoff_and_then_sent() {
 
     // Backing off: not due yet.
     assert_eq!(drain_inventory(&app).await.retried, 0);
-    assert_eq!(mock.requests("PATCH", PATH).len(), 1);
+    assert_eq!(mock.requests("PUT", PATH).len(), 1);
 
     inventory_due_now(&app);
     assert_eq!(drain_inventory(&app).await.sent, 1);
@@ -179,7 +168,7 @@ async fn a_refusal_parks_the_row_with_its_reason_and_a_new_change_requeues_it() 
     let (app, _dir, mock) = started().await;
     let id = item(&app, "CALIFORNIA-8");
     do_set_sold_out(&app.state, id, false, None).unwrap();
-    mock.fault("PATCH", PATH, 403, Some(1));
+    mock.fault("PUT", PATH, 403, Some(1));
 
     let pass = drain_inventory(&app).await;
     assert_eq!(pass.parked, 1);
@@ -187,7 +176,7 @@ async fn a_refusal_parks_the_row_with_its_reason_and_a_new_change_requeues_it() 
     assert_eq!((dirty, parked), (1, 1));
     assert!(error.unwrap().contains("403"));
     assert_eq!(drain_inventory(&app).await.sent, 0, "parked rows wait");
-    assert_eq!(mock.requests("PATCH", PATH).len(), 1);
+    assert_eq!(mock.requests("PUT", PATH).len(), 1);
 
     // The next change of the product puts it back in the queue.
     do_clear_sold_out(&app.state, id, None).unwrap();
@@ -196,7 +185,7 @@ async fn a_refusal_parks_the_row_with_its_reason_and_a_new_change_requeues_it() 
 
     // An operator's retry re-queues a parked row too.
     do_set_sold_out(&app.state, id, false, None).unwrap();
-    mock.fault("PATCH", PATH, 422, Some(1));
+    mock.fault("PUT", PATH, 422, Some(1));
     assert_eq!(drain_inventory(&app).await.parked, 1);
     assert_eq!(
         pos_hubrise::inventory::backlog(&app.state.db.lock().unwrap())
@@ -215,19 +204,19 @@ async fn a_refused_token_stops_the_pass_without_counting_an_attempt() {
     let b = item(&app, "COCA-33");
     do_set_sold_out(&app.state, a, false, None).unwrap();
     do_set_sold_out(&app.state, b, false, None).unwrap();
-    mock.fault("PATCH", PATH, 401, Some(1));
+    mock.fault("PUT", PATH, 401, Some(1));
 
     let pass = drain_inventory(&app).await;
     assert!(pass.unauthorized);
-    assert_eq!(mock.requests("PATCH", PATH).len(), 1, "the pass stopped");
+    assert_eq!(mock.requests("PUT", PATH).len(), 1, "the pass stopped");
     assert_eq!(state_of(&app, a).1, 0);
     assert_eq!(state_of(&app, b).0, 1);
-    let health = pos_hubrise::token_store::health(&app.state.db.lock().unwrap()).unwrap();
+    let health = pos_pili_api::sync_state::health(&app.state.db.lock().unwrap()).unwrap();
     assert!(health.auth_error_at.is_some());
 }
 
 #[tokio::test]
-async fn with_hubrise_off_nothing_is_queued_and_switching_on_replays_nothing() {
+async fn with_online_orders_off_nothing_is_queued_and_switching_on_replays_nothing() {
     let (app, _dir, mock) = started().await;
     let id = item(&app, "CALIFORNIA-8");
     app.state.hubrise_switch.set(false);
@@ -235,7 +224,7 @@ async fn with_hubrise_off_nothing_is_queued_and_switching_on_replays_nothing() {
     app.state.hubrise_switch.set(true);
 
     assert_eq!(drain_inventory(&app).await.sent, 0);
-    assert!(mock.requests("PATCH", PATH).is_empty());
+    assert!(mock.requests("PUT", PATH).is_empty());
     let queued: i64 = app
         .state
         .db
@@ -272,7 +261,7 @@ async fn a_local_product_without_a_sku_sends_nothing() {
     }
     do_set_sold_out(&app.state, 9001, true, None).unwrap();
     assert_eq!(drain_inventory(&app).await.sent, 0);
-    assert!(mock.requests("PATCH", PATH).is_empty());
+    assert!(mock.requests("PUT", PATH).is_empty());
     // It is sold out locally all the same.
     assert!(
         pos_engine::commands::menu::do_get_menu_items(&app.state, None, None)
@@ -280,20 +269,6 @@ async fn a_local_product_without_a_sku_sends_nothing() {
             .iter()
             .any(|m| m.id == 9001 && m.sold_out)
     );
-}
-
-#[tokio::test]
-async fn the_order_outbox_pass_leaves_the_inventory_to_its_own_pass() {
-    let (app, _dir, mock) = started().await;
-    let id = item(&app, "CALIFORNIA-8");
-    do_set_sold_out(&app.state, id, false, None).unwrap();
-    // The regular outbox pass leaves the inventory to its own pass: both run in `run_loop`.
-    pos_hubrise::outbox::process_pending(&app.state.shared_http, &app.state.poller_db)
-        .await
-        .unwrap();
-    assert!(mock.requests("PATCH", PATH).is_empty());
-    drain_inventory(&app).await;
-    assert_eq!(mock.requests("PATCH", PATH).len(), 1);
 }
 
 #[tokio::test]
@@ -380,7 +355,9 @@ async fn an_online_order_for_a_sold_out_product_is_still_taken_and_signed() {
             .build(),
     );
     let hr_id = hr["id"].as_str().unwrap().to_owned();
-    pos_hubrise::poller::poll_once(&poller(&app)).await.unwrap();
+    pos_pili_api::poller::poll_once(&poller(&app))
+        .await
+        .unwrap();
     let (order, total): (i64, i64) = app
         .state
         .db
@@ -428,33 +405,27 @@ async fn an_online_order_for_a_sold_out_product_is_still_taken_and_signed() {
 
 #[tokio::test]
 async fn the_outbox_loop_pushes_the_inventory_by_itself() {
-    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     let (app, _dir, mock) = started().await;
     let cancel = tokio_util::sync::CancellationToken::new();
-    let ctx = pos_hubrise::outbox::OutboxCtx {
-        http: app.state.shared_http.clone(),
-        db: Arc::clone(&app.state.poller_db),
-        wake: Arc::clone(&app.state.hubrise_outbox_wake),
-        enabled: app.state.hubrise_switch.clone(),
-    };
-    let task = tokio::spawn(pos_hubrise::outbox::run_loop(ctx, cancel.clone()));
+    let ctx = pos_engine::commands::hubrise::outbox_ctx(&app.state);
+    let task = tokio::spawn(pos_pili_api::outbox::run_loop(ctx, cancel.clone()));
 
     // Marking the product wakes the loop; no pass is called by the test.
     let id = item(&app, "CALIFORNIA-8");
     do_set_sold_out(&app.state, id, false, None).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
-    while mock.requests("PATCH", PATH).is_empty() && Instant::now() < deadline {
+    while mock.requests("PUT", PATH).is_empty() && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(
         patches(&mock),
-        [json!([{"sku_ref": "CALIFORNIA-8", "stock": "0"}])]
+        [json!({"items": [{"key": "CALIFORNIA-8", "available": false}]})]
     );
     assert_eq!(state_of(&app, id).0, 0, "no longer dirty");
 
-    // With HubRise switched off the loop sends nothing.
+    // With online orders switched off the loop sends nothing.
     app.state.hubrise_switch.set(false);
     do_clear_sold_out(&app.state, id, None).unwrap();
     app.state.hubrise_outbox_wake.notify_one();

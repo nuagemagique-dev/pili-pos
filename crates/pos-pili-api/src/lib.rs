@@ -7,7 +7,8 @@
 //! - pulls the orders that changed ([`poller`]) and hands each one to
 //!   the online order rules of the POS, converted to the internal order
 //!   model ([`convert`]);
-//! - sends the status changes staff make ([`outbox`]);
+//! - sends the status changes staff make ([`outbox`]) and the sold-out
+//!   products ([`inventory`]);
 //! - exports the local catalog when staff ask for it ([`catalog`]).
 //!
 //! The POS is the client only, and works the same without it: the
@@ -18,6 +19,7 @@ pub mod catalog;
 pub mod client;
 pub mod convert;
 pub mod errors;
+pub mod inventory;
 pub mod outbox;
 pub mod poller;
 pub mod sync_state;

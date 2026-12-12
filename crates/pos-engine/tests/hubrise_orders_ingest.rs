@@ -11,17 +11,16 @@
 use pos_engine_testkit as common;
 
 use common::TestApp;
-use common::hubrise::{POS_TOKEN, connected_app, poller};
+use common::pili_api::{connected_app, poller};
 use pos_core::order::OrderType;
 use pos_engine::commands::hubrise as cmd;
 use pos_engine::commands::order::{CreateOrderInput, do_create_order, do_list_open_orders};
 use pos_engine::commands::tables::do_list_open_takeaways;
-use pos_hubrise::poller::{poll_once, start};
-use pos_hubrise_mock::builders::{FOOD, OrderBuilder, seed_catalog_builder, template};
+use pos_hubrise_mock::builders::{OrderBuilder, template};
+use pos_pili_api::poller::poll_once;
 
-async fn started() -> (TestApp, tempfile::TempDir, common::hubrise::HubriseMock) {
+async fn started() -> (TestApp, tempfile::TempDir, common::pili_api::PiliApiMock) {
     let (app, dir, mock) = connected_app().await;
-    start(&poller(&app)).await.unwrap();
     (app, dir, mock)
 }
 
@@ -62,13 +61,15 @@ async fn every_template_reaches_the_board_resolved_and_unsigned() {
     assert_eq!(deliveroo.payment_type.as_deref(), Some("APP"));
     assert_eq!(deliveroo.fiscal_state, "pending");
 
-    let cash = by_source("Website", "delivery");
+    let cash = by_source("Webshop", "delivery");
     assert_eq!(cash.resolution, "ok", "{:?}", cash.attention);
     assert_eq!(cash.payment_mode.as_deref(), Some("unpaid"));
     assert_eq!(cash.payment_type, None);
 
-    let qr = by_source("Table QR", "eat_in");
-    assert_eq!(qr.resolution, "needs_review");
+    // A source pili-api has no name for is the `other` channel.
+    let qr = by_source("Other", "eat_in");
+    assert_eq!(qr.resolution, "ok", "{:?}", qr.attention);
+    assert_eq!(qr.payment_type.as_deref(), Some("APP"));
 
     assert_eq!(fiscal_events(&app), 0, "nothing is signed on ingest");
 }
@@ -108,7 +109,7 @@ async fn a_new_order_is_acknowledged_once() {
     let id = order["id"].as_str().unwrap().to_owned();
     let ctx = poller(&app);
     poll_once(&ctx).await.unwrap();
-    common::hubrise::drain_outbox(&app).await;
+    common::pili_api::drain_outbox(&app).await;
     assert_eq!(mock.order(&id)["status"], "received");
 }
 
@@ -132,48 +133,7 @@ async fn a_platform_cancelling_before_acceptance_voids_it() {
 }
 
 #[tokio::test]
-async fn an_order_ahead_of_the_catalog_triggers_a_catalog_refresh() {
-    let (app, _db, mock) = started().await;
-    {
-        // The catalog gains a product without an event to the POS.
-        let mut inner = mock.state.inner.lock().unwrap();
-        let catalog_id = inner.default_catalog_id.clone();
-        let data = seed_catalog_builder()
-            .product(
-                "GYOZA",
-                "MAKI",
-                "Gyoza",
-                FOOD,
-                &[("GYOZA-6", None, 550, &[])],
-            )
-            .build();
-        inner.replace_catalog(POS_TOKEN, &catalog_id, None, data);
-    }
-    // The last sync is older than the one-minute debounce.
-    app.state
-        .db
-        .lock()
-        .unwrap()
-        .execute(
-            "UPDATE hubrise_connection SET last_catalog_sync_at = datetime('now', '-2 minutes')",
-            [],
-        )
-        .unwrap();
-    mock.inject_body(
-        OrderBuilder::new("Deliveroo", "delivery")
-            .item("GYOZA-6", "Gyoza", 550, 1)
-            .paid_by("DELIVEROO", "Deliveroo")
-            .build(),
-    );
-    poll_once(&poller(&app)).await.unwrap();
-
-    let state = board(&app)[0].webshop.clone().unwrap();
-    assert_eq!(state.resolution, "ok", "{:?}", state.attention);
-    assert_eq!(state.lines[0].name, "Gyoza");
-}
-
-#[tokio::test]
-async fn the_catalog_refresh_waits_a_minute_between_tries() {
+async fn an_order_with_a_product_the_menu_does_not_know_waits_for_review() {
     let (app, _db, mock) = started().await;
     mock.inject_body(
         OrderBuilder::new("Deliveroo", "delivery")
@@ -181,27 +141,28 @@ async fn the_catalog_refresh_waits_a_minute_between_tries() {
             .paid_by("DELIVEROO", "Deliveroo")
             .build(),
     );
-    let reads = mock.requests("GET", "/v1/catalogs/").len();
     poll_once(&poller(&app)).await.unwrap();
-    poll_once(&poller(&app)).await.unwrap();
-    assert_eq!(
-        mock.requests("GET", "/v1/catalogs/").len(),
-        reads,
-        "synced at start less than a minute ago"
-    );
     let state = board(&app)[0].webshop.clone().unwrap();
     assert_eq!(state.resolution, "needs_review");
+    assert_eq!(fiscal_events(&app), 0);
 }
 
 #[tokio::test]
 async fn mapping_a_channel_releases_its_orders() {
     let (app, _db, mock) = started().await;
+    // An installation that dropped the `other` channel.
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM hubrise_channels WHERE channel = 'other'", [])
+        .unwrap();
     mock.inject("eat_in");
     poll_once(&poller(&app)).await.unwrap();
     let fixed = cmd::do_set_channel(
         &app.state,
         &pos_hubrise::webshop::Channel {
-            channel: "Table QR".into(),
+            channel: "other".into(),
             kind: "platform".into(),
             payment_type: "APP".into(),
             charge_policy: "include".into(),
@@ -218,7 +179,7 @@ async fn mapping_a_channel_releases_its_orders() {
         cmd::do_list_channels(&app.state)
             .unwrap()
             .iter()
-            .any(|c| c.channel == "table qr")
+            .any(|c| c.channel == "other")
     );
 }
 

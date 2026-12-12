@@ -112,6 +112,13 @@ pub async fn process_pending(ctx: &OutboxCtx) -> Result<PassReport> {
             break;
         }
     }
+    if !total.unauthorized {
+        let stock = crate::inventory::process_pending(ctx, &client).await?;
+        total.sent += stock.sent;
+        total.retried += stock.retried;
+        total.parked += stock.parked;
+        total.unauthorized |= stock.unauthorized;
+    }
     if total.cancelled_upstream > 0
         && let Some(p) = &ctx.poll_now
     {
