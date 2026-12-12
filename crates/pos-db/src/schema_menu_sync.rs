@@ -219,3 +219,63 @@ INSERT INTO catalog_sent_exports (export_id, sha256, catalog, mark, sent_at)
 ALTER TABLE catalog_sync_cursor ADD COLUMN reset_epoch INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE catalog_change_state ADD COLUMN retry_at TEXT;
 ";
+
+/// v100 - pili-api step 6b: the keys waiting for a manual link, the changes
+/// held for them, the restore after a feed reset and the publish requests.
+///
+/// - `catalog_pending_keys`: the POS keys pili-api lists in `pending_keys`
+///   (the baseline answer of `PUT /catalog`, `GET /catalog`): they wait for
+///   the owner's manual link in the dashboard. A cache, replaced by every
+///   list read, a key dropped once it shows up in the feed (the link is
+///   recorded there). Never fiscal.
+/// - `catalog_change_state.held_reason`, `held_entity`, `held_key`: a pending
+///   POS change answered `held` (`manual_link`, not stored by pili-api), or
+///   held by the POS itself before sending because it touches a descendant
+///   of a pending key: it is sent again, with the same `change_id` and
+///   `changed_at`, once the key it waits for is no longer pending.
+/// - `catalog_sync_cursor.pending_keys_at`: when the list was last read
+///   (the worker reads `GET /catalog` again now and then while changes are
+///   held); `restoring`: the snapshot merge in progress follows a feed reset
+///   (pili-api restored from a backup), so every newer local field is
+///   pushed back whoever wrote it.
+/// - `catalog_publish_requests`: each publish of the merged catalog to
+///   the platforms a manager asked for (`POST /catalog/publish`), with its
+///   `request_id` (kept for retries and for reading the state again) and the
+///   last state pili-api gave. The row is updated as the state moves; rows
+///   are never deleted.
+pub(crate) const MIGRATION_100_CATALOG_HOLDS_PUBLISH: &str = r"
+CREATE TABLE IF NOT EXISTS catalog_pending_keys (
+    entity TEXT NOT NULL CHECK(entity IN ('category','item','group','option')),
+    key TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT 'manual_link',
+    message TEXT,
+    listed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (entity, key)
+);
+ALTER TABLE catalog_change_state ADD COLUMN held_reason TEXT;
+ALTER TABLE catalog_change_state ADD COLUMN held_entity TEXT;
+ALTER TABLE catalog_change_state ADD COLUMN held_key TEXT;
+ALTER TABLE catalog_sync_cursor ADD COLUMN pending_keys_at TEXT;
+ALTER TABLE catalog_sync_cursor ADD COLUMN restoring INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS catalog_publish_requests (
+    id INTEGER PRIMARY KEY,
+    request_id TEXT NOT NULL UNIQUE,
+    requested_by TEXT NOT NULL,
+    requested_at TEXT NOT NULL DEFAULT (datetime('now')),
+    state TEXT NOT NULL DEFAULT 'sending'
+        CHECK(state IN ('sending','queued','held','published','failed')),
+    publish_id TEXT,
+    reason TEXT,
+    changes_version INTEGER,
+    server_requested_at TEXT,
+    published_at TEXT,
+    error TEXT,
+    error_code TEXT,
+    checked_at TEXT
+);
+CREATE TRIGGER IF NOT EXISTS catalog_publish_requests_no_delete
+BEFORE DELETE ON catalog_publish_requests
+BEGIN
+    SELECT RAISE(ABORT, 'catalog_publish_requests is never deleted');
+END;
+";

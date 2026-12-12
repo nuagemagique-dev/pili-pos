@@ -352,6 +352,7 @@ pub fn promote_unknown(conn: &Connection) -> Result<usize> {
         conn: &tx,
         ready: std::collections::HashSet::new(),
         written: 0,
+        restore: false,
     };
     for (id, entity, key, field, value, author) in rows {
         let still_pending: bool = tx.query_row(
@@ -424,64 +425,49 @@ pub fn ensure_pushed(
     Ok(true)
 }
 
-/// The first sync was made from a read of the menu at journal `mark`: a
-/// field of `key` edited after that read, whose change is still pending,
-/// holds a value the export did not carry. pili-api stamps the first
-/// sync when it receives the export, so after the edit: sent at its own
-/// instant the edit would lose there, and the first sync's replay would
-/// win here. The latest pending change of each such field is journalled
-/// again now (after the field's clock), the older ones settled `carried`,
-/// so the local value is the latest write on both sides. Returns how many
-/// changes were journalled again.
-pub fn reissue_after(conn: &Connection, entity: Entity, key: &str, mark: i64) -> Result<usize> {
-    let rows: Vec<(String, String, String, String)> = {
-        let mut stmt = conn.prepare(
-            "SELECT c.change_id, c.field, c.value_json, c.author
-             FROM catalog_changes c JOIN catalog_change_state s ON s.change_id = c.change_id
-             WHERE s.state = 'pending' AND c.origin = 'pos' AND c.entity = ?1 AND c.key = ?2
-               AND c.id > ?3 AND c.field <> '_create'
-             ORDER BY c.id",
-        )?;
-        stmt.query_map(params![entity.as_str(), key, mark], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-        })?
-        .collect::<rusqlite::Result<_>>()?
-    };
-    // Per field: its pending change ids, and the value and author of the latest.
-    let mut fields: BTreeMap<String, (Vec<String>, String, String)> = BTreeMap::new();
-    for (change_id, field, value, author) in rows {
-        let entry = fields.entry(field).or_default();
-        entry.0.push(change_id);
-        entry.1 = value;
-        entry.2 = author;
-    }
-    let mut written = 0;
-    for (field, (ids, value, author)) in fields {
-        let value: Value = serde_json::from_str(&value)?;
-        let changed_at = stamp(conn, entity, key, [field.as_str()])?;
-        let change_id = append(conn, entity, key, &field, &value, &author, &changed_at)?;
-        clock(conn, entity, key, &field, &changed_at, &change_id)?;
-        for old in ids {
-            conn.execute(
-                "UPDATE catalog_change_state
-                 SET state = 'carried', settled_at = datetime('now'), message = ?2
-                 WHERE change_id = ?1 AND state = 'pending'",
-                params![
-                    old,
-                    format!("sent again after the first sync as {change_id}")
-                ],
-            )?;
-        }
-        written += 1;
-    }
-    Ok(written)
-}
-
 /// Journal a `_create` for each of `keys` pili-api does not know yet (and
 /// has no pending `_create` for), parents first: the local rows a
 /// snapshot of pili-api did not hold. Older pending changes of those keys
 /// are carried by the `_create`. Returns how many `_create`s were written.
 pub fn promote_keys(conn: &Connection, keys: &[(Entity, String)], author: &str) -> Result<usize> {
+    promote_keys_as(conn, keys, author, Promotion::Ordinary)
+}
+
+/// Whether a merge follows a feed reset after a restore of pili-api (step
+/// 6b Q5), which changes whose local values win and who they are sent as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Promotion {
+    /// An ordinary merge.
+    Ordinary,
+    /// The merge after a restore.
+    Restore,
+}
+
+/// The author of a change pushed back after a feed reset that followed a
+/// restore of pili-api (step 6b Q5): `restore:dashboard` for a value the
+/// dashboard wrote (so the owner can tell it in the dashboard), else the
+/// POS author of the change that set it.
+pub const RESTORE_AUTHOR: &str = "restore:dashboard";
+
+/// [`promote_keys`] after a feed reset that followed a restore of
+/// pili-api: a `d-` entity (made in the dashboard after the backup) goes
+/// again as a `_create` with its `d-` key and the author
+/// [`RESTORE_AUTHOR`]; a POS-made one with the author of its latest POS
+/// change (else `author`).
+pub fn promote_keys_restored(
+    conn: &Connection,
+    keys: &[(Entity, String)],
+    author: &str,
+) -> Result<usize> {
+    promote_keys_as(conn, keys, author, Promotion::Restore)
+}
+
+fn promote_keys_as(
+    conn: &Connection,
+    keys: &[(Entity, String)],
+    author: &str,
+    promotion: Promotion,
+) -> Result<usize> {
     let mut ready = std::collections::HashSet::new();
     {
         let mut stmt = conn.prepare(
@@ -501,6 +487,7 @@ pub fn promote_keys(conn: &Connection, keys: &[(Entity, String)], author: &str) 
         conn,
         ready,
         written: 0,
+        restore: promotion == Promotion::Restore,
     };
     let mut sorted: Vec<&(Entity, String)> = keys.iter().collect();
     sorted.sort_by_key(|(e, _)| *e);
@@ -594,6 +581,9 @@ struct Promoter<'a> {
     /// pending `_create` journalled earlier.
     ready: std::collections::HashSet<(String, String)>,
     written: usize,
+    /// After a restore of pili-api: the author of each `_create` is that
+    /// of its entity ([`promote_keys_restored`]).
+    restore: bool,
 }
 
 impl Promoter<'_> {
@@ -633,7 +623,12 @@ impl Promoter<'_> {
                 return Ok(());
             }
         }
-        let change_id = create(self.conn, &snapshot, author)?;
+        let author_now = if self.restore {
+            restored_author(self.conn, entity, key, author)?
+        } else {
+            author.to_string()
+        };
+        let change_id = create(self.conn, &snapshot, &author_now)?;
         let new_id: i64 = self.conn.query_row(
             "SELECT id FROM catalog_changes WHERE change_id = ?1",
             params![change_id],
@@ -663,6 +658,59 @@ impl Promoter<'_> {
         }
         Ok(())
     }
+}
+
+/// The author of an entity sent again after a restore: [`RESTORE_AUTHOR`]
+/// for a `d-` key, else the author of its latest POS change, else
+/// `fallback`.
+fn restored_author(conn: &Connection, entity: &str, key: &str, fallback: &str) -> Result<String> {
+    if key.starts_with("d-") {
+        return Ok(RESTORE_AUTHOR.to_string());
+    }
+    Ok(conn
+        .query_row(
+            "SELECT author FROM catalog_changes WHERE origin = 'pos' AND entity = ?1 AND key = ?2
+             ORDER BY id DESC LIMIT 1",
+            params![entity, key],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+        .unwrap_or_else(|| fallback.to_string()))
+}
+
+/// The author of a field pushed back after a restore (step 6b Q5):
+/// [`RESTORE_AUTHOR`] when the dashboard wrote the local value (its clock
+/// is of origin `dashboard`), else the author of the POS change that set
+/// it, else `fallback`.
+pub fn restored_field_author(
+    conn: &Connection,
+    entity: Entity,
+    key: &str,
+    field: &str,
+    fallback: &str,
+) -> Result<String> {
+    let clock: Option<(String, String)> = conn
+        .query_row(
+            "SELECT origin, change_id FROM catalog_field_clock
+             WHERE entity = ?1 AND key = ?2 AND field = ?3",
+            params![entity.as_str(), key, field],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((origin, change_id)) = clock else {
+        return Ok(fallback.to_string());
+    };
+    if origin != "pos" {
+        return Ok(RESTORE_AUTHOR.to_string());
+    }
+    Ok(conn
+        .query_row(
+            "SELECT author FROM catalog_changes WHERE change_id = ?1",
+            params![change_id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+        .unwrap_or_else(|| fallback.to_string()))
 }
 
 /// The active, keyed children of an entity (an item's groups, a group's

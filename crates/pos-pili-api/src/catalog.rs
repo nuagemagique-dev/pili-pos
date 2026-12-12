@@ -371,7 +371,9 @@ pub async fn push(client: &Client, body: Body) -> Result<CatalogAccepted> {
 }
 
 /// The body of a `PUT /catalog` ([`crate::types::CatalogExport`]) for a
-/// read catalog, with its `export_id` and the `exported_at` of its read:
+/// read catalog, with its `export_id`, the `exported_at` of its read (the
+/// snapshot instant pili-api stamps the POS's values with, step 6b Q2) and
+/// `"publish": false`:
 /// the `catalog` member ([`Marked::catalog_bytes`]) is written once, and
 /// its SHA-256 is taken over the very bytes that go out.
 pub fn body(sent: &Marked, pos_sw_version: &str) -> Result<Body> {
@@ -382,6 +384,11 @@ pub fn body(sent: &Marked, pos_sw_version: &str) -> Result<Body> {
     out.extend(serde_json::to_vec(&sent.exported_at)?);
     out.extend_from_slice(b",\"pos_sw_version\":");
     out.extend(serde_json::to_vec(pos_sw_version)?);
+    // Never a publish request: the baseline never publishes, and a `PUT`
+    // that pili-api only stores (a first sync made meanwhile) must not
+    // publish either. The POS asks for a publish with `POST
+    // /catalog/publish` only, on a manager's request.
+    out.extend_from_slice(b",\"publish\":false");
     out.extend_from_slice(b",\"catalog\":");
     let start = out.len();
     out.extend(sent.catalog_bytes()?);
@@ -475,6 +482,8 @@ mod tests {
         let body = built.bytes;
         let parsed: CatalogExport = serde_json::from_slice(&body).unwrap();
         assert_eq!(parsed.export_id.as_deref(), Some(sent.export_id.as_str()));
+        assert_eq!(parsed.publish, Some(false), "never a publish request");
+        assert_eq!(parsed.exported_at, sent.exported_at);
         assert_eq!(parsed.catalog, sent.catalog);
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&body).unwrap()["catalog"]["items"][0]["sort_order"],

@@ -210,6 +210,8 @@
 //! | `CatalogSyncStatus` | `pos_engine::commands::menu_sync::CatalogSyncStatus` | menu_sync | catalog_sync_status |
 //! | `OnlineOrdersStatus` | `pos_engine::commands::hubrise::OnlineOrdersStatus` | hubrise | online_orders_status |
 //! | `RefusedChange` | `pos_pili_api::catalog_status::RefusedChange` | menu_sync | catalog_sync_status (inside CatalogSyncStatus) |
+//! | `WaitingEntry` | `pos_pili_api::catalog_status::WaitingEntry` | menu_sync | catalog_sync_status (inside CatalogSyncStatus) |
+//! | `PublishState` | `pos_pili_api::catalog_publish::PublishState` | menu_sync | sync_catalog_now, catalog_sync_status, export_catalog (inside their results) |
 //! | `PatchStatusRequest` | `pos_engine::commands::hubrise::PatchStatusRequest` | hubrise | hubrise_patch_order_status |
 //! | `PiliApiHealth` | `pos_pili_api::sync_state::Health` | hubrise | online_orders_status (inside OnlineOrdersStatus) |
 //! | `RefundRequest` | `pos_engine::commands::webshop::RefundRequest` | hubrise | webshop_refund_order |

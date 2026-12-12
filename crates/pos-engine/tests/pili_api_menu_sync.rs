@@ -386,3 +386,156 @@ async fn without_a_pili_api_section_nothing_is_configured() {
     let status = do_catalog_sync_status(&app.state).unwrap();
     assert!(!status.configured && status.error.is_none());
 }
+
+fn publish_ids(mock: &PiliApiMock) -> Vec<String> {
+    mock.requests("POST", "/catalog/publish")
+        .into_iter()
+        .filter_map(|r| {
+            r.body
+                .and_then(|b| b["request_id"].as_str().map(str::to_string))
+        })
+        .collect()
+}
+
+/// Step 6b: the press is the manual export the order hub's guide asks for. The press that
+/// makes the first sync never publishes (and its `PUT` says `"publish": false`); a later press
+/// pushes, pulls, then asks for a publish (`POST /catalog/publish`) whose state the panel shows;
+/// the worker reads a queued publish again with the same `request_id` and never asks for one;
+/// a request whose answer got lost goes again with its id; a held publish carries its reason.
+#[tokio::test]
+async fn a_press_after_the_first_sync_asks_for_a_publish_and_the_worker_never_does() {
+    let (app, _dir, mock) = app().await;
+    let first = do_sync_catalog_now(&app.state).await.unwrap();
+    assert!(first.baseline_sent, "{first:?}");
+    assert_eq!(first.publish_skipped.as_deref(), Some("first_sync"));
+    assert!(first.publish.is_none());
+    assert_eq!(publish_ids(&mock), Vec::<String>::new());
+    let put = mock.inner().catalogs[0].clone();
+    assert_eq!(put["publish"], json!(false));
+    assert!(put["exported_at"].is_string());
+
+    let (id, _) = product(&app);
+    set_price(&app, id, 1111);
+    let outcome = do_sync_catalog_now(&app.state).await.unwrap();
+    assert_eq!(outcome.applied_remote, 1, "{outcome:?}");
+    let publish = outcome.publish.clone().expect("a publish asked for");
+    assert_eq!(publish.state, "queued", "{publish:?}");
+    assert!(uuid::Uuid::parse_str(&publish.request_id).is_ok());
+    assert_eq!(publish_ids(&mock), vec![publish.request_id.clone()]);
+    assert_eq!(mock.inner().catalog.publishes.len(), 1);
+    let status = do_catalog_sync_status(&app.state).unwrap();
+    assert_eq!(status.publish.as_ref().unwrap().state, "queued");
+
+    // The worker reads it again (same id): published; it asks for nothing new.
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute("UPDATE catalog_publish_requests SET checked_at = NULL", [])
+        .unwrap();
+    common::pili_api::sync_catalog(&app).await;
+    let status = do_catalog_sync_status(&app.state).unwrap();
+    let state = status.publish.unwrap();
+    assert_eq!(state.state, "published", "{state:?}");
+    assert!(state.published_at.is_some());
+    assert_eq!(mock.inner().catalog.publishes.len(), 1);
+    common::pili_api::sync_catalog(&app).await;
+    assert_eq!(
+        publish_ids(&mock).len(),
+        2,
+        "a published one is not read again"
+    );
+
+    // The answer is lost (a 503): the next press sends the same request_id.
+    mock.fault("POST", "/catalog/publish", 503, Some(1));
+    let lost = do_sync_catalog_now(&app.state).await.unwrap();
+    let lost = lost.publish.unwrap();
+    assert_eq!(lost.state, "sending", "{lost:?}");
+    assert!(lost.error.is_some());
+    let again = do_sync_catalog_now(&app.state)
+        .await
+        .unwrap()
+        .publish
+        .unwrap();
+    assert_eq!(again.request_id, lost.request_id);
+    assert_eq!(again.state, "queued");
+    let ids = publish_ids(&mock);
+    assert_eq!(ids[ids.len() - 1], ids[ids.len() - 2]);
+
+    // pili-api holds the publish: its reason is kept.
+    mock.inner().catalog.publish_hold = Some("awaiting_confirmation".into());
+    let held = do_sync_catalog_now(&app.state)
+        .await
+        .unwrap()
+        .publish
+        .unwrap();
+    assert_eq!(
+        (held.state.as_str(), held.reason.as_deref()),
+        ("held", Some("awaiting_confirmation"))
+    );
+    // No PUT after the first sync, whatever was pressed.
+    assert_eq!(mock.inner().catalogs.len(), 1);
+}
+
+/// A press that does not go through entirely asks for no publish.
+#[tokio::test]
+async fn an_incomplete_press_asks_for_no_publish() {
+    let (app, _dir, mock) = app().await;
+    do_sync_catalog_now(&app.state).await.unwrap();
+    let (id, _) = product(&app);
+    set_price(&app, id, 2222);
+    mock.fault("POST", "/catalog/changes", 503, Some(1));
+    let outcome = do_sync_catalog_now(&app.state).await.unwrap();
+    assert!(outcome.error.is_some(), "{outcome:?}");
+    assert_eq!(outcome.publish_skipped.as_deref(), Some("incomplete"));
+    assert_eq!(publish_ids(&mock), Vec::<String>::new());
+}
+
+/// Step 6b: `GET /inventory` gives the dashboard's sold-outs. With online orders on, the
+/// sync pass takes them through the sold-out tables (`sold_out_log` by `pili-api:dashboard`)
+/// and never echoes them back on `PUT /inventory`; switched off, it does not read them.
+#[tokio::test]
+async fn a_dashboard_sold_out_is_taken_while_online_orders_are_on() {
+    let (app, _dir, mock) = app().await;
+    do_sync_catalog_now(&app.state).await.unwrap();
+    let (id, key) = product(&app);
+    mock.dashboard_sold_out(&json!({ "key": key, "available": false }));
+    // Off: not read.
+    common::pili_api::sync_catalog(&app).await;
+    assert!(mock.requests("GET", "/inventory").is_empty());
+    let sold_out = |app: &TestApp| {
+        pos_db::queries::sold_out::is_sold_out(&app.state.db.lock().unwrap(), id).unwrap()
+    };
+    assert!(!sold_out(&app));
+
+    app.state.hubrise_switch.set(true);
+    let report = common::pili_api::sync_catalog(&app).await;
+    assert_eq!(report.inventory_applied, 1, "{report:?}");
+    assert!(sold_out(&app));
+    let by: String = app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT by FROM sold_out_log WHERE menu_item_id = ?1 ORDER BY id DESC LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(by, "pili-api:dashboard");
+    common::pili_api::drain_outbox(&app).await;
+    assert!(
+        mock.requests("PUT", "/inventory").is_empty(),
+        "never echoed back"
+    );
+    // Read again: nothing more to take.
+    let report = common::pili_api::sync_catalog(&app).await;
+    assert_eq!(report.inventory_applied, 0, "{report:?}");
+    // The dashboard puts it back on sale.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    mock.dashboard_sold_out(&json!({ "key": key, "available": true }));
+    let report = common::pili_api::sync_catalog(&app).await;
+    assert_eq!(report.inventory_applied, 1, "{report:?}");
+    assert!(!sold_out(&app));
+}

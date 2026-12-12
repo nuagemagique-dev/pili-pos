@@ -21,6 +21,9 @@ function status(over: Partial<CatalogSyncStatus> = {}): CatalogSyncStatus {
     held: 0,
     rejected: 0,
     refused: [],
+    waiting_link: 0,
+    waiting_keys: [],
+    publish: null,
     ...over,
   }
 }
@@ -43,6 +46,9 @@ function outcome(over: Partial<CatalogSyncOutcome> = {}): CatalogSyncOutcome {
     snapshot_pushed_creates: 0,
     baseline: 'done',
     first_sync_done: false,
+    waiting_link: 0,
+    publish: null,
+    publish_skipped: null,
     error: null,
     error_detail: null,
     ...over,
@@ -93,6 +99,30 @@ describe('codedError and outcomeToast', () => {
     expect(outcomeToast(outcome({ invalid: 1, rejected: 2 }))).toEqual({
       key: 'menu_sync_done_refused',
       vars: { count: 3 },
+      kind: 'error',
+    })
+  })
+  it('says a publish was asked for, or why not', () => {
+    const publish = {
+      request_id: 'r1',
+      requested_by: 'Marie',
+      requested_at: '2026-12-12 10:00:00',
+      state: 'queued' as const,
+      reason: null,
+      publish_id: 'p1',
+      changes_version: 4,
+      published_at: null,
+      error: null,
+      error_code: null,
+      checked_at: null,
+    }
+    expect(outcomeToast(outcome({ publish })).key).toBe('menu_sync_publish_asked')
+    expect(outcomeToast(outcome({ publish: { ...publish, state: 'sending' } })).key).toBe(
+      'menu_sync_done',
+    )
+    expect(outcomeToast(outcome({ publish_skipped: 'incomplete' }))).toEqual({
+      key: 'menu_sync_publish_skipped_incomplete',
+      vars: {},
       kind: 'error',
     })
   })

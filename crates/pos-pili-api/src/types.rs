@@ -257,8 +257,30 @@ pub struct CatalogExport {
     pub export_id: Option<String>,
     pub exported_at: String,
     pub pos_sw_version: String,
+    /// After the first sync every `PUT /catalog` is a request to publish the
+    /// merged catalog to the platforms, unless it says `false` (default `true`).
+    /// The POS always sends `false`: it asks for a publish only through
+    /// `POST /catalog/publish` ([`crate::catalog_publish`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publish: Option<bool>,
     pub catalog: pos_catalog::Catalog,
 }
+
+/// A POS key waiting for a manual link in the dashboard (`pending_keys` of
+/// the baseline answer and of `GET /catalog`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PendingKey {
+    pub entity: String,
+    pub key: String,
+    /// `manual_link` so far.
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// The reason of a `held` change, and of a pending key.
+pub const REASON_MANUAL_LINK: &str = "manual_link";
 
 /// What a `PUT /catalog` was to pili-api (`mode` of the answer).
 pub const MODE_BASELINE: &str = "baseline";
@@ -305,6 +327,10 @@ pub struct CatalogAccepted {
     pub assigned: Option<u64>,
     #[serde(default)]
     pub pending: Option<u64>,
+    /// The POS keys counted in `pending` (`mode` `baseline` only; absent
+    /// from an older server).
+    #[serde(default)]
+    pub pending_keys: Option<Vec<PendingKey>>,
 }
 
 /// Answer of `GET /catalog`: the merged catalog in one snapshot. The
@@ -329,6 +355,10 @@ pub struct CatalogSnapshot {
     /// snapshot's fields then have no instant.
     #[serde(default)]
     pub clocks: std::collections::BTreeMap<String, String>,
+    /// The POS keys that wait for a manual link in the dashboard (absent
+    /// from an older server).
+    #[serde(default)]
+    pub pending_keys: Option<Vec<PendingKey>>,
 }
 
 impl CatalogSnapshot {
@@ -365,10 +395,15 @@ pub struct CatalogChangeResult {
     pub change_id: String,
     #[serde(default)]
     pub version: Option<i64>,
-    /// `applied`, `superseded` or `invalid`.
+    /// `applied`, `superseded`, `held` or `invalid`.
     pub outcome: String,
     #[serde(default)]
     pub message: Option<String>,
+    /// `held` only: why (`manual_link`: the key, or the parent key of a
+    /// `_create`, waits for a manual link in the dashboard). Nothing is
+    /// stored on pili-api: the same change is sent again later.
+    #[serde(default)]
+    pub reason: Option<String>,
     /// `applied` only: the effective `changed_at` (pili-api clamps one more
     /// than 2 minutes ahead of its receive time). The POS keeps it as the
     /// field's clock.
@@ -396,6 +431,11 @@ pub struct CurrentValue {
     /// does not have: `value` is then `""`).
     #[serde(default)]
     pub changed_at: Option<String>,
+    /// For a `_create`: the clock of each field of the entity
+    /// (`{"price_cents": "...", "names.fr": "..."}`, the fields without a
+    /// clock left out); `changed_at` is then the newest of them.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub clocks: std::collections::BTreeMap<String, String>,
 }
 
 /// Answer of `POST /catalog/changes`.
@@ -449,4 +489,60 @@ pub struct FeedPage {
     /// its `changes_version`.
     #[serde(default)]
     pub reset: bool,
+}
+
+/// Body of `POST /catalog/publish`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PublishRequest {
+    pub request_id: String,
+}
+
+/// Answer of `POST /catalog/publish` (202): where the publish of the merged
+/// catalog to the platforms stands. The same `request_id` again answers the same
+/// publish, as it stands now.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PublishAnswer {
+    #[serde(default)]
+    pub publish_id: Option<String>,
+    #[serde(default)]
+    pub request_id: Option<String>,
+    /// `queued`, `held`, `published` or `failed`.
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub changes_version: Option<i64>,
+    #[serde(default)]
+    pub requested_at: Option<String>,
+    #[serde(default)]
+    pub published_at: Option<String>,
+}
+
+/// One entry of `GET /inventory`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InventoryState {
+    pub key: String,
+    /// The effective state now (a sold-out whose `until` passed reads
+    /// `true`).
+    pub available: bool,
+    #[serde(default)]
+    pub until: Option<String>,
+    /// Who wrote the state last: `pos` or `dashboard`.
+    #[serde(default)]
+    pub origin: String,
+    /// When pili-api received that write.
+    #[serde(default)]
+    pub updated_at: Option<String>,
+}
+
+/// Answer of `GET /inventory`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InventoryAnswer {
+    #[serde(default)]
+    pub items: Vec<InventoryState>,
+    #[serde(default)]
+    pub options: Vec<InventoryState>,
+    #[serde(default)]
+    pub server_time: Option<String>,
 }

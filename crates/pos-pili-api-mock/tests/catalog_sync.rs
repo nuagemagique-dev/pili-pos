@@ -336,3 +336,72 @@ async fn catalog_sha256_is_of_the_bytes_received() {
         "the content hash is another one"
     );
 }
+
+/// Step 6b on the wire: a stored `PUT` is a publish request unless it says `"publish": false`;
+/// `POST /catalog/publish` answers 202 with its state and reads it again with the same
+/// `request_id`; `GET /inventory` gives each key's effective state with its origin.
+#[tokio::test]
+async fn publishes_and_the_inventory_state() {
+    let url = server(TOKEN).await;
+    let (status, body) = api(
+        &url,
+        Method::POST,
+        "/catalog/publish",
+        Some(json!({ "request_id": "r1" })),
+    )
+    .await;
+    assert_eq!((status, body["error"].as_str()), (404, Some("no_catalog")));
+    let (status, baseline) = api(&url, Method::PUT, "/catalog", Some(put_body("e1"))).await;
+    assert_eq!((status, baseline["mode"].as_str()), (202, Some("baseline")));
+    assert_eq!(baseline["pending_keys"], json!([]));
+    let mut quiet = put_body("e2");
+    quiet["publish"] = json!(false);
+    api(&url, Method::PUT, "/catalog", Some(quiet)).await;
+    let (_, list) = control(&url, Method::GET, "/catalog/publishes", None).await;
+    assert_eq!(
+        list["publishes"],
+        json!([]),
+        "baseline and publish:false never publish"
+    );
+    api(&url, Method::PUT, "/catalog", Some(put_body("e3"))).await;
+    let (_, list) = control(&url, Method::GET, "/catalog/publishes", None).await;
+    assert_eq!(list["publishes"].as_array().unwrap().len(), 1);
+
+    let ask = Some(json!({ "request_id": "r1" }));
+    let (status, first) = api(&url, Method::POST, "/catalog/publish", ask.clone()).await;
+    assert_eq!((status, first["state"].as_str()), (202, Some("queued")));
+    assert_eq!(first["request_id"], "r1");
+    let (_, again) = api(&url, Method::POST, "/catalog/publish", ask).await;
+    assert_eq!(again["state"], "published");
+    assert_eq!(again["publish_id"], first["publish_id"]);
+    assert!(again["published_at"].is_string());
+
+    let (status, _) = api(
+        &url,
+        Method::PUT,
+        "/inventory",
+        Some(json!({ "items": [{ "key": "pos-i10", "available": false }] })),
+    )
+    .await;
+    assert_eq!(status, 200);
+    control(
+        &url,
+        Method::POST,
+        "/inventory/dashboard",
+        Some(json!({ "key": "pos-i11", "available": false,
+                     "until": "2000-01-01T00:00:00Z" })),
+    )
+    .await;
+    let (_, inventory) = api(&url, Method::GET, "/inventory", None).await;
+    let items = inventory["items"].as_array().unwrap();
+    assert_eq!(items[0]["key"], "pos-i10");
+    assert_eq!(
+        (items[0]["available"].as_bool(), items[0]["origin"].as_str()),
+        (Some(false), Some("pos"))
+    );
+    assert_eq!(items[1]["origin"], "dashboard");
+    assert_eq!(items[1]["available"], true, "its until passed");
+    assert!(items[1].get("until").is_none());
+    assert!(inventory["server_time"].is_string());
+    assert_eq!(inventory["options"], json!([]));
+}

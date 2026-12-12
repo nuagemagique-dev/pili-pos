@@ -5,6 +5,8 @@
 // "Synchroniser le menu" (sync_catalog_now), and the latest changes that did not take. While the
 // status is not read yet the panel shows a loading row, when it cannot be read its error with a
 // retry: it never just disappears. It reads the status again every 30 s while it is shown.
+// pili-api step 6b: the till changes waiting for a manual link in the dashboard (held, they go
+// by themselves once linked) and the state of the last publish the button asked for.
 import { computed, onMounted, onUnmounted, watch } from 'vue'
 import type { RefusedCatalogChange } from '../api/ipc'
 import { hasMessage, useI18n } from '../i18n'
@@ -132,6 +134,44 @@ function nameOf(c: RefusedCatalogChange): string {
   return c.name ?? `${t(`menu_sync_entity_${c.entity}`)} · ${c.key}`
 }
 
+/** The last publish request in plain words. */
+const publishText = computed(() => {
+  const p = sync.status?.publish
+  if (!p) return t('menu_sync_publish_none')
+  const why = p.reason ?? p.error ?? '—'
+  switch (p.state) {
+    case 'sending':
+      return t('menu_sync_publish_sending')
+    case 'held':
+      return t('menu_sync_publish_held', { reason: why })
+    case 'published':
+      return t('menu_sync_publish_published', {
+        at: p.published_at ? formatTimestamp(p.published_at, formatDayTime) : '—',
+      })
+    case 'failed':
+      return t('menu_sync_publish_failed', { reason: why })
+    default:
+      return t('menu_sync_publish_queued')
+  }
+})
+
+const publishTone = computed(() => {
+  const state = sync.status?.publish?.state
+  if (state === 'published') return 'ok'
+  if (state === 'failed') return 'err'
+  return 'warn'
+})
+
+const publishBy = computed(() => {
+  const p = sync.status?.publish
+  return p
+    ? t('menu_sync_publish_by', {
+        name: p.requested_by,
+        at: formatTimestamp(p.requested_at, formatDayTime),
+      })
+    : null
+})
+
 async function syncNow() {
   try {
     const outcome = await sync.syncNow()
@@ -223,6 +263,10 @@ watch(
         {{ t('menu_sync_rejected', { count: sync.status.rejected }) }}
       </p>
 
+      <p v-if="sync.status.waiting_link > 0" class="banner" data-testid="menu-sync-waiting-link">
+        {{ t('menu_sync_waiting_link', { count: sync.status.waiting_link }) }}
+      </p>
+
       <button
         class="sync-btn"
         :disabled="sync.syncing"
@@ -233,6 +277,36 @@ watch(
         <span v-if="sync.syncing" class="spinner" aria-hidden="true"></span>
         {{ sync.syncing ? t('menu_sync_running') : t('menu_sync_action') }}
       </button>
+
+      <template v-if="sync.status.baseline === 'done'">
+        <div class="section-label">{{ t('menu_sync_publish_title') }}</div>
+        <div class="publish" data-testid="menu-sync-publish">
+          <span class="pill" :class="`status-${publishTone}`" data-testid="menu-sync-publish-state">
+            <span class="dot"></span>{{ publishText }}
+          </span>
+          <span v-if="publishBy" class="publish-by" data-testid="menu-sync-publish-by">{{
+            publishBy
+          }}</span>
+        </div>
+      </template>
+
+      <template v-if="sync.status.waiting_keys.length > 0">
+        <div class="section-label">{{ t('menu_sync_waiting_keys_title') }}</div>
+        <ul class="refused" data-testid="menu-sync-waiting-keys">
+          <li
+            v-for="w in sync.status.waiting_keys"
+            :key="`${w.entity}:${w.key}`"
+            class="refused-row"
+          >
+            <div class="refused-head">
+              <span class="refused-name">{{
+                w.name ?? `${t(`menu_sync_entity_${w.entity}`)} · ${w.key}`
+              }}</span>
+            </div>
+            <div v-if="w.message" class="refused-why">{{ w.message }}</div>
+          </li>
+        </ul>
+      </template>
 
       <template v-if="sync.status.refused.length > 0">
         <div class="section-label">{{ t('menu_sync_refused_title') }}</div>
@@ -426,6 +500,16 @@ watch(
 .refused-at {
   margin-left: 8px;
   font-family: var(--font-mono);
+  font-size: 14px;
+}
+.publish {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.publish-by {
+  color: var(--text-secondary);
   font-size: 14px;
 }
 .loading {

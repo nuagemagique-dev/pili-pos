@@ -28,9 +28,11 @@
 //!   baseline left out: inactive, or under an inactive parent) goes as a
 //!   `_create` of the whole entity ([`crate::changes::promote_unknown`]).
 //! - A 413 on a batch of more than one change halves the batch for the
-//!   rest of the pass, down to one. An `invalid` result whose key waits
-//!   for a manual link in the dashboard stays pending, due again after its
-//!   own backoff ([`waits_for_link`]).
+//!   rest of the pass, down to one. A `held` result (reason `manual_link`:
+//!   the key waits for a manual link in the dashboard, nothing stored
+//!   there) keeps the change pending, held until the key shows up in the
+//!   feed ([`crate::holds`]); the changes of a pending key's descendants are
+//!   held before they are sent.
 //! - A 5xx, a 413 on one change, a 429 or a network error holds the whole
 //!   queue with the outbox backoff (30 s doubling, at most 30 min): changes
 //!   always go out in their order, and a retry sends the same `change_id`s, which
@@ -40,7 +42,11 @@
 //!   marks the token. Offline, the changes simply wait.
 //!
 //! - Last, the dashboard's changes are pulled and applied
-//!   ([`crate::catalog_pull::pull`]), whatever the push's backoff.
+//!   ([`crate::catalog_pull::pull`]), whatever the push's backoff; with
+//!   online orders switched on, the dashboard's sold-outs too
+//!   ([`crate::inventory::pull`]). A publish a manager asked for that is
+//!   still on its way is read again ([`crate::catalog_publish::poll`]);
+//!   a pass of the worker never asks for one.
 //!
 //! Runs whenever the `pili_api` section is configured, online orders
 //! switched on or not: the menu is synced for itself.
@@ -183,12 +189,13 @@ pub fn cursor(conn: &Connection) -> Result<Cursor> {
     )?)
 }
 
-/// How many changes wait to be sent.
+/// How many changes wait to be sent (those held for a manual link in the
+/// dashboard left out: [`crate::holds::held_count`]).
 pub fn pending_count(conn: &Connection) -> Result<i64> {
     Ok(conn.query_row(
         "SELECT COUNT(*) FROM catalog_changes c
          JOIN catalog_change_state s ON s.change_id = c.change_id
-         WHERE s.state = 'pending' AND c.origin = 'pos'",
+         WHERE s.state = 'pending' AND c.origin = 'pos' AND s.held_reason IS NULL",
         [],
         |r| r.get(0),
     )?)
@@ -209,9 +216,17 @@ pub struct SyncReport {
     pub applied: usize,
     pub superseded: usize,
     pub invalid: usize,
-    /// Changes whose key waits for a manual link in the dashboard: kept
-    /// pending, sent again after their own backoff.
+    /// Changes whose key (or a key they hang from) waits for a manual link
+    /// in the dashboard: answered `held`, or held before sending. Kept
+    /// pending, sent again once the key is linked.
     pub waiting_link: usize,
+    /// The list of the keys waiting for a manual link was read again
+    /// (`GET /catalog`) while changes were held.
+    pub pending_keys_refreshed: bool,
+    /// Dashboard sold-outs taken from `GET /inventory` (online orders on).
+    pub inventory_applied: usize,
+    /// `GET /inventory` could not be read.
+    pub inventory_failed: bool,
     /// Changes left pending for a retry.
     pub retried: usize,
     pub unauthorized: bool,
@@ -421,6 +436,9 @@ pub fn record_put(conn: &Connection, accepted: &CatalogAccepted) -> Result<()> {
         .flatten();
     if let Some(sent) = ours {
         finish(&tx, sent, Then::Pull(accepted.changes_version))?;
+        if let Some(keys) = &accepted.pending_keys {
+            crate::holds::replace(&tx, keys)?;
+        }
     } else if let Some(first) = made_by(accepted.baseline_export_id.as_deref(), &exports) {
         finish(&tx, first, Then::Merge)?;
     } else {
@@ -448,11 +466,12 @@ fn pending_pull(conn: &Connection) -> Result<()> {
 /// The first sync is `sent`: the keys it holds are known, and the pending
 /// changes up to its mark of those keys are carried by it. The others
 /// (rows it left out) stay pending and go as `_create`s. A pending edit
-/// of those keys made after the read ([`changes::reissue_after`]) is
-/// journalled again now: pili-api stamps the first sync when it receives
-/// the export, after that edit, and the edit would lose to the export's
-/// older value. Then the baseline is done at the given cursor, or waits
-/// for the snapshot merge.
+/// of those keys made after the read stays pending with its own instant:
+/// pili-api stamps the export's values at its `exported_at` (the instant
+/// of the read, step 6b Q2), so the later edit is the later write there,
+/// and here it is later than the first sync's replay of the POS's
+/// values. Then the baseline is done at the given cursor, or waits for
+/// the snapshot merge.
 fn finish(conn: &Connection, sent: &SentExport, then: Then) -> Result<()> {
     match then {
         Then::Pull(changes_version) => {
@@ -478,7 +497,6 @@ fn finish(conn: &Connection, sent: &SentExport, then: Then) -> Result<()> {
                  WHERE id <= ?1 AND origin = 'pos' AND entity = ?2 AND key = ?3)",
             params![sent.mark, entity.as_str(), key],
         )?;
-        changes::reissue_after(conn, entity, &key, sent.mark)?;
     }
     Ok(())
 }
@@ -507,11 +525,21 @@ pub async fn sync(
         )?;
     }
     let mut report = SyncReport::default();
-    let outcome = pass(db, client, pos_sw_version, sold_out, applier, &mut report).await;
-    if report.remote_applied > 0
+    let outcome = pass(
+        db,
+        client,
+        pos_sw_version,
+        sold_out,
+        applier,
+        backoff,
+        &mut report,
+    )
+    .await;
+    let written = report.remote_applied + report.inventory_applied;
+    if written > 0
         && let Some(applier) = applier
     {
-        applier.menu_changed(&lock(db), report.remote_applied);
+        applier.menu_changed(&lock(db), written);
     }
     outcome.map(|()| report)
 }
@@ -522,6 +550,7 @@ async fn pass(
     pos_sw_version: &str,
     sold_out: SoldOut,
     applier: Option<&SharedApplier>,
+    backoff: Backoff,
     report: &mut SyncReport,
 ) -> Result<()> {
     let state = cursor(&lock(db))?;
@@ -552,7 +581,10 @@ async fn pass(
         return Ok(());
     }
     if cursor(&lock(db))?.due {
-        push(db, client, applier, report).await?;
+        refresh_pending_keys(db, client, backoff, report).await?;
+        if !report.unauthorized {
+            push(db, client, applier, report).await?;
+        }
     }
     // Then the dashboard's changes, whatever the push's backoff.
     if !report.unauthorized
@@ -562,6 +594,50 @@ async fn pass(
         if report.pull_reset && crate::catalog_pull::snapshot(db, client, applier, report).await? {
             crate::catalog_pull::pull(db, client, applier, report).await?;
         }
+    }
+    // The dashboard's sold-outs, only while online orders are on (the
+    // sold-out state belongs to them, as its push does).
+    if !report.unauthorized && sold_out == SoldOut::Sent {
+        crate::inventory::pull(db, client, report).await?;
+    }
+    // A publish a manager asked for, still on its way: read again.
+    if !report.unauthorized {
+        crate::catalog_publish::poll(db, client).await?;
+    }
+    Ok(())
+}
+
+/// While POS changes are held for a manual link, read `GET /catalog`
+/// again now and then (always on a manager's request) for the list of the
+/// keys still waiting: a key the owner linked leaves it and its changes go
+/// out. An older pili-api gives no list: every held change is sent again,
+/// and pili-api holds again those still waiting.
+async fn refresh_pending_keys(
+    db: &Arc<Mutex<Connection>>,
+    client: &Client,
+    backoff: Backoff,
+    report: &mut SyncReport,
+) -> Result<()> {
+    // A manager's pass (`Backoff::End`) always reads the list.
+    let force = backoff == Backoff::End;
+    let due = {
+        let db = lock(db);
+        crate::holds::held_count(&db)? > 0 && (force || crate::holds::refresh_due(&db)?)
+    };
+    if !due {
+        return Ok(());
+    }
+    match client.get_json::<Option<CatalogSnapshot>>("/catalog").await {
+        Ok(snapshot) => {
+            let keys = snapshot.and_then(|s| s.pending_keys).unwrap_or_default();
+            crate::holds::replace(&lock(db), &keys)?;
+            report.pending_keys_refreshed = true;
+        }
+        Err(ApiError::Unauthorized) => {
+            sync_state::set_auth_error(&lock(db))?;
+            report.unauthorized = true;
+        }
+        Err(e) => tracing::warn!(error = %e, "catalog keys waiting for a link not read"),
     }
     Ok(())
 }
@@ -580,7 +656,9 @@ pub(crate) async fn push(
         let batch = {
             let db = lock(db);
             changes::promote_unknown(&db)?;
-            pending(&db, size)?
+            let (batch, held) = pending(&db, size)?;
+            report.waiting_link += held;
+            batch
         };
         if batch.is_empty() {
             break;
@@ -705,6 +783,9 @@ async fn baseline(
             let db = lock(db);
             let snapshot = snapshot.unwrap_or_default();
             let tx = db.unchecked_transaction()?;
+            if let Some(keys) = &snapshot.pending_keys {
+                crate::holds::replace(&tx, keys)?;
+            }
             // The catalog this POS sent, whose answer got lost? Its first
             // sync is done, but the cursor of its changes is unknown: the
             // snapshot is merged (its changes are in it).
@@ -761,20 +842,20 @@ fn baseline_error(
     failure(&db, ErrorKind::of(e), &format!("catalog baseline: {e}"))
 }
 
-/// The pending changes due now, oldest first, at most `size`: a change
-/// waiting for a manual link ([`wait_for_link`]) is due at its
-/// `retry_at`.
-fn pending(conn: &Connection, size: usize) -> Result<Vec<CatalogChange>> {
+/// The pending changes due now, oldest first, at most `size`. A change
+/// held for a key waiting for a manual link stays out while the key is
+/// pending; a change of a pending key or of one of its descendants that is
+/// not held yet is held now, before it goes out ([`crate::holds`]).
+fn pending(conn: &Connection, size: usize) -> Result<(Vec<CatalogChange>, usize)> {
     let mut stmt = conn.prepare(
         "SELECT c.change_id, c.origin, c.author, c.entity, c.key, c.field, c.value_json,
-                c.changed_at
+                c.changed_at, s.held_reason IS NOT NULL
          FROM catalog_changes c JOIN catalog_change_state s ON s.change_id = c.change_id
          WHERE s.state = 'pending' AND c.origin = 'pos'
-           AND (s.retry_at IS NULL OR s.retry_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-         ORDER BY c.id LIMIT ?1",
+         ORDER BY c.id",
     )?;
     let rows = stmt
-        .query_map(params![i64::try_from(size).unwrap_or(200)], |r| {
+        .query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
@@ -784,25 +865,45 @@ fn pending(conn: &Connection, size: usize) -> Result<Vec<CatalogChange>> {
                 r.get::<_, String>(5)?,
                 r.get::<_, String>(6)?,
                 r.get::<_, String>(7)?,
+                r.get::<_, bool>(8)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    rows.into_iter()
-        .map(
-            |(change_id, origin, author, entity, key, field, value, changed_at)| {
-                Ok(CatalogChange {
-                    change_id,
-                    origin,
-                    author,
-                    entity,
-                    key,
-                    field,
-                    value: serde_json::from_str(&value)?,
-                    changed_at,
-                })
-            },
-        )
-        .collect()
+    let mut out = Vec::new();
+    let mut held_now = 0;
+    for (change_id, origin, author, entity, key, field, value, changed_at, held) in rows {
+        if out.len() >= size {
+            break;
+        }
+        if held {
+            // Still held: its key is pending (a key leaving the list
+            // clears the hold of its changes).
+            continue;
+        }
+        let change = CatalogChange {
+            change_id,
+            origin,
+            author,
+            entity,
+            key,
+            field,
+            value: serde_json::from_str(&value)?,
+            changed_at,
+        };
+        if let Some((e, k)) = crate::holds::waiting_on(conn, &change)? {
+            crate::holds::hold(
+                conn,
+                &change.change_id,
+                (&e, &k),
+                crate::types::REASON_MANUAL_LINK,
+                None,
+            )?;
+            held_now += 1;
+            continue;
+        }
+        out.push(change);
+    }
+    Ok((out, held_now))
 }
 
 /// Store the results of a batch; returns how many changes were settled.
@@ -825,10 +926,31 @@ fn settle(
             report.retried += 1;
             continue;
         };
-        if result.outcome == "invalid" && waits_for_link(result.message.as_deref()) {
-            // Not final: the owner links the entity in the dashboard, then
-            // the same change goes through.
-            wait_for_link(&tx, &change.change_id, result.message.as_deref())?;
+        if result.outcome == "held" {
+            // Not stored by pili-api: the owner links the entity in the
+            // dashboard, then the same change (same id, same instant) goes
+            // through.
+            let reason = result
+                .reason
+                .as_deref()
+                .unwrap_or(crate::types::REASON_MANUAL_LINK);
+            let (entity, key) = crate::holds::held_key(&tx, change)?;
+            crate::holds::add(&tx, &entity, &key, reason, result.message.as_deref())?;
+            crate::holds::hold(
+                &tx,
+                &change.change_id,
+                (&entity, &key),
+                reason,
+                result.message.as_deref(),
+            )?;
+            tx.execute(
+                "UPDATE catalog_change_state
+                 SET attempts = attempts + 1, last_attempt_at = datetime('now')
+                 WHERE change_id = ?1 AND state = 'pending'",
+                params![change.change_id],
+            )?;
+            tracing::info!(change_id = %change.change_id, %entity, %key,
+                "catalog change held for a manual link in the dashboard");
             report.waiting_link += 1;
             settled += 1;
             continue;
@@ -845,6 +967,10 @@ fn settle(
                 if change.field == changes::CREATE && outcome != "invalid" {
                     // Applied, or superseded by an entity pili-api already had.
                     changes::mark_known(&tx, &change.entity, &change.key)?;
+                }
+                if outcome != "invalid" {
+                    // pili-api took a change of the key: it is linked.
+                    crate::holds::release(&tx, &change.entity, &change.key)?;
                 }
                 settled += 1;
                 if outcome == "applied"
@@ -1006,7 +1132,8 @@ fn take_current_field(
 /// `_create` never counted there, so field by field where pili-api's value
 /// differs from the local one: a local edit the `_create` carried is sent
 /// again as a change of its own, at the instant it was made (pili-api
-/// judges it, last write wins); any other field takes pili-api's value.
+/// judges it, last write wins); any other field takes pili-api's value,
+/// judged with that field's own clock (`current.clocks`).
 fn take_current_entity(
     tx: &Connection,
     applier: &dyn Applier,
@@ -1036,13 +1163,20 @@ fn take_current_entity(
             changes::ensure_pushed(tx, entity, &change.key, field, mine, &change.author, &at)?;
             continue;
         }
+        // Each field's own clock (step 6b Q4); an older pili-api gives one
+        // instant for the whole entity.
+        let at = if current.clocks.is_empty() {
+            current.changed_at.as_deref()
+        } else {
+            current.clocks.get(field.as_str()).map(String::as_str)
+        };
         take_current_field(
             tx,
             applier,
             change,
             field,
             value,
-            current.changed_at.as_deref(),
+            at,
             Counted::Never,
             report,
         )?;
@@ -1067,44 +1201,6 @@ fn settle_one(
          WHERE change_id = ?1 AND state = 'pending'",
         params![change_id, state, version, message],
     )?;
-    Ok(())
-}
-
-/// Whether an `invalid` result says the key waits for a manual link in
-/// the dashboard (an ambiguous match of the first sync). pili-api's
-/// contract names the case without a code or a fixed text: the POS
-/// recognises "manual link" in the message (to be confirmed by pili-api,
-/// section 5).
-pub fn waits_for_link(message: Option<&str>) -> bool {
-    message.is_some_and(|m| m.to_lowercase().contains("manual link"))
-}
-
-/// Keep a change pili-api refused because its key waits for a manual link
-/// pending, due again after a backoff (30 s doubling with each try, at
-/// most 30 min) of its own: the rest of the queue goes on.
-fn wait_for_link(conn: &Connection, change_id: &str, message: Option<&str>) -> Result<()> {
-    let attempts: i64 = conn.query_row(
-        "SELECT attempts FROM catalog_change_state WHERE change_id = ?1",
-        params![change_id],
-        |r| r.get(0),
-    )?;
-    let delay = (BASE_BACKOFF_SECS << attempts.clamp(0, 10)).min(MAX_BACKOFF_SECS);
-    conn.execute(
-        "UPDATE catalog_change_state
-         SET attempts = attempts + 1, last_attempt_at = datetime('now'), message = ?2,
-             retry_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?3)
-         WHERE change_id = ?1 AND state = 'pending'",
-        params![
-            change_id,
-            message.unwrap_or("waits for a manual link in the dashboard"),
-            format!("+{delay} seconds")
-        ],
-    )?;
-    tracing::info!(
-        change_id,
-        delay,
-        "catalog change waits for a manual link in the dashboard"
-    );
     Ok(())
 }
 
@@ -1276,18 +1372,13 @@ mod tests {
             "pending",
             "not in the catalog: sent later"
         );
-        // An edit after the read is journalled again, after the first sync.
-        assert_eq!(state_of(&c, "b"), "carried", "after the read");
-        let again: (String, String) = c
-            .query_row(
-                "SELECT c.key, s.state FROM catalog_changes c
-                 JOIN catalog_change_state s ON s.change_id = c.change_id
-                 WHERE c.id > 3",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
+        // An edit after the read stays pending at its own instant: pili-api
+        // stamps the export at its `exported_at`, so the edit is later there.
+        assert_eq!(state_of(&c, "b"), "pending", "after the read");
+        let rows: i64 = c
+            .query_row("SELECT COUNT(*) FROM catalog_changes", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(again, ("k".to_string(), "pending".to_string()));
+        assert_eq!(rows, 3, "nothing journalled again");
         assert!(changes::is_known(&c, "category", "k").unwrap());
         assert!(!changes::is_known(&c, "category", "gone").unwrap());
         assert_eq!(remembered_ids(&c), Vec::<Option<String>>::new());
@@ -1492,6 +1583,7 @@ mod tests {
             let current = CurrentValue {
                 value: serde_json::json!(700),
                 changed_at: Some("2026-12-12T16:00:00Z".into()),
+                clocks: std::collections::BTreeMap::new(),
             };
             let mut report = SyncReport::default();
             take_current(&c, &Yes, &change, "invalid", &current, &mut report).unwrap();
@@ -1525,42 +1617,58 @@ mod tests {
         }
     }
 
+    /// Step 6b Q4: the `current` of a superseded `_create` gives each field
+    /// its own clock, and each field takes its own instant.
     #[test]
-    fn a_manual_link_result_stays_pending_with_its_own_backoff() {
-        assert!(waits_for_link(Some(
-            "item \"pos-i3\" waits for a manual link in the dashboard"
-        )));
-        assert!(!waits_for_link(Some("unknown item \"pos-i99\"")));
-        assert!(!waits_for_link(None));
+    fn a_superseded_create_takes_each_fields_own_clock() {
         let c = Connection::open_in_memory().unwrap();
         run_migrations(&c).unwrap();
-        journal(&c, &[("a", "k"), ("b", "l")]);
-        wait_for_link(&c, "a", Some("waits for a manual link")).unwrap();
-        assert_eq!(state_of(&c, "a"), "pending");
-        let due: Vec<String> = pending(&c, BATCH_MAX)
-            .unwrap()
-            .into_iter()
-            .map(|c| c.change_id)
-            .collect();
-        assert_eq!(due, vec!["b".to_string()], "a waits for its retry");
-        assert_eq!(pending(&c, 1).unwrap().len(), 1);
-        c.execute(
-            "UPDATE catalog_change_state SET retry_at = '2000-01-01T00:00:00.000Z'",
-            [],
-        )
+        let t0 = "2026-12-12T18:00:00.000+01:00";
+        c.execute_batch(&format!(
+            "INSERT INTO categories (id, sort_order, active, external_id) VALUES (1, 0, 1, 'pos-c1');
+             INSERT INTO translations (entity_type, entity_id, field, lang, value)
+                VALUES ('category', 1, 'name', 'fr', 'Sushi');
+             INSERT INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+             VALUES ('x', 'pos', 'M', 'category', 'pos-c1', '_create', '{{}}', '{t0}');
+             INSERT INTO catalog_change_state (change_id) VALUES ('x');
+             INSERT INTO catalog_field_clock (entity, key, field, changed_at, change_id, origin)
+             VALUES ('category', 'pos-c1', 'names.fr', '{t0}', 'x', 'pos'),
+                    ('category', 'pos-c1', 'sort_order', '{t0}', 'x', 'pos');"
+        ))
         .unwrap();
-        assert_eq!(pending(&c, BATCH_MAX).unwrap().len(), 2);
-        // The backoff doubles with each try.
-        wait_for_link(&c, "a", None).unwrap();
-        let (attempts, retry_in): (i64, f64) = c
-            .query_row(
-                "SELECT attempts, (julianday(retry_at) - julianday('now')) * 86400
-                 FROM catalog_change_state WHERE change_id = 'a'",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+        let change = CatalogChange {
+            change_id: "x".into(),
+            origin: "pos".into(),
+            author: "M".into(),
+            entity: "category".into(),
+            key: "pos-c1".into(),
+            field: changes::CREATE.into(),
+            value: serde_json::json!({}),
+            changed_at: t0.into(),
+        };
+        let current = CurrentValue {
+            value: serde_json::json!({"key": "pos-c1", "names": {"fr": "Makis"},
+                                      "sort_order": 5, "active": true}),
+            changed_at: Some("2026-12-12T17:30:00Z".into()),
+            clocks: [
+                ("names.fr".to_string(), "2026-12-12T16:10:00Z".to_string()),
+                ("sort_order".to_string(), "2026-12-12T17:30:00Z".to_string()),
+            ]
+            .into(),
+        };
+        let mut report = SyncReport::default();
+        take_current(&c, &Yes, &change, "superseded", &current, &mut report).unwrap();
+        let clock = |field: &str| -> String {
+            c.query_row(
+                "SELECT changed_at FROM catalog_field_clock WHERE key = 'pos-c1' AND field = ?1",
+                params![field],
+                |r| r.get(0),
             )
-            .unwrap();
-        assert_eq!(attempts, 2);
-        assert!((55.0..=61.0).contains(&retry_in), "{retry_in}");
+            .unwrap()
+        };
+        assert_eq!(clock("names.fr"), "2026-12-12T16:10:00Z");
+        assert_eq!(clock("sort_order"), "2026-12-12T17:30:00Z");
+        assert_eq!(report.remote_applied, 2, "{report:?}");
     }
 }

@@ -52,6 +52,7 @@ internal fun exportOutcome(issues: List<CatalogIssue> = emptyList()): CatalogExp
         products = 5L,
         issues = issues,
         issueCount = issues.size.toLong(),
+        publish = null,
     )
 
 internal fun channel(

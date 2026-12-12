@@ -174,6 +174,10 @@ pub struct CatalogExportOutcome {
     /// How many issues pili-api gave in all (more than `issues` holds
     /// when the list was cut).
     pub issue_count: usize,
+    /// The publish of the merged catalog to the order hub this export asked
+    /// for (pili-api step 6b), `None` on the export that made the first
+    /// sync (never a publish).
+    pub publish: Option<pos_pili_api::catalog_publish::PublishState>,
 }
 
 /// The issues of an export shown on the screen.
@@ -212,20 +216,20 @@ fn shown_issues(
 /// pili-api that already holds a catalog. After the first sync the pass
 /// pushes the pending changes, then pulls the dashboard's.
 pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome, String> {
-    access::operator(state, Access::Admin)?;
+    let user = access::operator(state, Access::Admin)?;
     match (client_source(state))() {
         Ok(Some(_)) => {}
         Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
         Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
     }
-    export_by_sync(state).await
+    export_by_sync(state, &user.name).await
 }
 
 /// The manual export: one sync pass, the push's backoff ended first. The
 /// outcome counts the menu as it now stands; its issues are those of the
 /// whole menu sent in this pass, then the POS changes pili-api refused in
 /// it.
-async fn export_by_sync(state: &AppState) -> Result<CatalogExportOutcome, String> {
+async fn export_by_sync(state: &AppState, by: &str) -> Result<CatalogExportOutcome, String> {
     let started: String = {
         let db = state.db.lock().map_err(errors::internal)?;
         db.query_row("SELECT datetime('now')", [], |r| r.get(0))
@@ -238,79 +242,93 @@ async fn export_by_sync(state: &AppState) -> Result<CatalogExportOutcome, String
     )
     .await
     .map_err(api_error)?;
-    let db = state.db.lock().map_err(errors::internal)?;
-    let failure = |e: String| {
-        if let Err(db_err) = pos_pili_api::sync_state::record_export(&db, None, Some(&e)) {
-            tracing::warn!(%db_err, "catalog export failure not recorded");
-        }
-    };
-    if report.unauthorized {
-        failure("pili-api refused the token".into());
-        return Err(errors::hubrise::NOT_CONNECTED.to_string());
-    }
-    let state_now = pos_pili_api::catalog_sync::cursor(&db).map_err(errors::internal)?;
-    let pull = pos_pili_api::catalog_pull::health(&db).map_err(errors::internal)?;
-    let held = report.retried > 0 || !state_now.due;
-    // The first sync not completed (pili-api's catalog not merged yet):
-    // nothing was exported.
-    let unsynced = state_now.baseline != pos_pili_api::catalog_sync::Baseline::Done;
-    if held || report.pull_failed || unsynced {
-        let (kind, detail) = if held || !report.pull_failed {
-            (state_now.last_error_code, state_now.last_error)
-        } else {
-            (pull.pull_error_code, pull.pull_error)
+    // The database lock lives in this block only: the future stays `Send`
+    // across the publish request below.
+    let (version, catalog, issues, issue_count, pending) = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        let failure = |e: String| {
+            if let Err(db_err) = pos_pili_api::sync_state::record_export(&db, None, Some(&e)) {
+                tracing::warn!(%db_err, "catalog export failure not recorded");
+            }
         };
-        let detail = detail.unwrap_or_else(|| "catalog sync incomplete".into());
-        failure(detail.clone());
-        return Err(errors::coded(
-            crate::commands::menu_sync::error_code(kind.as_deref()),
-            &[("detail", &detail)],
-        ));
-    }
-    let catalog = pos_pili_api::catalog::read(&db, pos_pili_api::catalog::SoldOut::Left)
-        .map_err(errors::internal)?;
-    // The issues of the whole menu sent in this pass (the first sync),
-    // then the POS changes pili-api refused in it.
-    let mut issues: Vec<pos_pili_api::types::CatalogIssue> = report.baseline_issues.clone();
-    issues.extend({
-        let mut stmt = db
-            .prepare(
-                "SELECT c.key, COALESCE(s.message, 'invalid') FROM catalog_changes c
+        if report.unauthorized {
+            failure("pili-api refused the token".into());
+            return Err(errors::hubrise::NOT_CONNECTED.to_string());
+        }
+        let state_now = pos_pili_api::catalog_sync::cursor(&db).map_err(errors::internal)?;
+        let pull = pos_pili_api::catalog_pull::health(&db).map_err(errors::internal)?;
+        let held = report.retried > 0 || !state_now.due;
+        // The first sync not completed (pili-api's catalog not merged yet):
+        // nothing was exported.
+        let unsynced = state_now.baseline != pos_pili_api::catalog_sync::Baseline::Done;
+        if held || report.pull_failed || unsynced {
+            let (kind, detail) = if held || !report.pull_failed {
+                (state_now.last_error_code, state_now.last_error)
+            } else {
+                (pull.pull_error_code, pull.pull_error)
+            };
+            let detail = detail.unwrap_or_else(|| "catalog sync incomplete".into());
+            failure(detail.clone());
+            return Err(errors::coded(
+                crate::commands::menu_sync::error_code(kind.as_deref()),
+                &[("detail", &detail)],
+            ));
+        }
+        let catalog = pos_pili_api::catalog::read(&db, pos_pili_api::catalog::SoldOut::Left)
+            .map_err(errors::internal)?;
+        // The issues of the whole menu sent in this pass (the first sync),
+        // then the POS changes pili-api refused in it.
+        let mut issues: Vec<pos_pili_api::types::CatalogIssue> = report.baseline_issues.clone();
+        issues.extend({
+            let mut stmt = db
+                .prepare(
+                    "SELECT c.key, COALESCE(s.message, 'invalid') FROM catalog_changes c
                  JOIN catalog_change_state s ON s.change_id = c.change_id
                  WHERE c.origin = 'pos' AND s.state = 'invalid' AND s.settled_at >= ?1
                  ORDER BY c.id",
-            )
-            .map_err(errors::internal)?;
-        stmt.query_map([&started], |r| {
-            Ok(pos_pili_api::types::CatalogIssue {
-                key: r.get(0)?,
-                message: r.get(1)?,
+                )
+                .map_err(errors::internal)?;
+            stmt.query_map([&started], |r| {
+                Ok(pos_pili_api::types::CatalogIssue {
+                    key: r.get(0)?,
+                    message: r.get(1)?,
+                })
             })
-        })
-        .map_err(errors::internal)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(errors::internal)?
-    });
-    let version: Option<String> = db
-        .query_row(
-            "SELECT catalog_version FROM pili_api_sync WHERE id = 1",
-            [],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(errors::internal)?
-        .flatten();
-    pos_pili_api::sync_state::record_export(&db, version.as_deref(), None)
-        .map_err(errors::internal)?;
-    pos_pili_api::sync_state::clear_auth_error(&db).map_err(errors::internal)?;
-    tracing::info!(?report, "catalog export as a sync pass");
-    let issue_count = issues.len();
+            .map_err(errors::internal)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(errors::internal)?
+        });
+        let version: Option<String> = db
+            .query_row(
+                "SELECT catalog_version FROM pili_api_sync WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(errors::internal)?
+            .flatten();
+        pos_pili_api::sync_state::record_export(&db, version.as_deref(), None)
+            .map_err(errors::internal)?;
+        pos_pili_api::sync_state::clear_auth_error(&db).map_err(errors::internal)?;
+        tracing::info!(?report, "catalog export as a sync pass");
+        let issue_count = issues.len();
+        let pending = pos_pili_api::catalog_sync::pending_count(&db).map_err(errors::internal)?;
+        (version, catalog, issues, issue_count, pending)
+    };
+    // The manual export asks for a publish once everything went out; the
+    // export that made the first sync never does.
+    let publish = if report.baseline_sent || pending > 0 {
+        None
+    } else {
+        crate::commands::menu_sync::publish(state, by).await?
+    };
     Ok(CatalogExportOutcome {
         catalog_version: version,
         categories: catalog.categories.len(),
         products: catalog.items.len(),
         issues: shown_issues(issues),
         issue_count,
+        publish,
     })
 }
 

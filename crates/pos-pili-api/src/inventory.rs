@@ -15,6 +15,18 @@
 //! retried with backoff (30 s doubling, at most 30 min), a refusal (400,
 //! 403, 404, 409, 413, 422) parks the row with its reason, a 401 stops the
 //! pass and marks the token.
+//!
+//! The other way ([`pull`], pili-api step 6b): `GET /inventory` gives the
+//! state pili-api holds per key, with who wrote it last (`origin` `pos` or
+//! `dashboard`) and when it received that write (`updated_at`). The catalog
+//! sync pass reads it while online orders are switched on (the sold-out
+//! state is exchanged with pili-api only then, as its push) and takes the
+//! dashboard's sold-outs of products, through the sold-out tables and the
+//! append-only `sold_out_log` (`by` [`DASHBOARD_BY`]), never queued for the
+//! push, so nothing is echoed back. The POS has no sold-out state for an
+//! option: `options` are not read.
+
+use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -168,10 +180,212 @@ pub async fn process_pending(ctx: &OutboxCtx, client: &Client) -> Result<PassRep
     Ok(report)
 }
 
+/// Who set a sold-out taken from the dashboard (`sold_out_log.by`,
+/// `menu_item_sold_out.set_by`).
+pub const DASHBOARD_BY: &str = "pili-api:dashboard";
+
+/// Read `GET /inventory` and take the dashboard's sold-outs of products
+/// ([`apply_entry`]). A failure is logged and counted, never holds the
+/// pass; a server without the endpoint (404, 405) has nothing to give.
+pub async fn pull(
+    db: &Arc<Mutex<Connection>>,
+    client: &Client,
+    report: &mut crate::catalog_sync::SyncReport,
+) -> Result<()> {
+    let answer = match client
+        .get_json::<Option<crate::types::InventoryAnswer>>("/inventory")
+        .await
+    {
+        Ok(answer) => answer.unwrap_or_default(),
+        Err(ApiError::Unauthorized) => {
+            sync_state::set_auth_error(&lock(db))?;
+            report.unauthorized = true;
+            return Ok(());
+        }
+        Err(ApiError::Api {
+            status: 404 | 405, ..
+        }) => return Ok(()),
+        Err(e) => {
+            tracing::warn!(error = %e, "inventory of pili-api not read");
+            report.inventory_failed = true;
+            return Ok(());
+        }
+    };
+    // pili-api's clock minus ours: a local write is compared with an
+    // `updated_at` of pili-api in pili-api's time.
+    let skew = answer
+        .server_time
+        .as_deref()
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+        .map_or_else(chrono::Duration::zero, |server| {
+            server.with_timezone(&chrono::Utc) - chrono::Utc::now()
+        });
+    let db = lock(db);
+    let tx = db.unchecked_transaction()?;
+    pos_db::queries::sold_out::expire_due(&tx)?;
+    for entry in answer.items.iter().filter(|e| e.origin == "dashboard") {
+        if apply_entry(&tx, entry, skew)? {
+            report.inventory_applied += 1;
+        }
+    }
+    tx.commit()?;
+    if report.inventory_applied > 0 {
+        tracing::info!(
+            applied = report.inventory_applied,
+            "sold-out state from the dashboard"
+        );
+    }
+    Ok(())
+}
+
+/// Take one entry the dashboard wrote, when it is newer than the POS's own
+/// last write of the product (a set or a clear in `sold_out_log`, moved to
+/// pili-api's time by `skew`) and no local change of it waits to be sent.
+/// Returns whether the local state changed.
+pub fn apply_entry(
+    conn: &Connection,
+    entry: &crate::types::InventoryState,
+    skew: chrono::Duration,
+) -> Result<bool> {
+    if entry.key.starts_with("pili:") {
+        return Ok(false);
+    }
+    let id: Option<i64> = conn
+        .query_row(
+            "SELECT m.id FROM menu_items m WHERE m.external_id = ?1 AND m.category_id <> ?2",
+            params![entry.key, crate::keys::SYSTEM_CATEGORY_ID],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(id) = id else {
+        return Ok(false);
+    };
+    let unsent: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM hubrise_inventory_sync
+                       WHERE menu_item_id = ?1 AND dirty = 1 AND parked_at IS NULL)",
+        params![id],
+        |r| r.get(0),
+    )?;
+    if unsent {
+        // The POS's own change is newer: it goes out, the newest arrival wins.
+        return Ok(false);
+    }
+    let Some(updated) = entry
+        .updated_at
+        .as_deref()
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+    else {
+        return Ok(false);
+    };
+    let last_local: Option<String> = conn.query_row(
+        "SELECT MAX(at) FROM sold_out_log WHERE menu_item_id = ?1 AND action IN ('set', 'clear')",
+        params![id],
+        |r| r.get(0),
+    )?;
+    if let Some(last) = last_local
+        .as_deref()
+        .and_then(|t| chrono::NaiveDateTime::parse_from_str(t, "%Y-%m-%d %H:%M:%S").ok())
+        && last.and_utc() + skew >= updated.with_timezone(&chrono::Utc)
+    {
+        return Ok(false);
+    }
+    let current: Option<Option<String>> = conn
+        .query_row(
+            "SELECT until FROM menu_item_sold_out
+             WHERE menu_item_id = ?1 AND (until IS NULL OR julianday(until) > julianday('now'))",
+            params![id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if entry.available {
+        if current.is_none() {
+            return Ok(false);
+        }
+        pos_db::queries::sold_out::clear(conn, id, DASHBOARD_BY)?;
+        return Ok(true);
+    }
+    if current.as_ref() == Some(&entry.until) {
+        return Ok(false);
+    }
+    pos_db::queries::sold_out::set(conn, id, entry.until.as_deref(), DASHBOARD_BY)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn menu() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        pos_db::schema::run_migrations(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO categories (id, sort_order, active) VALUES (1, 0, 1);
+             INSERT INTO menu_items (id, category_id, price_cents, vat_code, external_id)
+                VALUES (10, 1, 650, 'B', 'pos-i10');",
+        )
+        .unwrap();
+        c
+    }
+
+    /// The dashboard's state of `pos-i10`: sold out until `until`.
+    fn sold_out(until: &str, at: &str) -> crate::types::InventoryState {
+        crate::types::InventoryState {
+            available: false,
+            until: Some(until.to_string()),
+            ..on_sale(at)
+        }
+    }
+
+    /// The dashboard's state of `pos-i10`: on sale again.
+    fn on_sale(at: &str) -> crate::types::InventoryState {
+        crate::types::InventoryState {
+            key: "pos-i10".into(),
+            available: true,
+            until: None,
+            origin: "dashboard".into(),
+            updated_at: Some(at.into()),
+        }
+    }
+
+    #[test]
+    fn a_newer_dashboard_sold_out_is_taken_and_never_queued() {
+        let c = menu();
+        let soon = (chrono::Utc::now() + chrono::Duration::hours(3)).to_rfc3339();
+        let now = chrono::Utc::now().to_rfc3339();
+        let zero = chrono::Duration::zero();
+        assert!(apply_entry(&c, &sold_out(&soon, &now), zero).unwrap());
+        assert!(pos_db::queries::sold_out::is_sold_out(&c, 10).unwrap());
+        let by: String = c
+            .query_row("SELECT by FROM sold_out_log ORDER BY id DESC", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(by, DASHBOARD_BY);
+        let queued: i64 = c
+            .query_row("SELECT COUNT(*) FROM hubrise_inventory_sync", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(queued, 0, "never echoed back");
+        // The same entry again: older than the write it made.
+        assert!(!apply_entry(&c, &sold_out(&soon, &now), zero).unwrap());
+        // An older one loses to the local write.
+        let old = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+        assert!(!apply_entry(&c, &on_sale(&old), zero).unwrap());
+        // A local change waiting to be sent wins.
+        c.execute(
+            "INSERT INTO hubrise_inventory_sync (menu_item_id, sku_ref) VALUES (10, 'pos-i10')",
+            [],
+        )
+        .unwrap();
+        let later = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+        assert!(!apply_entry(&c, &on_sale(&later), zero).unwrap());
+        c.execute("UPDATE hubrise_inventory_sync SET dirty = 0", [])
+            .unwrap();
+        assert!(apply_entry(&c, &on_sale(&later), zero).unwrap());
+        assert!(!pos_db::queries::sold_out::is_sold_out(&c, 10).unwrap());
+    }
 
     #[test]
     fn the_three_states_have_the_documented_bodies() {

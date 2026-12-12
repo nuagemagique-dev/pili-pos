@@ -1,4 +1,4 @@
-# External orders through pili-api (contract v1, catalog sync v1.1)
+# External orders through pili-api (contract v1, catalog sync v1.1, pili-api step 6b)
 
 Status: agreed with the pili-api thread, 2026-12-12. Owner decision (Bruno, 2026-12-11/12): HubRise
 leaves the certified POS. pili-api (Go backend) talks to HubRise; the POS
@@ -93,12 +93,23 @@ Leaves the POS (moves to pili-api):
 
 ## 3. Export the catalog (manual)
 
-`PUT /catalog`, sent only when staff press "Export catalog".
+`PUT /catalog`, sent by the first sync (section 5) and, before the
+catalog sync, when staff pressed "Export catalog".
 
 ```json
 { "exported_at": "...", "pos_sw_version": "pili-pos-android/1.0.0",
+  "export_id": "...", "publish": false,
   "catalog": { "categories": [...], "items": [...] } }
 ```
+
+- `exported_at` is the instant the POS read its menu for this body (the
+  snapshot instant, step 6b Q2): pili-api stamps the POS's values of the
+  first sync at it.
+- `publish`: after the first sync every `PUT /catalog` without
+  `"publish": false` asks pili-api to publish the merged catalog to the
+  platforms; the POS always sends `false` (it publishes with
+  `POST /catalog/publish`, section 5), and the export that makes the first
+  sync never publishes.
 
 - `catalog` is the neutral `pos_catalog::Catalog` JSON
   (`crates/pos-catalog/src/model.rs`): categories, items (`key`,
@@ -122,8 +133,9 @@ Leaves the POS (moves to pili-api):
   with the catalog sync the body also carries `export_id` and the answer
   `export_id`, `catalog_sha256`, `changes_version`, `mode` and
   `baseline_export_id` (section 5). After the first sync an export is
-  only stored by pili-api, and the POS's manual export runs a sync pass
-  instead.
+  only stored by pili-api (it overrides nothing: order changes go through
+  `POST /catalog/changes`), and the POS's manual export runs a sync pass
+  instead, then asks for a publish (section 5).
 
 ## 4. Push sold-out
 
@@ -142,6 +154,31 @@ has a key, that is, one that was exported or came with a key).
   offline end as one request.
 - 2xx done; 400, 403, 404, 413, 422 parked with the reason; 401 marks the
   token; anything else retried with backoff.
+
+### GET /inventory (step 6b)
+
+`{"items": [...], "options": [...], "server_time": "..."}`, each entry
+`{key, available, until, origin, updated_at}` with `origin` `pos` or
+`dashboard`. The POS reads it in each menu sync pass, after the pull,
+only while online orders are switched on (the same switch as the push
+above: switched off, the POS neither sends nor takes sold-out), and
+applies the entries of origin `dashboard` to its own sold-out tables
+(`menu_item_sold_out`, the append-only `sold_out_log` with author
+`pili-api:dashboard`):
+
+- An entry of the POS's own origin, a key the POS lacks, the gift
+  voucher rows (`pili:`) and the system category are skipped.
+- A product whose local sold-out change has not gone out yet (a queued
+  `PUT /inventory`) keeps the local state; otherwise the dashboard's entry
+  applies only when its `updated_at` is later than the product's last
+  local set or clear (both on pili-api's clock: the POS corrects its own
+  times by `server_time` minus its clock).
+- A dashboard sold-out with `until` in the past is not taken; with a
+  future `until` it is the business-day sold-out, else until put back.
+- What it applies is never queued for `PUT /inventory`: no echo.
+- `options` are ignored: the POS has no sold-out for an option.
+- A 404 or 405 (an older pili-api) is ignored; another failure is
+  logged and tried again next pass, it never holds the sync.
 
 ## ExternalOrder v1
 
@@ -277,11 +314,14 @@ change, in order:
 - `superseded`: `version` null, `superseded_by` (the winner's
   `change_id`, absent for a `_create` of an entity the first sync linked
   that nothing touched since) and `current`.
+- `held`, `reason` `manual_link` (step 6b Q1): the key waits for a
+  manual link in the dashboard (an ambiguous match of the first sync).
+  Not stored by pili-api: the same `change_id` is judged again when sent
+  again.
 - `invalid`: final, `message`, and `current` when the entity and the field
-  exist (an unknown key, a key waiting for a manual link in the dashboard,
-  an unknown parent, nested children, a bad type or range, `min` above
-  `max`).
-- `current` = `{"value", "changed_at"?}`: the value pili-api holds and the
+  exist (an unknown key, an unknown parent, nested children, a bad type
+  or range, `min` above `max`).
+- `current` = `{"value", "changed_at"?, "clocks"?}`: the value pili-api holds and the
   effective instant of its last change (`changed_at` absent when the field
   has no clock: a language the entity lacks, `value` `""`). The POS
   applies it like a pulled change (id `current:<change_id>`, last write
@@ -292,8 +332,12 @@ change, in order:
   without an instant, only while the clock is still the refused
   change's).
 - A `_create` of a key pili-api already has is `superseded` with
-  `current.value` = the entity in `_create` shape (no children). The POS
-  then takes pili-api's fields, except a local edit the `_create` carried,
+  `current.value` = the entity in `_create` shape (no children) and
+  `current.clocks` = `{field: changed_at}` per field, `changed_at` being
+  the newest of them (step 6b Q4). The POS judges each field against its
+  own clock (the entity's `changed_at` only for a field `clocks` does not
+  name, or an older pili-api without `clocks`). The POS then takes
+  pili-api's fields, except a local edit the `_create` carried,
   which it sends again as an ordinary change at the instant of the edit
   (pili-api judges it).
 - Replays (same `change_id`, origin, entity, key, field, `changed_at`,
@@ -308,13 +352,26 @@ down to one change. A 413 on one change, 5xx, 429 and a network error
 hold the queue (same `change_id`s later, backoff 30 s doubling, at most
 30 min). A 400 or 422 for a batch sends its changes again one at a time;
 only a change's own answer (its result, or the refusal of a request that
-carried it alone) makes it `invalid`. An `invalid` result whose message
-says the key waits for a manual link in the dashboard (an ambiguous match
-of the first sync) is not final: the change stays pending and is sent
-again after a backoff of its own (`retry_at`, 30 s doubling, at most
-30 min) while the rest of the queue goes on; the POS recognises "manual
-link" in the message, pili-api's contract giving no code for it. A change of a key pili-api does not
-know (`catalog_known_keys`: the keys of the baseline and of applied or
+carried it alone) makes it `invalid`.
+
+A `held` result keeps the change pending, set aside (`held_reason`,
+`held_entity`, `held_key` on `catalog_change_state`, migration 100) while
+the rest of the queue goes on; it is not counted in `pending` but in
+`waiting_link`. The key waiting is kept in `catalog_pending_keys`, which
+the `pending_keys: [{entity, key, reason}]` list of the baseline answer
+and of `GET /catalog` replaces each time it is read. A change of a key in
+that list, or of a child of one (a group or option of a waiting item, an
+option of a waiting group, the children of a waiting `_create`, a product
+moved into a waiting category), is held locally without being sent. A key
+is released, and its held changes go again as they are (same
+`change_id`s), when it shows up in the feed, when a change of it is
+`applied` or `superseded`, or when a refreshed list no longer names it.
+While changes are held the worker reads `GET /catalog` again for the list
+every 15 minutes, and a manager's "Synchroniser le menu" always does; an
+older pili-api without the list releases every held change, and pili-api
+holds again those still waiting. The `retry_at` column (migration 99) of
+the earlier "manual link" message heuristic is no longer used. A change
+of a key pili-api does not know (`catalog_known_keys`: the keys of the baseline and of applied or
 superseded `_create`s; rows the baseline left out: inactive rows, products
 of an inactive category, inactive groups and options) goes as a `_create`
 of the whole entity as it is then, parents first, then one `_create` per
@@ -341,11 +398,16 @@ counts one more `reset_epoch` (migration 99). The keys pili-api knows
 the merge, so a local row made after the backup is pushed as a
 `_create` again.
 
-TODO (question to pili-api): a dashboard value the POS received after
-the backup and never edited itself loses to the restored older value (the
-snapshot rule: pili-api's value is the truth unless the POS changed the
-field itself). The POS keeps that rule until pili-api says whether a
-restore should be treated otherwise.
+The merge after a reset (step 6b Q5, `catalog_sync_cursor.restoring`
+while it runs) differs from the first one: every local field whose clock
+is newer than the restored one, or that the snapshot gives no clock for,
+is pushed back, whoever wrote it, as a new change (new `change_id`) at the
+field's own `changed_at`; a value the dashboard wrote (the clock's origin
+is `dashboard`) goes with the author `restore:dashboard`, a POS value
+with the author of the POS change that set it. An entity the POS holds
+and the restored catalog lacks goes back as `_create`s, a `d-` entity
+with its `d-` key and the author `restore:dashboard`. A field the POS has
+no clock for takes the restored value.
 
 The POS pulls in the same pass as the push, after it, every 30 s and on
 "Actualiser" (also with online orders switched off). Pages until `more` is
@@ -427,23 +489,30 @@ cursor is exactly `changes_version`.
 
 ### PUT /catalog and the first sync
 
-The body of section 3 plus `export_id`, a UUID the POS makes for each
+The body of section 3 (`exported_at` the instant of the read of the menu,
+`"publish": false`) with `export_id`, a UUID the POS makes for each
 export. 202 always carries `catalog_version`, `export_id` (echoed),
 `catalog_sha256` (hex SHA-256 of the bytes of the `catalog` member as
 received), `issues`, `changes_version`, `mode` and `baseline_export_id`.
 
 - `mode` `baseline`: this export made the first sync, with `linked`,
-  `created`, `assigned` and `pending` counts. pili-api matched it with the
+  `created`, `assigned` and `pending` counts, and `pending_keys` (the
+  entities waiting for a manual link, above). pili-api matched it with the
   dashboard menu (a code match needs the same normalized French name and
   kind; then by name inside the parent; ambiguous ones wait for a manual
   link in the dashboard), applied the POS's money and till fields, kept
-  the dashboard's presentation (names, item category, category order),
+  the dashboard's presentation (names; a linked item's `category_key`,
+  unless that category waits; a linked category's `sort_order`, step 6b
+  Q3; items', groups' and options' `sort_order` are the POS's),
   created the unmatched POS entities, and gave the dashboard-only ones a
   `d-` key (products `on_pos: false`). `changes_version` is the head
   BEFORE the first sync's own changes, so the POS's pull replays them and
-  learns the kept names and the `d-` products. The POS sends `sort_order`
-  on every entity of its export so the created entities keep the POS's
-  order.
+  learns the kept names, categories, category order and the `d-`
+  products. The POS values are stamped at `exported_at` (clamped to the
+  receive time when more than 2 minutes ahead, the receive time when
+  absent), the kept dashboard values at the sync time (step 6b Q2). The
+  POS sends `sort_order` on every entity of its export so the created
+  entities keep the POS's order.
 - `mode` `stored`: the first sync is done; the export is kept (support,
   HubRise publish) and nothing of it reaches the merged catalog.
   `changes_version` is the head; the POS never moves its cursor on it.
@@ -468,11 +537,10 @@ sent). Then:
 - `baseline` and ours: the cursor is its `changes_version`, the changes
   journalled up to the read of the menu and carried by the catalog are
   settled `baseline`, the baseline is done. A pending edit of those keys
-  journalled after the read (made while the export travelled) is
-  journalled again now and the older change settled `carried`: pili-api
-  stamps the first sync when it receives the export, after the edit,
-  which would lose there at its own instant and lose here to the first
-  sync's replay.
+  journalled after the read (made while the export travelled) stays
+  pending and goes out as it is: it is later than `exported_at`, so it
+  wins on both sides (before step 6b, pili-api stamped at its receive
+  time and the POS journalled such an edit again; no longer needed).
 - `stored` (or `baseline` of another export) whose `baseline_export_id` is
   the remembered export: the first answer got lost; the baseline is done
   and the POS merges `GET /catalog` once (snapshot rule), which also sets
@@ -485,7 +553,8 @@ sent). Then:
 The worker's baseline and a manual export never run at the same time, so
 their answers are recorded in the order they were sent. Once the baseline
 is done (or pending a pull), the manual export ("Exporter le catalogue")
-runs a sync pass (push, then pull) instead of `PUT /catalog`. The POS
+runs a sync pass (push, then pull) instead of `PUT /catalog`, then asks
+for a publish (below). The POS
 pushes, and a manager may export, whenever `pili_api` is configured,
 online orders switched on or not; the online orders switch governs only
 the orders, their statuses and the sold-out.
@@ -512,19 +581,39 @@ entity at the first sync's instant. Where the POS's ranges are narrower than pil
 two sides differ on that field; a non-French establishment's `_create`s
 need a French name, which pili-api requires.
 
-Open questions to pili-api (the POS's current reading in brackets):
+### POST /catalog/publish (step 6b)
 
-- The manual link case of `POST /catalog/changes`: its exact message or
-  a code [the POS looks for "manual link" in the message], and whether
-  such a refused change is stored, and so replayed `invalid` after the
-  link, or judged again [judged again: the mock does not store it].
-- The `current.changed_at` of a superseded `_create` is one instant for
-  the whole entity: could `current` carry per-field clocks like
-  `GET /catalog`? [the POS judges every field with that one instant;
-  fields pili-api edited later converge through the feed].
-- Does the first sync stamp the export's fields at `exported_at` or at
-  pili-api's receive time? [receive time: the POS records again, with a
-  new time, a local edit made between the export and the answer].
+`{"request_id": "<uuid>"}` asks pili-api to publish the merged catalog
+to the platforms; 202 `{publish_id, request_id, state, reason,
+changes_version, requested_at, published_at}`, `state` one of `queued`,
+`held`, `published`, `failed`. The same `request_id` again answers the
+same request (its state now), never a second publish.
+
+- Only a manager's "Synchroniser le menu" (`sync_catalog_now`) and the
+  older "Exporter le catalogue" (`export_catalog`) publish: the pass
+  first, then the request, only when the first sync was done before this
+  press and the pass went through entirely (no error, nothing left
+  pending); else the answer says why (`publish_skipped`: `first_sync` or
+  `incomplete`). The worker never publishes, and a whole `PUT /catalog`
+  never lands on an existing catalog.
+- Every request is a row of `catalog_publish_requests` (migration 100,
+  never deleted) written before it is sent, state `sending`. Delivered,
+  the row takes pili-api's answer; a 401 marks the token; another 4xx
+  makes it `failed`; no answer (network, 5xx, 429) leaves it `sending`,
+  and the next press sends the SAME `request_id` again, so a lost answer
+  never publishes twice.
+- While the last request is `queued` (every 30 s) or `held` (every
+  5 minutes), for at most 24 hours, the worker sends the same
+  `request_id` again to read its state. An unknown state reads as
+  `queued`.
+- `catalog_sync_status` carries the last request (`publish`): the state,
+  the reason, who asked and when, `published_at`; and the held changes
+  (`waiting_link`) with the keys they wait for (`waiting_keys`).
+
+Step 6b answered the POS's former open questions (manual link, per-field
+clocks of a `_create`, the instant of the first sync, the first sync's
+order and category, the restore rule); the answers are written in the
+paragraphs above.
 
 ## pili-api's precisions (its `docs/poslink/README.md`, 2026-12-12)
 

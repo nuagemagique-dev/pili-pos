@@ -1145,6 +1145,18 @@ internal object VueStringIds {
         this["menu_sync_retry"] = R.string.menu_sync_retry
         this["menu_sync_first_done"] = R.string.menu_sync_first_done
         this["menu_sync_unreachable"] = R.string.menu_sync_unreachable
+        this["menu_sync_waiting_link"] = R.string.menu_sync_waiting_link
+        this["menu_sync_waiting_keys_title"] = R.string.menu_sync_waiting_keys_title
+        this["menu_sync_publish_title"] = R.string.menu_sync_publish_title
+        this["menu_sync_publish_none"] = R.string.menu_sync_publish_none
+        this["menu_sync_publish_sending"] = R.string.menu_sync_publish_sending
+        this["menu_sync_publish_queued"] = R.string.menu_sync_publish_queued
+        this["menu_sync_publish_held"] = R.string.menu_sync_publish_held
+        this["menu_sync_publish_published"] = R.string.menu_sync_publish_published
+        this["menu_sync_publish_failed"] = R.string.menu_sync_publish_failed
+        this["menu_sync_publish_by"] = R.string.menu_sync_publish_by
+        this["menu_sync_publish_asked"] = R.string.menu_sync_publish_asked
+        this["menu_sync_publish_skipped_incomplete"] = R.string.menu_sync_publish_skipped_incomplete
         this["menu_sync_yes"] = R.string.menu_sync_yes
         this["menu_sync_no"] = R.string.menu_sync_no
         this["menu_sync_refused_title"] = R.string.menu_sync_refused_title
@@ -1266,6 +1278,9 @@ internal object VueStringIds {
         this["webshop_action_collect_card"] = R.string.webshop_action_collect_card
         this["webshop_action_refund"] = R.string.webshop_action_refund
         this["webshop_action_close_cancelled"] = R.string.webshop_action_close_cancelled
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["webshop_cancelled_refund"] = R.string.webshop_cancelled_refund
         this["webshop_cancelled_close"] = R.string.webshop_cancelled_close
         this["webshop_manager_needed"] = R.string.webshop_manager_needed
@@ -1278,9 +1293,6 @@ internal object VueStringIds {
         this["webshop_attention_unknown_product"] = R.string.webshop_attention_unknown_product
         this["webshop_attention_unknown_option"] = R.string.webshop_attention_unknown_option
         this["webshop_attention_unknown_charge"] = R.string.webshop_attention_unknown_charge
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["webshop_attention_sold_by_weight"] = R.string.webshop_attention_sold_by_weight
         this["webshop_attention_fractional_quantity"] = R.string.webshop_attention_fractional_quantity
         this["webshop_attention_bad_price"] = R.string.webshop_attention_bad_price

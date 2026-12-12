@@ -14,6 +14,11 @@
 //!   in [`keys`]) and pushes the journal ([`catalog_sync`], v1.1);
 //! - pulls the dashboard's changes and merges them into the local menu,
 //!   last write wins per field ([`catalog_pull`]);
+//! - holds the changes of the keys waiting for a manual link in the
+//!   dashboard ([`holds`]);
+//! - asks pili-api to publish the merged catalog to the order hub when a
+//!   manager presses "Synchroniser le menu" ([`catalog_publish`]), and
+//!   takes the dashboard's sold-outs ([`inventory::pull`]);
 //! - reads what the menu sync panel shows ([`catalog_status`]).
 //!
 //! The POS is the client only, and works the same without it: the
@@ -21,6 +26,7 @@
 //! Nothing here signs; the fiscal rules stay in `pos-engine`.
 
 pub mod catalog;
+pub mod catalog_publish;
 pub mod catalog_pull;
 pub mod catalog_status;
 pub mod catalog_sync;
@@ -28,6 +34,7 @@ pub mod changes;
 pub mod client;
 pub mod convert;
 pub mod errors;
+pub mod holds;
 pub mod inventory;
 pub mod keys;
 pub mod outbox;

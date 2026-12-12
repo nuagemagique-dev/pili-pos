@@ -27,7 +27,8 @@ export function codedError(e: { error: string | null; error_detail: string | nul
   return `${e.error}|detail=${e.error_detail.replaceAll('|', '/')}`
 }
 
-/** The result toast of a pass: its i18n key, its values and its kind. */
+/** The result toast of a pass: its i18n key, its values and its kind. What did not take comes
+ * first, then the first sync, then the publish this press asked for (pili-api step 6b). */
 export function outcomeToast(o: ipc.CatalogSyncOutcome): {
   key: string
   vars: Record<string, number>
@@ -36,6 +37,12 @@ export function outcomeToast(o: ipc.CatalogSyncOutcome): {
   const refused = o.invalid + o.rejected
   if (refused > 0) return { key: 'menu_sync_done_refused', vars: { count: refused }, kind: 'error' }
   if (o.first_sync_done) return { key: 'menu_sync_first_done', vars: {}, kind: 'success' }
+  if (o.publish_skipped === 'incomplete') {
+    return { key: 'menu_sync_publish_skipped_incomplete', vars: {}, kind: 'error' }
+  }
+  if (o.publish !== null && o.publish.state !== 'sending' && o.publish.state !== 'failed') {
+    return { key: 'menu_sync_publish_asked', vars: {}, kind: 'success' }
+  }
   return { key: 'menu_sync_done', vars: { sent: o.sent, received: o.received }, kind: 'success' }
 }
 

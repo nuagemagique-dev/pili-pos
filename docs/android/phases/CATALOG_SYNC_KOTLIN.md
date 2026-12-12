@@ -9,10 +9,16 @@ check is pending, see section 6).
 Owner decision (Bruno, 2026-12-12): the menu sync must be usable from the POS and from the
 dashboard. Contract: `docs/internal/design/EXTERNAL_ORDERS_API.md` section 5.
 
+pili-api step 6b (2026-12-12) added, on the engine, the FFI and the Vue panel: the changes held
+for a manual link in the dashboard (`waitingLink`, `waitingKeys`), the publish to the platforms
+asked for by the button (`publish`, `publishSkipped`) and the dashboard's sold-outs. The Compose
+panel needs the rows marked "6b" below.
+
 ## 0. Before anything
 
 1. Regenerate the UniFFI bindings and the API dump: the FFI gained `syncCatalogNow()`,
    `catalogSyncStatus()`, the records `CatalogSyncOutcome`, `CatalogSyncStatus`, `RefusedChange`,
+   `PublishState`, `WaitingEntry` (6b; `CatalogExportOutcome` also gained `publish`),
    and a trailing `base: AdminX? = null` on `SaveCategoryInput`, `SaveProductInput`,
    `SaveModifierGroupInput`, `SaveModifierInput` (default `null`, so the current positional
    call sites still compile). Update `android/pos-core/api/pos-core.api` (the Gradle API dump
@@ -40,6 +46,9 @@ dashboard. Contract: `docs/internal/design/EXTERNAL_ORDERS_API.md` section 5.
 | `held` | dashboard changes waiting for a parent entry |
 | `rejected` | dashboard changes the POS refused |
 | `refused` | the last 20 changes `superseded` or `invalid`, both origins, newest first |
+| `waitingLink` | 6b: POS changes held because their entry waits for a manual link in the dashboard (not in `pending`; they go by themselves once linked) |
+| `waitingKeys` | 6b: `WaitingEntry` (`entity`, `key`, `name` nullable, `message` nullable), the entries waiting for that link, at most 20 |
+| `publish` | 6b: `PublishState?`, the last publish request: `requestId`, `requestedBy`, `requestedAt` (SQLite UTC), `state` (`sending`, `queued`, `held`, `published`, `failed`), `reason`, `publishId`, `changesVersion`, `publishedAt` (RFC 3339), `error`, `errorCode`, `checkedAt` |
 
 `RefusedChange`: `origin` (`pos` / `dashboard`), `entity` (`category`, `item`, `group`,
 `option`), `key`, `name` (nullable), `field` (`price_cents`, `names.fr`, ..., `_create`),
@@ -52,7 +61,10 @@ on or off. Fields: `baselineSent`, `sent`, `appliedRemote`, `superseded`, `inval
 `appliedLocal`, `keptLocal`, `held`, `rejected`, `pending`, `snapshotApplied` (pili-api already
 had a menu and it was merged in this pass), `snapshotKeptLocal`, `snapshotPushedCreates`,
 `baseline` (`none`, `pending_pull`, `done`, after the pass), `firstSyncDone` (the first sync was
-completed by this pass), `error`, `errorDetail`. A failure of the pass is NOT an exception: the
+completed by this pass), `waitingLink`, `publish` (6b: the publish request this press made, or
+null), `publishSkipped` (6b: `first_sync` when the first sync was not done before this press,
+`incomplete` when the pass left an error or pending changes; then no publish was asked for),
+`error`, `errorDetail`. A failure of the pass is NOT an exception: the
 outcome carries its code with `errorDetail`. Exceptions (`PosException.Coded`): `not_logged_in`,
 `forbidden`, `hubrise_not_configured`, `config_pili_api|detail=...`, `hubrise_not_connected`,
 `internal_error`.
@@ -119,9 +131,14 @@ Texts (string ids, all present):
 | error banner | `hubrise_unreachable` -> `menu_sync_unreachable` (`detail`); else the coded error through the error catalog: `<code>` or `<code>|detail=<errorDetail>` (replace `|` in the detail by `/`) | `menu_sync_error` |
 | held banner (held > 0) | `menu_sync_held` (`count`) | `menu_sync_held` |
 | rejected banner (rejected > 0) | `menu_sync_rejected` (`count`) | `menu_sync_rejected` |
+| 6b: waiting banner (waitingLink > 0) | `menu_sync_waiting_link` (`count`) | `menu_sync_waiting_link` |
 | button | `menu_sync_action`; while running `menu_sync_running` with a spinner, disabled | `menu_sync_now` |
 | list title | `menu_sync_refused_title` | |
 | list | one row per `RefusedChange` | `menu_sync_refused`, rows `menu_sync_refused_<index>`, the time `menu_sync_refused_at` |
+| 6b: publish title (shown when `baseline == "done"`), before the waiting list | `menu_sync_publish_title` | `menu_sync_publish` (the row) |
+| 6b: publish pill | null -> `menu_sync_publish_none`; `sending` -> `menu_sync_publish_sending`; `queued` -> `menu_sync_publish_queued`; `held` -> `menu_sync_publish_held` (`reason` = reason ?: error ?: `—`); `published` -> `menu_sync_publish_published` (`at` = `publishedAt` as `formatDayTime`, else `—`); `failed` -> `menu_sync_publish_failed` (`reason` as for held). Green when published, red when failed, else amber | `menu_sync_publish_state` |
+| 6b: who asked | `menu_sync_publish_by` (`name` = `requestedBy`, `at` = `requestedAt` as `formatDayTime`) | `menu_sync_publish_by` |
+| 6b: waiting list title and rows, before the refused list | `menu_sync_waiting_keys_title`; a row: name or `"<menu_sync_entity_<entity>> · <key>"`, then `message` when present | `menu_sync_waiting_keys` |
 
 Pill colours: Ok green (`accent-success`), Auth and Error red (`accent-danger`), the rest amber
 (`accent-warning`); error banner red for Auth and Error, amber otherwise. Button min height 64 dp, full
@@ -148,8 +165,11 @@ ViewModel:
   `load()`. Toast: outcome with `error != null` -> the same text as the error banner,
   `ToastVariant.Error`, 6 s; else `invalid + rejected > 0` -> `menu_sync_done_refused`
   (`count`), Error, 4 s; else `firstSyncDone` -> `menu_sync_first_done` ("Première
-  synchronisation faite"), Success, 4 s; else `menu_sync_done` (`sent`, `received`), Success,
-  4 s. An exception -> its error text, Error, 6 s.
+  synchronisation faite"), Success, 4 s; else (6b) `publishSkipped == "incomplete"` ->
+  `menu_sync_publish_skipped_incomplete`, Error, 4 s; else `publish` not null and its state
+  neither `sending` nor `failed` -> `menu_sync_publish_asked`, Success, 4 s; else
+  `menu_sync_done` (`sent`, `received`), Success, 4 s. An exception -> its error text, Error,
+  6 s.
 
 ## 3. The online orders panel
 

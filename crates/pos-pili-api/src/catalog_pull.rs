@@ -222,7 +222,7 @@ pub async fn pull(
             tracing::warn!(after, head = ?page.next, "catalog feed reset: pili-api's catalog is merged again");
             lock(db).execute(
                 "UPDATE catalog_sync_cursor SET baseline = 'pending_pull', baseline_at = datetime('now'),
-                        reset_epoch = reset_epoch + 1,
+                        reset_epoch = reset_epoch + 1, restoring = 1,
                         last_pull_at = datetime('now'), pull_error = NULL, pull_error_code = NULL
                  WHERE id = 1",
                 [],
@@ -329,6 +329,16 @@ pub(crate) fn ingest(
     if change.change_id.is_empty() {
         report.remote_skipped += 1;
         return Ok(());
+    }
+    if mode == Mode::Feed && change.version.is_some() && !change.key.is_empty() {
+        // In the feed: the key is linked (a manual link in the dashboard
+        // is recorded there), its held changes go out again.
+        crate::holds::release(tx, &change.entity, &change.key)?;
+        if change.field == CREATE {
+            for (e, k) in changes::created_keys(&change.entity, &change.key, &change.value) {
+                crate::holds::release(tx, &e, &k)?;
+            }
+        }
     }
     if let Some(origin) = journalled(tx, &change.change_id)? {
         if origin == "pos" {
@@ -928,6 +938,23 @@ fn pos_clock(
         .optional()?)
 }
 
+/// The local clock of a field, whoever set it: (`changed_at`, `change_id`).
+fn any_clock(
+    conn: &Connection,
+    entity: Entity,
+    key: &str,
+    field: &str,
+) -> Result<Option<(String, String)>> {
+    Ok(conn
+        .query_row(
+            "SELECT changed_at, change_id FROM catalog_field_clock
+             WHERE entity = ?1 AND key = ?2 AND field = ?3",
+            params![entity.as_str(), key, field],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
 /// Whether a POS change of the field still waits to be sent.
 fn pending_local(conn: &Connection, entity: Entity, key: &str, field: &str) -> Result<bool> {
     Ok(conn.query_row(
@@ -946,16 +973,37 @@ fn pending_local(conn: &Connection, entity: Entity, key: &str, field: &str) -> R
 /// without an instant, when that change has not gone out yet (the pending
 /// changes were pushed before the snapshot was read, so what went out is
 /// in it).
+///
+/// After a feed reset that followed a restore of pili-api (`restore`, step
+/// 6b Q5) any local clock counts, whoever wrote it (a dashboard value the
+/// POS received after the backup is newer than the restored one), and a
+/// field the snapshot has no clock for is the local one.
 fn local_wins(
     conn: &Connection,
     entity: Entity,
     key: &str,
     field: &str,
     remote_at: Option<&str>,
+    promotion: crate::changes::Promotion,
 ) -> Result<Option<String>> {
-    let Some((local_at, _)) = pos_clock(conn, entity, key, field)? else {
+    let restore = promotion == crate::changes::Promotion::Restore;
+    let clock = if restore {
+        any_clock(conn, entity, key, field)?
+    } else {
+        pos_clock(conn, entity, key, field)?
+    };
+    let Some((local_at, _)) = clock else {
         return Ok(None);
     };
+    if restore {
+        let wins = match remote_at.and_then(|r| chrono::DateTime::parse_from_rfc3339(r).ok()) {
+            Some(remote) => {
+                chrono::DateTime::parse_from_rfc3339(&local_at).is_ok_and(|local| local > remote)
+            }
+            None => true,
+        };
+        return Ok(wins.then_some(local_at));
+    }
     let wins = match remote_at.and_then(|r| chrono::DateTime::parse_from_rfc3339(r).ok()) {
         Some(remote) => {
             chrono::DateTime::parse_from_rfc3339(&local_at).is_ok_and(|local| local > remote)
@@ -989,15 +1037,16 @@ pub fn apply_snapshot(
 ) -> Result<()> {
     let catalog: pos_catalog::Catalog = serde_json::from_value(snapshot.catalog.clone())
         .map_err(|e| ApiError::Catalog(format!("snapshot of pili-api unreadable: {e}")))?;
-    let epoch: i64 = lock(db).query_row(
-        "SELECT reset_epoch FROM catalog_sync_cursor WHERE id = 1",
+    let (epoch, restore): (i64, bool) = lock(db).query_row(
+        "SELECT reset_epoch, restoring <> 0 FROM catalog_sync_cursor WHERE id = 1",
         [],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     let merge = Merge {
         applier,
         snapshot,
         epoch,
+        restore,
         cv: snapshot.changes_version.unwrap_or(0),
         now: changes::now(),
     };
@@ -1019,14 +1068,21 @@ pub fn apply_snapshot(
         .into_iter()
         .filter(|k| !remote_keys.contains(k))
         .collect();
-    report.snapshot_pushed_creates += changes::promote_keys(&tx, &local_only, SNAPSHOT_AUTHOR)?;
+    report.snapshot_pushed_creates += if restore {
+        changes::promote_keys_restored(&tx, &local_only, SNAPSHOT_AUTHOR)?
+    } else {
+        changes::promote_keys(&tx, &local_only, SNAPSHOT_AUTHOR)?
+    };
+    if let Some(keys) = &snapshot.pending_keys {
+        crate::holds::replace(&tx, keys)?;
+    }
     retry_held(&tx, applier, report)?;
     tx.commit()?;
     // The baseline flip, last.
     conn.execute(
         "UPDATE catalog_sync_cursor
          SET baseline = 'done', baseline_at = datetime('now'),
-             changes_version = COALESCE(?1, 0),
+             changes_version = COALESCE(?1, 0), restoring = 0,
              failures = 0, next_attempt_at = NULL, last_error = NULL, last_error_code = NULL
          WHERE id = 1",
         params![snapshot.changes_version],
@@ -1046,11 +1102,22 @@ struct Merge<'a> {
     epoch: i64,
     /// The snapshot's `changes_version`, in the ids of the changes it journals.
     cv: i64,
+    /// The merge follows a feed reset (pili-api restored from a backup):
+    /// every newer local field goes back, whoever wrote it.
+    restore: bool,
     /// The instant of a journalled field the snapshot gives none for.
     now: String,
 }
 
 impl Merge<'_> {
+    fn promotion(&self) -> crate::changes::Promotion {
+        if self.restore {
+            crate::changes::Promotion::Restore
+        } else {
+            crate::changes::Promotion::Ordinary
+        }
+    }
+
     /// A field of the snapshot as a pulled change, its id fixed by the snapshot.
     fn change(
         &self,
@@ -1126,8 +1193,14 @@ impl Merge<'_> {
                 continue;
             }
             let remote_at = self.snapshot.clock(entity.as_str(), key, field);
-            if let Some(local_at) = local_wins(tx, entity, key, field, remote_at)? {
-                changes::ensure_pushed(tx, entity, key, field, mine, SNAPSHOT_AUTHOR, &local_at)?;
+            if let Some(local_at) = local_wins(tx, entity, key, field, remote_at, self.promotion())?
+            {
+                let author = if self.restore {
+                    changes::restored_field_author(tx, entity, key, field, SNAPSHOT_AUTHOR)?
+                } else {
+                    SNAPSHOT_AUTHOR.to_string()
+                };
+                changes::ensure_pushed(tx, entity, key, field, mine, &author, &local_at)?;
                 report.snapshot_kept_local += 1;
             } else {
                 let theirs = self.change(entity, key, field, value, remote_at);
@@ -1362,7 +1435,15 @@ mod tests {
         )
         .unwrap();
         let wins = |key: &str, remote: Option<&str>| {
-            local_wins(&c, Entity::Item, key, "price_cents", remote).unwrap()
+            local_wins(
+                &c,
+                Entity::Item,
+                key,
+                "price_cents",
+                remote,
+                crate::changes::Promotion::Ordinary,
+            )
+            .unwrap()
         };
         // With pili-api's instant: the later one wins, a tie goes to pili-api.
         assert_eq!(

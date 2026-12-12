@@ -23,6 +23,9 @@ const STATUS = {
   held: 0,
   rejected: 0,
   refused: [],
+  waiting_link: 0,
+  waiting_keys: [],
+  publish: null,
 }
 
 const OUTCOME = {
@@ -42,6 +45,9 @@ const OUTCOME = {
   snapshot_pushed_creates: 0,
   baseline: 'done',
   first_sync_done: false,
+  waiting_link: 0,
+  publish: null,
+  publish_skipped: null,
   error: null,
   error_detail: null,
 }
@@ -275,6 +281,9 @@ test.describe('Settings - menu sync', () => {
                 held: 0,
                 rejected: 0,
                 refused: [],
+                waiting_link: 0,
+                waiting_keys: [],
+                publish: null,
               })
             }, 1500)
           }),
@@ -304,6 +313,9 @@ test.describe('Settings - menu sync', () => {
           held: 0,
           rejected: 0,
           refused: [],
+          waiting_link: 0,
+          waiting_keys: [],
+          publish: null,
         }
       }),
     })
@@ -404,5 +416,39 @@ test.describe('Settings - menu sync', () => {
     )
     await expect(rows.nth(4)).toContainText('allergènes → Aucun allergène')
     await expect(rows.nth(0).getByTestId('menu-sync-refused-at')).toHaveCount(0)
+  })
+
+  test('pili-api step 6b: a press asks for a publish, held changes wait for a link', async ({
+    page,
+  }) => {
+    const publish = {
+      request_id: 'r-1',
+      requested_by: 'Marie',
+      requested_at: '2026-12-12 09:10:00',
+      state: 'queued',
+      reason: null,
+      publish_id: 'p-1',
+      changes_version: 7,
+      published_at: null,
+      error: null,
+      error_code: null,
+      checked_at: null,
+    }
+    await settings(page, {
+      catalog_sync_status: () => ({
+        ...STATUS,
+        pending: 1,
+        waiting_link: 1,
+        waiting_keys: [{ entity: 'item', key: 'pos-i12', name: 'Maki saumon', message: null }],
+        publish,
+      }),
+      sync_catalog_now: () => ({ ...OUTCOME, publish }),
+    })
+    await expect(panel(page).getByTestId('menu-sync-waiting-link')).toContainText('1 modification')
+    await expect(panel(page).getByTestId('menu-sync-waiting-keys')).toContainText('Maki saumon')
+    await expect(panel(page).getByTestId('menu-sync-publish-state')).toHaveText('En file d’attente')
+    await expect(panel(page).getByTestId('menu-sync-publish-by')).toContainText('Marie')
+    await panel(page).getByTestId('menu-sync-now').click()
+    await expect(page.getByText('Menu synchronisé, publication demandée')).toBeVisible()
   })
 })

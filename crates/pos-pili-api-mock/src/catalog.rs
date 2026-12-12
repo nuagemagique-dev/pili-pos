@@ -4,8 +4,11 @@
 //! `GET /catalog`, `PUT /catalog`, `POST /catalog/changes` and
 //! `GET /catalog/changes`.
 //!
-//! - The first `PUT /catalog` makes the first sync (`mode` `baseline`),
-//!   stamped when it is received: its answer gives the head of the feed
+//! - The first `PUT /catalog` makes the first sync (`mode` `baseline`):
+//!   the export's (POS) values are stamped at its `exported_at` (clamped to
+//!   the receive time when more than 2 minutes ahead, the receive time when
+//!   it is missing), the dashboard's kept values at the receive time (step
+//!   6b Q2). Its answer gives the head of the feed
 //!   BEFORE the first sync's own changes, which the feed then holds (a
 //!   `_create` per entity it created, origin `pos`, parents first and
 //!   without children; with a dashboard menu held before
@@ -14,11 +17,17 @@
 //!   linked entity (names, item category, category order) as changes of
 //!   origin `dashboard`, the dashboard-only entities as `_create`s of `d-`
 //!   keys, the ambiguous ones waiting for a manual link
-//!   ([`CatalogSync::awaiting`], `pending`; a change of such a key is
-//!   `invalid` "waits for a manual link in the dashboard", not stored, until
-//!   [`Inner::link`]). Every later `PUT` is only stored
-//!   (`mode` `stored`). Both echo `export_id` and answer `catalog_sha256`,
-//!   the SHA-256 of the `catalog` member's bytes as received.
+//!   ([`CatalogSync::awaiting`], `pending`, listed in `pending_keys`; a
+//!   change of such a key, of a key under it, or a `_create` under it is
+//!   `held` with reason `manual_link`, not stored, until [`Inner::link`]).
+//!   Every later `PUT` is only stored (`mode` `stored`), and is a publish
+//!   request unless it says `"publish": false`. Both echo `export_id` and
+//!   answer `catalog_sha256`, the SHA-256 of the `catalog` member's bytes
+//!   as received.
+//! - `POST /catalog/publish` `{request_id}`: 202 with the publish's state
+//!   (`queued`, then `published` when the same `request_id` is read again;
+//!   `held` with a reason when the mock is told to hold,
+//!   [`CatalogSync::publish_hold`]). 404 `no_catalog` before the first sync.
 //! - Last write wins per field by `changed_at`; on a tie the dashboard
 //!   wins, between two changes of one origin the greater `change_id`. A
 //!   `changed_at` more than 2 minutes ahead of the receive time is that
@@ -28,7 +37,8 @@
 //! - `applied` gives the effective `changed_at`; `superseded` names the
 //!   winner (`superseded_by`) and carries `current` `{value, changed_at}`,
 //!   and so does an `invalid` result of a field that exists. A `_create`
-//!   of an existing key is `superseded` with the entity as `current`. A
+//!   of an existing key is `superseded` with the entity as `current`, and
+//!   `current.clocks` the clock of each field (`changed_at` the newest). A
 //!   `_create` with nested children, an unknown key or an unknown parent
 //!   is `invalid`. A replay answers the stored result; the same
 //!   `change_id` with other content is `invalid`.
@@ -98,6 +108,8 @@ pub struct Awaiting {
     /// The instant of the first sync: a link makes the entity as the first
     /// sync would have, so an edit the POS made since is the later write.
     pub at: DateTime<FixedOffset>,
+    /// The export's `exported_at` (clamped): the POS's values of the link.
+    pub pos_at: DateTime<FixedOffset>,
 }
 
 /// What a first sync did (the counts of its answer).
@@ -145,9 +157,16 @@ pub struct CatalogSync {
     /// A smaller limit of `POST /catalog/changes` than [`MAX_CHANGES`]
     /// (`None`: that one), answered 413 `too_many_changes` past it.
     pub batch_limit: Option<usize>,
-    /// The instant the first sync is stamped with (`None`: when the `PUT`
-    /// is received, as pili-api does).
+    /// The instant the first sync stamps the dashboard's kept values with
+    /// (`None`: when the `PUT` is received, as pili-api does). The POS's
+    /// values are stamped at the export's `exported_at`.
     pub first_sync_at: Option<DateTime<FixedOffset>>,
+    /// The publishes asked for (`POST /catalog/publish`, and every stored
+    /// `PUT` without `"publish": false`), oldest first.
+    pub publishes: Vec<Value>,
+    /// Hold every new publish with this reason (`None`: queue it, then
+    /// publish it when its state is read again).
+    pub publish_hold: Option<String>,
 }
 
 /// A time as pili-api writes it: UTC, truncated to microseconds.
@@ -437,15 +456,11 @@ impl Inner {
         let entity = change["entity"].as_str().unwrap_or_default();
         let key = change["key"].as_str().unwrap_or_default();
         let field = change["field"].as_str().unwrap_or_default();
-        if self
-            .catalog
-            .awaiting
-            .contains_key(&(entity.to_string(), key.to_string()))
-        {
+        if let Some((e, k)) = self.waiting_for(change) {
             // Not kept: judged again once the owner made the link.
-            return invalid(format!(
-                "{entity} {key:?} waits for a manual link in the dashboard"
-            ));
+            return json!({ "change_id": change_id, "version": null, "outcome": "held",
+                           "reason": "manual_link",
+                           "message": format!("{e} {k:?} waits for a manual link in the dashboard") });
         }
         let known = self.knows(entity, key);
         let result = if field != "_create" && ENTITIES.contains(&entity) && !known {
@@ -473,6 +488,51 @@ impl Inner {
             .results
             .insert(change_id, (content(change), result.clone()));
         result
+    }
+
+    /// The waiting entity a change is held for: its own key, the parent a
+    /// `_create` names, the category a product moves into, or any of their
+    /// parents.
+    fn waiting_for(&self, change: &Value) -> Option<(String, String)> {
+        let entity = change["entity"].as_str().unwrap_or_default();
+        let key = change["key"].as_str().unwrap_or_default();
+        let field = change["field"].as_str().unwrap_or_default();
+        let mut at = Some((entity.to_string(), key.to_string()));
+        let named = match (entity, field) {
+            (_, "_create") => parent_of(entity).and_then(|(p, m)| {
+                change["value"][m]
+                    .as_str()
+                    .map(|k| (p.to_string(), k.to_string()))
+            }),
+            ("item", "category_key") => change["value"]
+                .as_str()
+                .map(|k| ("category".to_string(), k.to_string())),
+            _ => None,
+        };
+        let mut chain = Vec::new();
+        while let Some(id) = at.take() {
+            at = self.catalog.awaiting.get(&id).and_then(|w| {
+                parent_of(&id.0)
+                    .and_then(|(p, m)| w.whole[m].as_str().map(|k| (p.to_string(), k.to_string())))
+            });
+            chain.push(id);
+        }
+        chain.extend(named);
+        chain
+            .into_iter()
+            .find(|id| self.catalog.awaiting.contains_key(id))
+    }
+
+    /// The POS keys waiting for a manual link, as `pending_keys` lists them.
+    fn pending_keys(&self) -> Vec<Value> {
+        self.catalog
+            .awaiting
+            .keys()
+            .map(|(entity, key)| {
+                json!({ "entity": entity, "key": key, "reason": "manual_link",
+                        "message": format!("{entity} {key:?} waits for a manual link in the dashboard") })
+            })
+            .collect()
     }
 
     /// `current` of a field: its value on pili-api and the effective instant
@@ -514,9 +574,26 @@ impl Inner {
             "change_id": change_id, "version": null, "outcome": "superseded",
             "current": { "value": create_shape(entity, &obj, parent.as_deref()) },
         });
+        // Each field's clock; `changed_at` is the newest of them.
+        let fields: Vec<(&String, &Clock)> = self
+            .catalog
+            .clocks
+            .iter()
+            .filter(|((e, k, f), _)| e == entity && k == key && f != "_create")
+            .map(|((_, _, f), c)| (f, c))
+            .collect();
+        if !fields.is_empty() {
+            let clocks: serde_json::Map<String, Value> = fields
+                .iter()
+                .map(|(f, c)| ((*f).clone(), json!(stamp(c.changed_at))))
+                .collect();
+            result["current"]["clocks"] = Value::Object(clocks);
+        }
         if let Some(winner) = winner {
             result["superseded_by"] = json!(winner.change_id);
-            result["current"]["changed_at"] = json!(stamp(winner.changed_at));
+        }
+        if let Some(newest) = fields.iter().map(|(_, c)| c.changed_at).max() {
+            result["current"]["changed_at"] = json!(stamp(newest));
         }
         result
     }
@@ -771,6 +848,7 @@ impl Inner {
             "baseline_export_id": self.catalog.baseline_export_id,
             "catalog": served(catalog),
             "clocks": clocks,
+            "pending_keys": self.pending_keys(),
         }))
     }
 
@@ -782,7 +860,11 @@ impl Inner {
         let export_id = body["export_id"].as_str().map(str::to_string);
         let issues = std::mem::take(&mut self.catalog_issues);
         if self.catalog.current.is_some() {
-            // The first sync is done: stored, never merged.
+            // The first sync is done: stored, never merged, and a publish
+            // request unless it says otherwise.
+            if body["publish"] != json!(false) {
+                self.new_publish(None, "pos_export");
+            }
             let mut answer = json!({
                 "catalog_version": content_version(&catalog, self.catalogs.len()),
                 "catalog_sha256": catalog_sha256, "issues": issues,
@@ -795,7 +877,15 @@ impl Inner {
             return answer;
         }
         let before = self.catalog.head;
-        let counts = self.first_sync(&catalog);
+        let received = self.catalog.first_sync_at.unwrap_or_else(now);
+        let pos_at = rfc3339(&body["exported_at"]).map_or(received, |at| {
+            if at > received + chrono::Duration::seconds(FUTURE_TOLERANCE_SECS) {
+                received
+            } else {
+                truncate(at)
+            }
+        });
+        let counts = self.first_sync(&catalog, received, pos_at);
         self.catalog.baseline_export_id.clone_from(&export_id);
         let merged = self.catalog.current.clone().unwrap_or_default();
         let mut answer = json!({
@@ -804,7 +894,7 @@ impl Inner {
             "changes_version": before, "mode": "baseline",
             "baseline_export_id": export_id,
             "linked": counts.linked, "created": counts.created, "assigned": counts.assigned,
-            "pending": counts.pending,
+            "pending": counts.pending, "pending_keys": self.pending_keys(),
         });
         if let Some(id) = export_id {
             answer["export_id"] = json!(id);
@@ -815,18 +905,24 @@ impl Inner {
     /// The first sync: the export matched with the dashboard menu, each
     /// step a change of the feed (see [`FirstSync`]). The entities waiting
     /// for a manual link are kept aside ([`CatalogSync::awaiting`]).
-    fn first_sync(&mut self, export: &Value) -> Counts {
+    fn first_sync(
+        &mut self,
+        export: &Value,
+        at: DateTime<FixedOffset>,
+        pos_at: DateTime<FixedOffset>,
+    ) -> Counts {
         let dashboard = self
             .catalog
             .dashboard_menu
             .take()
             .unwrap_or_else(|| json!({}));
         self.catalog.current = Some(json!({ "categories": [], "items": [] }));
-        let mut sync = FirstSync::new(self.catalog.first_sync_at.unwrap_or_else(now));
+        let mut sync = FirstSync::new(at, pos_at);
         sync.run(export, &dashboard);
         for change in std::mem::take(&mut sync.feed) {
             let id = change["change_id"].as_str().unwrap_or_default().to_string();
-            self.record(&id, &change, sync.at);
+            let stamped = rfc3339(&change["changed_at"]).unwrap_or(sync.at);
+            self.record(&id, &change, stamped);
         }
         self.catalog.awaiting = std::mem::take(&mut sync.awaiting);
         sync.counts
@@ -848,7 +944,6 @@ impl Inner {
                 return Err(format!("its parent {parent} {parent_key:?} is not known"));
             }
         }
-        let at = waiting.at;
         let mut order = vec![id];
         let mut i = 0;
         while i < order.len() {
@@ -864,26 +959,83 @@ impl Inner {
             let Some(waiting) = self.catalog.awaiting.remove(&(e.clone(), k.clone())) else {
                 continue;
             };
-            let mut changes = vec![link_change(&e, &k, "_create", waiting.whole.clone(), "pos")];
+            let mut changes = vec![(
+                link_change(&e, &k, "_create", waiting.whole.clone(), "pos"),
+                waiting.pos_at,
+            )];
             if let Some(d) = &waiting.dashboard {
                 for (lang, name) in d["names"].as_object().into_iter().flatten() {
                     if waiting.whole["names"][lang] != *name {
-                        changes.push(link_change(
-                            &e,
-                            &k,
-                            &format!("names.{lang}"),
-                            name.clone(),
-                            "dashboard",
+                        changes.push((
+                            link_change(
+                                &e,
+                                &k,
+                                &format!("names.{lang}"),
+                                name.clone(),
+                                "dashboard",
+                            ),
+                            waiting.at,
                         ));
                     }
                 }
             }
-            for change in changes {
+            for (change, at) in changes {
                 let change_id = change["change_id"].as_str().unwrap_or_default().to_string();
                 self.record(&change_id, &change, at);
             }
         }
         Ok(())
+    }
+
+    /// A new publish of the merged catalog (`request_id` of a
+    /// `POST /catalog/publish`, or none for a stored `PUT`).
+    fn new_publish(&mut self, request_id: Option<&str>, origin: &str) -> Value {
+        let n = self.catalog.publishes.len() + 1;
+        let (state, reason) = match &self.catalog.publish_hold {
+            Some(reason) => ("held", json!(reason)),
+            None => ("queued", Value::Null),
+        };
+        let publish = json!({
+            "publish_id": format!("pub-{n}"), "request_id": request_id, "state": state,
+            "reason": reason, "changes_version": self.catalog.head,
+            "requested_at": stamp(now()), "published_at": null, "origin": origin,
+        });
+        self.catalog.publishes.push(publish.clone());
+        publish
+    }
+
+    /// `POST /catalog/publish`: a new `request_id` asks for a publish; the
+    /// same one again reads it (a `queued` one is then `published`, unless
+    /// the mock holds publishes). `Err` is (status, error code).
+    pub(crate) fn publish(&mut self, body: &Value) -> Result<Value, (u16, &'static str)> {
+        if self.catalog.current.is_none() {
+            return Err((404, "no_catalog"));
+        }
+        let Some(request_id) = body["request_id"].as_str().filter(|r| !r.is_empty()) else {
+            return Err((400, "invalid_request"));
+        };
+        let hold = self.catalog.publish_hold.clone();
+        if let Some(found) = self
+            .catalog
+            .publishes
+            .iter_mut()
+            .find(|p| p["request_id"] == json!(request_id))
+        {
+            match (&hold, found["state"].as_str()) {
+                (None, Some("queued" | "held")) => {
+                    found["state"] = json!("published");
+                    found["reason"] = Value::Null;
+                    found["published_at"] = json!(stamp(now()));
+                }
+                (Some(reason), Some("queued")) => {
+                    found["state"] = json!("held");
+                    found["reason"] = json!(reason);
+                }
+                _ => {}
+            }
+            return Ok(public(found));
+        }
+        Ok(public(&self.new_publish(Some(request_id), "pos")))
     }
 
     /// The first sync was done before (by another POS database): pili-api
@@ -910,6 +1062,15 @@ impl Inner {
         }
         self.catalog.current = Some(catalog);
     }
+}
+
+/// A publish as `POST /catalog/publish` answers it.
+fn public(publish: &Value) -> Value {
+    let mut out = publish.clone();
+    if let Some(obj) = out.as_object_mut() {
+        obj.remove("origin");
+    }
+    out
 }
 
 /// The merged catalog as `GET /catalog` serves it: `sort_order` and
@@ -1032,6 +1193,14 @@ pub(crate) fn control(
                 Ok(()) => (200, json!({})),
                 Err(message) => (400, json!({ "error": "not_waiting", "message": message })),
             })
+        }
+        ("GET", ["catalog", "publishes"]) => {
+            Some((200, json!({ "publishes": mock.inner().catalog.publishes })))
+        }
+        ("PUT", ["catalog", "publish-hold"]) => {
+            // `{"reason": "..."}` holds every new publish; `{}` lets them go.
+            mock.inner().catalog.publish_hold = body["reason"].as_str().map(str::to_string);
+            Some((200, json!({})))
         }
         ("GET", ["catalog", "changes"]) => {
             let inner = mock.inner();
@@ -1194,7 +1363,10 @@ fn link_change(entity: &str, key: &str, field: &str, value: Value, origin: &str)
 ///   waiting POS item, waits too (not counted: `pending` counts the
 ///   export's entities).
 struct FirstSync {
+    /// When the first sync runs: the dashboard's kept values.
     at: DateTime<FixedOffset>,
+    /// The export's `exported_at`: the POS's values.
+    pos_at: DateTime<FixedOffset>,
     feed: Vec<Value>,
     /// Dashboard keys matched with a POS entity, or waiting.
     used: BTreeSet<String>,
@@ -1237,9 +1409,10 @@ fn list(v: &Value) -> Vec<Value> {
 }
 
 impl FirstSync {
-    fn new(at: DateTime<FixedOffset>) -> Self {
+    fn new(at: DateTime<FixedOffset>, pos_at: DateTime<FixedOffset>) -> Self {
         Self {
             at,
+            pos_at,
             feed: Vec::new(),
             used: BTreeSet::new(),
             category_of: BTreeMap::new(),
@@ -1257,9 +1430,14 @@ impl FirstSync {
     }
 
     fn push(&mut self, entity: &str, key: &str, field: &str, value: Value, origin: &str) {
+        let at = if origin == "pos" {
+            self.pos_at
+        } else {
+            self.at
+        };
         let mut change = json!({ "change_id": uuid::Uuid::new_v4().to_string(),
             "origin": origin, "author": "first sync", "entity": entity, "key": key,
-            "field": field, "changed_at": stamp(self.at) });
+            "field": field, "changed_at": stamp(at) });
         change["value"] = value;
         self.feed.push(change);
     }
@@ -1267,13 +1445,14 @@ impl FirstSync {
     /// The entity and its children (an item's groups and options) wait.
     fn wait(&mut self, entity: &str, whole: Value, dashboard: Option<Value>, source: &Value) {
         let key = key_of(&whole);
-        let at = self.at;
+        let (at, pos_at) = (self.at, self.pos_at);
         self.awaiting.insert(
             (entity.to_string(), key.clone()),
             Awaiting {
                 whole,
                 dashboard,
                 at,
+                pos_at,
             },
         );
         self.counts.pending += 1;
@@ -1288,6 +1467,7 @@ impl FirstSync {
                         whole: g,
                         dashboard: None,
                         at,
+                        pos_at,
                     },
                 );
                 self.counts.pending += 1;
@@ -1300,6 +1480,7 @@ impl FirstSync {
                             whole: o,
                             dashboard: None,
                             at,
+                            pos_at,
                         },
                     );
                     self.counts.pending += 1;

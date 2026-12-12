@@ -9,6 +9,13 @@
 //! same sync pass as [`do_sync_catalog_now`], the first sync included
 //! (`GET /catalog` first, then the whole menu only when pili-api has
 //! none, else pili-api's catalog merged). The UIs call this one.
+//!
+//! The press is also the manual export the order hub's guide asks for
+//! (pili-api step 6b): once the pass went through entirely, the engine
+//! asks pili-api to publish the merged catalog to the hub
+//! (`POST /catalog/publish`, [`pos_pili_api::catalog_publish`]). Never on
+//! the pass that made the first sync (pili-api waits for the owner's
+//! confirmation of the first merged publish), never from the worker.
 
 use serde::Serialize;
 
@@ -55,6 +62,15 @@ pub struct CatalogSyncOutcome {
     /// The first sync was completed by this pass (the whole menu sent, or
     /// pili-api's merged): the screens say so once.
     pub first_sync_done: bool,
+    /// POS changes held until the owner links their entry in the dashboard.
+    pub waiting_link: i64,
+    /// The publish of the merged catalog this press asked for (or the
+    /// earlier request sent again), as pili-api answered it.
+    pub publish: Option<pos_pili_api::catalog_publish::PublishState>,
+    /// Why no publish was asked for: `first_sync` (this pass made the
+    /// first sync, or it is not done) or `incomplete` (the pass did not go
+    /// through entirely, or changes still wait to be sent).
+    pub publish_skipped: Option<String>,
     /// The pass did not go through entirely: the error code the screens
     /// translate, with its detail. What went through is counted above.
     /// `hubrise_unreachable` (the network only), `catalog_sync_refused`
@@ -74,7 +90,7 @@ pub struct CatalogSyncOutcome {
 /// outcome carries its code ([`CatalogSyncOutcome::error`]) with what
 /// went through.
 pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome, String> {
-    access::operator(state, Access::Admin)?;
+    let user = access::operator(state, Access::Admin)?;
     match (client_source(state))() {
         Ok(Some(_)) => {}
         Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
@@ -92,33 +108,47 @@ pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome,
     if report.unauthorized {
         return Err(errors::hubrise::NOT_CONNECTED.to_string());
     }
-    let db = state.db.lock().map_err(errors::internal)?;
-    let cursor = pos_pili_api::catalog_sync::cursor(&db).map_err(errors::internal)?;
-    let pull = pos_pili_api::catalog_pull::health(&db).map_err(errors::internal)?;
-    let held = report.retried > 0 || (cursor.failures > 0 && !cursor.due);
-    let (error, detail) = if held {
-        // Changes left unanswered without a failure recorded: held.
-        let kind = cursor.last_error_code.as_deref().or(Some("held"));
-        (
-            Some(error_code(kind)),
-            Some(
-                cursor
-                    .last_error
-                    .unwrap_or_else(|| "catalog sync held".into()),
-            ),
-        )
-    } else if report.pull_failed {
-        (
-            Some(error_code(pull.pull_error_code.as_deref())),
-            Some(
-                pull.pull_error
-                    .unwrap_or_else(|| "catalog feed not read".into()),
-            ),
-        )
-    } else {
-        (None, None)
+    // The database lock lives in this block only: the future stays `Send`
+    // across the publish request below.
+    let (error, detail, baseline, pending, waiting_link) = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        let cursor = pos_pili_api::catalog_sync::cursor(&db).map_err(errors::internal)?;
+        let pull = pos_pili_api::catalog_pull::health(&db).map_err(errors::internal)?;
+        let held = report.retried > 0 || (cursor.failures > 0 && !cursor.due);
+        let (error, detail) = if held {
+            // Changes left unanswered without a failure recorded: held.
+            let kind = cursor.last_error_code.as_deref().or(Some("held"));
+            (
+                Some(error_code(kind)),
+                Some(
+                    cursor
+                        .last_error
+                        .unwrap_or_else(|| "catalog sync held".into()),
+                ),
+            )
+        } else if report.pull_failed {
+            (
+                Some(error_code(pull.pull_error_code.as_deref())),
+                Some(
+                    pull.pull_error
+                        .unwrap_or_else(|| "catalog feed not read".into()),
+                ),
+            )
+        } else {
+            (None, None)
+        };
+        let baseline = baseline_name(cursor.baseline);
+        let pending = pos_pili_api::catalog_sync::pending_count(&db).map_err(errors::internal)?;
+        let waiting_link = pos_pili_api::holds::held_count(&db).map_err(errors::internal)?;
+        (error, detail, baseline, pending, waiting_link)
     };
-    let baseline = baseline_name(cursor.baseline);
+    let (publish, publish_skipped) = if report.baseline_sent || baseline != "done" {
+        (None, Some(PUBLISH_SKIPPED_FIRST_SYNC.to_string()))
+    } else if error.is_some() || pending > 0 {
+        (None, Some(PUBLISH_SKIPPED_INCOMPLETE.to_string()))
+    } else {
+        (publish(state, &user.name).await?, None)
+    };
     Ok(CatalogSyncOutcome {
         baseline_sent: report.baseline_sent,
         sent: report.applied + report.superseded + report.invalid,
@@ -134,7 +164,10 @@ pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome,
         kept_local: report.remote_superseded,
         held: report.remote_held,
         rejected: report.remote_rejected,
-        pending: pos_pili_api::catalog_sync::pending_count(&db).map_err(errors::internal)?,
+        pending,
+        waiting_link,
+        publish,
+        publish_skipped,
         snapshot_applied: report.snapshot_applied,
         snapshot_kept_local: report.snapshot_kept_local,
         snapshot_pushed_creates: report.snapshot_pushed_creates,
@@ -143,6 +176,34 @@ pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome,
         error: error.map(str::to_string),
         error_detail: detail,
     })
+}
+
+/// No publish: this pass made the first sync, or it is not done.
+pub const PUBLISH_SKIPPED_FIRST_SYNC: &str = "first_sync";
+/// No publish: the pass did not go through entirely.
+pub const PUBLISH_SKIPPED_INCOMPLETE: &str = "incomplete";
+
+/// Ask pili-api to publish the merged catalog to the order hub, after a
+/// manager's sync pass that went through ([`pos_pili_api::catalog_publish`]).
+/// A token refused is the command's error; any other failure is kept in
+/// the state it returns.
+pub(crate) async fn publish(
+    state: &AppState,
+    requested_by: &str,
+) -> Result<Option<pos_pili_api::catalog_publish::PublishState>, String> {
+    let client = match (client_source(state))() {
+        Ok(Some(client)) => client,
+        Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
+        Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
+    };
+    let db = outbox_ctx(state).db;
+    let requested = pos_pili_api::catalog_publish::request(&db, &client, requested_by)
+        .await
+        .map_err(api_error)?;
+    if requested.unauthorized {
+        return Err(errors::hubrise::NOT_CONNECTED.to_string());
+    }
+    Ok(requested.state)
 }
 
 /// The screens' code of a stored failure kind
@@ -191,6 +252,12 @@ pub struct CatalogSyncStatus {
     pub rejected: i64,
     /// The latest changes that did not take, newest first (at most 20).
     pub refused: Vec<pos_pili_api::catalog_status::RefusedChange>,
+    /// POS changes held until the owner links their entry in the dashboard.
+    pub waiting_link: i64,
+    /// The entries waiting for that link (at most 20).
+    pub waiting_keys: Vec<pos_pili_api::catalog_status::WaitingEntry>,
+    /// The last publish of the merged catalog a manager asked for.
+    pub publish: Option<pos_pili_api::catalog_publish::PublishState>,
 }
 
 /// The panel's state. Managers only, like the panel and the button.
@@ -233,5 +300,8 @@ pub fn do_catalog_sync_status(state: &AppState) -> Result<CatalogSyncStatus, Str
         held: health.held,
         rejected: health.rejected,
         refused: health.refused,
+        waiting_link: health.waiting_link,
+        waiting_keys: health.waiting_keys,
+        publish: health.publish,
     })
 }

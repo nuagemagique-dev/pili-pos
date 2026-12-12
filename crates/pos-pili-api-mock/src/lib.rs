@@ -1,8 +1,8 @@
 //! A fake pili-api: contract v1 (`docs/internal/design/EXTERNAL_ORDERS_API.md`,
 //! `GET /orders`, `PATCH /orders/{id}`, `PUT /catalog`, `PUT /inventory`,
 //! bearer token) and the two-way catalog sync as pili-api built it (`GET
-//! /catalog`, `POST` and `GET /catalog/changes`, [`catalog`]), with a `/mock/*`
-//! control API.
+//! /catalog`, `POST` and `GET /catalog/changes`, `POST /catalog/publish`,
+//! [`catalog`]; `GET /inventory`), with a `/mock/*` control API.
 //!
 //! Two users: the in-process suites of `crates/pos-engine/tests`, through
 //! `pos-engine-testkit` ([`PiliApiMock::start`] on an ephemeral port), and
@@ -41,6 +41,12 @@
 //! - `POST /mock/catalog/link`: `{"entity", "key"}`, the owner links in
 //!   the dashboard a POS entity the first sync left waiting
 //!   ([`catalog::Inner::link`]);
+//! - `GET /mock/catalog/publishes`: `{"publishes": [...]}`, every publish
+//!   asked for; `PUT /mock/catalog/publish-hold`: `{"reason": "..."}` holds
+//!   the new publishes, `{}` lets them go;
+//! - `POST /mock/inventory/dashboard`: `{"key", "available", "until"?,
+//!   "option"?: true}`, the dashboard's sold-out toggle (origin
+//!   `dashboard` in `GET /inventory`);
 //! - `POST /mock/faults` (`{"method", "path", "status", "times"}`),
 //!   `DELETE /mock/faults`.
 //!
@@ -53,7 +59,10 @@
 //! `in_delivery` on an order that is not a delivery, is 422
 //! `invalid_transition`; a repeated `rejected` keeps the first reason;
 //! `PUT /inventory` refuses an `until` with `available: true` or more
-//! than 5 minutes in the past (400).
+//! than 5 minutes in the past (400). `GET /inventory` answers `{items,
+//! options, server_time}`, one entry per key ever set, sorted by key, with
+//! the effective state (a sold-out whose `until` passed reads available),
+//! `origin` (`pos` or `dashboard`, the newest arrival) and `updated_at`.
 
 pub mod catalog;
 
@@ -110,6 +119,9 @@ pub struct Inner {
     pub catalog_issues: Vec<Value>,
     /// The bodies of `PUT /inventory`, in order.
     pub inventory: Vec<Value>,
+    /// The sold-out state pili-api holds, by (`items` or `options`, key):
+    /// `{key, available, until, origin, updated_at}` as last written.
+    pub inventory_state: BTreeMap<(String, String), Value>,
     /// The catalog of v1.1: as pili-api holds it, its change feed and the
     /// per-field clocks ([`catalog`]).
     pub catalog: catalog::CatalogSync,
@@ -142,10 +154,48 @@ impl Inner {
             catalogs: Vec::new(),
             catalog_issues: Vec::new(),
             inventory: Vec::new(),
+            inventory_state: BTreeMap::new(),
             catalog: catalog::CatalogSync::default(),
             done_keys: BTreeMap::new(),
             before_put: None,
         }
+    }
+
+    /// Write the sold-out state of a key (`kind` `items` or `options`) as
+    /// `origin` wrote it now.
+    pub fn set_inventory(&mut self, kind: &str, entry: &Value, origin: &str) {
+        let key = entry["key"].as_str().unwrap_or_default().to_string();
+        let available = entry["available"].as_bool().unwrap_or(true);
+        let mut state = json!({ "key": key, "available": available, "origin": origin,
+                                "updated_at": now() });
+        if !available && !entry["until"].is_null() {
+            state["until"] = entry["until"].clone();
+        }
+        self.inventory_state.insert((kind.to_string(), key), state);
+    }
+
+    /// `GET /inventory`: the effective state of every key, sorted by key.
+    fn inventory_answer(&self) -> Value {
+        let list = |kind: &str| -> Vec<Value> {
+            self.inventory_state
+                .iter()
+                .filter(|((k, _), _)| k == kind)
+                .map(|(_, state)| {
+                    let mut out = state.clone();
+                    let passed = rfc3339(&state["until"]).is_some_and(|u| u <= chrono::Utc::now());
+                    if passed {
+                        out["available"] = json!(true);
+                    }
+                    if out["available"] == json!(true)
+                        && let Some(obj) = out.as_object_mut()
+                    {
+                        obj.remove("until");
+                    }
+                    out
+                })
+                .collect()
+        };
+        json!({ "items": list("items"), "options": list("options"), "server_time": now() })
     }
 
     fn next_seq(&mut self) -> i64 {
@@ -324,14 +374,23 @@ fn route(
             // `limit` 1 to 500, 200 by default.
             answer(StatusCode::OK, &inner.list_changes(after, limit))
         }
+        ("POST", "/catalog/publish") => match inner.publish(&body.unwrap_or(Value::Null)) {
+            Ok(publish) => answer(StatusCode::ACCEPTED, &publish),
+            Err((404, error)) => api_error(StatusCode::NOT_FOUND, error),
+            Err((_, error)) => invalid(error),
+        },
         ("PUT", "/inventory") => {
             let body = body.unwrap_or(Value::Null);
             if let Err(message) = check_inventory(&body) {
                 return invalid(&message);
             }
+            for item in body["items"].as_array().into_iter().flatten() {
+                inner.set_inventory("items", item, "pos");
+            }
             inner.inventory.push(body);
             answer(StatusCode::OK, &json!({}))
         }
+        ("GET", "/inventory") => answer(StatusCode::OK, &inner.inventory_answer()),
         _ => api_error(StatusCode::NOT_FOUND, "not_found"),
     }
 }
@@ -764,6 +823,16 @@ impl PiliApiMock {
         self.inner().dashboard_edit(change)
     }
 
+    /// The dashboard's sold-out toggle: `{key, available, until?, option?}`.
+    pub fn dashboard_sold_out(&self, entry: &Value) {
+        let kind = if entry["option"] == json!(true) {
+            "options"
+        } else {
+            "items"
+        };
+        self.inner().set_inventory(kind, entry, "dashboard");
+    }
+
     /// A menu made in the dashboard before the first sync: the first
     /// `PUT /catalog` matches the export with it (`PUT /mock/dashboard-menu`).
     pub fn dashboard_menu(&self, catalog: Value) {
@@ -922,6 +991,13 @@ fn control(state: &Shared, method: &Method, rest: &str, body: Option<Value>) -> 
             answer(StatusCode::OK, &mock.update(id, &body))
         }
         ("GET", ["requests"]) => answer(StatusCode::OK, &json!(mock.inner().requests)),
+        ("POST", ["inventory", "dashboard"]) => {
+            if body["key"].as_str().is_none_or(str::is_empty) || !body["available"].is_boolean() {
+                return api_error(StatusCode::BAD_REQUEST, "key and available expected");
+            }
+            mock.dashboard_sold_out(&body);
+            answer(StatusCode::OK, &json!({}))
+        }
         ("GET", ["catalog"]) => bodies(&mock.inner().catalogs),
         ("GET", ["inventory"]) => bodies(&mock.inner().inventory),
         ("POST", ["faults"]) => {

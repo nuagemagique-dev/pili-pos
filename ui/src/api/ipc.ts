@@ -1001,6 +1001,12 @@ export interface CatalogSyncOutcome {
   baseline: 'none' | 'pending_pull' | 'done'
   /** The first sync was completed by this pass ("Première synchronisation faite"). */
   first_sync_done: boolean
+  /** POS changes held until the owner links their entry in the dashboard. */
+  waiting_link: number
+  /** The publish of the merged catalog this press asked for, as pili-api answered it. */
+  publish: CatalogPublishState | null
+  /** Why no publish was asked for: the first sync (made now or not done) or an incomplete pass. */
+  publish_skipped: 'first_sync' | 'incomplete' | null
   /** When the pass did not go through entirely: `hubrise_unreachable` (the network),
    * `catalog_sync_refused` (a 4xx), `catalog_sync_held` (429, 413, nothing settled) or
    * `catalog_sync_failed` (anything else); with the detail. */
@@ -1023,6 +1029,32 @@ export interface RefusedCatalogChange {
   at: string | null
 }
 
+/** The last publish of the merged catalog to the platforms a manager asked for. */
+export interface CatalogPublishState {
+  request_id: string
+  requested_by: string
+  /** SQLite UTC. */
+  requested_at: string
+  /** `sending`: not delivered, it goes again on the next press. */
+  state: 'sending' | 'queued' | 'held' | 'published' | 'failed'
+  reason: string | null
+  publish_id: string | null
+  changes_version: number | null
+  /** pili-api's time (RFC 3339). */
+  published_at: string | null
+  error: string | null
+  error_code: string | null
+  checked_at: string | null
+}
+
+/** An entry waiting for a manual link in the dashboard. */
+export interface CatalogWaitingEntry {
+  entity: 'category' | 'item' | 'group' | 'option'
+  key: string
+  name: string | null
+  message: string | null
+}
+
 /** The menu sync panel (catalog_sync_status, managers). */
 export interface CatalogSyncStatus {
   /** The installation has a `pili_api` section: the panel is shown. */
@@ -1039,10 +1071,18 @@ export interface CatalogSyncStatus {
   rejected: number
   /** The latest 20, newest first. */
   refused: RefusedCatalogChange[]
+  /** POS changes held until the owner links their entry in the dashboard. */
+  waiting_link: number
+  /** The entries waiting for that link (at most 20). */
+  waiting_keys: CatalogWaitingEntry[]
+  /** The last publish a manager asked for. */
+  publish: CatalogPublishState | null
 }
 
-/** Sync the menu with pili-api now: push, then the dashboard's changes. Managers only; works with
- * online orders switched off. (`export_catalog` stays in the engine for older clients.) */
+/** Sync the menu with pili-api now: push, then the dashboard's changes, then (once the first sync
+ * is done and everything went out) ask pili-api to publish the merged menu to the platforms.
+ * Managers only; works with online orders switched off. (`export_catalog` stays in the engine
+ * for older clients.) */
 export function syncCatalogNow(): Promise<CatalogSyncOutcome> {
   return invoke('sync_catalog_now')
 }

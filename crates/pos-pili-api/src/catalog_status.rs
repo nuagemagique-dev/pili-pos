@@ -45,6 +45,25 @@ pub struct CatalogSyncHealth {
     pub rejected: i64,
     /// The latest changes that did not take, newest first.
     pub refused: Vec<RefusedChange>,
+    /// POS changes held until the owner links their entry in the dashboard
+    /// ([`crate::holds`]).
+    pub waiting_link: i64,
+    /// The entries waiting for that link, with their names (at most
+    /// [`REFUSED_MAX`]).
+    pub waiting_keys: Vec<WaitingEntry>,
+    /// The last publish of the merged catalog a manager asked for.
+    pub publish: Option<crate::catalog_publish::PublishState>,
+}
+
+/// An entry waiting for a manual link in the dashboard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WaitingEntry {
+    pub entity: String,
+    pub key: String,
+    /// Its name as the menu holds it, `None` when the POS has no such row.
+    pub name: Option<String>,
+    /// pili-api's message.
+    pub message: Option<String>,
 }
 
 /// One change that did not take.
@@ -111,6 +130,20 @@ pub fn health(conn: &Connection, lang: &str) -> Result<CatalogSyncHealth> {
         held: pull.held,
         rejected: pull.rejected,
         refused: refused(conn, lang, REFUSED_MAX)?,
+        waiting_link: crate::holds::held_count(conn)?,
+        waiting_keys: crate::holds::list(conn, REFUSED_MAX)?
+            .into_iter()
+            .map(|k| {
+                let name = local_name(conn, &k.entity, &k.key, lang)?;
+                Ok(WaitingEntry {
+                    entity: k.entity,
+                    key: k.key,
+                    name,
+                    message: k.message.map(|m| cut(&m)),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?,
+        publish: crate::catalog_publish::last(conn)?,
     })
 }
 

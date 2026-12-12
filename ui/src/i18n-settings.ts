@@ -636,6 +636,62 @@ export const settingsMessages: Messages = {
     en: 'The Pili server does not answer: the menu changes will go out when the connection is back. Detail: {detail}',
     zh: 'Pili 服务器没有响应：网络恢复后，菜单修改会自动发送。详情：{detail}',
   },
+  menu_sync_waiting_link: {
+    fr: '{count} modification(s) de la caisse attendent qu’un élément soit associé dans le tableau de bord',
+    en: '{count} till change(s) wait for an entry to be linked in the dashboard',
+    zh: '{count} 项收银机修改正在等待在后台完成商品关联',
+  },
+  menu_sync_waiting_keys_title: {
+    fr: 'À associer dans le tableau de bord',
+    en: 'To link in the dashboard',
+    zh: '需要在后台关联',
+  },
+  menu_sync_publish_title: {
+    fr: 'Publication vers les plateformes',
+    en: 'Publish to the platforms',
+    zh: '发布到外卖平台',
+  },
+  menu_sync_publish_none: {
+    fr: 'Aucune publication demandée',
+    en: 'No publish asked for yet',
+    zh: '尚未请求发布',
+  },
+  menu_sync_publish_sending: {
+    fr: 'Demande non transmise : elle repartira au prochain appui',
+    en: 'Request not delivered: it goes again on the next press',
+    zh: '请求未送达：下次点击时会重新发送',
+  },
+  menu_sync_publish_queued: { fr: 'En file d’attente', en: 'Queued', zh: '排队中' },
+  menu_sync_publish_held: {
+    fr: 'En attente : {reason}',
+    en: 'Waiting: {reason}',
+    zh: '等待中：{reason}',
+  },
+  menu_sync_publish_published: {
+    fr: 'Publié le {at}',
+    en: 'Published on {at}',
+    zh: '已于 {at} 发布',
+  },
+  menu_sync_publish_failed: {
+    fr: 'Échec de la publication : {reason}',
+    en: 'Publish failed: {reason}',
+    zh: '发布失败：{reason}',
+  },
+  menu_sync_publish_by: {
+    fr: 'Demandée par {name} le {at}',
+    en: 'Asked for by {name} on {at}',
+    zh: '由 {name} 于 {at} 请求',
+  },
+  menu_sync_publish_asked: {
+    fr: 'Menu synchronisé, publication demandée',
+    en: 'Menu synced, publish asked for',
+    zh: '菜单已同步，已请求发布',
+  },
+  menu_sync_publish_skipped_incomplete: {
+    fr: 'Synchronisation incomplète : aucune publication demandée',
+    en: 'Sync incomplete: no publish asked for',
+    zh: '同步未完成：未请求发布',
+  },
   menu_sync_yes: { fr: 'Oui', en: 'Yes', zh: '是' },
   menu_sync_no: { fr: 'Non', en: 'No', zh: '否' },
   menu_sync_refused_title: {

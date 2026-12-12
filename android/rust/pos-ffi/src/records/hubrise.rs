@@ -6,8 +6,8 @@
 //! (`CheckoutResult`, `PaymentPart`, `TicketDeliveryRequest`, `VatCode`) come from [`super::common`].
 //!
 //! Types of the T4 table defined here: `AcceptRequest`, `AcceptResult`, `Attention`, `Backlog`, `CatalogExportOutcome`, `CatalogIssue`,
-//! `CatalogSyncOutcome`, `CatalogSyncStatus`, `RefusedChange` (the menu sync, engine module
-//! `menu_sync`), `Channel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
+//! `CatalogSyncOutcome`, `CatalogSyncStatus`, `RefusedChange`, `WaitingEntry`, `PublishState` (the
+//! menu sync, engine module `menu_sync`), `Channel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
 //! `PatchStatusRequest`, `PiliApiHealth`, `RefundRequest` (the webshop one), `ResolvedLine`,
 //! `SetConfirmedTimeRequest`, `Warning`, `WebshopOrderItem`, `WebshopOrderSummary` and
 //! `WebshopState`. No type outside the table is needed.
@@ -338,6 +338,38 @@ pub struct CatalogExportOutcome {
     pub products: i64,
     pub issues: Vec<CatalogIssue>,
     pub issue_count: i64,
+    /// The publish of the merged catalog this export asked for (none on the first sync).
+    pub publish: Option<PublishState>,
+}
+
+/// `pos_pili_api::catalog_publish::PublishState`: the last publish of the merged catalog to the
+/// order hub a manager asked for (pili-api step 6b).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct PublishState {
+    pub request_id: String,
+    pub requested_by: String,
+    pub requested_at: String,
+    /// `sending`, `queued`, `held`, `published` or `failed`.
+    pub state: String,
+    pub reason: Option<String>,
+    pub publish_id: Option<String>,
+    pub changes_version: Option<i64>,
+    pub published_at: Option<String>,
+    pub error: Option<String>,
+    pub error_code: Option<String>,
+    pub checked_at: Option<String>,
+}
+
+/// `pos_pili_api::catalog_status::WaitingEntry`: an entry waiting for a manual link in the
+/// dashboard.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct WaitingEntry {
+    pub entity: String,
+    pub key: String,
+    pub name: Option<String>,
+    pub message: Option<String>,
 }
 
 // ───────────────────────────── Menu sync (contract v1.1, step 4) ─────────────────────────────
@@ -363,6 +395,12 @@ pub struct CatalogSyncOutcome {
     pub snapshot_kept_local: i64,
     /// POS entries it did not hold, sent as new entries.
     pub snapshot_pushed_creates: i64,
+    /// POS changes held until the owner links their entry in the dashboard.
+    pub waiting_link: i64,
+    /// The publish this press asked for, as pili-api answered it.
+    pub publish: Option<PublishState>,
+    /// Why no publish was asked for: `first_sync` or `incomplete`.
+    pub publish_skipped: Option<String>,
     /// Where the first sync stands after the pass: `none`, `pending_pull` or `done`.
     pub baseline: String,
     /// The first sync was completed by this pass ("Première synchronisation faite").
@@ -404,4 +442,9 @@ pub struct CatalogSyncStatus {
     pub held: i64,
     pub rejected: i64,
     pub refused: Vec<RefusedChange>,
+    /// POS changes held until the owner links their entry in the dashboard.
+    pub waiting_link: i64,
+    pub waiting_keys: Vec<WaitingEntry>,
+    /// The last publish of the merged catalog a manager asked for.
+    pub publish: Option<PublishState>,
 }

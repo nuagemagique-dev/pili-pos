@@ -1501,6 +1501,7 @@ async fn a_merge_resumed_after_a_crash_does_nothing_twice() {
         baseline_export_id: None,
         catalog,
         clocks: std::collections::BTreeMap::new(),
+        pending_keys: None,
     };
     let applier = outbox_ctx(&app.state).catalog_applier.unwrap();
     let counts = |app: &TestApp| -> (i64, i64, i64, i64) {
@@ -2120,10 +2121,11 @@ fn pos_states(app: &TestApp, key: &str, field: &str) -> Vec<(String, Option<Stri
 }
 
 /// pili-api is restored from a backup, twice to the same one: each time the feed answers
-/// `reset`, the POS merges `GET /catalog` again (pili-api's values win where the POS did not
-/// edit the field itself), the local rows made after the backup are unknown there again and
-/// go as `_create`s, and the second merge, at the same `changes_version` as the first, is not
-/// skipped (its change ids carry the reset epoch).
+/// `reset`, the POS merges `GET /catalog` again and pushes back every local field newer than
+/// the restored one, whoever wrote it (step 6b Q5: a dashboard rename received after the backup
+/// goes back with the author `restore:dashboard` and its own instant), the local rows made
+/// after the backup are unknown there again and go as `_create`s, and the second merge, at the
+/// same `changes_version` as the first, is not skipped (its change ids carry the reset epoch).
 #[tokio::test]
 async fn a_restored_backup_gets_back_the_local_rows_made_after_it() {
     let (app, _dir, mock) = synced().await;
@@ -2179,11 +2181,27 @@ async fn a_restored_backup_gets_back_the_local_rows_made_after_it() {
         merged_item(&mock, &mochi_key).is_object(),
         "the product made after the backup is on pili-api again"
     );
+    assert_ne!(old_name, "Maki A");
     assert_eq!(
         french_name(&app, "menu_item", id),
-        old_name,
-        "pili-api's value wins a field the POS did not edit (TODO pili-api, section 5)"
+        "Maki A",
+        "the dashboard's newer value is kept and pushed back"
     );
+    assert_eq!(
+        remote_field(&mock, "item", &key, "names.fr"),
+        Some(json!("Maki A"))
+    );
+    let pushed: Vec<Value> = mock
+        .inner()
+        .catalog
+        .received
+        .iter()
+        .filter(|c| c["key"] == json!(key) && c["field"] == "names.fr")
+        .cloned()
+        .collect();
+    let back = pushed.last().expect("pushed back");
+    assert_eq!(back["author"], "restore:dashboard", "{back}");
+    assert_eq!(back["value"], "Maki A");
     assert_converged(&app, &mock);
 
     // Second restore to the same backup, after another dashboard rename.
@@ -2195,11 +2213,11 @@ async fn a_restored_backup_gets_back_the_local_rows_made_after_it() {
     mock.restore_catalog(backup);
     let report = sync_catalog(&app).await;
     assert!(report.pull_reset && report.snapshot_applied, "{report:?}");
-    assert_eq!(
-        french_name(&app, "menu_item", id),
-        old_name,
-        "the second merge at the same version is not skipped"
+    assert!(
+        report.snapshot_kept_local >= 1,
+        "the second merge at the same version is not skipped: {report:?}"
     );
+    assert_eq!(french_name(&app, "menu_item", id), "Maki B");
     let epochs: i64 = query(
         &app,
         "SELECT reset_epoch FROM catalog_sync_cursor WHERE id = 1",
@@ -2212,9 +2230,10 @@ async fn a_restored_backup_gets_back_the_local_rows_made_after_it() {
 }
 
 /// A local edit made while the first export is on its way (after the read of the menu, before
-/// pili-api received it): pili-api stamps the first sync when it receives the export, after
-/// the edit. The POS sends the edit again after the first sync, so it is the latest write on
-/// both sides and the first sync's replay never brings the exported value back.
+/// pili-api received it): pili-api stamps the export's values at its `exported_at`, the
+/// instant of the read (step 6b Q2), so the edit, sent after the first sync with its own
+/// instant, is the latest write on both sides and the first sync's replay never brings the
+/// exported value back. Nothing is journalled again.
 #[tokio::test]
 async fn an_edit_made_while_the_first_export_travels_is_not_lost_to_its_replay() {
     let (app, _dir, mock) = app().await;
@@ -2234,7 +2253,7 @@ async fn an_edit_made_while_the_first_export_travels_is_not_lost_to_its_replay()
     });
     assert!(
         mock.inner().catalog.first_sync_at.is_none(),
-        "stamped when received"
+        "the dashboard's values stamped when received"
     );
     let report = sync_catalog(&app).await;
     assert!(report.baseline_sent, "{report:?}");
@@ -2251,8 +2270,23 @@ async fn an_edit_made_while_the_first_export_travels_is_not_lost_to_its_replay()
     let states = pos_states(&app, &key, "price_cents");
     assert_eq!(
         states.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>(),
-        vec!["carried", "applied"],
+        vec!["applied"],
         "{states:?}"
+    );
+    // pili-api stamped the export's price at `exported_at`, before the edit.
+    let put = mock.inner().catalogs[0].clone();
+    let exported_at =
+        chrono::DateTime::parse_from_rfc3339(put["exported_at"].as_str().unwrap()).unwrap();
+    let first: Value = mock
+        .catalog_feed()
+        .into_iter()
+        .find(|c| c["key"] == json!(key) && c["field"] == "_create")
+        .unwrap();
+    let stamped =
+        chrono::DateTime::parse_from_rfc3339(first["changed_at"].as_str().unwrap()).unwrap();
+    assert!(
+        (stamped - exported_at).num_milliseconds().abs() < 1,
+        "{stamped} {exported_at}"
     );
     assert_converged(&app, &mock);
 }
@@ -2305,11 +2339,13 @@ async fn a_first_sync_moves_a_pos_product_into_a_dashboard_category() {
 }
 
 /// A code match whose French name differs waits for a manual link in the dashboard (`pending`
-/// in the first sync's answer). A POS edit of that product is refused `invalid` with "waits for
-/// a manual link": the POS keeps it pending and sends it again after its own backoff, and once
-/// the owner made the link the same change goes through.
+/// and `pending_keys` in the first sync's answer, step 6b Q1). A POS edit of that product is
+/// held before it is sent (its key is in the list), and so is the `_create` of a group made
+/// under it; an edit pili-api answers `held` itself (a key the list did not name) is held the
+/// same way. Nothing goes again while the key waits; once the owner made the link, the key
+/// shows up in the feed and the same changes go through with their own ids and instants.
 #[tokio::test]
-async fn a_change_of_a_product_waiting_for_a_manual_link_is_retried_until_linked() {
+async fn a_change_of_a_product_waiting_for_a_manual_link_is_held_until_linked() {
     let (app, _dir, mock) = app().await;
     let (id, key) = seeded_product(&app);
     let mut input = product_input(&app, id);
@@ -2325,48 +2361,97 @@ async fn a_change_of_a_product_waiting_for_a_manual_link_is_retried_until_linked
     assert!(report.baseline_sent, "{report:?}");
     let put: Vec<Value> = mock.inner().catalogs.clone();
     assert_eq!(put.len(), 1);
-    let waiting = mock.inner().catalog.awaiting.len();
-    assert!(waiting >= 1);
+    assert!(!mock.inner().catalog.awaiting.is_empty());
     assert!(merged_item(&mock, &key).is_null(), "not created: it waits");
+    let listed: i64 = query(
+        &app,
+        "SELECT COUNT(*) FROM catalog_pending_keys WHERE entity = 'item' AND key = ?1",
+        [&key],
+    );
+    assert_eq!(listed, 1, "pending_keys of the baseline answer kept");
 
+    // Held before it is sent: the key is listed.
     set_price(&app, id, 1234);
+    let posts = mock.requests("POST", "/catalog/changes").len();
     let report = sync_catalog(&app).await;
     assert_eq!(
         (report.waiting_link, report.invalid, report.applied),
         (1, 0, 0),
         "{report:?}"
     );
+    assert_eq!(
+        mock.requests("POST", "/catalog/changes").len(),
+        posts,
+        "nothing sent"
+    );
     let states = pos_states(&app, &key, "price_cents");
     let (state, message) = states.last().unwrap().clone();
     assert_eq!(state, "pending");
     assert!(message.unwrap().contains("manual link"));
-    // Not sent again before its backoff.
-    let sent = mock.requests("POST", "/catalog/changes").len();
-    catalog_sync_due_now(&app);
-    sync_catalog(&app).await;
-    assert_eq!(mock.requests("POST", "/catalog/changes").len(), sent);
 
-    mock.link("item", &key).unwrap();
+    // pili-api answers `held` for a key the POS did not know waits: held the same way.
     app.state
         .db
         .lock()
         .unwrap()
-        .execute(
-            "UPDATE catalog_change_state SET retry_at = NULL WHERE state = 'pending'",
-            [],
+        .execute_batch(
+            "DELETE FROM catalog_pending_keys;
+             UPDATE catalog_change_state SET held_reason = NULL, held_entity = NULL,
+                    held_key = NULL WHERE state = 'pending';",
         )
         .unwrap();
+    catalog_sync_due_now(&app);
     let report = sync_catalog(&app).await;
+    assert_eq!((report.waiting_link, report.invalid), (1, 0), "{report:?}");
+    let held = mock.requests("POST", "/catalog/changes").len();
+    assert_eq!(held, posts + 1, "sent once, answered held");
+    let health = pos_engine::commands::menu_sync::do_catalog_sync_status(&app.state).unwrap();
+    assert_eq!(health.waiting_link, 1);
+    assert_eq!(health.pending, 0, "a held change is not counted as pending");
+    assert_eq!(health.waiting_keys.len(), 1, "{health:?}");
+    assert_eq!(health.waiting_keys[0].key, key);
+    assert!(health.waiting_keys[0].name.is_some());
+    // Not sent again while the key waits.
+    catalog_sync_due_now(&app);
+    sync_catalog(&app).await;
+    assert_eq!(mock.requests("POST", "/catalog/changes").len(), held);
+
+    let sent_id: String = query(
+        &app,
+        "SELECT c.change_id FROM catalog_changes c
+         JOIN catalog_change_state s ON s.change_id = c.change_id
+         WHERE c.origin = 'pos' AND c.key = ?1 AND c.field = 'price_cents'
+         ORDER BY c.id DESC LIMIT 1",
+        [&key],
+    );
+    mock.link("item", &key).unwrap();
+    // The link shows in the feed: the key is released, the same change goes next pass.
+    let report = sync_catalog(&app).await;
+    let report = if report.applied == 0 {
+        sync_catalog(&app).await
+    } else {
+        report
+    };
     assert_eq!(report.applied, 1, "{report:?}");
     assert_eq!(
         pos_states(&app, &key, "price_cents").last().unwrap().0,
         "applied"
     );
+    let resent = mock
+        .inner()
+        .catalog
+        .received
+        .iter()
+        .filter(|c| c["change_id"] == json!(sent_id))
+        .count();
+    assert_eq!(resent, 2, "the same change_id, sent again once linked");
     assert_eq!(
         remote_field(&mock, "item", &key, "price_cents"),
         Some(json!(1234))
     );
     assert_eq!(price(&app, id), 1234);
+    let listed: i64 = query(&app, "SELECT COUNT(*) FROM catalog_pending_keys", []);
+    assert_eq!(listed, 0);
     assert_converged(&app, &mock);
 }
 
@@ -2415,4 +2500,96 @@ async fn a_losing_change_with_the_local_value_is_superseded_as_the_same_value() 
         "{listed}"
     );
     assert_eq!(price(&app, id), 777);
+}
+
+/// Step 6b Q3: at the first sync a linked category keeps the dashboard's `sort_order` (the
+/// webshop layout, a change of origin `dashboard` the POS takes), while a linked product keeps
+/// the POS's `sort_order`.
+#[tokio::test]
+async fn a_first_sync_keeps_the_dashboard_category_order_and_the_pos_product_order() {
+    let (app, _dir, mock) = app().await;
+    let (id, key) = seeded_product(&app);
+    let category = category_of(&app, id);
+    let category_key = category_key_of(&app, id);
+    let category_name = french_name(&app, "category", category);
+    let item_name = french_name(&app, "menu_item", id);
+    let item_order: i64 = query(
+        &app,
+        "SELECT sort_order FROM menu_items WHERE id = ?1",
+        [id],
+    );
+    mock.dashboard_menu(json!({
+        "categories": [{ "key": "web-c1", "names": { "fr": category_name }, "sort_order": 77 }],
+        "items": [{ "key": "web-i1", "category_key": "web-c1", "kind": "product",
+                    "names": { "fr": item_name }, "sort_order": 4242,
+                    "price_cents": 1, "vat_eat_in": "B", "vat_takeaway": "C" }]
+    }));
+    let report = sync_catalog(&app).await;
+    assert!(report.baseline_sent, "{report:?}");
+    let order: i64 = query(
+        &app,
+        "SELECT sort_order FROM categories WHERE id = ?1",
+        [category],
+    );
+    assert_eq!(
+        order, 77,
+        "the dashboard's category order is kept: {report:?}"
+    );
+    assert_eq!(
+        remote_field(&mock, "category", &category_key, "sort_order"),
+        Some(json!(77))
+    );
+    let now: i64 = query(
+        &app,
+        "SELECT sort_order FROM menu_items WHERE id = ?1",
+        [id],
+    );
+    assert_eq!(now, item_order, "the POS's product order is kept");
+    assert_eq!(
+        remote_field(&mock, "item", &key, "sort_order"),
+        Some(json!(item_order))
+    );
+    // After the first sync an export overrides nothing: a later PUT is only stored.
+    assert_converged(&app, &mock);
+}
+
+/// Step 6b Q5: a category made in the dashboard after a backup of pili-api reached the POS;
+/// pili-api is restored: the POS sends it again as a `_create` with its `d-` key and the
+/// author `restore:dashboard`, so the owner can tell it in the dashboard.
+#[tokio::test]
+async fn after_a_restore_a_dashboard_entity_goes_back_with_its_d_key() {
+    let (app, _dir, mock) = synced().await;
+    let backup = mock.backup_catalog();
+    let made = mock.dashboard_change(json!({ "entity": "category", "key": "d-nouveau",
+        "field": "_create",
+        "value": { "key": "d-nouveau", "names": { "fr": "Nouveautés" }, "visible": true } }));
+    assert_eq!(made["outcome"], "applied", "{made}");
+    sync_catalog(&app).await;
+    let here: i64 = query(
+        &app,
+        "SELECT COUNT(*) FROM categories WHERE external_id = 'd-nouveau'",
+        [],
+    );
+    assert_eq!(here, 1);
+    mock.restore_catalog(backup);
+    let report = sync_catalog(&app).await;
+    assert!(report.pull_reset && report.snapshot_applied, "{report:?}");
+    sync_catalog(&app).await;
+    let sent: Vec<Value> = mock
+        .inner()
+        .catalog
+        .received
+        .iter()
+        .filter(|c| c["key"] == "d-nouveau" && c["field"] == "_create")
+        .cloned()
+        .collect();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["author"], "restore:dashboard");
+    assert_eq!(sent[0]["value"]["key"], "d-nouveau");
+    let feed_has = mock
+        .catalog_feed()
+        .iter()
+        .any(|c| c["key"] == "d-nouveau" && c["field"] == "_create");
+    assert!(feed_has, "on pili-api again");
+    assert_converged(&app, &mock);
 }
