@@ -1191,8 +1191,6 @@ internal object VueStringIds {
         this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
         this["err_hubrise_status_not_allowed"] = R.string.err_hubrise_status_not_allowed
         this["err_hubrise_time_invalid"] = R.string.err_hubrise_time_invalid
-        this["err_hubrise_menu_managed"] = R.string.err_hubrise_menu_managed
-        this["err_hubrise_open_orders"] = R.string.err_hubrise_open_orders
         this["err_webshop_training"] = R.string.err_webshop_training
         this["err_webshop_already_handled"] = R.string.err_webshop_already_handled
         this["err_webshop_needs_review"] = R.string.err_webshop_needs_review
@@ -1200,7 +1198,6 @@ internal object VueStringIds {
         this["err_webshop_not_cancelled"] = R.string.err_webshop_not_cancelled
         this["err_webshop_payment_not_at_till"] = R.string.err_webshop_payment_not_at_till
         this["err_hubrise_channel_invalid"] = R.string.err_hubrise_channel_invalid
-        this["err_hubrise_nothing_pending"] = R.string.err_hubrise_nothing_pending
         this["webshop_badge_prepaid"] = R.string.webshop_badge_prepaid
         this["webshop_badge_unpaid"] = R.string.webshop_badge_unpaid
         this["webshop_review_title"] = R.string.webshop_review_title
@@ -1278,14 +1275,12 @@ internal object VueStringIds {
         this["modifier_per_kilo"] = R.string.modifier_per_kilo
         this["err_modifier_unknown"] = R.string.err_modifier_unknown
         this["err_modifier_count"] = R.string.err_modifier_count
+        this["err_hubrise_disabled"] = R.string.err_hubrise_disabled
+        this["err_hubrise_not_configured"] = R.string.err_hubrise_not_configured
+        this["err_hubrise_unreachable"] = R.string.err_hubrise_unreachable
     }
 
     private fun MutableMap<String, Int>.part5() {
-        this["err_hubrise_disabled"] = R.string.err_hubrise_disabled
-        this["err_hubrise_not_configured"] = R.string.err_hubrise_not_configured
-        this["err_hubrise_secret_unreadable"] = R.string.err_hubrise_secret_unreadable
-        this["err_hubrise_oauth_failed"] = R.string.err_hubrise_oauth_failed
-        this["err_hubrise_unreachable"] = R.string.err_hubrise_unreachable
         this["err_hubrise_online_orders_open"] = R.string.err_hubrise_online_orders_open
         this["err_refund_discounted_line"] = R.string.err_refund_discounted_line
         this["err_modifier_open_price"] = R.string.err_modifier_open_price

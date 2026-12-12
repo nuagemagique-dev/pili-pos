@@ -183,16 +183,6 @@ export const webshopMessages: Messages = {
     zh: '此处不能设置该状态。',
   },
   err_hubrise_time_invalid: { fr: 'Heure non valable.', en: 'Invalid time.', zh: '时间无效。' },
-  err_hubrise_menu_managed: {
-    fr: 'Le menu est géré par HubRise : modifiez-le là.',
-    en: 'The menu is managed in HubRise: edit it there.',
-    zh: '菜单由HubRise管理，请在那里修改。',
-  },
-  err_hubrise_open_orders: {
-    fr: "Clôturez d'abord toutes les commandes ouvertes.",
-    en: 'Close every open order first.',
-    zh: '请先结清所有未结订单。',
-  },
   err_webshop_training: {
     fr: 'Pas de commande en ligne en mode formation.',
     en: 'No online orders in training mode.',
@@ -227,11 +217,6 @@ export const webshopMessages: Messages = {
     fr: 'Réglage de canal non valable.',
     en: 'Invalid channel setting.',
     zh: '渠道设置无效。',
-  },
-  err_hubrise_nothing_pending: {
-    fr: 'Aucun catalogue en attente.',
-    en: 'No catalog is waiting.',
-    zh: '没有待处理的菜单。',
   },
   // Fiscal side of an online order (signed by the FDM).
   webshop_badge_prepaid: { fr: 'Payée', en: 'Paid', zh: '已付款' },
@@ -472,16 +457,6 @@ export const webshopMessages: Messages = {
     fr: "HubRise n'est pas configuré sur cette caisse : ajoutez la section « hubrise » de pos.json.",
     en: 'HubRise is not set up on this till: add the "hubrise" section of pos.json.',
     zh: '此收银机未配置 HubRise：请在 pos.json 中添加 “hubrise” 部分。',
-  },
-  err_hubrise_secret_unreadable: {
-    fr: 'Le secret HubRise est illisible : vérifiez hubrise.client_secret_file dans pos.json.',
-    en: 'The HubRise secret cannot be read: check hubrise.client_secret_file in pos.json.',
-    zh: '无法读取 HubRise 密钥：请检查 pos.json 中的 hubrise.client_secret_file。',
-  },
-  err_hubrise_oauth_failed: {
-    fr: 'HubRise a refusé ce code ou ne répond pas : vérifiez le code et la connexion, puis réessayez. Détail : {detail}',
-    en: 'HubRise refused this code or did not answer: check the code and the connection, then try again. Detail: {detail}',
-    zh: 'HubRise 拒绝了此代码或没有响应：请检查代码和网络后重试。详情：{detail}',
   },
   err_hubrise_unreachable: {
     fr: "Le serveur des commandes en ligne ne répond pas : la caisse continue sans lui, réessayez plus tard. Détail : {detail}",

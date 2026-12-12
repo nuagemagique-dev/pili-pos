@@ -561,15 +561,10 @@ mod catalog {
     }
 
     #[tokio::test]
-    async fn a_local_edit_is_refused_while_a_source_manages_the_menu() {
+    async fn a_menu_imported_earlier_takes_local_allergen_edits() {
         let app = empty_app().await;
         apply(&app, &with_allergens(&["fish"], &[]));
         let maki = item_id(&app, "MAKI-6");
-        let err = do_set_allergens(&app.state, edit("menu_item", maki, true, &["milk"], &[]))
-            .unwrap_err();
-        assert_eq!(err, "hubrise_menu_managed");
-        // The source lets go: editing is allowed again.
-        pos_catalog::release(&app.state.db.lock().unwrap(), "hubrise").unwrap();
         assert!(
             do_set_allergens(&app.state, edit("menu_item", maki, true, &["milk"], &[])).unwrap()
         );

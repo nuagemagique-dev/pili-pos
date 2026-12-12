@@ -91,19 +91,79 @@ pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
     }));
     let report = pos_pili_api::poller::poll_once(&ctx)
         .await
-        .map_err(|e| match e {
-            pos_pili_api::ApiError::Config(problem) => {
-                errors::coded(errors::CONFIG_PILI_API, &[("detail", &problem)])
-            }
-            pos_pili_api::ApiError::Db(_)
-            | pos_pili_api::ApiError::Json(_)
-            | pos_pili_api::ApiError::Orders(_) => errors::internal(e),
-            other => errors::coded(errors::hubrise::UNREACHABLE, &[("detail", &other)]),
-        })?;
+        .map_err(api_error)?;
     if report.unauthorized {
         return Err(errors::hubrise::NOT_CONNECTED.to_string());
     }
     Ok(report.orders)
+}
+
+/// A pili-api failure as the code the screens translate: a setting to
+/// fix, a refused token, the server out of reach (with the detail), or
+/// a local fault.
+fn api_error(e: pos_pili_api::ApiError) -> String {
+    use pos_pili_api::ApiError;
+    match e {
+        ApiError::Config(problem) => {
+            errors::coded(errors::CONFIG_PILI_API, &[("detail", &problem)])
+        }
+        ApiError::Unauthorized => errors::hubrise::NOT_CONNECTED.to_string(),
+        ApiError::Db(_) | ApiError::Json(_) | ApiError::Orders(_) => errors::internal(e),
+        other => errors::coded(errors::hubrise::UNREACHABLE, &[("detail", &other)]),
+    }
+}
+
+/// What the manual catalog export sent and what pili-api said of it.
+#[derive(Debug, Clone, Serialize)]
+pub struct CatalogExportOutcome {
+    /// pili-api's name for the catalog it now holds, if it gave one.
+    pub catalog_version: Option<String>,
+    pub categories: usize,
+    pub products: usize,
+    /// What pili-api could not take as sent (the rest was taken).
+    pub issues: Vec<pos_pili_api::types::CatalogIssue>,
+}
+
+/// Send the menu to pili-api (`PUT /catalog`), when a manager presses
+/// "Exporter le catalogue": never by itself, the menu stays the POS's
+/// own and nothing comes back into it. Rows made on the POS get their
+/// stable key on their first export. The result (or the failure) is
+/// kept for the status panel.
+pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome, String> {
+    crate::commands::integrations::require_hubrise(state)?;
+    access::operator(state, Access::Admin)?;
+    let client = match (client_source(state))() {
+        Ok(Some(c)) => c,
+        Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
+        Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
+    };
+    let catalog = {
+        let mut db = state.db.lock().map_err(errors::internal)?;
+        pos_pili_api::catalog::export(&mut db).map_err(errors::internal)?
+    };
+    let (categories, products) = (catalog.categories.len(), catalog.items.len());
+    let sent = pos_pili_api::catalog::push(&client, catalog, state.identity.as_str()).await;
+    let db = state.db.lock().map_err(errors::internal)?;
+    match sent {
+        Ok(accepted) => {
+            pos_pili_api::sync_state::record_export(&db, accepted.catalog_version.as_deref(), None)
+                .map_err(errors::internal)?;
+            pos_pili_api::sync_state::mark_ok(&db).map_err(errors::internal)?;
+            Ok(CatalogExportOutcome {
+                catalog_version: accepted.catalog_version,
+                categories,
+                products,
+                issues: accepted.issues,
+            })
+        }
+        Err(e) => {
+            let _ = pos_pili_api::sync_state::record_export(&db, None, Some(&e.to_string()));
+            if matches!(e, pos_pili_api::ApiError::Unauthorized) {
+                let _ = pos_pili_api::sync_state::set_auth_error(&db);
+            }
+            Err(api_error(e))
+        }
+    }
 }
 
 /// A single line inside a webshop order, flattened for the UI.

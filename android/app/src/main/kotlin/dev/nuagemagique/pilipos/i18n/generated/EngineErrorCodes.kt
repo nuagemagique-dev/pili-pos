@@ -218,9 +218,6 @@ object EngineErrorCodes {
             "hubrise_order_unknown",
             "hubrise_status_not_allowed",
             "hubrise_time_invalid",
-            "hubrise_menu_managed",
-            "hubrise_open_orders",
-            "hubrise_nothing_pending",
             "hubrise_channel_invalid",
             "webshop_training",
             "webshop_already_handled",
@@ -235,8 +232,6 @@ object EngineErrorCodes {
             "hubrise_disabled",
             "hubrise_online_orders_open",
             "hubrise_not_configured",
-            "hubrise_secret_unreadable",
-            "hubrise_oauth_failed",
             "hubrise_unreachable",
         )
 }

@@ -1,11 +1,8 @@
 //! The on-screen menu editor (V11-D17, V11-D18; feature `hubrise`, which carries the schema of
 //! option groups and of the product code): a manager creates and edits categories, products,
-//! option groups and options at the till, on installations whose menu no external catalog
-//! manages.
+//! option groups and options at the till. The menu is the POS's own: it works offline and no
+//! external catalog overwrites it (pili-api only receives it, by the manual catalog export).
 //!
-//! - Reads (`menu_admin_get`, `list_menu_changes`) work whoever manages the menu, so the screen
-//!   can say who does; every save is refused with `hubrise_menu_managed` while a source
-//!   manages the menu.
 //! - Nothing is deleted: an entry is hidden with `active = false`.
 //! - A save writes the row, its translations and one `menu_change_log` row (append-only: the
 //!   row before and after as JSON, who, when) in one transaction. A save that changes nothing
@@ -40,8 +37,6 @@ const SORT_MAX: i32 = 99_999;
 /// The whole menu, hidden entries included, for the editor.
 #[derive(Debug, Clone, Serialize)]
 pub struct MenuAdmin {
-    /// The source that manages the menu (`hubrise`), if any: the editor is then read-only.
-    pub managed_by: Option<String>,
     /// The language codes a name can be given in; the first is the establishment's language,
     /// whose name is required.
     pub languages: Vec<String>,
@@ -182,14 +177,6 @@ fn languages_of(fiscal: &str) -> Vec<String> {
     out
 }
 
-/// Refuse a save while a source manages the menu.
-fn refuse_if_managed(db: &rusqlite::Connection) -> Result<(), String> {
-    match pos_catalog::apply::managed_by(db).map_err(errors::internal)? {
-        Some(_) => Err(errors::hubrise::MENU_MANAGED.to_string()),
-        None => Ok(()),
-    }
-}
-
 /// Names trimmed, empty ones dropped, only known languages, no control characters, bounded.
 /// The establishment's language is required.
 ///
@@ -284,7 +271,6 @@ fn read_menu(db: &rusqlite::Connection, fiscal: &str) -> Result<MenuAdmin, Strin
         options.iter().map(|o| o.id),
     )?;
     Ok(MenuAdmin {
-        managed_by: pos_catalog::apply::managed_by(db).map_err(errors::internal)?,
         languages: languages_of(fiscal),
         categories: q::list_categories(db).map_err(errors::internal)?,
         products,
@@ -376,7 +362,7 @@ fn saved(state: &AppState, id: i64) -> Result<MenuSaved, String> {
     })
 }
 
-/// Create (no `id`) or update a category. Manager only; refused while a source manages the menu.
+/// Create (no `id`) or update a category. Manager only.
 pub fn do_menu_save_category(
     state: &AppState,
     input: SaveCategoryInput,
@@ -393,7 +379,6 @@ pub fn do_menu_save_category(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        refuse_if_managed(&db)?;
         let before = match input.id {
             Some(id) => Some(
                 q::get_category(&db, id)
@@ -415,7 +400,7 @@ pub fn do_menu_save_category(
     saved(state, id)
 }
 
-/// Create (no `id`) or update a product. Manager only; refused while a source manages the menu.
+/// Create (no `id`) or update a product. Manager only.
 pub fn do_menu_save_product(
     state: &AppState,
     input: SaveProductInput,
@@ -453,7 +438,6 @@ pub fn do_menu_save_product(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        refuse_if_managed(&db)?;
         if q::get_category(&db, input.category_id)
             .map_err(errors::internal)?
             .is_none()
@@ -481,8 +465,7 @@ pub fn do_menu_save_product(
     saved(state, id)
 }
 
-/// Create (no `id`) or update an option group of a product. Manager only; refused while a
-/// source manages the menu.
+/// Create (no `id`) or update an option group of a product. Manager only.
 pub fn do_menu_save_modifier_group(
     state: &AppState,
     input: SaveModifierGroupInput,
@@ -510,7 +493,6 @@ pub fn do_menu_save_modifier_group(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        refuse_if_managed(&db)?;
         if q::get_product(&db, input.menu_item_id)
             .map_err(errors::internal)?
             .is_none()
@@ -538,8 +520,7 @@ pub fn do_menu_save_modifier_group(
     saved(state, id)
 }
 
-/// Create (no `id`) or update an option of a group. Manager only; refused while a source
-/// manages the menu.
+/// Create (no `id`) or update an option of a group. Manager only.
 pub fn do_menu_save_modifier(
     state: &AppState,
     input: SaveModifierInput,
@@ -557,7 +538,6 @@ pub fn do_menu_save_modifier(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        refuse_if_managed(&db)?;
         if q::get_group(&db, input.group_id)
             .map_err(errors::internal)?
             .is_none()

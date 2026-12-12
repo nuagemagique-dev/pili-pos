@@ -212,8 +212,6 @@
     <string name="err_hubrise_order_unknown">Commande en ligne inconnue.</string>
     <string name="err_hubrise_status_not_allowed">Ce statut ne peut pas être choisi ici.</string>
     <string name="err_hubrise_time_invalid">Heure non valable.</string>
-    <string name="err_hubrise_menu_managed">Le menu est géré par HubRise : modifiez-le là.</string>
-    <string name="err_hubrise_open_orders">Clôturez d\'abord toutes les commandes ouvertes.</string>
     <string name="err_webshop_training">Pas de commande en ligne en mode formation.</string>
     <string name="err_webshop_already_handled">Cette commande a déjà été traitée.</string>
     <string name="err_webshop_needs_review">Commande à vérifier : elle ne correspond pas au menu.</string>
@@ -221,13 +219,10 @@
     <string name="err_webshop_not_cancelled">Seule une commande signée puis annulée se rembourse ou se clôture.</string>
     <string name="err_webshop_payment_not_at_till">Ce moyen de paiement n\'est pas accepté en caisse.</string>
     <string name="err_hubrise_channel_invalid">Réglage de canal non valable.</string>
-    <string name="err_hubrise_nothing_pending">Aucun catalogue en attente.</string>
     <string name="err_modifier_unknown">Option inconnue pour ce produit.</string>
     <string name="err_modifier_count">« {group} » : choisir entre {min} et {max}.</string>
     <string name="err_hubrise_disabled">HubRise est désactivé sur cette caisse.</string>
     <string name="err_hubrise_not_configured">HubRise n\'est pas configuré sur cette caisse : ajoutez la section « hubrise » de pos.json.</string>
-    <string name="err_hubrise_secret_unreadable">Le secret HubRise est illisible : vérifiez hubrise.client_secret_file dans pos.json.</string>
-    <string name="err_hubrise_oauth_failed">HubRise a refusé ce code ou ne répond pas : vérifiez le code et la connexion, puis réessayez. Détail : {detail}</string>
     <string name="err_hubrise_unreachable">Le serveur des commandes en ligne ne répond pas : la caisse continue sans lui, réessayez plus tard. Détail : {detail}</string>
     <string name="err_hubrise_online_orders_open">Terminez d\'abord les {count} commande(s) en ligne en cours.</string>
     <string name="err_refund_discounted_line">Ligne vendue avec une remise : remboursez la commande entière.</string>

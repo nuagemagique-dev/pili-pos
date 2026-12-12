@@ -5,7 +5,7 @@
 //! same field names, same serde attributes, `deny_unknown_fields` on records. Shared types
 //! (`CheckoutResult`, `PaymentPart`, `TicketDeliveryRequest`, `VatCode`) come from [`super::common`].
 //!
-//! Types of the T4 table defined here: `AcceptRequest`, `AcceptResult`, `Attention`, `Backlog`,
+//! Types of the T4 table defined here: `AcceptRequest`, `AcceptResult`, `Attention`, `Backlog`, `CatalogExportOutcome`, `CatalogIssue`,
 //! `Channel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
 //! `PatchStatusRequest`, `PiliApiHealth`, `RefundRequest` (the webshop one), `ResolvedLine`,
 //! `SetConfirmedTimeRequest`, `Warning`, `WebshopOrderItem`, `WebshopOrderSummary` and
@@ -317,4 +317,23 @@ pub struct RefundRequest {
     pub employee_insz: String,
     #[serde(default)]
     pub delivery: Option<TicketDeliveryRequest>,
+}
+
+/// `pos_pili_api::types::CatalogIssue`: a part of the exported catalog pili-api could not take.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogIssue {
+    pub key: Option<String>,
+    pub message: String,
+}
+
+/// `pos_engine::commands::hubrise::CatalogExportOutcome`: what the manual catalog export sent and
+/// what pili-api said of it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogExportOutcome {
+    pub catalog_version: Option<String>,
+    pub categories: i64,
+    pub products: i64,
+    pub issues: Vec<CatalogIssue>,
 }

@@ -204,6 +204,8 @@
 //! | `HandoverRequest` | `pos_engine::commands::webshop::HandoverRequest` | hubrise | webshop_handover_order |
 //! | `LineDiscount` | `pos_hubrise::webshop::LineDiscount` | hubrise | hubrise_list_webshop_orders |
 //! | `LineKind` | `pos_hubrise::webshop::LineKind` | hubrise | hubrise_list_webshop_orders |
+//! | `CatalogExportOutcome` | `pos_engine::commands::hubrise::CatalogExportOutcome` | hubrise | export_catalog |
+//! | `CatalogIssue` | `pos_pili_api::types::CatalogIssue` | hubrise | export_catalog (inside CatalogExportOutcome) |
 //! | `OnlineOrdersStatus` | `pos_engine::commands::hubrise::OnlineOrdersStatus` | hubrise | online_orders_status |
 //! | `PatchStatusRequest` | `pos_engine::commands::hubrise::PatchStatusRequest` | hubrise | hubrise_patch_order_status |
 //! | `PiliApiHealth` | `pos_pili_api::sync_state::Health` | hubrise | online_orders_status (inside OnlineOrdersStatus) |

@@ -1,0 +1,161 @@
+//! The manual catalog export: a manager sends the POS's own menu to
+//! pili-api (`PUT /catalog`). Nothing is sent by itself and nothing
+//! comes back into the menu.
+
+#![cfg(feature = "hubrise")]
+#![expect(
+    clippy::unwrap_used,
+    reason = "test code: a failed setup is the test's failure"
+)]
+
+use pos_engine_testkit as common;
+
+use common::TestApp;
+use common::pili_api::{PiliApiMock, connected_app};
+use pos_core::user::UserRole;
+use pos_engine::commands::errors;
+use pos_engine::commands::hubrise::{do_export_catalog, do_online_orders_status};
+use pos_engine::commands::integrations::do_set_hubrise_enabled;
+use pos_engine::commands::menu_admin::{SaveCategoryInput, do_menu_save_category};
+use serde_json::Value;
+
+const CASHIER: &str = "12345678958";
+const MANAGER: &str = "85073003328";
+
+async fn app() -> (TestApp, tempfile::TempDir, PiliApiMock) {
+    let (app, dir, mock) = connected_app().await;
+    app.login_as(MANAGER, UserRole::Admin);
+    (app, dir, mock)
+}
+
+fn menu_prices(app: &TestApp) -> Vec<(i64, i64, i64)> {
+    let db = app.state.db.lock().unwrap();
+    let mut stmt = db
+        .prepare("SELECT id, price_cents, active FROM menu_items ORDER BY id")
+        .unwrap();
+    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+fn keys(body: &Value, list: &str) -> Vec<String> {
+    body["catalog"][list]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["key"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_manager_sends_the_menu_and_the_result_is_kept() {
+    let (app, _dir, mock) = app().await;
+    let before = menu_prices(&app);
+    let outcome = do_export_catalog(&app.state).await.unwrap();
+    assert_eq!(outcome.catalog_version.as_deref(), Some("v1"));
+    assert!(outcome.products > 0 && outcome.categories > 0);
+    assert_eq!(outcome.issues.len(), 0);
+
+    let catalogs = mock.inner().catalogs.clone();
+    assert_eq!(catalogs.len(), 1);
+    let body = &catalogs[0];
+    assert!(
+        body["pos_sw_version"]
+            .as_str()
+            .unwrap()
+            .starts_with("pili-pos")
+    );
+    assert_eq!(keys(body, "items").len(), outcome.products);
+    assert!(
+        !keys(body, "items").iter().any(|k| k.starts_with("pili:")),
+        "the gift voucher product stays on the POS"
+    );
+
+    let sync = do_online_orders_status(&app.state).unwrap().sync;
+    assert_eq!(sync.catalog_version.as_deref(), Some("v1"));
+    assert!(sync.catalog_exported_at.is_some());
+    assert!(sync.catalog_export_error.is_none());
+    // The export only reads the menu.
+    assert_eq!(menu_prices(&app), before);
+}
+
+#[tokio::test]
+async fn a_row_made_on_the_pos_gets_a_key_once_and_keeps_it() {
+    let (app, _dir, mock) = app().await;
+    let cat = do_menu_save_category(
+        &app.state,
+        SaveCategoryInput {
+            id: None,
+            names: [("fr".to_string(), "Desserts".to_string())].into(),
+            color: None,
+            sort_order: 50,
+            active: true,
+        },
+    )
+    .unwrap()
+    .id;
+    do_export_catalog(&app.state).await.unwrap();
+    do_export_catalog(&app.state).await.unwrap();
+    let catalogs = mock.inner().catalogs.clone();
+    let key = format!("pos-c{cat}");
+    assert!(keys(&catalogs[0], "categories").contains(&key));
+    assert_eq!(
+        keys(&catalogs[0], "categories"),
+        keys(&catalogs[1], "categories")
+    );
+    assert_eq!(keys(&catalogs[0], "items"), keys(&catalogs[1], "items"));
+}
+
+#[tokio::test]
+async fn only_a_manager_exports_and_only_with_the_link_set_up() {
+    let (app, _dir, mock) = app().await;
+    app.login_as(CASHIER, UserRole::Cashier);
+    assert!(do_export_catalog(&app.state).await.is_err());
+
+    app.login_as(MANAGER, UserRole::Admin);
+    app.state.config.lock().unwrap().pili_api = None;
+    assert_eq!(
+        do_export_catalog(&app.state).await.unwrap_err(),
+        errors::hubrise::NOT_CONFIGURED
+    );
+    do_set_hubrise_enabled(&app.state, false).unwrap();
+    assert_eq!(
+        do_export_catalog(&app.state).await.unwrap_err(),
+        errors::hubrise::DISABLED
+    );
+    assert_eq!(mock.inner().catalogs.len(), 0, "nothing was sent");
+}
+
+#[tokio::test]
+async fn a_failed_export_says_why_and_is_shown_until_one_succeeds() {
+    let (app, dir, mock) = app().await;
+    mock.fault("PUT", "/catalog", 503, Some(1));
+    let err = do_export_catalog(&app.state).await.unwrap_err();
+    assert!(
+        err.starts_with(&format!("{}|", errors::hubrise::UNREACHABLE)),
+        "{err}"
+    );
+    let sync = do_online_orders_status(&app.state).unwrap().sync;
+    assert!(sync.catalog_export_error.unwrap().contains("503"));
+    assert!(sync.catalog_exported_at.is_none());
+
+    // A refused token: the person has to fix the token file.
+    std::fs::write(dir.path().join("pili-api.token"), "wrong\n").unwrap();
+    assert_eq!(
+        do_export_catalog(&app.state).await.unwrap_err(),
+        errors::hubrise::NOT_CONNECTED
+    );
+    assert!(do_online_orders_status(&app.state).unwrap().auth_error);
+
+    std::fs::write(
+        dir.path().join("pili-api.token"),
+        format!("{}\n", common::pili_api::POS_TOKEN),
+    )
+    .unwrap();
+    do_export_catalog(&app.state).await.unwrap();
+    let status = do_online_orders_status(&app.state).unwrap();
+    assert!(!status.auth_error);
+    assert!(status.sync.catalog_export_error.is_none());
+    assert!(status.sync.catalog_exported_at.is_some());
+}

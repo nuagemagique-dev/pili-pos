@@ -335,24 +335,8 @@ pub async fn do_print_allergen_sheet(
     }
 }
 
-/// While a catalog source manages the menu, allergens are edited there.
-#[cfg(feature = "hubrise")]
-fn refuse_when_managed(db: &rusqlite::Connection) -> Result<(), String> {
-    match pos_catalog::managed_by(db) {
-        Ok(Some(_)) => Err(errors::hubrise::MENU_MANAGED.to_owned()),
-        Ok(None) => Ok(()),
-        Err(e) => Err(errors::internal(e)),
-    }
-}
-
-#[cfg(not(feature = "hubrise"))]
-fn refuse_when_managed(_db: &rusqlite::Connection) -> Result<(), String> {
-    Ok(())
-}
-
-/// Set the allergens of a product or an option by hand. Managers only;
-/// refused (`hubrise_menu_managed`) while a catalog source manages the
-/// menu. Every real change is logged with the manager's INSZ in
+/// Set the allergens of a product or an option by hand. Managers only.
+/// Every real change is logged with the manager's INSZ in
 /// `allergen_change_log`. Returns whether anything changed.
 pub fn do_set_allergens(state: &AppState, input: SetAllergensInput) -> Result<bool, String> {
     let admin = access::operator(state, Access::Admin)?;
@@ -376,7 +360,6 @@ pub fn do_set_allergens(state: &AppState, input: SetAllergensInput) -> Result<bo
         return Err(errors::coded(errors::ALLERGEN_UNKNOWN, &[("code", &code)]));
     }
     let db = state.db.lock().map_err(errors::internal)?;
-    refuse_when_managed(&db)?;
     // The POS's own rows (`pili:%`, the gift voucher product) are no food: they never get an
     // allergen list and answer as not found, like in the menu editor.
     let exists: bool = db

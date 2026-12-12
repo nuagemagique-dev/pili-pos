@@ -453,8 +453,11 @@ async fn every_save_is_logged_with_before_and_after_and_the_log_is_immutable() {
     }
 }
 
+/// The menu is the POS's own: a menu an earlier version mirrored from
+/// `HubRise` (a `catalog_sync_state` row still marked as managing it) is
+/// edited at the till like any other.
 #[tokio::test]
-async fn saves_are_refused_while_a_source_manages_the_menu_but_reads_work() {
+async fn a_menu_once_mirrored_from_a_catalog_is_edited_at_the_till() {
     let app = app().await;
     let cat = do_menu_save_category(&app.state, category(None, "Sushi"))
         .unwrap()
@@ -469,35 +472,17 @@ async fn saves_are_refused_while_a_source_manages_the_menu_but_reads_work() {
             [],
         )
         .unwrap();
-    let locked = errors::hubrise::MENU_MANAGED.to_string();
-    assert_eq!(
-        do_menu_save_category(&app.state, category(None, "X")).unwrap_err(),
-        locked
-    );
-    assert_eq!(
-        do_menu_save_category(&app.state, category(Some(cat), "Y")).unwrap_err(),
-        locked
-    );
-    assert_eq!(
-        do_menu_save_product(&app.state, product(None, cat, "X", 1)).unwrap_err(),
-        locked
-    );
-    assert_eq!(
-        do_menu_save_modifier_group(&app.state, group(None, 1, "X")).unwrap_err(),
-        locked
-    );
-    assert_eq!(
-        do_menu_save_modifier(&app.state, option(None, 1, "X", 1)).unwrap_err(),
-        locked
-    );
+    do_menu_save_category(&app.state, category(Some(cat), "Sushi bar")).unwrap();
+    let item = do_menu_save_product(&app.state, product(None, cat, "Maki", 650))
+        .unwrap()
+        .id;
+    let g = do_menu_save_modifier_group(&app.state, group(None, item, "Sauce"))
+        .unwrap()
+        .id;
+    do_menu_save_modifier(&app.state, option(None, g, "Soja", 0)).unwrap();
     let menu = do_menu_admin_get(&app.state).unwrap();
-    assert_eq!(menu.managed_by.as_deref(), Some("hubrise"));
     assert_eq!(menu.categories.len(), 1);
-    assert_eq!(do_list_menu_changes(&app.state, None).unwrap().len(), 1);
-    // Released: editing is allowed again.
-    pos_catalog::apply::release(&app.state.db.lock().unwrap(), "hubrise").unwrap();
-    assert!(do_menu_save_category(&app.state, category(Some(cat), "Z")).is_ok());
-    assert_eq!(do_menu_admin_get(&app.state).unwrap().managed_by, None);
+    assert_eq!(do_list_menu_changes(&app.state, None).unwrap().len(), 5);
 }
 
 #[tokio::test]

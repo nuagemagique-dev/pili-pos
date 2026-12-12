@@ -128,7 +128,6 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
     assert_eq!(saved.menu.options.len(), 1);
     let menu: rec::MenuAdmin = out_equal(&eng::do_menu_admin_get(&app.state).unwrap());
     assert_eq!(menu.languages[0], "fr");
-    assert_eq!(menu.managed_by, None);
     let changes: Vec<rec::MenuChange> =
         out_equal(&eng::do_list_menu_changes(&app.state, None).unwrap());
     assert_eq!(changes.len(), 4);
@@ -164,7 +163,6 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
     assert!(product.vat_code_takeaway.is_none() && product.code.is_none());
     let mut no_color = eng::do_menu_admin_get(&app.state).unwrap();
     no_color.categories[0].color = None;
-    no_color.managed_by = Some("hubrise".into());
     let _: rec::MenuAdmin = out_equal(&no_color);
 
     // Inputs: an FFI value with every field set converts to the engine's.
@@ -257,7 +255,6 @@ async fn a_manager_edits_the_menu_through_the_facade() {
         .expect("login");
 
     let before = e.menu_admin_get().await.expect("menu_admin_get");
-    assert_eq!(before.managed_by, None);
     assert_eq!(before.languages[0], "fr");
 
     let cat = e

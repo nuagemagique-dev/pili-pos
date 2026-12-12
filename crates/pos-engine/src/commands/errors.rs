@@ -689,12 +689,6 @@ pub mod hubrise {
     pub const STATUS_NOT_ALLOWED: &str = "hubrise_status_not_allowed";
     /// Not an RFC 3339 time.
     pub const TIME_INVALID: &str = "hubrise_time_invalid";
-    /// The menu mirrors an external catalog: it is edited there.
-    pub const MENU_MANAGED: &str = "hubrise_menu_managed";
-    /// Taking over the menu waits until every POS order is closed.
-    pub const OPEN_ORDERS: &str = "hubrise_open_orders";
-    /// No catalog is waiting for the manager's adoption.
-    pub const NOTHING_PENDING: &str = "hubrise_nothing_pending";
     /// A channel setting outside platform/webshop, APP/ONLINE,
     /// include/exclude, or without a name.
     pub const CHANNEL_INVALID: &str = "hubrise_channel_invalid";
@@ -723,15 +717,9 @@ pub mod hubrise {
     /// `pos.json` has no `hubrise` section: this installation has no
     /// `HubRise` client to connect with.
     pub const NOT_CONFIGURED: &str = "hubrise_not_configured";
-    /// The `hubrise.client_secret_file` of `pos.json` is missing or
-    /// empty.
-    pub const SECRET_UNREADABLE: &str = "hubrise_secret_unreadable";
     /// Switching off waits until every online order is settled
     /// ({count}).
     pub const ONLINE_ORDERS_OPEN: &str = "hubrise_online_orders_open";
-    /// `HubRise` refused the code of the connection, or did not answer
-    /// (`detail`: what it said, for the installer).
-    pub const OAUTH_FAILED: &str = "hubrise_oauth_failed";
     /// pili-api did not answer a pull asked by staff (`detail`: what
     /// failed, for the installer). The POS keeps working offline.
     pub const UNREACHABLE: &str = "hubrise_unreachable";
@@ -741,9 +729,6 @@ pub mod hubrise {
         ORDER_UNKNOWN,
         STATUS_NOT_ALLOWED,
         TIME_INVALID,
-        MENU_MANAGED,
-        OPEN_ORDERS,
-        NOTHING_PENDING,
         CHANNEL_INVALID,
         TRAINING,
         ALREADY_HANDLED,
@@ -758,8 +743,6 @@ pub mod hubrise {
         DISABLED,
         ONLINE_ORDERS_OPEN,
         NOT_CONFIGURED,
-        SECRET_UNREADABLE,
-        OAUTH_FAILED,
         UNREACHABLE,
     ];
 }

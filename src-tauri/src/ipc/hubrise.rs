@@ -50,6 +50,14 @@ pub async fn pull_online_orders(state: State<'_, Managed>) -> Result<usize, Stri
     pos_engine::commands::hubrise::do_pull_online_orders(state.inner()).await
 }
 
+/// Send the menu to pili-api (the manual "Exporter le catalogue" button).
+#[tauri::command]
+pub async fn export_catalog(
+    state: State<'_, Managed>,
+) -> Result<pos_engine::commands::hubrise::CatalogExportOutcome, String> {
+    pos_engine::commands::hubrise::do_export_catalog(state.inner()).await
+}
+
 /// How each HubRise channel is signed (Settings).
 #[tauri::command(async)]
 pub fn hubrise_list_channels(

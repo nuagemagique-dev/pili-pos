@@ -240,10 +240,10 @@ fn the_menu_editor_codes_are_listed_translated_and_carry_their_values() {
 
 #[cfg(feature = "hubrise")]
 #[test]
-fn the_locked_menu_code_has_its_text() {
+fn the_unreachable_pili_api_code_has_its_text() {
     let text = entry_in(
         I18N_WEBSHOP,
-        &format!("err_{}", errors::hubrise::MENU_MANAGED),
+        &format!("err_{}", errors::hubrise::UNREACHABLE),
     )
     .unwrap();
     for lang in ["fr:", "en:", "zh:"] {

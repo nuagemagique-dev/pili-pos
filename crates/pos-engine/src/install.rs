@@ -124,8 +124,7 @@ fn export_problems(config: &pos_core::config::PosConfig, reported: &[Problem]) -
 /// Load `sql` into an open database as a seed.
 ///
 /// Refused (an error naming the reason) when the database already holds
-/// fiscal events, or, with the `HubRise` feature, when a catalogue manages
-/// the menu. The seed runs in one transaction: all of it or nothing.
+/// fiscal events. The seed runs in one transaction: all of it or nothing.
 pub fn apply_seed(conn: &Connection, sql: &str) -> anyhow::Result<()> {
     let fiscal_events: i64 =
         conn.query_row("SELECT COUNT(*) FROM fiscal_events", [], |r| r.get(0))?;
@@ -133,10 +132,6 @@ pub fn apply_seed(conn: &Connection, sql: &str) -> anyhow::Result<()> {
         fiscal_events == 0,
         "refusing to seed: the database already holds {fiscal_events} fiscal event(s)"
     );
-    #[cfg(feature = "hubrise")]
-    if let Some(source) = pos_catalog::managed_by(conn)? {
-        anyhow::bail!("refusing to seed: the menu is managed by {source}");
-    }
     let tx = conn.unchecked_transaction()?;
     tx.execute_batch(sql)?;
     tx.commit()?;
@@ -432,15 +427,6 @@ mod tests {
         let err =
             apply_seed(&conn, include_str!("../../../src-tauri/seed_spf_test.sql")).unwrap_err();
         assert!(err.to_string().contains("refusing to seed"));
-    }
-
-    #[cfg(feature = "hubrise")]
-    #[test]
-    fn seeding_is_refused_while_a_catalog_manages_the_menu() {
-        let mut conn = migrated();
-        pos_catalog::apply(&mut conn, "hubrise", &pos_catalog::testing::catalog()).unwrap();
-        let err = apply_seed(&conn, include_str!("../../../src-tauri/seed.sql")).unwrap_err();
-        assert!(err.to_string().contains("managed by hubrise"), "{err}");
     }
 
     #[test]

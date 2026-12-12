@@ -212,8 +212,6 @@
     <string name="err_hubrise_order_unknown">未知的在线订单。</string>
     <string name="err_hubrise_status_not_allowed">此处不能设置该状态。</string>
     <string name="err_hubrise_time_invalid">时间无效。</string>
-    <string name="err_hubrise_menu_managed">菜单由HubRise管理，请在那里修改。</string>
-    <string name="err_hubrise_open_orders">请先结清所有未结订单。</string>
     <string name="err_webshop_training">培训模式下不能处理在线订单。</string>
     <string name="err_webshop_already_handled">该订单已处理。</string>
     <string name="err_webshop_needs_review">订单需核对：与菜单不符。</string>
@@ -221,13 +219,10 @@
     <string name="err_webshop_not_cancelled">只有已签署后被取消的订单才能退款或结清。</string>
     <string name="err_webshop_payment_not_at_till">收银台不接受此支付方式。</string>
     <string name="err_hubrise_channel_invalid">渠道设置无效。</string>
-    <string name="err_hubrise_nothing_pending">没有待处理的菜单。</string>
     <string name="err_modifier_unknown">该产品没有此选项。</string>
     <string name="err_modifier_count">「{group}」：请选 {min} 至 {max} 项。</string>
     <string name="err_hubrise_disabled">此收银机已关闭 HubRise。</string>
     <string name="err_hubrise_not_configured">此收银机未配置 HubRise：请在 pos.json 中添加 “hubrise” 部分。</string>
-    <string name="err_hubrise_secret_unreadable">无法读取 HubRise 密钥：请检查 pos.json 中的 hubrise.client_secret_file。</string>
-    <string name="err_hubrise_oauth_failed">HubRise 拒绝了此代码或没有响应：请检查代码和网络后重试。详情：{detail}</string>
     <string name="err_hubrise_unreachable">线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}</string>
     <string name="err_hubrise_online_orders_open">请先处理 {count} 个进行中的线上订单。</string>
     <string name="err_refund_discounted_line">此行有折扣：请退整单。</string>

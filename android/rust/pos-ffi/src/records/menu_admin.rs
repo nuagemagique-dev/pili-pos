@@ -72,7 +72,6 @@ pub struct AdminOption {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 #[serde(deny_unknown_fields)]
 pub struct MenuAdmin {
-    pub managed_by: Option<String>,
     pub languages: Vec<String>,
     pub categories: Vec<AdminCategory>,
     pub products: Vec<AdminProduct>,

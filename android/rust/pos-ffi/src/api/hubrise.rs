@@ -22,8 +22,9 @@ use crate::core::PosEngine;
 use crate::error::PosError;
 use crate::records::common::CheckoutResult;
 use crate::records::hubrise::{
-    AcceptRequest, AcceptResult, Channel, HandoverRequest, OnlineOrdersStatus, PatchStatusRequest,
-    RefundRequest, SetConfirmedTimeRequest, WebshopOrderSummary, count,
+    AcceptRequest, AcceptResult, CatalogExportOutcome, Channel, HandoverRequest,
+    OnlineOrdersStatus, PatchStatusRequest, RefundRequest, SetConfirmedTimeRequest,
+    WebshopOrderSummary, count,
 };
 
 // The closures name the engine function at the call, which `check_command_parity.py` looks for.
@@ -89,6 +90,16 @@ impl PosEngine {
             })
             .await?;
         count(read)
+    }
+
+    /// Send the menu to pili-api (the manual catalog export).
+    pub async fn export_catalog(&self) -> Result<CatalogExportOutcome, PosError> {
+        let outcome = self
+            .spawn(|engine| async move {
+                pos_engine::commands::hubrise::do_export_catalog(&engine).await
+            })
+            .await?;
+        convert::out(&outcome)
     }
 
     /// How each `HubRise` channel is signed.

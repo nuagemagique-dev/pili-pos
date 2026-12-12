@@ -6,7 +6,7 @@
 //!   the engine's serde form and the record's must be equal. Hand-built values cover what a real
 //!   run leaves empty (every `Attention` variant, discounts, every status field). Input types are
 //!   checked field by field.
-//! - wiring tests: every one of the 13 methods called on an engine opened by
+//! - wiring tests: every one of the 14 methods called on an engine opened by
 //!   `support::open_seeded` (no operator is signed in, the FFI has no login yet in this card: a
 //!   method that needs one answers its coded refusal, never `Internal`).
 //!
@@ -422,6 +422,27 @@ async fn the_status_converts_from_a_real_pull() {
     assert_eq!(record.failed_orders, 0);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_catalog_export_converts_from_a_real_export() {
+    let w = world().await;
+    w.app
+        .login_as("85073003328", pos_core::user::UserRole::Admin);
+    let outcome = engine_hubrise::do_export_catalog(&w.app.state)
+        .await
+        .unwrap();
+    let record: rec::CatalogExportOutcome = out_equal(&outcome);
+    assert_eq!(record.catalog_version.as_deref(), Some("v1"));
+    assert!(record.products > 0);
+    assert!(refuses_unknown_key::<rec::CatalogExportOutcome>(json_of(
+        &record
+    )));
+    let issue: rec::CatalogIssue = out_equal(&pos_pili_api::types::CatalogIssue {
+        key: Some("pos-i1".into()),
+        message: "no name".into(),
+    });
+    assert!(refuses_unknown_key::<rec::CatalogIssue>(json_of(&issue)));
+}
+
 #[test]
 fn a_status_with_every_field_set_converts() {
     let status = engine_hubrise::OnlineOrdersStatus {
@@ -652,7 +673,7 @@ fn the_webshop_request_records_convert_to_the_engines() {
 // ───────────────────────────── wiring: every method ─────────────────────────────
 
 #[tokio::test(flavor = "multi_thread")]
-async fn all_thirteen_methods_answer_on_a_seeded_engine() {
+async fn all_fourteen_methods_answer_on_a_seeded_engine() {
     let t = support::open_seeded().await;
     let e = &t.engine;
 
@@ -679,6 +700,7 @@ async fn all_thirteen_methods_answer_on_a_seeded_engine() {
     assert_eq!(status.outbox.pending, 0);
     assert_eq!(status.sync.order_seq, 0);
     assert_coded(e.pull_online_orders().await, "hubrise_disabled");
+    assert_coded(e.export_catalog().await, "hubrise_disabled");
     assert_coded(e.hubrise_list_channels().await, "not_logged_in");
     assert_coded(
         e.hubrise_set_channel(rec::Channel {
