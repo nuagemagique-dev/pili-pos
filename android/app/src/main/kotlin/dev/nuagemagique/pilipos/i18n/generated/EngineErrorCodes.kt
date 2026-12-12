@@ -233,5 +233,6 @@ object EngineErrorCodes {
             "hubrise_online_orders_open",
             "hubrise_not_configured",
             "hubrise_unreachable",
+            "hubrise_refused",
         )
 }

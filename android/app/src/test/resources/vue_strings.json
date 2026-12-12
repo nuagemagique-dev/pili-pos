@@ -2352,6 +2352,12 @@
       "zh": "未知的在线订单。",
       "area": "errors"
     },
+    "err_hubrise_refused": {
+      "fr": "Le serveur des commandes en ligne a refusé l'envoi. Détail : {detail}",
+      "en": "The online orders server refused what was sent. Detail: {detail}",
+      "zh": "线上订单服务器拒绝了发送的内容。详情：{detail}",
+      "area": "errors"
+    },
     "err_hubrise_status_not_allowed": {
       "fr": "Ce statut ne peut pas être choisi ici.",
       "en": "This status cannot be set here.",
@@ -7794,6 +7800,7 @@
     "hubrise_disabled",
     "hubrise_online_orders_open",
     "hubrise_not_configured",
-    "hubrise_unreachable"
+    "hubrise_unreachable",
+    "hubrise_refused"
   ]
 }

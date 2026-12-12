@@ -55,6 +55,8 @@ pub struct Inner {
     pub faults: Vec<Fault>,
     /// The bodies of `PUT /catalog`, in order.
     pub catalogs: Vec<Value>,
+    /// The `issues` the next `PUT /catalog` answers with.
+    pub catalog_issues: Vec<Value>,
     /// The bodies of `PUT /inventory`, in order.
     pub inventory: Vec<Value>,
     /// The idempotency keys already done, with the answer given.
@@ -145,7 +147,7 @@ fn route(
             let version = format!("v{}", inner.catalogs.len());
             answer(
                 StatusCode::ACCEPTED,
-                &json!({ "catalog_version": version, "issues": [] }),
+                &json!({ "catalog_version": version, "issues": std::mem::take(&mut inner.catalog_issues) }),
             )
         }
         ("PUT", "/inventory") => {

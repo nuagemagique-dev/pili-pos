@@ -1281,6 +1281,7 @@ internal object VueStringIds {
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["err_hubrise_refused"] = R.string.err_hubrise_refused
         this["err_hubrise_online_orders_open"] = R.string.err_hubrise_online_orders_open
         this["err_refund_discounted_line"] = R.string.err_refund_discounted_line
         this["err_modifier_open_price"] = R.string.err_modifier_open_price

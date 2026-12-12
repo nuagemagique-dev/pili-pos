@@ -100,7 +100,7 @@ pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
 
 /// A pili-api failure as the code the screens translate: a setting to
 /// fix, a refused token, the server out of reach (with the detail), or
-/// a local fault.
+/// a refusal of what was sent (a 4xx), or a local fault.
 fn api_error(e: pos_pili_api::ApiError) -> String {
     use pos_pili_api::ApiError;
     match e {
@@ -109,6 +109,9 @@ fn api_error(e: pos_pili_api::ApiError) -> String {
         }
         ApiError::Unauthorized => errors::hubrise::NOT_CONNECTED.to_string(),
         ApiError::Db(_) | ApiError::Json(_) | ApiError::Orders(_) => errors::internal(e),
+        ApiError::Api { status, .. } if (400..500).contains(&status) => {
+            errors::coded(errors::hubrise::REFUSED, &[("detail", &e)])
+        }
         other => errors::coded(errors::hubrise::UNREACHABLE, &[("detail", &other)]),
     }
 }
@@ -120,8 +123,32 @@ pub struct CatalogExportOutcome {
     pub catalog_version: Option<String>,
     pub categories: usize,
     pub products: usize,
-    /// What pili-api could not take as sent (the rest was taken).
+    /// What pili-api could not take as sent (the rest was taken): at
+    /// most [`EXPORT_ISSUES_MAX`], each message cut to
+    /// [`EXPORT_ISSUE_CHARS`] characters.
     pub issues: Vec<pos_pili_api::types::CatalogIssue>,
+    /// How many issues pili-api gave in all (more than `issues` holds
+    /// when the list was cut).
+    pub issue_count: usize,
+}
+
+/// The issues of an export shown on the screen.
+pub const EXPORT_ISSUES_MAX: usize = 50;
+/// The length of an issue's message (and key) on the screen.
+pub const EXPORT_ISSUE_CHARS: usize = 200;
+
+fn shown_issues(
+    issues: Vec<pos_pili_api::types::CatalogIssue>,
+) -> Vec<pos_pili_api::types::CatalogIssue> {
+    let cut = |s: String| s.chars().take(EXPORT_ISSUE_CHARS).collect::<String>();
+    issues
+        .into_iter()
+        .take(EXPORT_ISSUES_MAX)
+        .map(|i| pos_pili_api::types::CatalogIssue {
+            key: i.key.map(cut),
+            message: cut(i.message),
+        })
+        .collect()
 }
 
 /// Send the menu to pili-api (`PUT /catalog`), when a manager presses
@@ -130,8 +157,8 @@ pub struct CatalogExportOutcome {
 /// stable key on their first export. The result (or the failure) is
 /// kept for the status panel.
 pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome, String> {
-    crate::commands::integrations::require_hubrise(state)?;
     access::operator(state, Access::Admin)?;
+    crate::commands::integrations::require_hubrise(state)?;
     let client = match (client_source(state))() {
         Ok(Some(c)) => c,
         Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
@@ -148,18 +175,28 @@ pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome,
         Ok(accepted) => {
             pos_pili_api::sync_state::record_export(&db, accepted.catalog_version.as_deref(), None)
                 .map_err(errors::internal)?;
-            pos_pili_api::sync_state::mark_ok(&db).map_err(errors::internal)?;
+            // The token works again; the order pull's own error stays
+            // until its next pass.
+            pos_pili_api::sync_state::clear_auth_error(&db).map_err(errors::internal)?;
+            let issue_count = accepted.issues.len();
             Ok(CatalogExportOutcome {
                 catalog_version: accepted.catalog_version,
                 categories,
                 products,
-                issues: accepted.issues,
+                issues: shown_issues(accepted.issues),
+                issue_count,
             })
         }
         Err(e) => {
-            let _ = pos_pili_api::sync_state::record_export(&db, None, Some(&e.to_string()));
-            if matches!(e, pos_pili_api::ApiError::Unauthorized) {
-                let _ = pos_pili_api::sync_state::set_auth_error(&db);
+            if let Err(db_err) =
+                pos_pili_api::sync_state::record_export(&db, None, Some(&e.to_string()))
+            {
+                tracing::warn!(%db_err, "catalog export failure not recorded");
+            }
+            if matches!(e, pos_pili_api::ApiError::Unauthorized)
+                && let Err(db_err) = pos_pili_api::sync_state::set_auth_error(&db)
+            {
+                tracing::warn!(%db_err, "refused token not recorded");
             }
             Err(api_error(e))
         }

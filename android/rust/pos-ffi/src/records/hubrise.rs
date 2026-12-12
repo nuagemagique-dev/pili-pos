@@ -336,4 +336,5 @@ pub struct CatalogExportOutcome {
     pub categories: i64,
     pub products: i64,
     pub issues: Vec<CatalogIssue>,
+    pub issue_count: i64,
 }

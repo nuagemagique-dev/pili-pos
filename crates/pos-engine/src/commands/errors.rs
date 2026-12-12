@@ -720,9 +720,12 @@ pub mod hubrise {
     /// Switching off waits until every online order is settled
     /// ({count}).
     pub const ONLINE_ORDERS_OPEN: &str = "hubrise_online_orders_open";
-    /// pili-api did not answer a pull asked by staff (`detail`: what
-    /// failed, for the installer). The POS keeps working offline.
+    /// pili-api did not answer a pull or an export asked by staff
+    /// (`detail`: what failed, for the installer). The POS keeps working offline.
     pub const UNREACHABLE: &str = "hubrise_unreachable";
+    /// pili-api answered and refused what the POS sent (a 4xx other
+    /// than 401): the detail says why.
+    pub const REFUSED: &str = "hubrise_refused";
 
     pub const ALL: &[&str] = &[
         NOT_CONNECTED,
@@ -744,6 +747,7 @@ pub mod hubrise {
         ONLINE_ORDERS_OPEN,
         NOT_CONFIGURED,
         UNREACHABLE,
+        REFUSED,
     ];
 }
 

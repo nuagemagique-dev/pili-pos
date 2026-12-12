@@ -159,3 +159,52 @@ async fn a_failed_export_says_why_and_is_shown_until_one_succeeds() {
     assert!(status.sync.catalog_export_error.is_none());
     assert!(status.sync.catalog_exported_at.is_some());
 }
+
+#[tokio::test]
+async fn a_catalog_pili_api_refuses_is_not_an_unreachable_server() {
+    let (app, _dir, mock) = app().await;
+    mock.fault("PUT", "/catalog", 422, Some(1));
+    let err = do_export_catalog(&app.state).await.unwrap_err();
+    assert!(
+        err.starts_with(&format!("{}|", errors::hubrise::REFUSED)),
+        "{err}"
+    );
+    assert!(err.contains("422"), "{err}");
+}
+
+#[tokio::test]
+async fn the_issues_pili_api_gives_are_shown_bounded() {
+    let (app, _dir, mock) = app().await;
+    let long = "x".repeat(1000);
+    mock.inner().catalog_issues = (0..80)
+        .map(|i| serde_json::json!({ "key": format!("pos-i{i}"), "message": long }))
+        .collect();
+    let outcome = do_export_catalog(&app.state).await.unwrap();
+    assert_eq!(outcome.issue_count, 80);
+    assert_eq!(outcome.issues.len(), 50);
+    assert_eq!(outcome.issues[0].key.as_deref(), Some("pos-i0"));
+    assert_eq!(outcome.issues[0].message.chars().count(), 200);
+}
+
+#[tokio::test]
+async fn an_export_leaves_the_order_pull_error_alone() {
+    let (app, _dir, mock) = app().await;
+    mock.fault("GET", "/orders", 500, Some(1));
+    assert!(
+        pos_pili_api::poller::poll_once(&common::pili_api::poller(&app))
+            .await
+            .is_err()
+    );
+    do_export_catalog(&app.state).await.unwrap();
+    let sync = do_online_orders_status(&app.state).unwrap().sync;
+    assert!(sync.last_error.is_some(), "the pull's error stays shown");
+}
+
+#[tokio::test]
+async fn a_cashier_is_refused_before_anything_else() {
+    let (app, _dir, _mock) = app().await;
+    do_set_hubrise_enabled(&app.state, false).unwrap();
+    app.login_as(CASHIER, UserRole::Cashier);
+    let err = do_export_catalog(&app.state).await.unwrap_err();
+    assert_ne!(err, errors::hubrise::DISABLED);
+}

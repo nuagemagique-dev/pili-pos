@@ -564,6 +564,19 @@ mod catalog {
     async fn a_menu_imported_earlier_takes_local_allergen_edits() {
         let app = empty_app().await;
         apply(&app, &with_allergens(&["fish"], &[]));
+        // The import marked the menu as managed, as the old link left it.
+        let managed: i64 = app
+            .state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT manages_menu FROM catalog_sync_state WHERE source = 'hubrise'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(managed, 1);
         let maki = item_id(&app, "MAKI-6");
         assert!(
             do_set_allergens(&app.state, edit("menu_item", maki, true, &["milk"], &[])).unwrap()

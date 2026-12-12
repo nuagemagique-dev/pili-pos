@@ -463,6 +463,11 @@ export const webshopMessages: Messages = {
     en: 'The online orders server does not answer: the till carries on without it, try again later. Detail: {detail}',
     zh: '线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}',
   },
+  err_hubrise_refused: {
+    fr: "Le serveur des commandes en ligne a refusé l'envoi. Détail : {detail}",
+    en: 'The online orders server refused what was sent. Detail: {detail}',
+    zh: '线上订单服务器拒绝了发送的内容。详情：{detail}',
+  },
   err_hubrise_online_orders_open: {
     fr: "Terminez d'abord les {count} commande(s) en ligne en cours.",
     en: 'First settle the {count} online order(s) in progress.',

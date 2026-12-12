@@ -65,6 +65,16 @@ pub fn mark_ok(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// A request with the token went through: the token problem is over
+/// (the order pull's own error is left to its next pass).
+pub fn clear_auth_error(conn: &Connection) -> Result<()> {
+    conn.execute(
+        "UPDATE pili_api_sync SET auth_error_at = NULL WHERE id = 1",
+        [],
+    )?;
+    Ok(())
+}
+
 pub fn set_error(conn: &Connection, error: &str) -> Result<()> {
     conn.execute(
         "UPDATE pili_api_sync SET last_error = ?1 WHERE id = 1",
