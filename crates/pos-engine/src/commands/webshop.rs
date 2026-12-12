@@ -61,7 +61,8 @@ pub struct AcceptRequest {
 
 /// The order's cost center: PLATFORM for a platform's order, WEBSHOP
 /// for the restaurant's own webshop; the id names the channel, the
-/// reference is the `HubRise` order, shared by its P and its N.
+/// reference is the order's first id (`fiscal_reference`), shared by
+/// its P and its N, also across the switch to pili-api.
 fn cost_center(state: &WebshopState) -> CostCenterInput {
     let platform = state.channel_kind.as_deref() == Some("platform");
     CostCenterInput {
@@ -71,7 +72,7 @@ fn cost_center(state: &WebshopState) -> CostCenterInput {
         } else {
             CostCenterType::Webshop
         },
-        reference: state.hubrise_order_id.clone(),
+        reference: state.fiscal_reference.clone(),
         cost_center: None,
     }
 }

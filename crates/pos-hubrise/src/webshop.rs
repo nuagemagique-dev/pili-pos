@@ -972,6 +972,12 @@ pub fn re_resolve_pending(conn: &Connection) -> Result<usize> {
 pub struct WebshopState {
     pub order_id: i64,
     pub hubrise_order_id: String,
+    /// The costCenter reference of every signature of the order: the
+    /// id it had when first stored (an order adopted at the switch to
+    /// pili-api keeps its `HubRise` id here). Engine-only: not sent to
+    /// the screens, whose contract is unchanged.
+    #[serde(skip_serializing)]
+    pub fiscal_reference: String,
     pub channel: String,
     pub channel_kind: Option<String>,
     pub service_type: Option<String>,
@@ -989,7 +995,8 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
         .query_row(
             "SELECT order_id, hubrise_order_id, channel, channel_kind, service_type,
                     payment_mode, payment_type, fiscal_state, resolution,
-                    attention_json, warnings_json, lines_json
+                    attention_json, warnings_json, lines_json,
+                    COALESCE(fiscal_reference, hubrise_order_id)
              FROM webshop_orders WHERE order_id = ?1",
             params![order_id],
             |r| {
@@ -997,6 +1004,7 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
                     WebshopState {
                         order_id: r.get(0)?,
                         hubrise_order_id: r.get(1)?,
+                        fiscal_reference: r.get(12)?,
                         channel: r.get(2)?,
                         channel_kind: r.get(3)?,
                         service_type: r.get(4)?,

@@ -89,9 +89,12 @@ APP ou ONLINE.
 Intégration activée, le POS traite des données de clients (voir
 `SECURITE_BD_FR.md` §6) :
 
-- chaque commande reçue est conservée telle que pili-api l'envoie
-  (`orders.raw_hubrise_json`, au format des commandes HubRise), avec le nom,
-  le téléphone et l'adresse du client ; aucune purge automatique ;
+- chaque commande reçue est convertie dans le modèle interne (format
+  des commandes HubRise, `crates/pos-pili-api/src/convert.rs`) et
+  conservée sous cette forme (`orders.raw_hubrise_json`), avec le nom,
+  le téléphone et l'adresse du client ; aucune purge automatique. Seule
+  une commande illisible garde ce qui a été reçu, tel quel
+  (`pili_api_failed_orders.raw_json`) ;
 - le ticket client non fiscal (`pos_print::customer_slip`) imprime le
   nom, le téléphone et l'adresse ; le ticket cuisine
   (`pos_print::kitchen_ticket`) imprime les lignes et les notes ;
@@ -123,7 +126,11 @@ Chaque commande porte un `costCenter` :
   propre ;
 - `id` : le canal (par exemple `DELIVEROO`) ;
 - `reference` : l'identifiant externe de la commande (donné par pili-api), unique et
-  identique pour le P et le N d'une même commande (FAQ Q211, Q212).
+  identique pour le P et le N d'une même commande (FAQ Q211, Q212). Une
+  commande reçue par HubRise avant le passage à pili-api, que pili-api
+  renvoie sous un nouvel identifiant, est reconnue par son identifiant
+  HubRise et garde celui-ci comme référence de toutes ses signatures
+  (`webshop_orders.fiscal_reference`, `SCHEMA_BD_FR.md` §5.1).
 
 Le `userId` est l'INSZ de l'employé qui accepte (rôle Serveur ou
 Gérant ; un Apprenti ne peut pas accepter) et le `deviceId` celui du
@@ -152,10 +159,13 @@ est toujours une vente réelle.
   l'établissement est vendu comme une ligne, sa TVA répartie sur les
   taux des produits de la commande au prorata de leur montant net. Un
   frais perçu par la plateforme n'est pas le chiffre d'affaires de
-  l'établissement : pili-api le retire déjà des commandes qu'il envoie.
-  Les frais reçus sont donc ceux de l'établissement et sont inclus
-  (`hubrise_channels.charge_policy` = `include` pour tous les canaux,
-  migration 94) ; un Gérant peut les exclure canal par canal.
+  l'établissement : pili-api le marque `kept_by_restaurant: false` et la
+  caisse l'écarte de la commande et de son total à la réception
+  (`crates/pos-pili-api/src/convert.rs`). Les canaux connus incluent
+  les autres frais (`hubrise_channels.charge_policy` = `include`,
+  migration 94) ; un canal ajouté à la main par un Gérant commence en
+  « Frais exclus » (`exclude`). Un Gérant peut changer ce réglage canal
+  par canal.
 
 ## 6. Annulations et remboursements
 
@@ -231,12 +241,13 @@ simulé dans le processus (`cargo test -p pos-engine --no-default-features --fea
 | `crates/pos-engine/tests/hubrise_discounts.rs` | Remises en `priceChanges` sur le N, le P et le remboursement |
 | `crates/pos-engine/tests/hubrise_switch.rs` | Intégration coupée : aucun appel, aucune acceptation ; une commande signée reste soldable ; changements par un Gérant seulement, journalisés ; coupure refusée tant qu'une commande n'est pas soldée |
 | `crates/pos-engine/tests/pili_api_catalog_export.rs` | Export manuel de la carte : réservé au Gérant, clés stables, points refusés affichés |
+| `crates/pos-engine/tests/pili_api_adoption.rs` | Commande à payer dont le P a été signé sous son identifiant HubRise, reprise par pili-api sous un autre identifiant : le N de la remise porte le même `costCenter` que le P ; le statut part sous l'identifiant pili-api |
 | `crates/pos-engine/tests/pili_api_transport.rs` | Réception et statuts par pili-api : jeton refusé, serveur injoignable, refus définitifs mis de côté |
 
 Aucun appel réel n'est fait depuis l'application Android pour ce
 dossier. Les tests
 de l'écran sont dans `android/app/src/test/kotlin/dev/nuagemagique/pilipos/feature/`
-(`settings`, `webshop`). Captures des deux écrans sur le D3 Pro émulé : A52 et A112 à A114 de *CAPTURES_ECRAN_FR.pdf*.
+(`settings`, `webshop`). Captures des deux écrans sur le D3 Pro émulé : A52, A112 et A114 de *CAPTURES_ECRAN_FR.pdf* ; la capture de la confirmation du refus est à reprendre.
 
 ## 11. Panneau des commandes en ligne sur Android
 

@@ -323,8 +323,10 @@ la section `pili_api` de `pos.json`). Détail : `COMMANDES_EN_LIGNE_FR.md`.
   `too_busy`, `closed` ou aucun) part à pili-api. Annulation après le N :
   remboursement confirmé par un Gérant, avec `fdmRef`. Annulation après
   le P : corrections et N à 0,00 EUR.
-- Remises en `priceChanges` ; frais reçus inclus (pili-api retire déjà
-  ceux de la plateforme), excluables canal par canal.
+- Remises en `priceChanges` ; frais marqués `kept_by_restaurant: false`
+  (ceux de la plateforme) écartés par la caisse à la réception ; autres
+  frais inclus sur les canaux connus, exclus sur un canal ajouté à la
+  main (« Frais exclus »), réglables canal par canal.
 - Remise à la caisse : pourcentage, montant ou « Offert » sur la commande
   ou sur une ligne, confirmée par le PIN d'un Gérant, signée en
   `priceChanges` (`TILL-DISCOUNT`, `TILL-FREE`, et `TILL-FREE-LINE` pour une ligne offerte, portée LINE) ; le motif reste dans la

@@ -180,7 +180,16 @@ END;
 /// parked, never sent: till sales are no longer echoed, and a `HubRise`
 /// order id means nothing to pili-api. The menu is released from the
 /// `HubRise` catalog and the old `HubRise` token is deleted.
+///
+/// An order the POS held under its `HubRise` id takes its pili-api id
+/// in `hubrise_order_id` at the switch (the key the poller and the
+/// status outbox use); `fiscal_reference` keeps the id it had before,
+/// the costCenter reference of its signed P, so its N (and a refund N)
+/// carries the same reference (FAQ Q211/Q212). NULL: the reference is
+/// `hubrise_order_id`.
 pub(crate) const MIGRATION_094_PILI_API: &str = r"
+ALTER TABLE webshop_orders ADD COLUMN fiscal_reference TEXT;
+
 CREATE TABLE IF NOT EXISTS pili_api_sync (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     order_seq INTEGER NOT NULL DEFAULT 0,

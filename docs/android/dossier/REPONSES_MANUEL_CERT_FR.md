@@ -675,8 +675,11 @@ e-mail, à la demande du client, jamais pour recevoir des commandes.
 durée de conservation, localisation).
 
 **Données personnelles des commandes en ligne :** pili-api, le serveur
-Pili, est la seule source des commandes en ligne pour la caisse ; lui-même
-les reçoit de HubRise et des plateformes. Il transmet à la caisse les
+Pili exploité par l'éditeur, est un sous-traitant de l'établissement et
+la seule source des commandes en ligne pour la caisse. Le webshop est
+celui de pili-api et ne passe pas par HubRise ; HubRise est le
+sous-traitant ultérieur de pili-api pour les seules commandes des
+plateformes. Hébergement de pili-api : à compléter. Il transmet à la caisse les
 données du client de la commande (nom, téléphone, adresse de livraison, selon la
 commande). La caisse les conserve avec la commande (`orders.raw_hubrise_json`,
 nom de colonne historique, sans purge automatique) et

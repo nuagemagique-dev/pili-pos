@@ -6,7 +6,7 @@
 **Plateforme :** Android 13 (API 33), terminal Sunmi D3 Pro (variante avec services Google)
 **Date :** À effectuer (EV-18 : date de dépôt)
 **Référence :** §II.C "Relations entre les tables" du manuel de certification.
-**Source de vérité :** `crates/pos-db/src/schema.rs`, `schema_hubrise.rs`, `schema_catalog.rs`, `schema_eft.rs`, `schema_till.rs`, `schema_invoicing.rs` et `schema_badges.rs`, assemblés par `crates/pos-db/src/migrate.rs` (le SQL définit le schéma exact ; ce document reflète la révision actuelle : migrations 1 à 11, 20 à 28, 30 et 31, 40 à 42, puis 70, et la migration 94 des commandes en ligne par pili-api).
+**Source de vérité :** `crates/pos-db/src/schema.rs`, `schema_hubrise.rs`, `schema_catalog.rs`, `schema_eft.rs`, `schema_till.rs`, `schema_invoicing.rs`, `schema_owner.rs`, `schema_badges.rs`, `schema_weight.rs`, `schema_takeaway.rs`, `schema_zones.rs` et `schema_favourites.rs`, assemblés par `crates/pos-db/src/migrate.rs` (le SQL définit le schéma exact ; ce document reflète la révision actuelle : migrations 1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, 80 et 81, 90 à 94, soit trente-sept migrations).
 
 Ce document décrit visuellement les relations entre les tables de la
 base SQLite `pos.db`. Pour l'inventaire détaillé champ-par-champ,
@@ -866,12 +866,32 @@ l'interrupteur, qui reçoit au moins la valeur de départ.
 `orders` 1 --- N `scale_weighings` (`order_id`). `scale_weighings.line_id` désigne une ligne de `order_lines` sans clé
 étrangère : la pesée d'une ligne retirée reste. `scale_check_log` n'a pas de relation. Détail : `SCHEMA_BD_FR.md` §5 ter.
 
+## 6 ter. Données locales sans effet fiscal (migrations 81, 90 à 93)
+
+- `bowl_option_lines` (81) : `line_id` (PK, ligne d'option) et
+  `bowl_line_id` désignent des lignes de `order_lines` sans clé
+  étrangère ; `order_id` → `orders` (N → 1). Relie une option payante
+  à son bol pesé.
+- `takeaway_tags` (90) : `order_id` (PK) → `orders` (1 → 0..1). Numéro
+  du jour d'une vente à emporter, unique par `(day, number)`.
+- `order_covers` (91) : `order_id` (PK) → `orders` (1 → 0..1). Nombre de
+  couverts. La migration 91 ajoute aussi la colonne `zone_names` à
+  `table_plan` et `table_plan_log`.
+- `favourites_top_sold` et `favourites_cache_meta` (92) : cache sans
+  clé étrangère (`menu_item_id` désigne `menu_items`, `last_z_id` un
+  rapport Z).
+- `till_discounts.pin_reused` (93) : colonne seule, aucune relation
+  nouvelle.
+
+Aucune de ces données n'entre dans une requête au FDM. Détail :
+`SCHEMA_BD_FR.md` §2.4, §2.10 à §2.12, §5.3 bis, §5 ter.3.
+
 ## 7. Versionnement du schéma
 
 Le schéma est versionné via `pos-db::migrate::run_migrations`. La table `_migrations_applied` enregistre chaque migration appliquée (`version`, `name`, `applied_at`). Aucune modification de schéma post-cert n'est possible sans une nouvelle demande de certification (Article 109 du manuel).
 
-Version actuelle du schéma : migrations `1` à `11`, `20` à `28`, `30` et `31`, `40` à `42`, `60` à `63`, `70`, `80`, puis `94`
-(trente-deux migrations ; 12 à 19 sont réservées aux correctifs du moteur
+Version actuelle du schéma : migrations `1` à `11`, `20` à `28`, `30` et `31`, `40` à `42`, `60` à `63`, `70`, `80` et `81`, puis `90` à `94`
+(trente-sept migrations ; 12 à 19 sont réservées aux correctifs du moteur
 certifié) : `initial-schema`, `catalogue-fiscal-fields`,
 `booking-periods`, `fiscal-archive-append-only`, `ticket-deliveries`,
 `original-prints`, `german-language`, `meal-voucher-payments`,
@@ -880,8 +900,13 @@ certifié) : `initial-schema`, `catalogue-fiscal-fields`,
 `platform-charges`, `integration-switch`, `product-codes`,
 `eft-payments`, `presence-registration`, `till-discounts`, `kitchen-notes`,
 `invoicing`, `sold-out`, `menu-editor`, `owner-settings-alerts`,
-`allergens`, `courses`, `gift-vouchers`, `staff-badges`, `sale-by-weight`, `pili-api` - liste exacte dans
-`SCHEMA_BD_FR.md` §6 et `crates/pos-db/src/migrate.rs`
-(`MIGRATIONS`, `HUBRISE_MIGRATIONS`, `CATALOG_MIGRATIONS`,
-`OWNER_MIGRATIONS`). Les migrations 20 à 28, 30, 31, 40 à 42, 60 à 63,
-70 et 94 font partie du moteur de l'APK.
+`allergens`, `courses`, `gift-vouchers`, `staff-badges`, `sale-by-weight`, `bowl-options`,
+`takeaway-tags`, `table-zones-covers`, `favourites-cache`,
+`till-discount-pin-reuse`, `pili-api` - liste exacte dans
+`SCHEMA_BD_FR.md` §6 et `crates/pos-db/src/migrate.rs` (fonction
+`registry` : `MIGRATIONS`, `EFT_MIGRATIONS`, `TILL_MIGRATIONS`,
+`INVOICING_MIGRATIONS`, `OWNER_MIGRATIONS`, `WEIGHT_MIGRATIONS`,
+`TAKEAWAY_MIGRATIONS`, `ZONES_MIGRATIONS`, `FAVOURITES_MIGRATIONS`,
+`PIN_REUSE_MIGRATIONS`, `HUBRISE_MIGRATIONS`, `CATALOG_MIGRATIONS`).
+Toutes font partie du moteur de l'APK (build `cert`, qui inclut
+`hubrise` et `catalog-sync`).

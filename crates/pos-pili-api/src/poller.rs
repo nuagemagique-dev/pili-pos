@@ -256,7 +256,10 @@ pub fn store_order(conn: &Connection, external: &ExternalOrder) -> Result<bool> 
 
 /// At the switch to pili-api, an order the POS already holds under its
 /// order hub id is the same order: it takes the pili-api id, so it is
-/// refreshed, never ingested (and signed) a second time.
+/// refreshed, never ingested (and signed) a second time. Its costCenter
+/// reference stays the hub id (`fiscal_reference`), so an N after a P
+/// signed before the switch carries the reference of that P (FAQ
+/// Q211/Q212), whatever was signed or in flight at the switch.
 fn adopt_hub_order(conn: &Connection, external: &ExternalOrder) -> Result<()> {
     let Some(hub_id) = external.hubrise_id.as_deref().filter(|h| *h != external.id) else {
         return Ok(());
@@ -274,7 +277,10 @@ fn adopt_hub_order(conn: &Connection, external: &ExternalOrder) -> Result<()> {
         params![external.id, hub_id],
     )?;
     conn.execute(
-        "UPDATE webshop_orders SET hubrise_order_id = ?1 WHERE hubrise_order_id = ?2",
+        "UPDATE webshop_orders
+         SET fiscal_reference = COALESCE(fiscal_reference, hubrise_order_id),
+             hubrise_order_id = ?1
+         WHERE hubrise_order_id = ?2",
         params![external.id, hub_id],
     )?;
     Ok(())
@@ -384,9 +390,11 @@ mod tests {
         assert_eq!(
             count(
                 &db,
-                "SELECT COUNT(*) FROM webshop_orders WHERE hubrise_order_id = 'ord_1'"
+                "SELECT COUNT(*) FROM webshop_orders
+                 WHERE hubrise_order_id = 'ord_1' AND fiscal_reference = 'hr-1'"
             ),
-            1
+            1,
+            "matched by the pili-api id, signed with the hub id"
         );
     }
 

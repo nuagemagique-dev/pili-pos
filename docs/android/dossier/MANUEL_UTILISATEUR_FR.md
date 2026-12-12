@@ -438,8 +438,8 @@ vente sans paiement (§7.5). (capture A12 : ventes à emporter en cours).
   prix : taper les chiffres comme sur un terminal de paiement
   (2 0 0 0 = 20,00 €), puis "Valider" ("Retour" annule).
   (capture A14 : fenêtre Prix libre).
-- **Options** : quand les commandes en ligne sont activées (§12.7), un article qui a des
-  groupes d'options ouvre la fenêtre "Options". Chaque groupe indique sa
+- **Options** : un article qui a au moins un groupe actif contenant une option
+  active ouvre la fenêtre "Options" (que les commandes en ligne soient activées ou non). Chaque groupe indique sa
   règle : "Choisir {min}", "{min} à {max}", "Jusqu'à {max}" ou
   "Facultatif". Un groupe à un seul choix remplace la sélection
   précédente ; les autres se cochent. "Ajouter" (avec le prix) reste
@@ -1229,8 +1229,8 @@ sur cette caisse (désactivées à l'installation, sauf demande du
 client). Elles arrivent par le serveur Pili (pili-api), qui se relie
 lui-même aux plateformes ; la caisse ne se connecte à aucune
 plateforme. La fonction est incluse dans le programme certifié : seul
-l'interrupteur décide si elle fonctionne. (capture A49 : panneau
-Intégrations).
+l'interrupteur décide si elle fonctionne. (Capture du panneau
+Intégrations à reprendre.)
 
 - **"Activer" / "Désactiver"** : réservé au Gérant. Chaque changement
   est inscrit dans "Historique" (date, gérant ou fichier de
@@ -1241,8 +1241,8 @@ Intégrations).
 Une fois les commandes en ligne activées, le panneau "Commandes en
 ligne" apparaît dans "Config". Il n'y a rien à connecter à la caisse :
 l'adresse du serveur Pili et la clé de la caisse sont posées par
-l'installateur (`MANUEL_INSTALLATION_FR.md` §4.2). (capture A51 :
-panneau Commandes en ligne).
+l'installateur (`MANUEL_INSTALLATION_FR.md` §4.2). (Capture du panneau
+Commandes en ligne à reprendre.)
 
 - **État** : "Liaison OK", "Problème de liaison" ou "Non configuré", et
   "<n> en attente". Non configuré, le panneau indique "Les commandes en
@@ -1252,6 +1252,10 @@ panneau Commandes en ligne).
   le bouton "Actualiser les commandes", qui va chercher tout de suite
   les commandes (la caisse le fait seule toutes les 30 secondes) et
   affiche "<n> commande(s) reçue(s)".
+  L'état de la liaison (`pili_api_sync.last_ok_at` et `last_error`)
+  suit tout échange avec le serveur Pili : lecture des commandes, envoi
+  d'un statut, envoi de l'état « épuisé ». Un échange réussi efface la
+  dernière erreur.
 - **Problèmes** : "Le serveur Pili refuse la clé de cette caisse :
   l'installateur doit la remplacer." ; "La dernière réception a échoué,
   la caisse réessaie toute seule." ; "<n> envoi(s) vers le serveur Pili
@@ -1280,7 +1284,7 @@ ouvre le tableau des commandes reçues, en trois colonnes : "Nouvelles",
 closes. Une alarme s'affiche quand des commandes attendent depuis plus
 de 5 minutes. Chaque carte porte l'heure, le canal, le type de service
 ("Livraison", "À emporter", "Sur place"), les articles et le total, et
-l'étiquette "Payée" ou "À encaisser". (capture A52 : tableau des commandes en ligne ; capture A112 : commandes à vérifier ; capture A113 : confirmation du refus ; capture A114 : commandes terminées).
+l'étiquette "Payée" ou "À encaisser". (capture A52 : tableau des commandes en ligne ; capture A112 : commandes à vérifier ; capture de la confirmation du refus à reprendre ; capture A114 : commandes terminées).
 
 L'avancement d'une commande suit ces boutons :
 

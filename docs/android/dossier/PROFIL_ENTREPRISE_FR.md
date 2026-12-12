@@ -315,12 +315,16 @@ configurée et pour un client belge) reçoit le document de la facture
 montants) pour le remettre au destinataire sur le réseau Peppol
 (`FACTURATION_PEPPOL_FR.md`, `DECISION_PEPPOL_AP_FR.md`).
 
-**pili-api** (le serveur Pili de l'éditeur ; connexion HTTPS sortante
-vers l'adresse `pili_api.url`, seulement quand `online_orders_enabled`
-est activé et la section `pili_api` configurée) est la seule source des
-données client des commandes en ligne pour la caisse (§6.1). Il reçoit
-lui-même les commandes du webshop et des plateformes de livraison par
-HubRise ; la caisse ne parle ni à HubRise ni aux plateformes. La caisse
+**pili-api** (le serveur Pili, exploité par l'éditeur ; connexion HTTPS
+sortante vers l'adresse `pili_api.url`, seulement quand
+`online_orders_enabled` est activé et la section `pili_api` configurée)
+est un sous-traitant de l'établissement et la seule source des données
+client des commandes en ligne pour la caisse (§6.1). Hébergement de
+pili-api : à compléter. Le webshop est celui de pili-api : ses
+commandes ne passent pas par HubRise. **HubRise** est le
+sous-traitant ultérieur de pili-api, pour les seules commandes des
+plateformes de livraison. La caisse ne parle ni à HubRise ni aux
+plateformes. La caisse
 lui renvoie les statuts des commandes en ligne, les produits épuisés
 et, à la demande d'un Gérant, sa carte ; ni vente de la caisse ni
 donnée de client (`COMMANDES_EN_LIGNE_FR.md` §3 bis).

@@ -447,6 +447,7 @@ fn applied_versions(conn: &Connection) -> Result<Vec<i64>, rusqlite::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::OptionalExtension;
 
     /// The certified versions, then those of `HubRise` when the feature is on.
     fn all_versions() -> Vec<i64> {
@@ -1768,11 +1769,20 @@ mod tests {
                  location_id, location_name, catalog_id, scope, base_url)
              VALUES (1, 'secret', 'a', 'A', 'l', 'L', 'c', 's', 'https://x');
              INSERT INTO catalog_sync_state (source, manages_menu, hash, catalog_json)
-             VALUES ('hubrise', 1, 'h', '{}'), ('other', 1, 'h2', '{}');",
+             VALUES ('hubrise', 1, 'h', '{}'), ('other', 1, 'h2', '{}');
+             -- Back to the table as it was before 94, so its SQL runs again.
+             ALTER TABLE webshop_orders DROP COLUMN fiscal_reference;",
         )
         .unwrap();
         conn.execute_batch(crate::schema_hubrise::MIGRATION_094_PILI_API)
             .unwrap();
+        conn.query_row(
+            "SELECT fiscal_reference FROM webshop_orders LIMIT 1",
+            [],
+            |_| Ok(()),
+        )
+        .optional()
+        .expect("94 adds webshop_orders.fiscal_reference");
         let tokens: i64 = conn
             .query_row("SELECT COUNT(*) FROM hubrise_connection", [], |r| r.get(0))
             .unwrap();

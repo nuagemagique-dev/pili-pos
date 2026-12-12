@@ -152,9 +152,11 @@ rien n'est envoyé automatiquement (`COMMANDES_EN_LIGNE_FR.md` §8).
 ## 5. Gestion des modificateurs
 
 Les groupes d'options sont proposés à l'écran de commande (fenêtre
-"Options") quand les commandes en ligne sont activées sur l'installation.
-Quand elles sont désactivées, un article s'ajoute directement, sans
-fenêtre d'options.
+"Options") dès qu'un article possède au moins un groupe actif contenant
+au moins une option active (indicateur `has_modifiers`,
+`EDITEUR_CARTE_FR.md` §2), que les commandes en ligne soient activées
+ou non. Un article sans tel groupe s'ajoute directement, sans fenêtre
+d'options.
 Dans la graine, avec des identifiants explicites :
 
 ```sql

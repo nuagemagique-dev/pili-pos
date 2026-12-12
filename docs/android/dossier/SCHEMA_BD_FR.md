@@ -204,9 +204,10 @@ ticket, ni la charge utile envoyée au FDM.
 | `config_plan` | TEXT | Plan que `pos.json` (clé `tables`, ou 1 à `table_count`) donnait au dernier démarrage |
 | `changed_at` | TEXT | Date du dernier changement |
 | `changed_by` | TEXT (nullable) | INSZ du Gérant ; NULL pour un changement venu de `pos.json` (pas de clé étrangère) |
+| `zone_names` | TEXT (défaut `''`, migration `091`) | Noms facultatifs des lettres de zone (`A · Salle, B · Terrasse`) ; affichage seul |
 
 `table_plan_log` (ajout seul) : une ligne par changement. Champs `id`,
-`plan`, `source` (`config` ou `admin`, contraint), `changed_by` (INSZ du
+`plan`, `zone_names` (migration `091`), `source` (`config` ou `admin`, contraint), `changed_by` (INSZ du
 Gérant, NULL pour `config`) et `changed_at` (défaut `datetime('now')`).
 Les déclencheurs `table_plan_log_no_update` et `table_plan_log_no_delete`
 refusent `UPDATE` et `DELETE`.
@@ -463,6 +464,44 @@ d'archive de la vente qui l'a vendu, un mouvement dans celle de la vente
 qui l'a utilisé. Une vente qui vend un bon ne peut pas être facturée et
 une ligne `VOUCHER_STORE` n'est jamais corrigée par une correction de
 moyen de paiement.
+
+### 2.10 `takeaway_tags` (migration `090`)
+
+Numéro du jour d'une vente à emporter (« E-61 »), avec le nom et le
+téléphone facultatifs du client. Données locales : rien n'entre dans
+une requête au FDM, un ticket signé ou un export.
+
+| Champ | Type | Description |
+|---|---|---|
+| `order_id` | INTEGER (PK, FK → `orders.id`) | Commande à emporter |
+| `day` | TEXT | Jour d'exploitation (même jour que le Z) |
+| `number` | INTEGER | Numéro du jour, 1 à 9999 (contraint) |
+| `customer_name` | TEXT (nullable) | Nom du client, 60 caractères au plus (contraint) |
+| `customer_phone` | TEXT (nullable) | Téléphone du client, 30 caractères au plus (contraint) ; jamais imprimé |
+| `created_at` | TEXT | Horodatage |
+| `contact_cleared_at` | TEXT (nullable) | Effacement du nom et du téléphone, 72 heures après `created_at` |
+
+Index unique `idx_takeaway_tags_day_number(day, number)`.
+
+### 2.11 `order_covers` (migration `091`)
+
+Nombre de couverts d'une commande. Données locales, jamais signées.
+
+| Champ | Type | Description |
+|---|---|---|
+| `order_id` | INTEGER (PK, FK → `orders.id`) | Commande |
+| `covers` | INTEGER | 1 à 30 (contraint) |
+| `set_at` | TEXT | Horodatage |
+
+### 2.12 `favourites_top_sold`, `favourites_cache_meta` (migration `092`)
+
+Cache de l'onglet « Favoris » de l'écran de commande, recalculé depuis
+les N signés archivés. Aucune donnée fiscale n'en dépend.
+
+`favourites_top_sold` : `rank` (INTEGER PK), `menu_item_id` (INTEGER,
+sans clé étrangère), `units` (INTEGER, unités vendues).
+`favourites_cache_meta` (une seule ligne, `id` = 1) : `computed_at`
+(TEXT, date du calcul), `last_z_id` (INTEGER, dernier Z vu au calcul).
 
 ## 3. Tables fiscales (append-only)
 
@@ -850,7 +889,8 @@ Une ligne par commande en ligne, à côté de sa ligne `orders`.
 | Colonne | Type | Description |
 |---|---|---|
 | `order_id` | INTEGER PK | Référence `orders(id)` |
-| `hubrise_order_id` | TEXT UNIQUE | Identifiant pili-api de la commande (nom historique) ; `reference` du `costCenter` |
+| `hubrise_order_id` | TEXT UNIQUE | Identifiant pili-api de la commande (nom historique) : clé de rapprochement des lectures et des statuts envoyés |
+| `fiscal_reference` | TEXT (nullable, migration `094`) | `reference` du `costCenter` de toutes les signatures de la commande quand elle diffère de `hubrise_order_id` : une commande reçue par HubRise avant le passage à pili-api garde son identifiant HubRise, si bien que son N (et un N de remboursement) porte la référence de son P (FAQ Q211/Q212). NULL : la référence est `hubrise_order_id` |
 | `channel` / `channel_kind` | TEXT | Canal (par exemple `deliveroo`) ; `platform` ou `webshop` |
 | `service_type` | TEXT | `delivery`, `collection` ou `eat_in` |
 | `payment_mode` / `payment_type` | TEXT | `prepaid` ou `unpaid` ; `APP` ou `ONLINE` pour une commande payée |
@@ -870,9 +910,12 @@ Index : `idx_webshop_orders_state(fiscal_state, resolution)`.
 `webshop`), au type de paiement FDM d'une commande payée (`APP` /
 `ONLINE`) et au traitement de ses frais (`charge_policy` : `include`
 ou `exclude`). La migration 24 avait mis `exclude` pour les
-plateformes ; la migration 94 remet `include` partout, car pili-api
-retire déjà des commandes les frais propres à la plateforme, et ajoute
-le canal `other` (plateforme, `APP`). `hubrise_cash_payment_refs` liste
+plateformes ; la migration 94 remet `include` pour tous les canaux
+connus et ajoute le canal `other` (plateforme, `APP`) : les frais
+propres à la plateforme (`kept_by_restaurant: false`) sont écartés par
+la caisse à la réception (`crates/pos-pili-api/src/convert.rs`) et
+n'atteignent jamais ce réglage. Un canal ajouté à la main par un Gérant
+commence en `exclude` (« Frais exclus »). `hubrise_cash_payment_refs` liste
 les références de paiement qui désignent des espèces.
 
 ### 5.3 `order_price_changes` (ajout seul)
@@ -902,7 +945,10 @@ et `DELETE`. La migration ajoute aussi `order_entries.till_op`
 (`price_change` ou NULL) qui marque les lignes du journal portant une
 remise de caisse, non modifiable une fois posée. Les montants signés
 sont dans `order_price_changes` (§5.3) avec les identifiants
-`TILL-DISCOUNT`, `TILL-FREE` et `TILL-FREE-LINE`.
+`TILL-DISCOUNT`, `TILL-FREE` et `TILL-FREE-LINE`. La migration 93
+ajoute `pin_reused` (INTEGER, 0 ou 1, défaut 0) : 1 quand la remise a
+été posée sans retaper le PIN, sous l'autorisation de 2 minutes du même
+Gérant sur la même commande.
 
 ### 5.4 `integration_switches`, `integration_switch_log` (ajout seul)
 
@@ -924,8 +970,8 @@ voir `SECURITE_BD_FR.md` §6).
 |---|---|---|
 | `id` | INTEGER PK | Toujours 1 (contrainte) |
 | `order_seq` | INTEGER (défaut 0) | Curseur : dernier `seq` lu et enregistré |
-| `last_ok_at` | TEXT (nullable) | Dernière lecture réussie |
-| `last_error` | TEXT (nullable) | Dernière erreur de lecture |
+| `last_ok_at` | TEXT (nullable) | Dernier échange réussi avec pili-api (lecture des commandes, envoi d'un statut ou de l'état « épuisé ») |
+| `last_error` | TEXT (nullable) | Dernière erreur d'un de ces échanges ; effacée au prochain échange réussi |
 | `auth_error_at` | TEXT (nullable) | Date du dernier refus du jeton (401) |
 | `catalog_exported_at` | TEXT (nullable) | Dernier export du catalogue réussi |
 | `catalog_version` | TEXT (nullable) | Version rendue par pili-api au dernier export |
@@ -1053,11 +1099,27 @@ et jamais réécrites (`order_entries_weight_fixed`). Vides sur une ligne vendue
 | `detail` | TEXT (nullable) | Précision de l'étape |
 | `created_at` | TEXT | Horodatage |
 
+### 5 ter.3 `bowl_option_lines` (migration `081`)
+
+Option payante d'un bol pesé, vendue à la pièce sur sa propre ligne
+(FAQ Q201 b) et reliée à son bol pour les écrans, le bon de cuisine et
+le remboursement. Données locales, jamais dans un message au FDM ; la
+ligne part avec sa ligne d'option quand celle-ci est retirée d'une
+commande ouverte.
+
+| Champ | Type | Description |
+|---|---|---|
+| `line_id` | INTEGER (PK) | Ligne d'option (`order_lines`, sans clé étrangère) |
+| `bowl_line_id` | INTEGER | Ligne du bol (`order_lines`, sans clé étrangère) ; différente de `line_id` (contraint) |
+| `order_id` | INTEGER (FK → `orders.id`) | Commande |
+
+Index `idx_bowl_option_lines_bowl(bowl_line_id)`.
+
 ## 6. Migrations
 
 Système de migrations versionné dans
-`crates/pos-db/src/migrate.rs`. À la version actuelle, **trente et une
-migrations** existent (1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, puis 80 ; 12 à 19 sont réservées aux
+`crates/pos-db/src/migrate.rs`. À la version actuelle, **trente-sept
+migrations** existent (1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, 80 et 81, puis 90 à 94 ; 12 à 19 sont réservées aux
 correctifs du moteur certifié), appliquées dans l'ordre et consignées dans la
 table `_migrations_applied` (`version`, `name`, `applied_at`) :
 
@@ -1094,7 +1156,12 @@ table `_migrations_applied` (`version`, `name`, `applied_at`) :
 | 63 | `gift-vouchers` | Catégorie et produit système, `gift_vouchers`, `gift_voucher_movements`, `gift_voucher_prints` et leurs déclencheurs (§2.9.5). |
 | 70 | `staff-badges` | Les quatre tables des badges du personnel : `badge_settings`, `staff_badges`, `badge_log`, `badge_scans`, leurs index uniques partiels et leurs six déclencheurs (§2.6). Pas de colonne ajoutée aux tables existantes. Non conditionnée par une fonctionnalité de compilation : les tables existent sur toute installation et ne sont écrites que si le Gérant active le lecteur de badges. |
 | 80 | `sale-by-weight` | Colonnes de la vente au poids, `scale_weighings`, `scale_check_log` et leurs déclencheurs, `owner_alert_log` reconstruite pour accepter `scale` (§5 ter). |
-| 94 | `pili-api` | `pili_api_sync`, `pili_api_failed_orders` ; frais des canaux remis à `include`, canal `other` ; met de côté ce qui attendait l'ancienne liaison HubRise dans `hubrise_outbox`, libère le menu (`catalog_sync_state`) et vide `hubrise_connection` (§5.2, §5.5, §5.6). |
+| 81 | `bowl-options` | `bowl_option_lines` et son index (§5 ter.3) : l'option payante d'un bol pesé. Données locales. |
+| 90 | `takeaway-tags` | `takeaway_tags` et son index unique `(day, number)` (§2.10). Données locales. |
+| 91 | `table-zones-covers` | Colonne `zone_names` de `table_plan` et `table_plan_log` (§2.4), table `order_covers` (§2.11). Données locales. |
+| 92 | `favourites-cache` | `favourites_top_sold`, `favourites_cache_meta` (§2.12). Cache local. |
+| 93 | `till-discount-pin-reuse` | Colonne `till_discounts.pin_reused` (§5.3 bis). |
+| 94 | `pili-api` | `pili_api_sync`, `pili_api_failed_orders`, colonne `webshop_orders.fiscal_reference` (§5.1) ; frais des canaux remis à `include`, canal `other` ; met de côté ce qui attendait l'ancienne liaison HubRise dans `hubrise_outbox`, libère le menu (`catalog_sync_state`) et vide `hubrise_connection` (§5.2, §5.5, §5.6). |
 
 Chaque migration s'exécute dans sa propre transaction `BEGIN
 IMMEDIATE` ; un échec entraîne un `ROLLBACK` complet de cette

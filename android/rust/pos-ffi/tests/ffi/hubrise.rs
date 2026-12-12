@@ -301,6 +301,7 @@ fn a_webshop_state_with_discounts_and_charges_converts() {
     let state = WebshopState {
         order_id: 7,
         hubrise_order_id: "hr-7".into(),
+        fiscal_reference: "hr-7".into(),
         channel: "Deliveroo".into(),
         channel_kind: Some("platform".into()),
         service_type: Some("delivery".into()),
