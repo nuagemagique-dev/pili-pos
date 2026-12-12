@@ -1,4 +1,4 @@
-# External orders through pili-api (contract v1)
+# External orders through pili-api (contract v1, catalog sync v1.1)
 
 Status: agreed with the pili-api thread, 2026-12-12. Owner decision (Bruno, 2026-12-11/12): HubRise
 leaves the certified POS. pili-api (Go backend) talks to HubRise; the POS
@@ -190,6 +190,76 @@ has a key, that is, one that was exported or came with a key).
 - `kept_by_restaurant`: true for the restaurant's own delivery fee
   (signed, follows the food's VAT); false for a platform fee (not
   signed).
+
+## 5. Two-way catalog sync (v1.1)
+
+Status: agreed in principle with the pili-api thread, 2026-12-12 (its
+answer: `/mnt/project-files/pili-api/catalog-sync-v1.1-pili-api-answer.md`).
+Owner decision (Bruno, 2026-12-12): the menu is edited on the POS (also
+offline) and in the dashboard, each side gets the other's changes. This
+replaces "nothing from outside overwrites the menu" of v1. Additive: the
+v1 endpoints are unchanged.
+
+A change is one field of one entity:
+
+```json
+{ "change_id": "<uuid made by the origin>", "origin": "pos",
+  "author": "Marie", "entity": "item", "key": "pos-i12",
+  "field": "price_cents", "value": 1250,
+  "changed_at": "2026-12-12T18:01:02+01:00" }
+```
+
+- `origin`: `pos` or `dashboard`. `entity`: `category`, `item`, `group`,
+  `option`. `key`: the stable keys of section 3; a dashboard creation gets
+  `d-<uuid>`.
+- Fields: `names.<lang>`, `price_cents`, `vat_eat_in`, `vat_takeaway`,
+  `category_key`, `sort_order`, `active`, `on_pos`, `code`, `allergens`,
+  `kitchen`, `open_price`, `sold_by_weight`; groups `min`, `max`; options
+  `price_cents`. `_create` carries the whole entity (neutral `pos_catalog`
+  shape). There is never a delete: `active: false`.
+- VAT is the POS letter (`A` 21 %, `B` 12 %, `C` 6 %, `D` 0 %, `X` out of
+  scope), stored and edited as such on both sides, no category mapping.
+  Anything else is `invalid`.
+- Webshop-only fields (images, descriptions, flags, web visibility) are
+  never in the feed. A POS creation is hidden on the webshop until the
+  owner shows it in the dashboard.
+- Sold-out stays on `PUT /inventory` (section 4).
+
+`POST /catalog/changes` `{"changes": [...]}`, at most 200, applied in
+order, each one on its own, idempotent by `change_id`:
+`200 {"results": [{"change_id", "version", "outcome", "message"?}]}`,
+same order; `outcome` is `applied`, `superseded` (a later change of the
+same field already won) or `invalid` (final, with a message). The POS
+sends from a local outbox, so edits made offline wait there.
+
+`GET /catalog/changes?after=<version>&limit=200`
+`{"changes": [{..., "version", "changed_at", "origin_changed_at"}], "next", "more"}`:
+`version` is pili-api's monotonic sequence per location. The feed holds
+the POS's own changes too (the POS skips them by `change_id`). Polled
+with the orders (every 30 s, at start, on "Actualiser").
+
+Conflict rule, the same on both sides so they converge: last write wins
+PER FIELD by `changed_at`; on a tie the dashboard wins. pili-api clamps a
+`changed_at` more than 2 minutes in the future to its receive time; the
+feed's `changed_at` is the effective one and the POS compares with it.
+The POS applies a feed change only if that `changed_at` is not older
+than the field's last local change. pili-api keeps the losing changes for
+a later conflict screen in the back office.
+
+Baseline: `PUT /catalog` and `GET /catalog` return `changes_version`, the
+starting cursor (`catalog_version` stays the content id). First sync with
+no catalog on pili-api: the POS sends it whole (`PUT /catalog`). pili-api
+already has one: the POS reads `GET /catalog` (`{catalog_version,
+changes_version, catalog}`) and applies it with the same rule. A
+`PUT /catalog` onto an existing catalog is turned by pili-api into
+per-field changes stamped with `exported_at`, so a late export never
+overwrites a newer dashboard edit (response: `applied` / `superseded`
+counts).
+
+On the POS: every applied remote change is written in the append-only
+`menu_change_log` (`changed_by` = `pili-api:<author>`), like a manager's
+edit in the menu editor. Order lines keep their own name, price and VAT,
+so an open order or a signed ticket never changes (AM art. 44).
 
 ## pili-api's precisions (its `docs/poslink/README.md`, 2026-12-12)
 
