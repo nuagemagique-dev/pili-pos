@@ -78,7 +78,6 @@
     <string name="menu_editor_title">菜单</string>
     <string name="menu_editor_open">编辑菜单</string>
     <string name="menu_editor_note">分类、商品、选项组和选项。不会删除任何内容：隐藏的项目不再显示在收银机上。每次修改都会保存在历史记录中。</string>
-    <string name="menu_editor_locked">菜单由 {source} 管理，请在那里修改。</string>
     <string name="menu_ed_title">菜单编辑</string>
     <string name="menu_ed_categories">分类</string>
     <string name="menu_ed_products">商品</string>

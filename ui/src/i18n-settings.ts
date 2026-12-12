@@ -239,11 +239,6 @@ export const settingsMessages: Messages = {
     en: 'Categories, products, option groups and options. Nothing is deleted: a hidden entry disappears from the till. Every change is kept in the history.',
     zh: '分类、商品、选项组和选项。不会删除任何内容：隐藏的项目不再显示在收银机上。每次修改都会保存在历史记录中。',
   },
-  menu_editor_locked: {
-    fr: 'La carte est gérée par {source} : modifiez-la là.',
-    en: 'The menu is managed by {source}: edit it there.',
-    zh: '菜单由 {source} 管理，请在那里修改。',
-  },
   menu_ed_title: { fr: 'Édition de la carte', en: 'Menu editor', zh: '菜单编辑' },
   menu_ed_categories: { fr: 'Catégories', en: 'Categories', zh: '分类' },
   menu_ed_products: { fr: 'Produits', en: 'Products', zh: '商品' },

@@ -95,6 +95,20 @@ pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
     if report.unauthorized {
         return Err(errors::hubrise::NOT_CONNECTED.to_string());
     }
+    // The button also resolves again the orders waiting for review (a
+    // product put back in the menu, a channel set).
+    let released = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        pos_hubrise::webshop::re_resolve_pending(&db).map_err(errors::internal)?
+    };
+    if released > 0 {
+        state
+            .events
+            .emit(crate::events::event_for_pull(pos_pili_api::poller::PollReport {
+                orders: released,
+                ..Default::default()
+            }));
+    }
     Ok(report.orders)
 }
 

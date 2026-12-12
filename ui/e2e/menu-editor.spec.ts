@@ -13,7 +13,6 @@ import {
 // the menu, and the manager-only route.
 
 const MENU = {
-  managed_by: null,
   languages: ['fr', 'nl', 'en', 'zh'],
   categories: [
     { id: 1, names: { fr: 'Sushi', zh: '寿司' }, sort_order: 1, color: '#E94560', active: true },
@@ -135,15 +134,6 @@ test.describe('Settings: Carte panel', () => {
     await page.getByTestId('menu-editor-open').click()
     await page.waitForURL(/menu-editor/u)
     await expect(page.getByTestId('menu-editor-view')).toBeVisible()
-  })
-
-  test('the panel says who manages the menu and offers no editor', async ({ page }) => {
-    await mockTauriIPC(page, { menu_admin_get: () => ({ ...MENU, managed_by: 'hubrise' }) })
-    await loginAndGoto(page, '/settings')
-    await expect(page.getByTestId('menu-editor-locked')).toContainText(
-      'La carte est gérée par HubRise',
-    )
-    await expect(page.getByTestId('menu-editor-open')).toHaveCount(0)
   })
 
   test('a cashier does not see the panel and the engine is not asked', async ({ page }) => {
@@ -363,16 +353,6 @@ test.describe('Menu editor', () => {
     await page.getByTestId('menu-ed-history-button').click()
     await expect(page.getByTestId('menu-ed-history-empty')).toBeVisible()
   })
-
-  test('while a catalog manages the menu the editor is read-only', async ({ page }) => {
-    await editor(page, { menu_admin_get: () => ({ ...MENU, managed_by: 'hubrise' }) })
-    await expect(page.getByTestId('menu-ed-locked')).toContainText('HubRise')
-    await expect(page.getByTestId('menu-ed-add-category')).toHaveCount(0)
-    await expect(page.getByTestId('menu-ed-add-product')).toHaveCount(0)
-    await page.getByTestId('menu-ed-product-row').first().click()
-    await expect(page.getByTestId('menu-ed-form-title')).toHaveCount(0)
-    expect(await ipcCalls(page, 'menu_save_product')).toHaveLength(0)
-  })
 })
 
 const GROUP_MIN_1 = { ...MENU, groups: [{ ...MENU.groups[0], min_select: 1 }] }
@@ -562,16 +542,6 @@ test.describe('Menu editor: other errors', () => {
     await page.getByTestId('menu-ed-save').click()
     await expect(page.getByTestId('menu-ed-error')).toHaveText(
       "Cet élément de la carte n'existe plus.",
-    )
-  })
-
-  test('a menu that a catalog took over meanwhile is told', async ({ page }) => {
-    await editor(page)
-    await openProduct10(page)
-    await overrideIPC(page, 'menu_save_product', { __reject: 'hubrise_menu_managed' })
-    await page.getByTestId('menu-ed-save').click()
-    await expect(page.getByTestId('menu-ed-error')).toHaveText(
-      'Le menu est géré par HubRise : modifiez-le là.',
     )
   })
 
@@ -795,14 +765,5 @@ test.describe('Menu editor: kitchen course and allergens (lane 4 in the editor)'
       "Enregistrez l'entrée pour lui donner ses allergènes.",
     )
     await expect(page.getByTestId('menu-ed-allergens-declared')).toHaveCount(0)
-  })
-
-  test('the allergen editor is locked with the rest while a catalog manages the menu', async ({
-    page,
-  }) => {
-    await editor(page, { menu_admin_get: () => ({ ...MENU, managed_by: 'hubrise' }) })
-    await expect(page.getByTestId('menu-ed-locked')).toBeVisible()
-    await page.getByTestId('menu-ed-product-row').first().click()
-    await expect(page.getByTestId('menu-ed-allergens')).toHaveCount(0)
   })
 })

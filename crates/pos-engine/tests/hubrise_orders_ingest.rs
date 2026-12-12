@@ -213,3 +213,61 @@ async fn the_board_keeps_the_order_details() {
     assert_eq!(state.lines.len(), 3, "two products and the delivery charge");
     assert_eq!(order.total_cents, 1600);
 }
+
+/// The menu is edited at the till: once the manager puts the missing
+/// product back, the waiting order resolves without a new pull.
+#[tokio::test]
+async fn a_menu_save_releases_an_order_waiting_for_a_product() {
+    use pos_core::user::UserRole;
+    use pos_engine::commands::menu_admin::{
+        SaveCategoryInput, do_menu_admin_get, do_menu_save_category,
+    };
+
+    let (app, _db, mock) = started().await;
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE menu_items SET active = 0 WHERE external_id = 'COCA-33'",
+            [],
+        )
+        .unwrap();
+    mock.inject_body(
+        OrderBuilder::new("Deliveroo", "delivery")
+            .item("COCA-33", "Coca-Cola 33cl", 300, 1)
+            .paid_by("DELIVEROO", "Deliveroo")
+            .build(),
+    );
+    poll_once(&poller(&app)).await.unwrap();
+    assert_eq!(
+        board(&app)[0].webshop.clone().unwrap().resolution,
+        "needs_review"
+    );
+
+    // Put back (as the product form would), then any save of the editor.
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE menu_items SET active = 1 WHERE external_id = 'COCA-33'",
+            [],
+        )
+        .unwrap();
+    app.login_as("85073003328", UserRole::Admin);
+    let cat = do_menu_admin_get(&app.state).unwrap().categories[0].clone();
+    do_menu_save_category(
+        &app.state,
+        SaveCategoryInput {
+            id: Some(cat.id),
+            names: cat.names.clone(),
+            sort_order: cat.sort_order + 1,
+            color: cat.color.clone(),
+            active: cat.active,
+        },
+    )
+    .unwrap();
+    assert_eq!(board(&app)[0].webshop.clone().unwrap().resolution, "ok");
+    assert_eq!(fiscal_events(&app), 0, "nothing is signed by itself");
+}

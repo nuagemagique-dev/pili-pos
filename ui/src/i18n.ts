@@ -1366,14 +1366,14 @@ const coreMessages: Messages = {
     zh: '打印机没有响应。请检查是否已开机并连上网络。',
   },
   status_reason_hubrise_err: {
-    fr: "HubRise refuse l'accès, ou des envois sont bloqués. Voyez la Config.",
-    en: 'HubRise refuses access, or some updates are stuck. See Config.',
-    zh: 'HubRise 拒绝访问，或有更新被卡住。请查看设置。',
+    fr: "Le service des commandes en ligne refuse l'accès, ou des envois sont bloqués. Voyez la Config.",
+    en: 'The online orders service refuses access, or some updates are stuck. See Config.',
+    zh: '线上订单服务拒绝访问，或有更新被卡住。请查看设置。',
   },
   status_reason_hubrise_warn: {
-    fr: "HubRise n'est pas connecté, des commandes attendent ou des mises à jour n'ont pas pu partir.",
-    en: 'HubRise is not connected, orders are waiting, or updates could not be sent.',
-    zh: 'HubRise 未连接、有订单在等待，或更新未能发送。',
+    fr: "Le service des commandes en ligne ne répond pas, des commandes attendent ou des mises à jour n'ont pas pu partir.",
+    en: 'The online orders service does not answer, orders are waiting, or updates could not be sent.',
+    zh: '线上订单服务无响应、有订单在等待，或更新未能发送。',
   },
   status_reason_mail_warn: {
     fr: "Le serveur d'e-mail ne répond pas. Les tickets numériques attendront.",

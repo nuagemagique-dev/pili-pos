@@ -50,7 +50,7 @@ function when(at: string): string {
     </div>
     <div class="row">
       <div class="what">
-        <span class="name">HubRise</span>
+        <span class="name">{{ t('online_orders_title') }}</span>
         <span class="pill" :class="on ? 'is-on' : 'is-off'"
           ><span class="dot"></span>{{ on ? t('integrations_on') : t('integrations_off') }}</span
         >

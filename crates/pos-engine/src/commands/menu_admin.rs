@@ -356,10 +356,31 @@ fn commit<T: Serialize + PartialEq>(
 fn saved(state: &AppState, id: i64) -> Result<MenuSaved, String> {
     let fiscal = fiscal_language(state)?;
     let db = state.db.lock().map_err(errors::internal)?;
+    release_waiting_orders(state, &db);
     Ok(MenuSaved {
         id,
         menu: read_menu(&db, &fiscal)?,
     })
+}
+
+/// An online order waiting for review (a product missing from the menu)
+/// is resolved again after each save: the manager adds the product here
+/// and the order can be accepted at once. A failure leaves the orders
+/// waiting, the save stands.
+fn release_waiting_orders(state: &AppState, db: &rusqlite::Connection) {
+    match pos_hubrise::webshop::re_resolve_pending(db) {
+        Ok(0) => {}
+        Ok(released) => {
+            tracing::info!(released, "online orders resolved after a menu change");
+            state.events.emit(crate::events::event_for_pull(
+                pos_pili_api::poller::PollReport {
+                    orders: released,
+                    ..Default::default()
+                },
+            ));
+        }
+        Err(e) => tracing::warn!(error = %e, "online orders not resolved again"),
+    }
 }
 
 /// Create (no `id`) or update a category. Manager only.

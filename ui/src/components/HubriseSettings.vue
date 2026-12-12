@@ -1,24 +1,19 @@
 <script setup lang="ts">
-// HubRise (webshop) connection panel for Settings, shown while the
-// integration is switched on (stores/integrations.ts).
+// Online orders panel for Settings, shown while the integration is
+// switched on (stores/integrations.ts). The orders come through
+// pili-api (pos.json section `pili_api`, set up by the installer): the
+// POS never talks to HubRise itself. The menu stays the POS's own; a
+// manager sends it to pili-api with "Exporter le catalogue".
 import { computed, onMounted, ref } from 'vue'
 import * as ipc from '../api/ipc'
-import type {
-  CatalogAdoption,
-  HubriseChannel,
-  HubriseConnectionInfo,
-  HubriseHealth,
-} from '../api/ipc'
+import type { CatalogExportOutcome, HubriseChannel, OnlineOrdersStatus } from '../api/ipc'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import { formatDayTime, formatTimestamp } from '../utils/datetime'
-import { formatPrice } from '../utils/format'
 import { useI18n } from '../i18n'
 import { useWebshopOrdersStore } from '../stores/webshopOrders'
 import { describeError } from '../utils/errorMessages'
-import { openExternal } from '../utils/openExternal'
 import { CODE_SYMBOLS } from '../utils/keypadSymbols'
-import HubriseConnectDialog from './HubriseConnectDialog.vue'
 import KeypadField from './KeypadField.vue'
 const { t } = useI18n()
 // Pending count kept live by the header's "En ligne" button.
@@ -26,155 +21,74 @@ const webshop = useWebshopOrdersStore()
 const auth = useAuthStore()
 const toast = useToastStore()
 
-// ── HubRise connection ─────────────────────────────────────────────
-const hubriseStatus = ref<HubriseConnectionInfo | null>(null)
-const hubriseError = ref<string | null>(null)
-const hubriseLoading = ref(false)
-// The login link, shown as a QR code to open on a phone.
-const authorizeLink = ref<ipc.HubriseAuthorizeLink | null>(null)
-
-async function loadHubriseStatus() {
-  try {
-    hubriseStatus.value = await ipc.hubriseGetConnectionStatus()
-  } catch (e) {
-    hubriseError.value = describeError(e)
-  }
-}
-
-async function connectHubrise() {
-  hubriseError.value = null
-  hubriseLoading.value = true
-  try {
-    authorizeLink.value = await ipc.hubriseStartOauthFlow()
-    // A desktop opens it too; the kiosk has no browser, the QR code
-    // is the way there.
-    await openExternal(authorizeLink.value.url)
-  } catch (e) {
-    hubriseError.value = describeError(e)
-  } finally {
-    hubriseLoading.value = false
-  }
-}
-
-async function completeHubrise(code: string) {
-  hubriseLoading.value = true
-  hubriseError.value = null
-  try {
-    hubriseStatus.value = await ipc.hubriseCompleteOauth(code)
-    authorizeLink.value = null
-    // Connecting fetched the catalog: the take-over, the channels and
-    // the managed-menu banner show now, not on the next visit.
-    await loadHealth()
-  } catch (e) {
-    hubriseError.value = describeError(e)
-  } finally {
-    hubriseLoading.value = false
-  }
-}
-
-function cancelConnect() {
-  authorizeLink.value = null
-  hubriseError.value = null
-}
-
-async function disconnectHubrise() {
-  hubriseLoading.value = true
-  try {
-    await ipc.hubriseDisconnect()
-    await loadHubriseStatus()
-  } catch (e) {
-    hubriseError.value = describeError(e)
-  } finally {
-    hubriseLoading.value = false
-  }
-}
-
-// ── Health, catalog, adoption, channels ────────────────────────────
-const health = ref<HubriseHealth | null>(null)
-const catalogBusy = ref(false)
-const adoptions = ref<CatalogAdoption[]>([])
-// Ticked by default: every match keeps its id unless the manager says no.
-const adopted = ref<Set<number>>(new Set())
+const status = ref<OnlineOrdersStatus | null>(null)
+const error = ref<string | null>(null)
+const pulling = ref(false)
+const exporting = ref(false)
+const lastExport = ref<CatalogExportOutcome | null>(null)
 const channels = ref<HubriseChannel[]>([])
 const newChannel = ref('')
 
-const catalogRefused = computed(() => {
-  const c = health.value?.catalog
-  return (
-    typeof c?.rejected_at === 'string' &&
-    c.rejected_at !== '' &&
-    (!c.applied_at || c.rejected_at >= c.applied_at)
-  )
+/** Red, amber or green, as the header light. */
+const linkState = computed(() => {
+  const s = status.value
+  if (!s || !s.configured) return 'off'
+  if (s.auth_error || s.outbox.parked > 0 || s.failed_orders > 0) return 'err'
+  if (s.sync.last_error !== null || (s.outbox.pending > 0 && s.outbox_error !== null)) return 'warn'
+  return 'ok'
 })
 
-const catalogSynced = computed(() => {
-  const at = health.value?.last_catalog_sync_at ?? health.value?.catalog?.applied_at
-  return at
-    ? t('hubrise_catalog_synced', { time: formatTimestamp(at, formatDayTime) })
-    : t('hubrise_catalog_never')
+const lastPull = computed(() => {
+  const at = status.value?.sync.last_ok_at
+  return at ? formatTimestamp(at, formatDayTime) : t('online_orders_never')
 })
 
-async function loadHealth() {
+const lastExportAt = computed(() => {
+  const at = status.value?.sync.catalog_exported_at
+  return at ? formatTimestamp(at, formatDayTime) : t('online_orders_never')
+})
+
+async function loadStatus() {
   try {
-    health.value = await ipc.hubriseStatus()
+    status.value = await ipc.onlineOrdersStatus()
   } catch (e) {
-    hubriseError.value = describeError(e)
+    error.value = describeError(e)
     return
   }
-  if (health.value.catalog_awaiting_adoption && auth.isManager) await loadAdoptions()
-  if (health.value.connected && auth.isManager) await loadChannels()
+  if (status.value.configured && auth.isManager) await loadChannels()
 }
 
-/** A refused catalog is an answer, not an error: say so; its issues
- * show in the catalog banner once the health is reloaded. */
-function showCatalogOutcome(outcome: ipc.CatalogApplyOutcome | null) {
-  if (outcome?.outcome === 'rejected') toast.show(t('hubrise_catalog_rejected'), 'error')
-  else toast.show(t('hubrise_catalog_sync_ok'), 'success')
-}
-
-async function syncCatalog() {
-  catalogBusy.value = true
-  hubriseError.value = null
+async function pullNow() {
+  pulling.value = true
+  error.value = null
   try {
-    showCatalogOutcome(await ipc.hubriseSyncCatalog())
+    const read = await ipc.pullOnlineOrders()
+    toast.show(t('online_orders_pulled', { count: read }), 'success')
+    await webshop.fetchOrders()
   } catch (e) {
-    hubriseError.value = describeError(e)
+    error.value = describeError(e)
   } finally {
-    catalogBusy.value = false
-    await loadHealth()
+    pulling.value = false
+    await loadStatus()
   }
 }
 
-async function loadAdoptions() {
+async function exportCatalog() {
+  exporting.value = true
+  error.value = null
+  lastExport.value = null
   try {
-    adoptions.value = await ipc.hubriseAdoptionPreview()
-    adopted.value = new Set(adoptions.value.map((a) => a.menu_item_id))
-  } catch (e) {
-    hubriseError.value = describeError(e)
-  }
-}
-
-function toggleAdoption(id: number) {
-  const next = new Set(adopted.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  adopted.value = next
-}
-
-async function adoptCatalog() {
-  catalogBusy.value = true
-  hubriseError.value = null
-  try {
-    const outcome = await ipc.hubriseAdoptCatalog(
-      adoptions.value.filter((a) => adopted.value.has(a.menu_item_id)),
+    const outcome = await ipc.exportCatalog()
+    lastExport.value = outcome
+    toast.show(
+      t('catalog_export_done', { products: outcome.products, categories: outcome.categories }),
+      outcome.issue_count > 0 ? 'error' : 'success',
     )
-    adoptions.value = []
-    showCatalogOutcome(outcome)
   } catch (e) {
-    hubriseError.value = describeError(e)
+    error.value = describeError(e)
   } finally {
-    catalogBusy.value = false
-    await loadHealth()
+    exporting.value = false
+    await loadStatus()
   }
 }
 
@@ -182,18 +96,18 @@ async function loadChannels() {
   try {
     channels.value = await ipc.hubriseListChannels()
   } catch (e) {
-    hubriseError.value = describeError(e)
+    error.value = describeError(e)
   }
 }
 
 async function saveChannel(channel: HubriseChannel) {
-  hubriseError.value = null
+  error.value = null
   try {
     const released = await ipc.hubriseSetChannel(channel)
     toast.show(t('hubrise_channel_saved', { count: released }), 'success')
     await webshop.fetchOrders()
   } catch (e) {
-    hubriseError.value = describeError(e)
+    error.value = describeError(e)
   }
   await loadChannels()
 }
@@ -217,24 +131,27 @@ function withChange(c: HubriseChannel, field: keyof HubriseChannel, value: strin
   return next
 }
 
-onMounted(async () => {
-  await loadHubriseStatus()
-  await loadHealth()
-})
+onMounted(loadStatus)
 </script>
 
 <template>
-  <!-- HubRise connection panel. The parent passes the panel classes
+  <!-- Online orders panel. The parent passes the panel classes
        (background, border, padding, grow); the layout is set here. -->
-  <section class="hubrise-section">
-    <h2>HubRise</h2>
+  <section class="hubrise-section" data-testid="online-orders-panel">
+    <h2>{{ t('online_orders_title') }}</h2>
     <div class="pills">
-      <span class="pill" :class="hubriseStatus?.connected ? 'status-ok' : 'status-off'">
+      <span class="pill" :class="`status-${linkState}`" data-testid="online-orders-link">
         <span class="dot"></span
-        >{{ hubriseStatus?.connected ? t('hubrise_connected') : t('hubrise_disconnected') }}
+        >{{
+          linkState === 'off'
+            ? t('online_orders_not_set_up')
+            : linkState === 'ok'
+              ? t('online_orders_link_ok')
+              : t('online_orders_link_problem')
+        }}
       </span>
       <span
-        v-if="hubriseStatus?.connected"
+        v-if="status?.configured"
         class="pill"
         :class="{ 'status-warn': webshop.pendingCount > 0 }"
       >
@@ -243,70 +160,75 @@ onMounted(async () => {
       </span>
     </div>
 
-    <template v-if="hubriseStatus?.connected">
+    <p v-if="status && !status.configured" class="hubrise-help" data-testid="online-orders-help">
+      {{ t('online_orders_setup_help') }}
+    </p>
+
+    <template v-if="status?.configured">
       <div class="info-rows">
         <div class="info-row">
-          <span>{{ t('hubrise_account_label') }}</span
-          ><span class="info-value">{{ hubriseStatus.account_name }}</span>
+          <span>{{ t('online_orders_last_pull') }}</span
+          ><span class="info-value" data-testid="online-orders-last-pull">{{ lastPull }}</span>
         </div>
+      </div>
+      <p v-if="status.auth_error" class="banner banner-err">{{ t('online_orders_auth') }}</p>
+      <p v-else-if="status.sync.last_error" class="banner">
+        {{ t('online_orders_pull_failed') }}
+        <span class="mono"> · {{ status.sync.last_error }}</span>
+      </p>
+      <p v-if="status.outbox.parked > 0" class="banner banner-err">
+        {{ t('hubrise_health_parked', { count: status.outbox.parked }) }}
+      </p>
+      <p v-if="status.outbox.pending > 0 && status.outbox_error" class="banner">
+        {{ t('hubrise_health_outbox', { count: status.outbox.pending }) }}
+      </p>
+      <p v-if="status.failed_orders > 0" class="banner banner-err">
+        {{ t('online_orders_failed', { count: status.failed_orders }) }}
+      </p>
+      <button
+        class="action-btn"
+        :disabled="pulling"
+        data-testid="online-orders-pull"
+        @click="pullNow"
+      >
+        {{ t('online_orders_pull') }}
+      </button>
+
+      <!-- Catalog: sent by hand only, the menu stays the POS's own -->
+      <template v-if="auth.isManager">
+        <div class="section-label">{{ t('catalog_export_title') }}</div>
+        <p class="hubrise-help">{{ t('catalog_export_help') }}</p>
         <div class="info-row">
-          <span>{{ t('hubrise_location_label') }}</span
-          ><span class="info-value">{{ hubriseStatus.location_name }}</span>
+          <span>{{ t('catalog_export_last') }}</span
+          ><span class="info-value" data-testid="catalog-exported-at">{{ lastExportAt }}</span>
         </div>
-        <div v-if="hubriseStatus.catalog_name" class="info-row">
-          <span>{{ t('hubrise_catalog_label') }}</span
-          ><span class="info-value">{{ hubriseStatus.catalog_name }}</span>
+        <p
+          v-if="status.sync.catalog_export_error"
+          class="banner banner-err"
+          data-testid="catalog-export-error"
+        >
+          {{ t('catalog_export_failed') }}
+          <span class="mono"> · {{ status.sync.catalog_export_error }}</span>
+        </p>
+        <div
+          v-if="lastExport && lastExport.issue_count > 0"
+          class="banner"
+          data-testid="catalog-export-issues"
+        >
+          {{ t('catalog_export_issues', { count: lastExport.issue_count }) }}
+          <ul class="issues">
+            <li v-for="(issue, i) in lastExport.issues" :key="i">
+              {{ issue.message }}<span v-if="issue.key" class="mono"> · {{ issue.key }}</span>
+            </li>
+          </ul>
         </div>
-      </div>
-      <p v-if="health?.catalog?.manages_menu" class="banner" data-testid="menu-managed">
-        {{ t('hubrise_menu_managed_banner') }}
-      </p>
-      <p v-if="health?.auth_error_at" class="banner banner-err">{{ t('hubrise_health_auth') }}</p>
-      <p v-if="health && health.parked_events + health.outbox.parked > 0" class="banner banner-err">
-        {{ t('hubrise_health_parked', { count: health.parked_events + health.outbox.parked }) }}
-      </p>
-      <p v-if="health && health.outbox.pending > 0 && health.outbox_error" class="banner">
-        {{ t('hubrise_health_outbox', { count: health.outbox.pending }) }}
-      </p>
-
-      <!-- Catalog: last sync, the issues of a refused one -->
-      <div class="section-label">{{ t('hubrise_catalog_title') }}</div>
-      <div class="catalog-row">
-        <span data-testid="catalog-synced">{{ catalogSynced }}</span>
-        <button class="action-btn" :disabled="catalogBusy" @click="syncCatalog">
-          {{ t('webshop_action_resync') }}
-        </button>
-      </div>
-      <div v-if="catalogRefused" class="banner banner-err" data-testid="catalog-refused">
-        {{ t('hubrise_catalog_rejected') }}
-        <ul class="issues">
-          <li v-for="(issue, i) in health!.catalog!.issues" :key="i">
-            {{ t(`catalog_issue_${issue.code}`)
-            }}<span v-if="issue.key" class="mono"> · {{ issue.key }}</span>
-          </li>
-        </ul>
-      </div>
-
-      <!-- First connect: the manager picks the products that keep their id -->
-      <template v-if="health?.catalog_awaiting_adoption && auth.isManager">
-        <div class="section-label">{{ t('hubrise_adoption_title') }}</div>
-        <p class="hubrise-help">{{ t('hubrise_adoption_help') }}</p>
-        <p v-if="adoptions.length === 0" class="hubrise-help">{{ t('hubrise_adoption_none') }}</p>
-        <ul v-else class="adoptions" data-testid="adoptions">
-          <li v-for="a in adoptions" :key="a.menu_item_id">
-            <label class="adoption">
-              <input
-                type="checkbox"
-                :checked="adopted.has(a.menu_item_id)"
-                @change="toggleAdoption(a.menu_item_id)"
-              />
-              <span>{{ a.name }}</span>
-              <span class="mono">{{ formatPrice(a.price_cents) }} €</span>
-            </label>
-          </li>
-        </ul>
-        <button class="action-btn" :disabled="catalogBusy" @click="adoptCatalog">
-          {{ t('hubrise_adoption_action') }}
+        <button
+          class="action-btn"
+          :disabled="exporting"
+          data-testid="catalog-export"
+          @click="exportCatalog"
+        >
+          {{ t('catalog_export_action') }}
         </button>
       </template>
 
@@ -357,28 +279,9 @@ onMounted(async () => {
           </button>
         </div>
       </template>
-
-      <button class="action-btn danger" :disabled="hubriseLoading" @click="disconnectHubrise">
-        {{ t('hubrise_disconnect_action') }}
-      </button>
     </template>
 
-    <template v-else>
-      <p class="hubrise-help">{{ t('hubrise_section_help') }}</p>
-      <button class="action-btn" :disabled="hubriseLoading" @click="connectHubrise">
-        {{ t('hubrise_open_authorize_url') }}
-      </button>
-      <HubriseConnectDialog
-        v-if="authorizeLink"
-        :link="authorizeLink"
-        :loading="hubriseLoading"
-        :error="hubriseError"
-        @submit="completeHubrise"
-        @cancel="cancelConnect"
-      />
-    </template>
-
-    <p v-if="hubriseError && !authorizeLink" class="add-error">{{ hubriseError }}</p>
+    <p v-if="error" class="add-error">{{ error }}</p>
   </section>
 </template>
 
@@ -433,6 +336,9 @@ onMounted(async () => {
 }
 .status-ok {
   color: var(--accent-success);
+}
+.status-err {
+  color: var(--accent-danger);
 }
 .status-off {
   color: var(--text-secondary);
@@ -490,11 +396,6 @@ onMounted(async () => {
   font-weight: var(--font-weight-bold);
   transition: transform var(--tap-duration) ease;
 }
-.action-btn.danger {
-  background: transparent;
-  border: 2px solid var(--accent-danger);
-  color: var(--accent-danger);
-}
 .action-btn:active {
   transform: scale(var(--tap-scale));
 }
@@ -521,14 +422,6 @@ onMounted(async () => {
   margin: 6px 0 0;
   padding-left: 18px;
 }
-.catalog-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  font-size: 16px;
-}
-.adoptions,
 .channels {
   list-style: none;
   margin: 0;
@@ -536,18 +429,6 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.adoption {
-  display: grid;
-  grid-template-columns: 32px 1fr auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  font-size: 16px;
-}
-.adoption input {
-  width: 28px;
-  height: 28px;
 }
 .channel {
   display: grid;

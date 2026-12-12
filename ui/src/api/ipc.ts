@@ -831,19 +831,7 @@ export function openDrawerFiscal(employeeInsz: string): Promise<FinancialResult>
   return invoke('open_drawer_fiscal', { employeeInsz })
 }
 
-// ── HubRise ─────────────────────────────────────────────────────────
-
-export interface HubriseConnectionInfo {
-  connected: boolean
-  account_id: string | null
-  account_name: string | null
-  location_id: string | null
-  location_name: string | null
-  catalog_id: string | null
-  catalog_name: string | null
-  customer_list_id: string | null
-  customer_list_name: string | null
-}
+// ── Online orders (through pili-api) ────────────────────────────────
 
 export interface WebshopOrderItem {
   product_name: string
@@ -916,8 +904,10 @@ export function webshopAcceptOrder(
   })
 }
 
-export function webshopRejectOrder(orderId: number): Promise<void> {
-  return invoke('webshop_reject_order', { orderId })
+/** Reject an online order (never signed). `reason`, when staff typed one (200 characters at
+ * most), goes to pili-api. */
+export function webshopRejectOrder(orderId: number, reason?: string): Promise<void> {
+  return invoke('webshop_reject_order', { orderId, reason: reason ?? null })
 }
 
 /** Collect an unpaid order: the sale N closes its P. `delivery` is the ticket medium asked at
@@ -949,64 +939,60 @@ export function webshopCloseCancelledOrder(orderId: number): Promise<CheckoutRes
   return invoke('webshop_close_cancelled_order', { orderId })
 }
 
-/** One problem of a refused catalog. */
-export interface CatalogIssue {
-  code: string
-  key: string
-}
-
-export interface CatalogSyncState {
-  source: string
-  manages_menu: boolean
-  applied_at: string | null
-  rejected_at: string | null
-  issues: CatalogIssue[]
-}
-
-/** The health of the HubRise link, for the status light and Settings. */
-export interface HubriseHealth {
-  connected: boolean
-  last_poll_at: string | null
-  auth_error_at: string | null
+/** The health of the pili-api link (`pos_pili_api::sync_state::Health`). */
+export interface PiliApiHealth {
+  order_seq: number
+  last_ok_at: string | null
   last_error: string | null
-  callback_registered_at: string | null
-  last_catalog_sync_at: string | null
+  auth_error_at: string | null
+  catalog_exported_at: string | null
+  catalog_version: string | null
+  catalog_export_error: string | null
+}
+
+/** The online orders link, for the status light and Settings. */
+export interface OnlineOrdersStatus {
+  /** The installation has a `pili_api` section in pos.json. */
+  configured: boolean
+  /** pili-api refused the token since the last good answer. */
+  auth_error: boolean
+  sync: PiliApiHealth
   outbox: { pending: number; parked: number }
   outbox_error: string | null
-  parked_events: number
+  /** Orders pili-api sent that the POS could not read or store. */
+  failed_orders: number
   /** Online orders still waiting for staff after 5 minutes. */
   stale_orders: number
-  catalog: CatalogSyncState | null
-  catalog_awaiting_adoption: boolean
 }
 
-export function hubriseStatus(): Promise<HubriseHealth> {
-  return invoke('hubrise_status')
+export function onlineOrdersStatus(): Promise<OnlineOrdersStatus> {
+  return invoke('online_orders_status')
 }
 
-/** A local product that keeps its id when HubRise takes over the menu. */
-export interface CatalogAdoption {
-  menu_item_id: number
-  key: string
-  name: string
-  price_cents: number
+/** Pull the online orders now; answers how many orders the pass read. */
+export function pullOnlineOrders(): Promise<number> {
+  return invoke('pull_online_orders')
 }
 
-export function hubriseAdoptionPreview(): Promise<CatalogAdoption[]> {
-  return invoke('hubrise_adoption_preview')
+/** A part of the exported catalog pili-api could not take. */
+export interface CatalogExportIssue {
+  key: string | null
+  message: string
 }
 
-/** What applying a HubRise catalog did (`pos_catalog::ApplyOutcome`,
- * tagged by `outcome`). A refused catalog comes with its issues; the
- * menu is then untouched. */
-export type CatalogApplyOutcome =
-  | { outcome: 'applied'; hash: string; active_items: number; deactivated_items: number }
-  | { outcome: 'unchanged' }
-  | { outcome: 'awaiting_adoption' }
-  | { outcome: 'rejected'; issues: CatalogIssue[] }
+/** What the manual catalog export sent and what pili-api said of it. */
+export interface CatalogExportOutcome {
+  catalog_version: string | null
+  categories: number
+  products: number
+  /** At most 50, each message cut to 200 characters. */
+  issues: CatalogExportIssue[]
+  issue_count: number
+}
 
-export function hubriseAdoptCatalog(adoptions: CatalogAdoption[]): Promise<CatalogApplyOutcome> {
-  return invoke('hubrise_adopt_catalog', { adoptions })
+/** Send the menu to pili-api (managers). Never sent by itself. */
+export function exportCatalog(): Promise<CatalogExportOutcome> {
+  return invoke('export_catalog')
 }
 
 /** How a HubRise channel is signed. */
@@ -1024,34 +1010,6 @@ export function hubriseListChannels(): Promise<HubriseChannel[]> {
 /** Returns how many waiting orders now resolve cleanly. */
 export function hubriseSetChannel(channel: HubriseChannel): Promise<number> {
   return invoke('hubrise_set_channel', { channel })
-}
-
-/** Fetch the HubRise catalog now (after an order to check). */
-export function hubriseSyncCatalog(): Promise<CatalogApplyOutcome | null> {
-  return invoke('hubrise_sync_catalog')
-}
-
-export function hubriseGetConnectionStatus(): Promise<HubriseConnectionInfo> {
-  return invoke('hubrise_get_connection_status')
-}
-
-/** HubRise's login page, and the same link as a QR code (SVG built by
- * the backend from the URL only): the kiosk has no browser. */
-export interface HubriseAuthorizeLink {
-  url: string
-  qr_svg: string
-}
-
-export function hubriseStartOauthFlow(): Promise<HubriseAuthorizeLink> {
-  return invoke('hubrise_start_oauth_flow')
-}
-
-export function hubriseCompleteOauth(code: string): Promise<HubriseConnectionInfo> {
-  return invoke('hubrise_complete_oauth', { code })
-}
-
-export function hubriseDisconnect(): Promise<void> {
-  return invoke('hubrise_disconnect')
 }
 
 export function hubriseListWebshopOrders(): Promise<WebshopOrderSummary[]> {
@@ -1432,8 +1390,6 @@ export interface AdminOption {
 }
 
 export interface MenuAdmin {
-  /** The source that manages the menu (`hubrise`): the editor is then read-only. */
-  managed_by: string | null
   /** Language codes a name can be given in; the first is required. */
   languages: string[]
   categories: AdminCategory[]

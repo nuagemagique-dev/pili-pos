@@ -6,7 +6,7 @@ import dev.nuagemagique.pilipos.R
 /** Vue message key to Android string resource id, in the order of the Vue dictionary. */
 internal object VueStringIds {
     private val ids: Map<String, Int> by lazy {
-        buildMap { part0(); part1(); part2(); part3(); part4(); part5() }
+        buildMap { part0(); part1(); part2(); part3(); part4() }
     }
 
     /** Every Vue key, in dictionary order. */
@@ -955,7 +955,6 @@ internal object VueStringIds {
         this["menu_editor_title"] = R.string.menu_editor_title
         this["menu_editor_open"] = R.string.menu_editor_open
         this["menu_editor_note"] = R.string.menu_editor_note
-        this["menu_editor_locked"] = R.string.menu_editor_locked
         this["menu_ed_title"] = R.string.menu_ed_title
         this["menu_ed_categories"] = R.string.menu_ed_categories
         this["menu_ed_products"] = R.string.menu_ed_products
@@ -1025,10 +1024,10 @@ internal object VueStringIds {
         this["menu_ed_history_by"] = R.string.menu_ed_history_by
         this["menu_ed_action_create"] = R.string.menu_ed_action_create
         this["menu_ed_action_update"] = R.string.menu_ed_action_update
+        this["menu_ed_entity_category"] = R.string.menu_ed_entity_category
     }
 
     private fun MutableMap<String, Int>.part4() {
-        this["menu_ed_entity_category"] = R.string.menu_ed_entity_category
         this["menu_ed_entity_product"] = R.string.menu_ed_entity_product
         this["menu_ed_entity_modifier_group"] = R.string.menu_ed_entity_modifier_group
         this["menu_ed_entity_modifier"] = R.string.menu_ed_entity_modifier
@@ -1175,18 +1174,26 @@ internal object VueStringIds {
         this["webshop_toast_print_ok"] = R.string.webshop_toast_print_ok
         this["webshop_toast_printer_missing"] = R.string.webshop_toast_printer_missing
         this["status_orders"] = R.string.status_orders
-        this["hubrise_section_help"] = R.string.hubrise_section_help
-        this["hubrise_status_label"] = R.string.hubrise_status_label
-        this["hubrise_connected"] = R.string.hubrise_connected
-        this["hubrise_disconnected"] = R.string.hubrise_disconnected
-        this["hubrise_account_label"] = R.string.hubrise_account_label
-        this["hubrise_location_label"] = R.string.hubrise_location_label
-        this["hubrise_catalog_label"] = R.string.hubrise_catalog_label
-        this["hubrise_disconnect_action"] = R.string.hubrise_disconnect_action
-        this["hubrise_open_authorize_url"] = R.string.hubrise_open_authorize_url
-        this["hubrise_authorize_scan"] = R.string.hubrise_authorize_scan
-        this["hubrise_code_placeholder"] = R.string.hubrise_code_placeholder
-        this["hubrise_complete_connection"] = R.string.hubrise_complete_connection
+        this["online_orders_title"] = R.string.online_orders_title
+        this["online_orders_link"] = R.string.online_orders_link
+        this["online_orders_not_set_up"] = R.string.online_orders_not_set_up
+        this["online_orders_link_ok"] = R.string.online_orders_link_ok
+        this["online_orders_link_problem"] = R.string.online_orders_link_problem
+        this["online_orders_setup_help"] = R.string.online_orders_setup_help
+        this["online_orders_last_pull"] = R.string.online_orders_last_pull
+        this["online_orders_never"] = R.string.online_orders_never
+        this["online_orders_auth"] = R.string.online_orders_auth
+        this["online_orders_pull_failed"] = R.string.online_orders_pull_failed
+        this["online_orders_failed"] = R.string.online_orders_failed
+        this["online_orders_pull"] = R.string.online_orders_pull
+        this["online_orders_pulled"] = R.string.online_orders_pulled
+        this["catalog_export_title"] = R.string.catalog_export_title
+        this["catalog_export_help"] = R.string.catalog_export_help
+        this["catalog_export_last"] = R.string.catalog_export_last
+        this["catalog_export_action"] = R.string.catalog_export_action
+        this["catalog_export_done"] = R.string.catalog_export_done
+        this["catalog_export_failed"] = R.string.catalog_export_failed
+        this["catalog_export_issues"] = R.string.catalog_export_issues
         this["err_hubrise_not_connected"] = R.string.err_hubrise_not_connected
         this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
         this["err_hubrise_status_not_allowed"] = R.string.err_hubrise_status_not_allowed
@@ -1225,16 +1232,6 @@ internal object VueStringIds {
         this["webshop_attention_discount"] = R.string.webshop_attention_discount
         this["webshop_attention_total_mismatch"] = R.string.webshop_attention_total_mismatch
         this["webshop_attention_payment_unclear"] = R.string.webshop_attention_payment_unclear
-        this["hubrise_menu_managed_banner"] = R.string.hubrise_menu_managed_banner
-        this["hubrise_catalog_title"] = R.string.hubrise_catalog_title
-        this["hubrise_catalog_synced"] = R.string.hubrise_catalog_synced
-        this["hubrise_catalog_never"] = R.string.hubrise_catalog_never
-        this["hubrise_catalog_rejected"] = R.string.hubrise_catalog_rejected
-        this["hubrise_catalog_sync_ok"] = R.string.hubrise_catalog_sync_ok
-        this["hubrise_adoption_title"] = R.string.hubrise_adoption_title
-        this["hubrise_adoption_help"] = R.string.hubrise_adoption_help
-        this["hubrise_adoption_none"] = R.string.hubrise_adoption_none
-        this["hubrise_adoption_action"] = R.string.hubrise_adoption_action
         this["hubrise_channels_title"] = R.string.hubrise_channels_title
         this["hubrise_channel_platform"] = R.string.hubrise_channel_platform
         this["hubrise_channel_webshop"] = R.string.hubrise_channel_webshop
@@ -1243,28 +1240,12 @@ internal object VueStringIds {
         this["hubrise_channel_add"] = R.string.hubrise_channel_add
         this["hubrise_channel_name"] = R.string.hubrise_channel_name
         this["hubrise_channel_saved"] = R.string.hubrise_channel_saved
-        this["hubrise_health_auth"] = R.string.hubrise_health_auth
         this["hubrise_health_outbox"] = R.string.hubrise_health_outbox
         this["hubrise_health_parked"] = R.string.hubrise_health_parked
         this["webshop_stale_alarm"] = R.string.webshop_stale_alarm
         this["online_late_one"] = R.string.online_late_one
         this["online_late_many"] = R.string.online_late_many
         this["online_late_view"] = R.string.online_late_view
-        this["catalog_issue_empty_key"] = R.string.catalog_issue_empty_key
-        this["catalog_issue_duplicate_key"] = R.string.catalog_issue_duplicate_key
-        this["catalog_issue_unknown_category"] = R.string.catalog_issue_unknown_category
-        this["catalog_issue_missing_name"] = R.string.catalog_issue_missing_name
-        this["catalog_issue_name_too_long"] = R.string.catalog_issue_name_too_long
-        this["catalog_issue_unknown_language"] = R.string.catalog_issue_unknown_language
-        this["catalog_issue_negative_price"] = R.string.catalog_issue_negative_price
-        this["catalog_issue_min_above_max"] = R.string.catalog_issue_min_above_max
-        this["catalog_issue_nothing_to_sell"] = R.string.catalog_issue_nothing_to_sell
-        this["catalog_issue_bad_price"] = R.string.catalog_issue_bad_price
-        this["catalog_issue_unknown_vat_rate"] = R.string.catalog_issue_unknown_vat_rate
-        this["catalog_issue_vat_mismatch"] = R.string.catalog_issue_vat_mismatch
-        this["catalog_issue_missing_vat"] = R.string.catalog_issue_missing_vat
-        this["catalog_issue_unknown_option_list"] = R.string.catalog_issue_unknown_option_list
-        this["catalog_issue_unknown_allergen"] = R.string.catalog_issue_unknown_allergen
         this["modifier_title"] = R.string.modifier_title
         this["modifier_required"] = R.string.modifier_required
         this["modifier_range"] = R.string.modifier_range
@@ -1278,9 +1259,6 @@ internal object VueStringIds {
         this["err_hubrise_disabled"] = R.string.err_hubrise_disabled
         this["err_hubrise_not_configured"] = R.string.err_hubrise_not_configured
         this["err_hubrise_unreachable"] = R.string.err_hubrise_unreachable
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["err_hubrise_refused"] = R.string.err_hubrise_refused
         this["err_hubrise_online_orders_open"] = R.string.err_hubrise_online_orders_open
         this["err_refund_discounted_line"] = R.string.err_refund_discounted_line

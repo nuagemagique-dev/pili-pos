@@ -3,7 +3,8 @@
 // in the middle, the edit form on the right with the on-screen keyboard (text) or the NumPad
 // (price) under it. A product opens its option groups and their options. Nothing is deleted:
 // "Visible à la caisse" off hides an entry. Every save is logged by the engine ("Historique").
-// Saves are refused (and the form locked) while a catalog manages the menu.
+// The menu is the POS's own: it is edited here, offline, and only sent out by the manual
+// catalog export.
 // A category also carries its kitchen course (set_course_settings), a product or an option its
 // allergen list (set_allergens); both are written by the same Enregistrer, after the entry.
 // A star on each product row adds it to, or removes it from, the "Favoris" selection (set_favourite,
@@ -60,7 +61,6 @@ const MAX_PRICE_DIGITS = 6
 /** Languages typed on the on-screen keyboard; Chinese has no input method on the kiosk. */
 const KEYBOARD_LANGS = new Set(['fr', 'nl', 'en', 'de'])
 
-const locked = computed(() => typeof menu.value?.managed_by === 'string')
 const languages = computed(() => menu.value?.languages ?? ['fr'])
 const products = computed(() =>
   (menu.value?.products ?? []).filter((p) => p.category_id === selectedCategory.value),
@@ -159,7 +159,6 @@ function levelOf(code: string): 'contains' | 'traces' | 'none' {
 
 /** A tap cycles an allergen: none, contains, traces, none. */
 function cycleAllergen(code: string) {
-  if (locked.value) return
   const d = allergenDraft.value
   const level = levelOf(code)
   const contains = d.contains.filter((c) => c !== code)
@@ -170,7 +169,6 @@ function cycleAllergen(code: string) {
 }
 
 function toggleDeclared() {
-  if (locked.value) return
   allergenDraft.value = { ...allergenDraft.value, declared: !allergenDraft.value.declared }
 }
 
@@ -212,11 +210,11 @@ function selectCategory(id: number) {
   selectedCategory.value = id
 }
 
-/** A row of the lists: select it and, unless HubRise manages the menu, open it in the form. */
+/** A row of the lists: select it and open it in the form. */
 function openCategory(c: ipc.AdminCategory) {
   selectCategory(c.id)
   showHistory.value = false
-  if (!locked.value) editCategory(c)
+  editCategory(c)
 }
 
 function newCategory() {
@@ -226,7 +224,7 @@ function newCategory() {
 
 function openProduct(p: ipc.AdminProduct) {
   showHistory.value = false
-  if (!locked.value) editProduct(p)
+  editProduct(p)
 }
 
 function newProduct() {
@@ -376,10 +374,8 @@ function onKeyboard(value: string) {
 }
 
 const keyboardMax = computed(() => (focus.value === 'code' ? 12 : 60))
-const showKeyboard = computed(
-  () => focus.value !== null && focus.value !== 'price' && !locked.value,
-)
-const showNumPad = computed(() => focus.value === 'price' && !locked.value)
+const showKeyboard = computed(() => focus.value !== null && focus.value !== 'price')
+const showNumPad = computed(() => focus.value === 'price')
 
 function onPriceKey(key: string) {
   if (key === 'BACKSPACE') priceDigits.value = priceDigits.value.slice(0, -1)
@@ -452,7 +448,7 @@ function trimmed(n: ipc.MenuNames): ipc.MenuNames {
 
 async function save() {
   const f = form.value
-  if (!f || busy.value || locked.value) return
+  if (!f || busy.value) return
   busy.value = true
   error.value = null
   try {
@@ -571,13 +567,6 @@ const ui = reactive({ colors: PALETTE })
         {{ t('menu_ed_history') }}
       </button>
     </div>
-    <p v-if="locked" class="locked" data-testid="menu-ed-locked">
-      {{
-        t('menu_editor_locked', {
-          source: menu?.managed_by === 'hubrise' ? 'HubRise' : (menu?.managed_by ?? ''),
-        })
-      }}
-    </p>
 
     <div class="columns">
       <!-- Categories -->
@@ -597,12 +586,7 @@ const ui = reactive({ colors: PALETTE })
             </button>
           </li>
         </ul>
-        <button
-          v-if="!locked"
-          class="add-btn"
-          data-testid="menu-ed-add-category"
-          @click="newCategory"
-        >
+        <button class="add-btn" data-testid="menu-ed-add-category" @click="newCategory">
           + {{ t('menu_ed_add_category') }}
         </button>
       </section>
@@ -640,7 +624,6 @@ const ui = reactive({ colors: PALETTE })
           </li>
         </ul>
         <button
-          v-if="!locked"
           class="add-btn"
           data-testid="menu-ed-add-product"
           :disabled="selectedCategory === null"
@@ -712,7 +695,6 @@ const ui = reactive({ colors: PALETTE })
                 class="input"
                 :value="names[lang] ?? ''"
                 :data-testid="`menu-ed-name-${lang}`"
-                :disabled="locked"
                 @input="setName(lang, ($event.target as HTMLInputElement).value)"
               />
             </div>
@@ -1085,12 +1067,7 @@ const ui = reactive({ colors: PALETTE })
             <button class="btn btn-cancel" data-testid="menu-ed-cancel" @click="cancel">
               {{ t('menu_ed_cancel') }}
             </button>
-            <button
-              class="btn btn-save"
-              data-testid="menu-ed-save"
-              :disabled="busy || locked"
-              @click="save"
-            >
+            <button class="btn btn-save" data-testid="menu-ed-save" :disabled="busy" @click="save">
               {{ t('menu_ed_save') }}
             </button>
           </div>
@@ -1148,14 +1125,6 @@ const ui = reactive({ colors: PALETTE })
 .bar-btn.active {
   background: var(--selected-bg);
   color: var(--selected-fg);
-}
-.locked {
-  margin: 0 var(--space-md);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--accent-warning);
-  color: var(--text-on-accent);
-  font-weight: var(--font-weight-bold);
 }
 
 .columns {

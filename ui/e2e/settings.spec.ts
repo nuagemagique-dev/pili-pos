@@ -5,7 +5,6 @@ import {
   ipcCalls,
   loginAndGoto,
   overrideIPC,
-  live,
   shiftsInit,
   fdmHealth,
   fdmMocks,
@@ -258,176 +257,42 @@ test.describe('Settings View', () => {
     await expect(page.getByText('POS-1-BAR')).toBeVisible()
   })
 
-  test('shows HubRise section', async ({ page }) => {
-    // HubRise heading may be below the fold - scroll to it.
-    const heading = page.getByRole('heading', { name: 'HubRise' })
+  test('shows the online orders section', async ({ page }) => {
+    // The heading may be below the fold - scroll to it.
+    const heading = page.getByRole('heading', { name: 'Commandes en ligne' })
     await heading.scrollIntoViewIfNeeded()
     await expect(heading).toBeVisible()
   })
 
-  test('shows HubRise disconnected status', async ({ page }) => {
-    // The `.status-off` span renders inside HubRise section
-    const statusSpan = page.locator('.status-off')
-    await expect(statusSpan).toBeVisible()
-  })
-
-  test('HubRise OAuth flow - authorize + paste code + connected', async ({ page }) => {
-    // 1. Start disconnected
-    await mockTauriIPC(page, {
-      login: () => DEFAULT_USER,
-      list_users: () => [DEFAULT_USER],
-      hubrise_get_connection_status: () => ({ connected: false }),
-      hubrise_start_oauth_flow: () => ({
-        url: 'https://manager.hubrise.com/oauth2/v1/authorize?client_id=test',
-        qr_svg:
-          '<svg xmlns="http://www.w3.org/2000/svg" data-qr="1" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>',
-      }),
-      // The catalog comes with the connection: the panel shows it at once.
-      hubrise_status: live(() => ({
-        connected: Boolean((window as any).__hubriseConnected),
-        outbox: { pending: 0, parked: 0 },
-        parked_events: 0,
-        catalog: (window as any).__hubriseConnected
-          ? {
-              source: 'hubrise',
-              manages_menu: true,
-              applied_at: '2026-10-03 09:30:00',
-              rejected_at: null,
-              issues: [],
-            }
-          : null,
-        catalog_awaiting_adoption: false,
-      })),
-      hubrise_complete_oauth: live(() => {
-        ;(window as any).__hubriseConnected = true
-        return {
-          connected: true,
-          account_id: 'acc-1',
-          account_name: 'Restaurant Exemple',
-          location_id: 'loc-1',
-          location_name: 'Liège',
-          catalog_id: 'cat-1',
-          catalog_name: 'Menu principal',
-          customer_list_id: null,
-          customer_list_name: null,
-        }
-      }),
-    })
-    await page.goto('/#/settings')
-
-    // 2. "Se connecter à HubRise": the kiosk has no browser, so the
-    // login link shows as a QR code, with the URL spelled out.
-    const authorizeBtn = page.getByText('Se connecter à HubRise')
-    await authorizeBtn.scrollIntoViewIfNeeded()
-    await authorizeBtn.click()
-    // A dialog over the screen: the HubRise card is too short for it.
-    const dialog = page.getByRole('dialog', { name: 'Se connecter à HubRise' })
-    await expect(dialog.locator('svg[data-qr]')).toBeVisible()
-    await expect(dialog).toContainText('Scannez ce code avec un téléphone')
-    await expect(dialog).toContainText(
-      'https://manager.hubrise.com/oauth2/v1/authorize?client_id=test',
-    )
-
-    // 3. No code, no connection; type the code HubRise shows.
-    const completeBtn = dialog.getByRole('button', { name: 'Valider la connexion' })
-    await expect(completeBtn).toBeDisabled()
-    await fillWithKeypad(page, dialog.getByTestId('hubrise-code'), 'test-auth-code')
-    await completeBtn.click()
-
-    // 4. Connected: the dialog closes, the status shows.
-    await expect(dialog).toBeHidden()
-    await expect(page.locator('.status-ok')).toBeVisible()
-    await expect(page.getByTestId('menu-managed')).toContainText('Menu géré par HubRise')
-  })
-
-  test('a refused HubRise code keeps the dialog open with its error', async ({ page }) => {
-    await mockTauriIPC(page, {
-      login: () => DEFAULT_USER,
-      list_users: () => [DEFAULT_USER],
-      hubrise_get_connection_status: () => ({ connected: false }),
-      hubrise_start_oauth_flow: () => ({
-        url: 'https://manager.hubrise.com/oauth2/v1/authorize?client_id=test',
-        qr_svg:
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>',
-      }),
-    })
-    await page.goto('/#/settings')
-    await overrideIPC(page, 'hubrise_complete_oauth', { __reject: 'hubrise_secret_unreadable' })
-    const btn = page.getByText('Se connecter à HubRise')
-    await btn.scrollIntoViewIfNeeded()
-    await btn.click()
-    const dialog = page.getByRole('dialog', { name: 'Se connecter à HubRise' })
-    await fillWithKeypad(page, dialog.getByTestId('hubrise-code'), 'bad-code')
-    await dialog.getByRole('button', { name: 'Valider la connexion' }).click()
-    await expect(dialog).toContainText('Le secret HubRise est illisible')
-    // "Retour" closes it; nothing is connected.
-    await dialog.getByRole('button', { name: 'Retour' }).click()
-    await expect(dialog).toBeHidden()
-    await expect(page.locator('.status-ok')).toHaveCount(0)
-  })
-
-  test('HubRise connected shows account info', async ({ page }) => {
-    await mockTauriIPC(page, {
-      login: () => DEFAULT_USER,
-      list_users: () => [DEFAULT_USER],
-      hubrise_get_connection_status: () => ({
-        connected: true,
-        account_id: 'acc-1',
-        account_name: 'Restaurant Exemple',
-        location_id: 'loc-1',
-        location_name: 'Liège',
-        catalog_id: 'cat-1',
-        catalog_name: 'Menu principal',
-        customer_list_id: null,
-        customer_list_name: null,
-      }),
-    })
-    // beforeEach already opened /#/settings, so a goto to the same hash
-    // would not reload the page and the new mock would never install.
-    await page.reload()
-    await expect(page.locator('.status-ok')).toBeVisible()
+  test('without pili-api the section says the installer sets it up', async ({ page }) => {
+    await expect(page.getByTestId('online-orders-link')).toContainText('Non configuré')
+    await expect(page.getByTestId('online-orders-help')).toContainText("L'installateur")
   })
 })
 
-const CONNECTED = {
-  connected: true,
-  account_id: 'acc-1',
-  account_name: 'Restaurant Exemple',
-  location_id: 'loc-1',
-  location_name: 'Liège',
-  catalog_id: 'cat-1',
-  catalog_name: 'Menu principal',
-  customer_list_id: null,
-  customer_list_name: null,
-}
-
 const HEALTHY = {
-  connected: true,
-  last_poll_at: '2026-10-03 10:00:00',
-  auth_error_at: null,
-  last_error: null,
-  callback_registered_at: '2026-10-03 09:00:00',
-  last_catalog_sync_at: '2026-10-03 09:30:00',
+  configured: true,
+  auth_error: false,
+  sync: {
+    order_seq: 12,
+    last_ok_at: '2026-10-03 10:00:00',
+    last_error: null,
+    auth_error_at: null,
+    catalog_exported_at: null,
+    catalog_version: null,
+    catalog_export_error: null,
+  },
   outbox: { pending: 0, parked: 0 },
   outbox_error: null,
-  parked_events: 0,
+  failed_orders: 0,
   stale_orders: 0,
-  catalog: {
-    source: 'hubrise',
-    manages_menu: true,
-    applied_at: '2026-10-03 09:30:00',
-    rejected_at: null,
-    issues: [],
-  },
-  catalog_awaiting_adoption: false,
 }
 
-async function hubriseSettings(page: Page, overrides: Record<string, unknown>) {
+async function onlineOrdersSettings(page: Page, overrides: Record<string, unknown>) {
   await mockTauriIPC(page, {
     login: () => DEFAULT_USER,
     list_users: () => [DEFAULT_USER],
-    hubrise_get_connection_status: () => CONNECTED,
-    hubrise_status: () => HEALTHY,
+    online_orders_status: () => HEALTHY,
     hubrise_list_channels: () => [
       { channel: 'deliveroo', kind: 'platform', payment_type: 'APP', charge_policy: 'include' },
       { channel: 'website', kind: 'webshop', payment_type: 'ONLINE', charge_policy: 'include' },
@@ -438,114 +303,58 @@ async function hubriseSettings(page: Page, overrides: Record<string, unknown>) {
   await loginAndGoto(page, '/settings')
 }
 
-test.describe('Settings - HubRise catalog and channels', () => {
-  test('the menu is shown as managed by HubRise, with its last sync', async ({ page }) => {
-    await hubriseSettings(page, {})
-    await expect(page.getByTestId('menu-managed')).toContainText('Menu géré par HubRise')
-    await expect(page.getByTestId('catalog-synced')).toContainText('Synchronisé')
+test.describe('Settings - online orders, catalog export and channels', () => {
+  test('the link shows OK with its last pull, and "Actualiser" pulls now', async ({ page }) => {
+    await onlineOrdersSettings(page, { pull_online_orders: () => 2 })
+    await expect(page.getByTestId('online-orders-link')).toContainText('Liaison OK')
+    await expect(page.getByTestId('online-orders-last-pull')).not.toHaveText('Jamais')
+    await page.getByTestId('online-orders-pull').click()
+    expect(await ipcCalls(page, 'pull_online_orders')).toHaveLength(1)
+    await expect(page.getByText('2 commande(s) reçue(s)').first()).toBeVisible()
   })
 
-  test('a refused catalog lists its issues', async ({ page }) => {
-    await hubriseSettings(page, {
-      hubrise_status: () => ({
-        ...HEALTHY,
-        catalog: {
-          ...HEALTHY.catalog,
-          rejected_at: '2026-10-03 10:00:00',
-          issues: [
-            { code: 'unknown_vat_rate', key: 'MAKI-6' },
-            { code: 'missing_name', key: 'COCA' },
-          ],
-        },
+  test('a manager exports the catalog by hand, never by itself', async ({ page }) => {
+    await onlineOrdersSettings(page, {
+      export_catalog: () => ({
+        catalog_version: 'v1',
+        categories: 3,
+        products: 12,
+        issues: [],
+        issue_count: 0,
       }),
     })
-    const refused = page.getByTestId('catalog-refused')
-    await expect(refused).toContainText('Catalogue refusé')
-    await expect(refused).toContainText('Taux de TVA inconnu')
-    await expect(refused).toContainText('MAKI-6')
-    await expect(page.locator('.lights .light', { hasText: 'HubRise' })).toHaveClass(/err/u)
+    expect(await ipcCalls(page, 'export_catalog')).toHaveLength(0)
+    await expect(page.getByTestId('catalog-exported-at')).toHaveText('Jamais')
+    await page.getByTestId('catalog-export').click()
+    expect(await ipcCalls(page, 'export_catalog')).toHaveLength(1)
+    await expect(
+      page.getByText('Catalogue envoyé : 12 produit(s), 3 catégorie(s)').first(),
+    ).toBeVisible()
+    // The status is read again after the export.
+    await expect
+      .poll(async () => (await ipcCalls(page, 'online_orders_status')).length)
+      .toBeGreaterThan(1)
   })
 
-  test('Resynchroniser fetches the catalog', async ({ page }) => {
-    await hubriseSettings(page, { hubrise_sync_catalog: () => null })
-    await page.locator('.catalog-row').getByRole('button', { name: 'Resynchroniser' }).click()
-    expect(await ipcCalls(page, 'hubrise_sync_catalog')).toHaveLength(1)
-    await expect(page.getByText('Catalogue synchronisé')).toBeVisible()
-  })
-
-  test('a refused resync says so and lists the issues it came with', async ({ page }) => {
-    await hubriseSettings(page, {
-      // The engine answers the rejection (it is not an error) and the
-      // health read after it shows the stored issues.
-      hubrise_sync_catalog: live(() => {
-        ;(window as any).__catalogRefused = true
-        return { outcome: 'rejected', issues: [{ code: 'unknown_vat_rate', key: 'MAKI-6' }] }
-      }),
-      hubrise_status: live(() => ({
-        connected: true,
-        last_poll_at: '2026-10-03 10:00:00',
-        auth_error_at: null,
-        last_error: null,
-        callback_registered_at: '2026-10-03 09:00:00',
-        last_catalog_sync_at: '2026-10-03 09:30:00',
-        outbox: { pending: 0, parked: 0 },
-        outbox_error: null,
-        parked_events: 0,
-        stale_orders: 0,
-        catalog: (window as any).__catalogRefused
-          ? {
-              source: 'hubrise',
-              manages_menu: true,
-              applied_at: '2026-10-03 09:30:00',
-              rejected_at: '2026-10-03 10:05:00',
-              issues: [{ code: 'unknown_vat_rate', key: 'MAKI-6' }],
-            }
-          : {
-              source: 'hubrise',
-              manages_menu: true,
-              applied_at: '2026-10-03 09:30:00',
-              rejected_at: null,
-              issues: [],
-            },
-        catalog_awaiting_adoption: false,
-      })),
-    })
-    await expect(page.getByTestId('catalog-refused')).toHaveCount(0)
-    await page.locator('.catalog-row').getByRole('button', { name: 'Resynchroniser' }).click()
-    expect(await ipcCalls(page, 'hubrise_sync_catalog')).toHaveLength(1)
-    await expect(page.locator('.toast-error', { hasText: 'Catalogue refusé' })).toBeVisible()
-    await expect(page.getByText('Catalogue synchronisé')).toHaveCount(0)
-    const refused = page.getByTestId('catalog-refused')
-    await expect(refused).toContainText('Taux de TVA inconnu')
-    await expect(refused).toContainText('MAKI-6')
-  })
-
-  test('the first catalog waits for the manager to pick the products to keep', async ({ page }) => {
-    await hubriseSettings(page, {
-      hubrise_status: () => ({ ...HEALTHY, catalog: null, catalog_awaiting_adoption: true }),
-      hubrise_adoption_preview: () => [
-        { menu_item_id: 1, key: 'MAKI-6', name: 'Maki saumon', price_cents: 650 },
-        { menu_item_id: 2, key: 'COCA', name: 'Coca-Cola', price_cents: 300 },
-      ],
-      hubrise_adopt_catalog: () => ({
-        outcome: 'applied',
-        hash: 'h',
-        active_items: 2,
-        deactivated_items: 0,
+  test('the issues of an export are listed', async ({ page }) => {
+    await onlineOrdersSettings(page, {
+      export_catalog: () => ({
+        catalog_version: 'v2',
+        categories: 1,
+        products: 2,
+        issues: [{ key: 'pos-i7', message: 'no price' }],
+        issue_count: 1,
       }),
     })
-    const list = page.getByTestId('adoptions')
-    await expect(list.locator('input[type=checkbox]:checked')).toHaveCount(2)
-    await list.locator('label', { hasText: 'Coca-Cola' }).locator('input').uncheck()
-    await page.getByRole('button', { name: 'Reprendre le menu' }).click()
-    const calls = await ipcCalls(page, 'hubrise_adopt_catalog')
-    expect(calls[0].adoptions).toEqual([
-      { menu_item_id: 1, key: 'MAKI-6', name: 'Maki saumon', price_cents: 650 },
-    ])
+    await page.getByTestId('catalog-export').click()
+    const issues = page.getByTestId('catalog-export-issues')
+    await expect(issues).toContainText('1 point(s) refusé(s)')
+    await expect(issues).toContainText('no price')
+    await expect(issues).toContainText('pos-i7')
   })
 
   test('a channel is added as a platform and its kind changes its payment', async ({ page }) => {
-    await hubriseSettings(page, { hubrise_set_channel: () => 1 })
+    await onlineOrdersSettings(page, { hubrise_set_channel: () => 1 })
     const channels = page.getByTestId('channels')
     await expect(channels.locator('.channel')).toHaveCount(2)
     await fillWithKeypad(page, page.getByTestId('hubrise-channel-name'), 'Table QR')
@@ -572,11 +381,13 @@ test.describe('Settings - HubRise catalog and channels', () => {
   })
 
   test('a refused token turns the light red and says so', async ({ page }) => {
-    await hubriseSettings(page, {
-      hubrise_status: () => ({ ...HEALTHY, auth_error_at: '2026-10-03 10:00:00' }),
+    await onlineOrdersSettings(page, {
+      online_orders_status: () => ({ ...HEALTHY, auth_error: true }),
     })
-    await expect(page.getByText('HubRise refuse la connexion')).toBeVisible()
-    await expect(page.locator('.lights .light', { hasText: 'HubRise' })).toHaveClass(/err/u)
+    await expect(page.getByText('Le serveur Pili refuse la clé').first()).toBeVisible()
+    await expect(page.locator('.lights .light', { hasText: 'Commandes en ligne' })).toHaveClass(
+      /err/u,
+    )
   })
 })
 

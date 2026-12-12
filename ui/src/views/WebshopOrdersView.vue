@@ -449,10 +449,10 @@ function handleReject(order: WebshopOrderSummary) {
   rejecting.value = order
 }
 
-async function confirmReject() {
+async function confirmReject(reason: RejectReason) {
   const order = rejecting.value
   rejecting.value = null
-  if (order) await guarded(order, () => store.rejectOrder(order))
+  if (order) await guarded(order, () => store.rejectOrder(order, reason))
 }
 
 async function handleCollectCard(order: WebshopOrderSummary) {

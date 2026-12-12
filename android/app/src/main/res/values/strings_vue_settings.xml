@@ -78,7 +78,6 @@
     <string name="menu_editor_title">Carte</string>
     <string name="menu_editor_open">Modifier la carte</string>
     <string name="menu_editor_note">Catégories, produits, groupes d\'options et options. Rien n\'est supprimé : un élément masqué disparaît de la caisse. Chaque modification est conservée dans l\'historique.</string>
-    <string name="menu_editor_locked">La carte est gérée par {source} : modifiez-la là.</string>
     <string name="menu_ed_title">Édition de la carte</string>
     <string name="menu_ed_categories">Catégories</string>
     <string name="menu_ed_products">Produits</string>

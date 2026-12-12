@@ -4,7 +4,7 @@ import {
   hubriseListWebshopOrders,
   hubrisePatchOrderStatus,
   hubriseSetConfirmedTime,
-  hubriseSyncCatalog,
+  pullOnlineOrders,
   printWebshopCustomer,
   printWebshopKitchen,
   webshopAcceptOrder,
@@ -21,6 +21,7 @@ import { useEftStore } from './eft'
 import type { CheckoutResult, CheckoutPaymentMethod } from '../types'
 import { describeError, errorCode } from '../utils/errorMessages'
 import { lateCount as countLate } from '../utils/webshopLate'
+import type { RejectReason } from '../utils/webshopRights'
 
 /** How often the clock of the late orders moves (milliseconds). */
 export const LATE_CLOCK_TICK_MS = 5000
@@ -131,8 +132,11 @@ export const useWebshopOrdersStore = /* #__PURE__ */ defineStore('webshopOrders'
       })
     },
 
-    async rejectOrder(order: WebshopOrderSummary) {
-      await this.run(() => webshopRejectOrder(order.id))
+    /** Refuser: the chosen reason goes to pili-api as its code
+     * (`out_of_stock`, `too_busy`, `closed`); "other" sends none. */
+    async rejectOrder(order: WebshopOrderSummary, reason?: RejectReason) {
+      const sent = reason && reason !== 'other' ? reason : undefined
+      await this.run(() => webshopRejectOrder(order.id, sent))
     },
 
     /** Encaisser an unpaid order, cash or card for its total. */
@@ -192,15 +196,9 @@ export const useWebshopOrdersStore = /* #__PURE__ */ defineStore('webshopOrders'
       await this.runSale(() => webshopCloseCancelledOrder(order.id))
     },
 
-    /** Resynchroniser: fetch the catalog, then the orders it resolves. */
+    /** Actualiser: pull the online orders from pili-api now. */
     async resync() {
-      await this.run(async () => {
-        const outcome = await hubriseSyncCatalog()
-        if (outcome?.outcome === 'rejected') {
-          const { t } = useI18n()
-          useToastStore().show(t('hubrise_catalog_rejected'), 'error')
-        }
-      })
+      await this.run(() => pullOnlineOrders())
     },
 
     /** Run a board action, show its error, reload the board. */

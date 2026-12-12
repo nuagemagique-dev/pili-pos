@@ -208,7 +208,7 @@
     <string name="err_gift_voucher_payment_invalid">礼品券支付被拒绝：礼品券或餐券不能用于购买礼品券，且每笔销售只能使用一次同一张礼品券。</string>
     <string name="err_gift_voucher_used">此礼品券已被使用：其销售不能退款。</string>
     <string name="err_gift_vouchers_outstanding">无法关闭礼品券：仍有 {count} 张已售礼品券可以使用。</string>
-    <string name="err_hubrise_not_connected">HubRise未连接。</string>
+    <string name="err_hubrise_not_connected">Pili 服务器拒绝了本收银机的密钥：需要安装人员更换。</string>
     <string name="err_hubrise_order_unknown">未知的在线订单。</string>
     <string name="err_hubrise_status_not_allowed">此处不能设置该状态。</string>
     <string name="err_hubrise_time_invalid">时间无效。</string>
@@ -222,7 +222,7 @@
     <string name="err_modifier_unknown">该产品没有此选项。</string>
     <string name="err_modifier_count">「{group}」：请选 {min} 至 {max} 项。</string>
     <string name="err_hubrise_disabled">此收银机已关闭 HubRise。</string>
-    <string name="err_hubrise_not_configured">此收银机未配置 HubRise：请在 pos.json 中添加 “hubrise” 部分。</string>
+    <string name="err_hubrise_not_configured">此收银机未配置线上订单：请在 pos.json 中添加 “pili_api” 部分。</string>
     <string name="err_hubrise_unreachable">线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}</string>
     <string name="err_hubrise_refused">线上订单服务器拒绝了发送的内容。详情：{detail}</string>
     <string name="err_hubrise_online_orders_open">请先处理 {count} 个进行中的线上订单。</string>

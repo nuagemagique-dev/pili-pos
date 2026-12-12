@@ -78,7 +78,6 @@
     <string name="menu_editor_title">Menu</string>
     <string name="menu_editor_open">Edit the menu</string>
     <string name="menu_editor_note">Categories, products, option groups and options. Nothing is deleted: a hidden entry disappears from the till. Every change is kept in the history.</string>
-    <string name="menu_editor_locked">The menu is managed by {source}: edit it there.</string>
     <string name="menu_ed_title">Menu editor</string>
     <string name="menu_ed_categories">Categories</string>
     <string name="menu_ed_products">Products</string>

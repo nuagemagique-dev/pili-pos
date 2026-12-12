@@ -200,13 +200,14 @@ async function probeTerminal(): Promise<Check | null> {
 
 async function probeHubrise(): Promise<Check | null> {
   if (!integrations.hubriseEnabled) return null
-  const hub = await ipc.hubriseGetConnectionStatus().catch(() => null)
-  const state: Light = hub === null ? 'none' : hub.connected ? 'ok' : 'warn'
+  const hub = await ipc.onlineOrdersStatus().catch(() => null)
+  const linked = hub !== null && hub.configured && !hub.auth_error && hub.sync.last_error === null
+  const state: Light = hub === null ? 'none' : linked ? 'ok' : 'warn'
   return row({
     key: 'hubrise',
-    name: 'HubRise',
+    name: t('online_orders_link'),
     state,
-    text: hub?.connected ? t('check_connected') : t('check_not_connected'),
+    text: linked ? t('check_connected') : t('check_not_connected'),
     reason: plainReason(state, 'status_reason_hubrise_warn'),
   })
 }

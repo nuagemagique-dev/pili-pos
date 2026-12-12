@@ -208,7 +208,7 @@
     <string name="err_gift_voucher_payment_invalid">Gift voucher payment refused: a voucher or meal voucher cannot pay for a gift voucher, and a voucher is used once per sale.</string>
     <string name="err_gift_voucher_used">This gift voucher was already used: its sale cannot be refunded.</string>
     <string name="err_gift_vouchers_outstanding">Gift vouchers cannot be switched off: {count} sold voucher(s) can still be used.</string>
-    <string name="err_hubrise_not_connected">HubRise is not connected.</string>
+    <string name="err_hubrise_not_connected">The Pili server refuses this till’s key: the installer has to replace it.</string>
     <string name="err_hubrise_order_unknown">Unknown online order.</string>
     <string name="err_hubrise_status_not_allowed">This status cannot be set here.</string>
     <string name="err_hubrise_time_invalid">Invalid time.</string>
@@ -222,7 +222,7 @@
     <string name="err_modifier_unknown">Unknown option for this product.</string>
     <string name="err_modifier_count">\"{group}\": pick between {min} and {max}.</string>
     <string name="err_hubrise_disabled">HubRise is switched off on this till.</string>
-    <string name="err_hubrise_not_configured">HubRise is not set up on this till: add the \"hubrise\" section of pos.json.</string>
+    <string name="err_hubrise_not_configured">Online orders are not set up on this till: add the \"pili_api\" section of pos.json.</string>
     <string name="err_hubrise_unreachable">The online orders server does not answer: the till carries on without it, try again later. Detail: {detail}</string>
     <string name="err_hubrise_refused">The online orders server refused what was sent. Detail: {detail}</string>
     <string name="err_hubrise_online_orders_open">First settle the {count} online order(s) in progress.</string>
