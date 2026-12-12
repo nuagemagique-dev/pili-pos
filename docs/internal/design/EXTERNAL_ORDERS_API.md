@@ -188,6 +188,24 @@ has a key, that is, one that was exported or came with a key).
   (signed, follows the food's VAT); false for a platform fee (not
   signed).
 
+## pili-api's precisions (its `docs/poslink/README.md`, 2026-12-12)
+
+- 400 `invalid_request` (malformed body, reason over 200 characters, a
+  NUL character, inventory `until` with `available: true` or more than
+  5 minutes in the past) and 422 `idempotency_conflict` (a key reused
+  for another body or order) are final: the POS parks the row.
+- `after=0` ignores `limit`: every open order in one page, `next` = the
+  head, `more` = false. A cursor beyond the head (database restored) is
+  answered like `after=0`; the POS matches orders by id, so nothing is
+  taken twice.
+- An upstream cancellation can come for an order the POS already
+  completed (the sale waits for a manager's refund) or rejected
+  (nothing is signed).
+- `in_delivery` only for `service_type` delivery: the POS refuses it
+  locally for other orders (`hubrise_status_not_allowed`).
+- A repeated `rejected` with another reason is a no-op.
+- The `source` enum is stable (a database check on pili-api's side).
+
 ## Not in v1
 
 Order modifications after acceptance, opening hours, final delivery time

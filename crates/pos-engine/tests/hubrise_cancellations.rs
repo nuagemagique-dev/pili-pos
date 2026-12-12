@@ -20,8 +20,9 @@ use pos_engine::commands::eft::do_eft_pay;
 use pos_engine::commands::errors;
 use pos_engine::commands::order::do_list_order_lines;
 use pos_engine::commands::webshop::{
-    do_accept_webshop_order, do_close_cancelled_webshop_order, do_handover_webshop_order,
-    do_refund_webshop_order, do_reject_webshop_order, recover_webshop_orders,
+    do_accept_webshop_order, do_close_cancelled_webshop_order, do_complete_webshop_order,
+    do_handover_webshop_order, do_refund_webshop_order, do_reject_webshop_order,
+    recover_webshop_orders,
 };
 use pos_pili_api::poller::poll_once;
 use serde_json::{Value, json};
@@ -544,4 +545,36 @@ async fn a_cancelled_order_with_a_charged_card_keeps_its_lines() {
     assert_eq!(w.app.order_status(id).as_deref(), Some("open"));
     assert_eq!(do_list_order_lines(&w.app.state, id).unwrap().len(), lines);
     assert_eq!(w.labels(), vec!["P"]);
+}
+
+/// pili-api may pass on a platform's cancellation of an order the POS
+/// already completed: the sale stands until a manager refunds it.
+#[tokio::test]
+async fn a_cancellation_after_completion_waits_for_the_managers_refund() {
+    let w = world().await;
+    let (id, hr_id) = w.order("deliveroo_prepaid").await;
+    do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+    do_complete_webshop_order(&w.app.state, id).unwrap();
+    drain_outbox(&w.app).await;
+    w.mock.update(&hr_id, &json!({ "status": "cancelled" }));
+    w.poll().await;
+    assert_eq!(w.state_of(id).fiscal_state, "refund_pending");
+    assert_eq!(w.labels(), vec!["N"], "nothing signed by itself");
+}
+
+/// A cancellation of an order the POS rejected changes nothing: it was
+/// never signed.
+#[tokio::test]
+async fn a_cancellation_after_rejection_signs_nothing() {
+    let w = world().await;
+    let (id, hr_id) = w.order("deliveroo_prepaid").await;
+    do_reject_webshop_order(&w.app.state, id, None).unwrap();
+    drain_outbox(&w.app).await;
+    let before = w.state_of(id).fiscal_state;
+    w.mock.update(&hr_id, &json!({ "status": "cancelled" }));
+    w.poll().await;
+    assert_eq!(w.state_of(id).fiscal_state, before);
+    assert_eq!(w.labels().len(), 0);
 }

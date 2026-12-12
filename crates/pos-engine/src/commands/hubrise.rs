@@ -485,6 +485,24 @@ pub fn do_patch_order_status(
     if !STAFF_STATUSES.contains(&new_status) {
         return Err(errors::hubrise::STATUS_NOT_ALLOWED.to_string());
     }
+    // pili-api takes "in delivery" only for a delivered order.
+    if new_status == "in_delivery" {
+        let service: Option<Option<String>> = state
+            .db
+            .lock()
+            .map_err(errors::internal)?
+            .query_row(
+                "SELECT service_type FROM orders WHERE hubrise_order_id = ?1",
+                [hubrise_order_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(errors::internal)?;
+        // An unknown order is refused by `queue_patch` below.
+        if matches!(service, Some(ref s) if s.as_deref() != Some("delivery")) {
+            return Err(errors::hubrise::STATUS_NOT_ALLOWED.to_string());
+        }
+    }
     queue_patch(
         state,
         hubrise_order_id,

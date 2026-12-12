@@ -305,6 +305,12 @@ async fn staff_status_changes_are_checked_and_mirrored() {
         cmd::do_patch_order_status(&app.state, "nope", "in_preparation").unwrap_err(),
         "hubrise_order_unknown"
     );
+    // A collected order is never "in delivery" (pili-api takes it only
+    // for a delivered one).
+    assert_eq!(
+        cmd::do_patch_order_status(&app.state, &id, "in_delivery").unwrap_err(),
+        "hubrise_status_not_allowed"
+    );
     cmd::do_patch_order_status(&app.state, &id, "awaiting_collection").unwrap();
     assert_eq!(local_orders(&app)[0].1, "awaiting_collection");
 
@@ -358,4 +364,17 @@ async fn the_background_loops_pull_and_acknowledge_by_themselves() {
             .expect("the loop stops with its token")
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn a_delivered_order_can_be_set_in_delivery() {
+    let (app, _db, mock) = connected_app().await;
+    let order = mock.inject("deliveroo_prepaid");
+    let id = order["id"].as_str().unwrap().to_string();
+    assert_eq!(order["service_type"], "delivery");
+    poll_once(&poller(&app)).await.unwrap();
+    app.login_as("84022899837", pos_core::user::UserRole::Waiter);
+    cmd::do_patch_order_status(&app.state, &id, "in_delivery").unwrap();
+    drain_outbox(&app).await;
+    assert_eq!(mock.order(&id)["status"], "in_delivery");
 }
