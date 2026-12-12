@@ -1,6 +1,8 @@
 //! A fake pili-api: contract v1 (`docs/internal/design/EXTERNAL_ORDERS_API.md`,
 //! `GET /orders`, `PATCH /orders/{id}`, `PUT /catalog`, `PUT /inventory`,
-//! bearer token), with a `/mock/*` control API.
+//! bearer token) and the two-way catalog sync of v1.1 (`GET /catalog`,
+//! `POST` and `GET /catalog/changes`, [`catalog`]), with a `/mock/*`
+//! control API.
 //!
 //! Two users: the in-process suites of `crates/pos-engine/tests`, through
 //! `pos-engine-testkit` ([`PiliApiMock::start`] on an ephemeral port), and
@@ -24,6 +26,12 @@
 //! - `GET /mock/requests`: every contract request, oldest first;
 //! - `GET /mock/catalog`, `GET /mock/inventory`: `{"count", "last", "all"}`,
 //!   the bodies of `PUT /catalog` and `PUT /inventory`;
+//! - `PUT /mock/catalog`: a catalog pili-api already holds (made in the
+//!   dashboard), so `GET /catalog` answers it;
+//! - `POST /mock/catalog/changes`: `{"change": {...}}` or `{"changes": [...]}`,
+//!   edits made in the dashboard (v1.1), answers their results;
+//! - `GET /mock/catalog/changes`: `{"head", "feed", "received", "losing"}`,
+//!   the applied changes, every change received, the losing ones;
 //! - `POST /mock/faults` (`{"method", "path", "status", "times"}`),
 //!   `DELETE /mock/faults`.
 //!
@@ -37,6 +45,8 @@
 //! `invalid_transition`; a repeated `rejected` keeps the first reason;
 //! `PUT /inventory` refuses an `until` with `available: true` or more
 //! than 5 minutes in the past (400).
+
+pub mod catalog;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -91,6 +101,9 @@ pub struct Inner {
     pub catalog_issues: Vec<Value>,
     /// The bodies of `PUT /inventory`, in order.
     pub inventory: Vec<Value>,
+    /// The catalog of v1.1: as pili-api holds it, its change feed and the
+    /// per-field clocks ([`catalog`]).
+    pub catalog: catalog::CatalogSync,
     /// The idempotency keys already done: the order id and the body
     /// they came with, and the answer given.
     done_keys: BTreeMap<String, DoneKey>,
@@ -108,6 +121,7 @@ impl Inner {
             catalogs: Vec::new(),
             catalog_issues: Vec::new(),
             inventory: Vec::new(),
+            catalog: catalog::CatalogSync::default(),
             done_keys: BTreeMap::new(),
         }
     }
@@ -246,12 +260,27 @@ fn route(
             patch_order(inner, &id, &body.unwrap_or(Value::Null))
         }
         ("PUT", "/catalog") => {
-            inner.catalogs.push(body.unwrap_or(Value::Null));
-            let version = format!("v{}", inner.catalogs.len());
-            answer(
-                StatusCode::ACCEPTED,
-                &json!({ "catalog_version": version, "issues": std::mem::take(&mut inner.catalog_issues) }),
-            )
+            let body = body.unwrap_or(Value::Null);
+            inner.catalogs.push(body.clone());
+            answer(StatusCode::ACCEPTED, &inner.put_catalog(&body))
+        }
+        ("GET", "/catalog") => match inner.get_catalog() {
+            Some(catalog) => answer(StatusCode::OK, &catalog),
+            None => api_error(StatusCode::NOT_FOUND, "no_catalog"),
+        },
+        ("POST", "/catalog/changes") => match inner.post_changes(&body.unwrap_or(Value::Null)) {
+            Ok(results) => answer(StatusCode::OK, &results),
+            Err((413, message)) => answer(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                &json!({ "error": "too_many_changes", "message": message }),
+            ),
+            Err((_, message)) => invalid(&message),
+        },
+        ("GET", "/catalog/changes") => {
+            let query = uri.query().unwrap_or_default();
+            let after = query_param(query, "after").unwrap_or(0);
+            let limit = usize::try_from(query_param(query, "limit").unwrap_or(200)).unwrap_or(200);
+            answer(StatusCode::OK, &inner.list_changes(after, limit))
         }
         ("PUT", "/inventory") => {
             let body = body.unwrap_or(Value::Null);
@@ -686,6 +715,31 @@ impl PiliApiMock {
         order.clone()
     }
 
+    /// An edit made in the dashboard: `origin` dashboard, and a
+    /// `change_id`, an author and `changed_at` (now) when the change has
+    /// none. Answers its result.
+    pub fn dashboard_change(&self, mut change: Value) -> Value {
+        let mut inner = self.inner();
+        let n = inner.catalog.feed.len() + inner.catalog.losing.len() + 1;
+        let defaults = [
+            ("origin", json!("dashboard")),
+            ("change_id", json!(format!("d-change-{n}"))),
+            ("author", json!("Dashboard")),
+            ("changed_at", json!(now())),
+        ];
+        for (field, value) in defaults {
+            if change.get(field).is_none_or(Value::is_null) {
+                change[field] = value;
+            }
+        }
+        inner.submit_change(&change)
+    }
+
+    /// The changes pili-api applied, in version order.
+    pub fn catalog_feed(&self) -> Vec<Value> {
+        self.inner().catalog.feed.clone()
+    }
+
     /// The order as pili-api holds it.
     pub fn order(&self, order_id: &str) -> Value {
         self.inner().orders[order_id].clone()
@@ -740,6 +794,12 @@ fn control(state: &Shared, method: &Method, rest: &str, body: Option<Value>) -> 
     };
     let body = body.unwrap_or(Value::Null);
     let segments: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+    if let Some((status, answer_body)) =
+        catalog::control(&mock, method.as_str(), &segments, body.clone())
+    {
+        let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        return answer(status, &answer_body);
+    }
     match (method.as_str(), segments.as_slice()) {
         ("GET", ["health"]) => answer(StatusCode::OK, &json!({ "ok": true })),
         ("POST", ["orders"]) => {

@@ -5,9 +5,11 @@
 //! The menu stays the POS's own; the export only reads it. Every
 //! category, product, option group and option needs a stable key, the
 //! key orders come back with: rows imported earlier keep their
-//! `external_id`; a row made on the POS gets one the first time it is
-//! exported (`pos-c<id>`, `pos-i<id>`, `charge:pos-i<id>`, `pos-g<id>`,
-//! `pos-g<group>|pos-o<id>`), written once and never changed.
+//! `external_id`; a row made on the POS gets one when it is first saved
+//! in the menu editor or first exported, whichever comes first
+//! (`pos-c<id>`, `pos-i<id>`, `charge:pos-i<id>`, `pos-g<id>`,
+//! `pos-g<group>|pos-o<id>`, [`crate::keys`]), written once and never
+//! changed.
 //!
 //! Left out: deactivated rows and the system products (gift voucher).
 //! A product sold out now is exported with `available: false`.
@@ -24,35 +26,30 @@ use crate::errors::{ApiError, Result};
 use crate::types::{CatalogAccepted, CatalogExport};
 
 /// System rows (gift voucher) never leave the POS.
-const SYSTEM_CATEGORY_ID: i64 = 990_000;
+use crate::keys::SYSTEM_CATEGORY_ID;
 
-/// Give every exported row a key, then read the menu.
+/// Give every row a key ([`crate::keys`]), then read the menu.
 pub fn export(conn: &mut Connection) -> Result<Catalog> {
+    Ok(export_marked(conn)?.0)
+}
+
+/// [`export`], with the id of the last catalog change journalled when the
+/// menu was read (0 when none), in the same transaction: the changes up to
+/// it are in this catalog.
+pub fn export_marked(conn: &mut Connection) -> Result<(Catalog, i64)> {
     let tx = conn.transaction()?;
-    assign_keys(&tx)?;
+    crate::keys::assign_all(&tx)?;
     let catalog = read(&tx)?;
-    tx.commit()?;
-    Ok(catalog)
-}
-
-fn assign_keys(conn: &Connection) -> Result<()> {
-    conn.execute_batch(
-        "UPDATE categories SET external_id = 'pos-c' || id
-            WHERE external_id IS NULL AND active = 1;
-         UPDATE menu_items SET external_id =
-                CASE kind WHEN 'charge' THEN 'charge:pos-i' || id ELSE 'pos-i' || id END
-            WHERE external_id IS NULL AND active = 1;
-         UPDATE modifier_groups SET external_id = 'pos-g' || id
-            WHERE external_id IS NULL AND active = 1;
-         UPDATE modifiers SET external_id =
-                (SELECT g.external_id FROM modifier_groups g WHERE g.id = modifiers.group_id)
-                || '|pos-o' || id
-            WHERE external_id IS NULL AND active = 1;",
+    let mark: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(id), 0) FROM catalog_changes",
+        [],
+        |r| r.get(0),
     )?;
-    Ok(())
+    tx.commit()?;
+    Ok((catalog, mark))
 }
 
-fn names(conn: &Connection, entity: &str, id: i64) -> Result<Names> {
+pub(crate) fn names(conn: &Connection, entity: &str, id: i64) -> Result<Names> {
     let mut stmt = conn.prepare(
         "SELECT lang, value FROM translations
          WHERE entity_type = ?1 AND entity_id = ?2 AND field = 'name'",
@@ -63,7 +60,7 @@ fn names(conn: &Connection, entity: &str, id: i64) -> Result<Names> {
     Ok(rows)
 }
 
-fn vat(code: &str) -> Result<VatCode> {
+pub(crate) fn vat(code: &str) -> Result<VatCode> {
     code.parse::<VatCode>()
         .map_err(|_| ApiError::Catalog(format!("VAT label {code:?}")))
 }
@@ -176,7 +173,7 @@ pub fn read(conn: &Connection) -> Result<Catalog> {
     Ok(catalog)
 }
 
-fn groups(conn: &Connection, item_id: i64) -> Result<Vec<Group>> {
+pub(crate) fn groups(conn: &Connection, item_id: i64) -> Result<Vec<Group>> {
     let mut stmt = conn.prepare(
         "SELECT id, external_id, min_select, max_select FROM modifier_groups
          WHERE menu_item_id = ?1 AND active = 1 AND external_id IS NOT NULL

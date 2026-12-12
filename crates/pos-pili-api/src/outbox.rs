@@ -11,6 +11,9 @@
 //! with the reason); 401 stops the pass and marks the token; anything
 //! else is retried with backoff (30 s doubling, at most 30 min).
 //! `create_order` rows (the former echo of till sales) are never sent.
+//!
+//! The same worker sends the catalog changes ([`crate::catalog_sync`]),
+//! whether online orders are switched on or not.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -37,7 +40,11 @@ pub struct OutboxCtx {
     pub wake: Arc<tokio::sync::Notify>,
     /// Wakes the poller after a 409 (cancelled upstream).
     pub poll_now: Option<Arc<tokio::sync::Notify>>,
+    /// The online orders switch: the statuses and the sold-out products
+    /// go only while it is on. The catalog changes do not depend on it.
     pub enabled: pos_hubrise::switch::Switch,
+    /// `pos_sw_version` of the baseline `PUT /catalog`.
+    pub pos_sw_version: String,
 }
 
 impl std::fmt::Debug for OutboxCtx {
@@ -57,13 +64,26 @@ pub async fn run_loop(ctx: OutboxCtx, cancel: CancellationToken) {
             _ = ticker.tick() => {}
             () = ctx.wake.notified() => {}
         }
-        if !ctx.enabled.is_on() {
-            continue;
-        }
-        if let Err(e) = process_pending(&ctx).await {
+        if ctx.enabled.is_on()
+            && let Err(e) = process_pending(&ctx).await
+        {
             tracing::warn!(error = %e, "pili-api outbox pass");
         }
+        // The menu is synced whenever pili-api is configured, online
+        // orders switched on or not.
+        if let Err(e) = process_catalog(&ctx).await {
+            tracing::warn!(error = %e, "pili-api catalog sync pass");
+        }
     }
+}
+
+/// One catalog sync pass ([`crate::catalog_sync`]); nothing without a
+/// `pili_api` section.
+pub async fn process_catalog(ctx: &OutboxCtx) -> Result<crate::catalog_sync::SyncReport> {
+    let Ok(Some(client)) = (ctx.client)() else {
+        return Ok(crate::catalog_sync::SyncReport::default());
+    };
+    crate::catalog_sync::sync(&ctx.db, &client, &ctx.pos_sw_version).await
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

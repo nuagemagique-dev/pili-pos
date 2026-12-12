@@ -1,6 +1,6 @@
 //! The manual catalog export: a manager sends the POS's own menu to
-//! pili-api (`PUT /catalog`). Nothing is sent by itself and nothing
-//! comes back into the menu.
+//! pili-api (`PUT /catalog`). Nothing comes back into the menu (the
+//! automatic per-field sync of v1.1 is `pili_api_catalog_sync.rs`).
 
 #![cfg(feature = "hubrise")]
 #![expect(

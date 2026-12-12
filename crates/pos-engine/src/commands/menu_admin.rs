@@ -7,6 +7,8 @@
 //! - A save writes the row, its translations and one `menu_change_log` row (append-only: the
 //!   row before and after as JSON, who, when) in one transaction. A save that changes nothing
 //!   writes nothing.
+//! - The same transaction journals each changed field for pili-api (contract v1.1, section 5;
+//!   `pos_pili_api::changes`): the row gets its stable key on its first save.
 //! - Order lines keep a snapshot of name, price, VAT label and department when they are added,
 //!   so an edit never alters an open order or a signed event (AM art. 44). Tests prove it.
 
@@ -16,6 +18,8 @@ use pos_db::queries::menu_admin::{
     self as q, AdminCategory, AdminGroup, AdminOption, AdminProduct, ChangeRow, Names,
 };
 use serde::{Deserialize, Serialize};
+
+use pos_pili_api::keys::Entity as SyncEntity;
 
 use crate::commands::access::{self, Access};
 use crate::commands::errors;
@@ -317,12 +321,21 @@ pub fn do_menu_admin_get(state: &AppState) -> Result<MenuAdmin, String> {
 
 /// Write one entity and its log row in one transaction; a save that changes nothing writes
 /// nothing. Returns the entity's id.
+///
+/// The same transaction journals the change for pili-api, one change per changed field
+/// (`pos_pili_api::changes`, contract v1.1): the entity gets its stable key on its first save,
+/// a creation is one `_create` change. The author is the manager's name.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one write of the editor: the entity, its two snapshots, who, and how to write it"
+)]
 fn commit<T: Serialize + PartialEq>(
     db: &rusqlite::Connection,
     entity_type: &str,
+    sync: SyncEntity,
     before: Option<&T>,
     after: &T,
-    by: &str,
+    user: &pos_core::user::User,
     write: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<i64>,
     entity_id_if_unchanged: i64,
 ) -> Result<i64, String> {
@@ -330,6 +343,11 @@ fn commit<T: Serialize + PartialEq>(
         return Ok(entity_id_if_unchanged);
     }
     let tx = db.unchecked_transaction().map_err(errors::internal)?;
+    let synced_before = match before {
+        Some(_) => pos_pili_api::changes::prepare(&tx, sync, entity_id_if_unchanged)
+            .map_err(errors::internal)?,
+        None => None,
+    };
     let id = write(&tx).map_err(errors::internal)?;
     // The "after" snapshot carries the id the row got.
     let mut after_value = serde_json::to_value(after).map_err(errors::internal)?;
@@ -345,15 +363,23 @@ fn commit<T: Serialize + PartialEq>(
         id,
         before_json.as_deref(),
         &after_json,
-        by,
+        &user.insz,
     )
     .map_err(errors::internal)?;
+    let journalled = match (before, &synced_before) {
+        // An existing row the sync does not know (a system row) is never journalled.
+        (Some(_), None) => 0,
+        _ => pos_pili_api::changes::record(&tx, sync, id, synced_before.as_ref(), &user.name)
+            .map_err(errors::internal)?,
+    };
     tx.commit().map_err(errors::internal)?;
-    tracing::info!(entity_type, id, "menu entry saved");
+    tracing::info!(entity_type, id, journalled, "menu entry saved");
     Ok(id)
 }
 
 fn saved(state: &AppState, id: i64) -> Result<MenuSaved, String> {
+    // The journalled changes go out at once when pili-api is reachable.
+    state.hubrise_outbox_wake.notify_one();
     let fiscal = fiscal_language(state)?;
     let db = state.db.lock().map_err(errors::internal)?;
     release_waiting_orders(state, &db);
@@ -415,9 +441,10 @@ pub fn do_menu_save_category(
         commit(
             &db,
             q::CATEGORY,
+            SyncEntity::Category,
             before.as_ref(),
             &after,
-            &user.insz,
+            &user,
             |tx| q::write_category(tx, &after),
             input.id.unwrap_or(0),
         )?
@@ -480,9 +507,10 @@ pub fn do_menu_save_product(
         commit(
             &db,
             q::PRODUCT,
+            SyncEntity::Item,
             before.as_ref(),
             &after,
-            &user.insz,
+            &user,
             |tx| q::write_product(tx, &after),
             input.id.unwrap_or(0),
         )?
@@ -535,9 +563,10 @@ pub fn do_menu_save_modifier_group(
         commit(
             &db,
             q::GROUP,
+            SyncEntity::Group,
             before.as_ref(),
             &after,
-            &user.insz,
+            &user,
             |tx| q::write_group(tx, &after),
             input.id.unwrap_or(0),
         )?
@@ -580,9 +609,10 @@ pub fn do_menu_save_modifier(
         commit(
             &db,
             q::OPTION,
+            SyncEntity::Option,
             before.as_ref(),
             &after,
-            &user.insz,
+            &user,
             |tx| q::write_option(tx, &after),
             input.id.unwrap_or(0),
         )?

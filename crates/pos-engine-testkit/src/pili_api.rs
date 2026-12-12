@@ -93,3 +93,21 @@ pub fn inventory_due_now(app: &TestApp) {
 pub async fn drain_inventory(app: &TestApp) -> pos_pili_api::outbox::PassReport {
     drain_outbox(app).await
 }
+
+/// One catalog sync pass (the baseline if needed, then the pending
+/// changes), as the outbox worker runs it.
+pub async fn sync_catalog(app: &TestApp) -> pos_pili_api::catalog_sync::SyncReport {
+    pos_pili_api::outbox::process_catalog(&pos_engine::commands::hubrise::outbox_ctx(&app.state))
+        .await
+        .expect("catalog sync pass")
+}
+
+/// End the catalog sync's backoff now.
+pub fn catalog_sync_due_now(app: &TestApp) {
+    app.state
+        .db
+        .lock()
+        .expect("db")
+        .execute("UPDATE catalog_sync_cursor SET next_attempt_at = NULL", [])
+        .expect("catalog sync due");
+}

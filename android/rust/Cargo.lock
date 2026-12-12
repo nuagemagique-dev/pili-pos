@@ -2426,6 +2426,7 @@ dependencies = [
  "pos-hubrise-types",
  "pos-mail",
  "pos-pili-api",
+ "pos-pili-api-mock",
  "pos-print",
  "pos-printer-mock",
  "reqwest",
@@ -2636,6 +2637,7 @@ name = "pos-pili-api"
 version = "1.0.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "pos-catalog",
  "pos-core",
  "pos-db",
@@ -2649,6 +2651,22 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "pos-pili-api-mock"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "pos-catalog",
+ "pos-hubrise-mock",
+ "pos-hubrise-types",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

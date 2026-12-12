@@ -256,6 +256,36 @@ per-field changes stamped with `exported_at`, so a late export never
 overwrites a newer dashboard edit (response: `applied` / `superseded`
 counts).
 
+Precisions (POS step 2, 2026-12-12; the mock `crates/pos-pili-api-mock`
+follows them):
+
+- No catalog yet: `GET /catalog` answers 404 `{"error": "no_catalog"}`
+  (any other 404 is an older server: the POS retries later). Any 200 is
+  "pili-api has a catalog".
+- `PUT /catalog` always answers `changes_version`. `applied` and
+  `superseded` are present only when pili-api already had a catalog and
+  turned this one into changes; their absence means this catalog was the
+  first one, the baseline.
+- `_create` value: the neutral shape plus `sort_order`, `active`, and the
+  parent's key (`item_key` of a group, `group_key` of an option).
+  Category fields: `names.<lang>`, `sort_order`, `active`; group:
+  `names.<lang>`, `min`, `max` (null: no maximum), `sort_order`,
+  `active`; option: `names.<lang>`, `price_cents`, `sort_order`,
+  `active`, `allergens`. `names.<lang>: null` removes that language.
+  `allergens` is null ("no information") or `{contains, may_contain}`.
+  `vat_takeaway` is the label that applies (the eat-in one when the
+  product has no own takeaway label).
+- `changed_at` is Brussels time with its offset, to the millisecond;
+  compare instants, not strings.
+- `version` of a result is the feed version of an `applied` change, null
+  for `superseded` and `invalid`. More than 200 changes: 413
+  `too_many_changes`; a body without `changes`: 400 `invalid_request`.
+  The POS settles a whole batch as `invalid` on 400, 413 or 422, and
+  holds the queue (same `change_id`s later) on 5xx, 429 or a network
+  error.
+- The POS pushes whenever `pili_api` is configured, online orders
+  switched on or not.
+
 On the POS: every applied remote change is written in the append-only
 `menu_change_log` (`changed_by` = `pili-api:<author>`), like a manager's
 edit in the menu editor. Order lines keep their own name, price and VAT,

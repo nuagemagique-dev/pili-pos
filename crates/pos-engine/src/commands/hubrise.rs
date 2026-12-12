@@ -62,6 +62,7 @@ pub fn outbox_ctx(state: &AppState) -> pos_pili_api::outbox::OutboxCtx {
         wake: Arc::clone(&state.hubrise_outbox_wake),
         poll_now: Some(Arc::clone(&state.hubrise_poll_now)),
         enabled: state.hubrise_switch.clone(),
+        pos_sw_version: state.identity.as_str().to_string(),
     }
 }
 
@@ -171,9 +172,9 @@ pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome,
         Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
         Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
     };
-    let catalog = {
+    let (catalog, mark) = {
         let mut db = state.db.lock().map_err(errors::internal)?;
-        pos_pili_api::catalog::export(&mut db).map_err(errors::internal)?
+        pos_pili_api::catalog::export_marked(&mut db).map_err(errors::internal)?
     };
     let (categories, products) = (catalog.categories.len(), catalog.items.len());
     let sent = pos_pili_api::catalog::push(&client, catalog, state.identity.as_str()).await;
@@ -181,6 +182,10 @@ pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome,
     match sent {
         Ok(accepted) => {
             pos_pili_api::sync_state::record_export(&db, accepted.catalog_version.as_deref(), None)
+                .map_err(errors::internal)?;
+            // v1.1: the cursor of the change feed, and the baseline when this was the first
+            // catalog pili-api got.
+            pos_pili_api::catalog_sync::record_put(&db, &accepted, mark)
                 .map_err(errors::internal)?;
             // The token works again; the order pull's own error stays
             // until its next pass.

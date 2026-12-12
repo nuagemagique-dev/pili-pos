@@ -382,6 +382,16 @@ pub fn do_set_allergens(state: &AppState, input: SetAllergensInput) -> Result<bo
         ));
     }
     let tx = db.unchecked_transaction().map_err(errors::internal)?;
+    // The catalog change journal for pili-api (contract v1.1): the `allergens` field, in the
+    // same transaction. Only builds with pili-api have it.
+    #[cfg(feature = "hubrise")]
+    let sync = match entity {
+        Entity::MenuItem => pos_pili_api::keys::Entity::Item,
+        Entity::Modifier => pos_pili_api::keys::Entity::Option,
+    };
+    #[cfg(feature = "hubrise")]
+    let synced_before =
+        pos_pili_api::changes::prepare(&tx, sync, input.entity_id).map_err(errors::internal)?;
     let changed = allergens::write(
         &tx,
         entity,
@@ -391,6 +401,21 @@ pub fn do_set_allergens(state: &AppState, input: SetAllergensInput) -> Result<bo
         Some(&admin.insz),
     )
     .map_err(errors::internal)?;
+    #[cfg(feature = "hubrise")]
+    if changed && synced_before.is_some() {
+        pos_pili_api::changes::record(
+            &tx,
+            sync,
+            input.entity_id,
+            synced_before.as_ref(),
+            &admin.name,
+        )
+        .map_err(errors::internal)?;
+    }
     tx.commit().map_err(errors::internal)?;
+    #[cfg(feature = "hubrise")]
+    if changed {
+        state.hubrise_outbox_wake.notify_one();
+    }
     Ok(changed)
 }

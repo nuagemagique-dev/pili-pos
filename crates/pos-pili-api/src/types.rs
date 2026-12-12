@@ -261,6 +261,66 @@ pub struct CatalogAccepted {
     pub catalog_version: Option<String>,
     #[serde(default)]
     pub issues: Vec<CatalogIssue>,
+    /// v1.1: the cursor of the change feed after this catalog.
+    #[serde(default)]
+    pub changes_version: Option<i64>,
+    /// v1.1: present when pili-api already had a catalog and turned this
+    /// one into per-field changes (how many won, how many lost). Absent
+    /// when this `PUT` was the first catalog: the baseline.
+    #[serde(default)]
+    pub applied: Option<u64>,
+    #[serde(default)]
+    pub superseded: Option<u64>,
+}
+
+/// Answer of `GET /catalog` (v1.1). The catalog stays raw JSON here: step
+/// 3 (applying the dashboard's catalog) reads it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct CatalogSnapshot {
+    #[serde(default)]
+    pub catalog_version: Option<String>,
+    #[serde(default)]
+    pub changes_version: Option<i64>,
+    #[serde(default)]
+    pub catalog: serde_json::Value,
+}
+
+/// One change of `POST /catalog/changes` (v1.1, section 5).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CatalogChange {
+    pub change_id: String,
+    pub origin: String,
+    pub author: String,
+    pub entity: String,
+    pub key: String,
+    pub field: String,
+    pub value: serde_json::Value,
+    pub changed_at: String,
+}
+
+/// Body of `POST /catalog/changes`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogChanges {
+    pub changes: Vec<CatalogChange>,
+}
+
+/// pili-api's verdict on one change.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CatalogChangeResult {
+    pub change_id: String,
+    #[serde(default)]
+    pub version: Option<i64>,
+    /// `applied`, `superseded` or `invalid`.
+    pub outcome: String,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// Answer of `POST /catalog/changes`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CatalogChangesAnswer {
+    #[serde(default)]
+    pub results: Vec<CatalogChangeResult>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -9,17 +9,22 @@
 //!   model ([`convert`]);
 //! - sends the status changes staff make ([`outbox`]) and the sold-out
 //!   products ([`inventory`]);
-//! - exports the local catalog when staff ask for it ([`catalog`]).
+//! - exports the local catalog when staff ask for it ([`catalog`]);
+//! - journals every local menu edit per field ([`changes`], stable keys
+//!   in [`keys`]) and pushes the journal ([`catalog_sync`], v1.1).
 //!
 //! The POS is the client only, and works the same without it: the
 //! menu is local, and an order that cannot arrive is simply not there.
 //! Nothing here signs; the fiscal rules stay in `pos-engine`.
 
 pub mod catalog;
+pub mod catalog_sync;
+pub mod changes;
 pub mod client;
 pub mod convert;
 pub mod errors;
 pub mod inventory;
+pub mod keys;
 pub mod outbox;
 pub mod poller;
 pub mod sync_state;

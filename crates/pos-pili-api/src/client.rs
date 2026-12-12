@@ -95,6 +95,15 @@ impl Client {
         Self::decode(&body)
     }
 
+    pub async fn post_json<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<T> {
+        let body = self.send(self.http.post(self.url(path)).json(body)).await?;
+        Self::decode(&body)
+    }
+
     pub async fn put_json<B: Serialize, T: DeserializeOwned>(
         &self,
         path: &str,
