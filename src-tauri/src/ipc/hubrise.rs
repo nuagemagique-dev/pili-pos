@@ -58,6 +58,22 @@ pub async fn export_catalog(
     pos_engine::commands::hubrise::do_export_catalog(state.inner()).await
 }
 
+/// Sync the menu with pili-api now (the "Synchroniser le menu" button).
+#[tauri::command]
+pub async fn sync_catalog_now(
+    state: State<'_, Managed>,
+) -> Result<pos_engine::commands::menu_sync::CatalogSyncOutcome, String> {
+    pos_engine::commands::menu_sync::do_sync_catalog_now(state.inner()).await
+}
+
+/// The menu sync panel: pending changes, last sync, error, refused changes.
+#[tauri::command(async)]
+pub fn catalog_sync_status(
+    state: State<'_, Managed>,
+) -> Result<pos_engine::commands::menu_sync::CatalogSyncStatus, String> {
+    pos_engine::commands::menu_sync::do_catalog_sync_status(state.inner())
+}
+
 /// How each HubRise channel is signed (Settings).
 #[tauri::command(async)]
 pub fn hubrise_list_channels(

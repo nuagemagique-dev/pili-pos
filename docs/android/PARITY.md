@@ -109,4 +109,6 @@ list_fiscal_events excluded no Vue caller
 sign_table_order excluded no Vue caller; leave_order registers the P
 work_in excluded no Vue caller; login clocks in and end_shift clocks out since P1b; a manager clocks someone else with clock_in_employee from the employees panel (own presence stays login and end of shift, so no UI calls work_in)
 reprint_course_slip excluded no screen yet; the DUPLICATA reprint of a course slip is engine-only (DECISIONS, T4)
+catalog_sync_status pending:P5b-settings menu sync panel, docs/android/phases/CATALOG_SYNC_KOTLIN.md
+sync_catalog_now pending:P5b-settings menu sync panel, docs/android/phases/CATALOG_SYNC_KOTLIN.md
 ```

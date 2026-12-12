@@ -22,9 +22,9 @@ use crate::core::PosEngine;
 use crate::error::PosError;
 use crate::records::common::CheckoutResult;
 use crate::records::hubrise::{
-    AcceptRequest, AcceptResult, CatalogExportOutcome, Channel, HandoverRequest,
-    OnlineOrdersStatus, PatchStatusRequest, RefundRequest, SetConfirmedTimeRequest,
-    WebshopOrderSummary, count,
+    AcceptRequest, AcceptResult, CatalogExportOutcome, CatalogSyncOutcome, CatalogSyncStatus,
+    Channel, HandoverRequest, OnlineOrdersStatus, PatchStatusRequest, RefundRequest,
+    SetConfirmedTimeRequest, WebshopOrderSummary, count,
 };
 
 // The closures name the engine function at the call, which `check_command_parity.py` looks for.
@@ -100,6 +100,24 @@ impl PosEngine {
             })
             .await?;
         convert::out(&outcome)
+    }
+
+    /// Sync the menu with pili-api now (push, then the dashboard's changes); managers only.
+    pub async fn sync_catalog_now(&self) -> Result<CatalogSyncOutcome, PosError> {
+        let outcome = self
+            .spawn(|engine| async move {
+                pos_engine::commands::menu_sync::do_sync_catalog_now(&engine).await
+            })
+            .await?;
+        convert::out(&outcome)
+    }
+
+    /// The menu sync panel: pending changes, last sync, error and the refused changes.
+    pub async fn catalog_sync_status(&self) -> Result<CatalogSyncStatus, PosError> {
+        let status = self
+            .blocking(|state| pos_engine::commands::menu_sync::do_catalog_sync_status(state))
+            .await?;
+        convert::out(&status)
     }
 
     /// How each `HubRise` channel is signed.

@@ -1775,3 +1775,33 @@ async fn the_gift_voucher_commands_follow_their_roles() {
         errors::GIFT_VOUCHER_NOT_FOUND
     );
 }
+
+#[cfg(feature = "hubrise")]
+#[tokio::test]
+async fn only_a_manager_syncs_the_menu_and_any_operator_reads_its_state() {
+    use pos_engine::commands::menu_sync::{do_catalog_sync_status, do_sync_catalog_now};
+    let app = app().await;
+    app.logout();
+    assert_eq!(
+        do_sync_catalog_now(&app.state).await.unwrap_err(),
+        ERR_NOT_LOGGED_IN
+    );
+    assert_eq!(
+        do_catalog_sync_status(&app.state).unwrap_err(),
+        ERR_NOT_LOGGED_IN
+    );
+    for (insz, role) in [(SERVER, UserRole::Cashier), (APPRENTICE, UserRole::Waiter)] {
+        as_(&app, insz, role);
+        assert_eq!(
+            do_sync_catalog_now(&app.state).await.unwrap_err(),
+            ERR_FORBIDDEN
+        );
+        // Read only: any operator sees the state (no pili_api section here).
+        assert!(!do_catalog_sync_status(&app.state).unwrap().configured);
+    }
+    as_(&app, MANAGER, UserRole::Admin);
+    assert_eq!(
+        do_sync_catalog_now(&app.state).await.unwrap_err(),
+        errors::hubrise::NOT_CONFIGURED
+    );
+}

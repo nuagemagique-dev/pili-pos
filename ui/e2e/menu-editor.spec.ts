@@ -6,6 +6,7 @@ import {
   overrideIPC,
   live,
   DEFAULT_USER,
+  emitTauriEvent,
 } from './fixtures/mock-ipc'
 
 // The menu editor (V11-D17): Settings panel "Carte", the three-column editor, the on-screen
@@ -765,5 +766,68 @@ test.describe('Menu editor: kitchen course and allergens (lane 4 in the editor)'
       "Enregistrez l'entrée pour lui donner ses allergènes.",
     )
     await expect(page.getByTestId('menu-ed-allergens-declared')).toHaveCount(0)
+  })
+})
+
+test.describe('Menu editor: changes made in the dashboard (catalog sync)', () => {
+  test('a dashboard change while a form holds an edit: a notice, no reload under the user', async ({
+    page,
+  }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-product-row').first().click()
+    await page.getByTestId('menu-ed-price').click()
+    await page.locator('.numpad .key-clear').click()
+    await digits(page, '720')
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect(page.getByTestId('menu-ed-remote')).toContainText('Le menu a été modifié ailleurs')
+    // The edit stays, the menu is not read again.
+    await expect(page.getByTestId('menu-ed-price')).toHaveValue('7,20')
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(reads)
+    // "Recharger la fiche" drops the edit and shows the entry as it is now.
+    await page.getByTestId('menu-ed-remote-reload').click()
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await expect(page.getByTestId('menu-ed-price')).toHaveValue('6,50')
+    expect((await ipcCalls(page, 'menu_admin_get')).length).toBeGreaterThan(reads)
+  })
+
+  test('a dashboard change with the form untouched reloads it, with no notice', async ({
+    page,
+  }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-product-row').first().click()
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect
+      .poll(async () => (await ipcCalls(page, 'menu_admin_get')).length)
+      .toBeGreaterThan(reads)
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await expect(page.getByTestId('menu-ed-form-title')).toHaveText('Maki saumon')
+  })
+
+  test('the notice goes when another form opens', async ({ page }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-add-product').click()
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect(page.getByTestId('menu-ed-remote')).toBeVisible()
+    await page.getByTestId('menu-ed-cancel').click()
+    await page.getByTestId('menu-ed-product-row').first().click()
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+  })
+
+  test('a field changed in the dashboard meanwhile: told, and the form reloads', async ({
+    page,
+  }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-product-row').first().click()
+    await page.getByTestId('menu-ed-price').click()
+    await page.locator('.numpad .key-clear').click()
+    await digits(page, '720')
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await overrideIPC(page, 'menu_save_product', { __reject: 'menu_changed_meanwhile' })
+    await page.getByTestId('menu-ed-save').click()
+    await expect(page.getByTestId('menu-ed-error')).toContainText('modifié entre-temps')
+    expect((await ipcCalls(page, 'menu_admin_get')).length).toBeGreaterThan(reads)
+    await expect(page.getByTestId('menu-ed-price')).toHaveValue('6,50')
   })
 })

@@ -148,6 +148,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | apply_discount | discount::do_apply_discount | spawn | posEngine.applyDiscount() |
 | backup_database | report::do_backup_database | blocking | posEngine.backupDatabase() |
 | badge_tap | badges::do_badge_tap | spawn | posEngine.badgeTap() |
+| catalog_sync_status | menu_sync::do_catalog_sync_status | blocking | posEngine.catalogSyncStatus() |
 | check_fdm_status | checkout::do_check_fdm_status | spawn | posEngine.checkFdmStatus() |
 | check_kitchen_printer | print::do_check_kitchen_printer | spawn | posEngine.checkKitchenPrinter() |
 | check_mail_status | delivery::do_check_mail_status | spawn | posEngine.checkMailStatus() |
@@ -290,6 +291,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | sign_table_order | tables::do_sign_table_order | spawn | posEngine.signTableOrder() |
 | start_remote_support | support::do_start_remote_support | blocking | posEngine.startRemoteSupport() |
 | stop_remote_support | support::do_stop_remote_support | blocking | posEngine.stopRemoteSupport() |
+| sync_catalog_now | menu_sync::do_sync_catalog_now | spawn | posEngine.syncCatalogNow() |
 | transfer_table | table_transfer::do_transfer_table | spawn | posEngine.transferTable() |
 | update_order_line_quantity | order::do_update_order_line_quantity | blocking | posEngine.updateOrderLineQuantity() |
 | user_activity | session::do_user_activity | blocking | posEngine.userActivity() |
@@ -302,7 +304,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 159/159.
+Parity: 161/161.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates

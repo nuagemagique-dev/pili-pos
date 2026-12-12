@@ -6,7 +6,8 @@
 //! (`CheckoutResult`, `PaymentPart`, `TicketDeliveryRequest`, `VatCode`) come from [`super::common`].
 //!
 //! Types of the T4 table defined here: `AcceptRequest`, `AcceptResult`, `Attention`, `Backlog`, `CatalogExportOutcome`, `CatalogIssue`,
-//! `Channel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
+//! `CatalogSyncOutcome`, `CatalogSyncStatus`, `RefusedChange` (the menu sync, engine module
+//! `menu_sync`), `Channel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
 //! `PatchStatusRequest`, `PiliApiHealth`, `RefundRequest` (the webshop one), `ResolvedLine`,
 //! `SetConfirmedTimeRequest`, `Warning`, `WebshopOrderItem`, `WebshopOrderSummary` and
 //! `WebshopState`. No type outside the table is needed.
@@ -337,4 +338,59 @@ pub struct CatalogExportOutcome {
     pub products: i64,
     pub issues: Vec<CatalogIssue>,
     pub issue_count: i64,
+}
+
+// ───────────────────────────── Menu sync (contract v1.1, step 4) ─────────────────────────────
+
+/// `pos_engine::commands::menu_sync::CatalogSyncOutcome`: what one "Synchroniser le menu" pass did.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogSyncOutcome {
+    pub baseline_sent: bool,
+    pub sent: i64,
+    pub applied_remote: i64,
+    pub superseded: i64,
+    pub invalid: i64,
+    pub received: i64,
+    pub applied_local: i64,
+    pub kept_local: i64,
+    pub held: i64,
+    pub rejected: i64,
+    pub pending: i64,
+    /// `hubrise_unreachable` when the pass did not go through entirely.
+    pub error: Option<String>,
+    pub error_detail: Option<String>,
+}
+
+/// `pos_pili_api::catalog_status::RefusedChange`: one menu change that did not take.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct RefusedChange {
+    /// `pos` or `dashboard`.
+    pub origin: String,
+    pub entity: String,
+    pub key: String,
+    pub name: Option<String>,
+    pub field: String,
+    pub value: Option<String>,
+    /// `superseded` or `invalid`.
+    pub outcome: String,
+    pub reason: Option<String>,
+    pub at: Option<String>,
+}
+
+/// `pos_engine::commands::menu_sync::CatalogSyncStatus`: what the menu sync panel shows.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogSyncStatus {
+    pub configured: bool,
+    /// `none`, `pending_pull` or `done`.
+    pub baseline: String,
+    pub pending: i64,
+    pub last_sync_at: Option<String>,
+    pub error: Option<String>,
+    pub error_detail: Option<String>,
+    pub held: i64,
+    pub rejected: i64,
+    pub refused: Vec<RefusedChange>,
 }

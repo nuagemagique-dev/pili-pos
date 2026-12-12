@@ -10,8 +10,8 @@
 //!   never redefines one: it imports it with `use super::common::...`.
 //! - **orders** = order, modifiers, menu, tables, session; **checkout** = checkout, unpaid,
 //!   refund, copy, delivery, print; **reports** = report, social, financial, settings,
-//!   `fdm_monitor`; **auth** = auth, integrations, support; **hubrise** = hubrise, webshop;
-//!   **badges** = badges (staff badge reader, lane 5); **invoice** = invoice; **`menu_admin`** = the
+//!   `fdm_monitor`; **auth** = auth, integrations, support; **hubrise** = hubrise, webshop,
+//!   `menu_sync`; **badges** = badges (staff badge reader, lane 5); **invoice** = invoice; **`menu_admin`** = the
 //!   menu editor (`records/menu_admin.rs`).
 //! - The FFI name is the engine name, except `Display` (`pos_fiscal::types`), which is
 //!   `FdmMessageDisplay`. No two reachable engine types share a name (`Order`, `Category` and
@@ -206,7 +206,10 @@
 //! | `LineKind` | `pos_hubrise::webshop::LineKind` | hubrise | hubrise_list_webshop_orders |
 //! | `CatalogExportOutcome` | `pos_engine::commands::hubrise::CatalogExportOutcome` | hubrise | export_catalog |
 //! | `CatalogIssue` | `pos_pili_api::types::CatalogIssue` | hubrise | export_catalog (inside CatalogExportOutcome) |
+//! | `CatalogSyncOutcome` | `pos_engine::commands::menu_sync::CatalogSyncOutcome` | menu_sync | sync_catalog_now |
+//! | `CatalogSyncStatus` | `pos_engine::commands::menu_sync::CatalogSyncStatus` | menu_sync | catalog_sync_status |
 //! | `OnlineOrdersStatus` | `pos_engine::commands::hubrise::OnlineOrdersStatus` | hubrise | online_orders_status |
+//! | `RefusedChange` | `pos_pili_api::catalog_status::RefusedChange` | menu_sync | catalog_sync_status (inside CatalogSyncStatus) |
 //! | `PatchStatusRequest` | `pos_engine::commands::hubrise::PatchStatusRequest` | hubrise | hubrise_patch_order_status |
 //! | `PiliApiHealth` | `pos_pili_api::sync_state::Health` | hubrise | online_orders_status (inside OnlineOrdersStatus) |
 //! | `RefundRequest` | `pos_engine::commands::webshop::RefundRequest` | hubrise | webshop_refund_order |

@@ -8,7 +8,7 @@
  * left: a prepaid platform order pulled ("Actualiser les commandes"),
  * accepted and signed N; an unpaid webshop order accepted (P) and
  * cashed in at handover (N); an order rejected with a reason (nothing
- * signed); the manager exporting the menu (PUT /catalog) and marking a
+ * signed); the manager syncing the menu (PUT /catalog) and marking a
  * product sold out (PUT /inventory).
  *
  * Run by scripts/e2e_online_orders.sh (Docker, or --native), which
@@ -305,11 +305,11 @@ test('a rejected order carries its reason and is never signed', { skip }, async 
   assert.equal(await lastSign(), signedBefore, 'no FDM signature for a rejected order')
 })
 
-test('the manager exports the menu: PUT /catalog', { skip }, async () => {
+test('the manager syncs the menu: PUT /catalog', { skip }, async () => {
   const exported = (await mock('GET', '/catalog')).count
   await go('/settings')
-  await tap('[data-testid="catalog-export"]', 'Exporter le catalogue')
-  await waitFind('.toast', 'Catalogue envoyé')
+  await tap('[data-testid="menu-sync-now"]', 'Synchroniser le menu')
+  await waitFind('.toast', 'Menu synchronisé')
   const catalog = await mock('GET', '/catalog')
   // The first export is the baseline PUT; once pili-api holds a baseline the
   // export is a sync (push then pull) and sends no second PUT.

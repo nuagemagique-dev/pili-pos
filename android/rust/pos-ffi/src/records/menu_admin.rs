@@ -124,6 +124,12 @@ pub struct SaveCategoryInput {
     pub sort_order: i32,
     pub color: Option<String>,
     pub active: bool,
+    /// The entry as the form loaded it (catalog sync step 3): only the fields changed from it are
+    /// written, and a field changed meanwhile elsewhere is refused (`menu_changed_meanwhile`).
+    /// `None` (an older client): the form is written whole.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminCategory>,
 }
 
 /// `pos_engine::commands::menu_admin::SaveProductInput`.
@@ -151,6 +157,12 @@ pub struct SaveProductInput {
     pub scale_tare_grams: Option<i64>,
     pub sort_order: i32,
     pub active: bool,
+    /// The entry as the form loaded it (catalog sync step 3): only the fields changed from it are
+    /// written, and a field changed meanwhile elsewhere is refused (`menu_changed_meanwhile`).
+    /// `None` (an older client): the form is written whole.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminProduct>,
 }
 
 /// `pos_engine::commands::menu_admin::SaveModifierGroupInput`.
@@ -164,6 +176,12 @@ pub struct SaveModifierGroupInput {
     pub max_select: i32,
     pub sort_order: i32,
     pub active: bool,
+    /// The entry as the form loaded it (catalog sync step 3): only the fields changed from it are
+    /// written, and a field changed meanwhile elsewhere is refused (`menu_changed_meanwhile`).
+    /// `None` (an older client): the form is written whole.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminGroup>,
 }
 
 /// `pos_engine::commands::menu_admin::SaveModifierInput`.
@@ -176,4 +194,10 @@ pub struct SaveModifierInput {
     pub price_cents: i64,
     pub sort_order: i32,
     pub active: bool,
+    /// The entry as the form loaded it (catalog sync step 3): only the fields changed from it are
+    /// written, and a field changed meanwhile elsewhere is refused (`menu_changed_meanwhile`).
+    /// `None` (an older client): the form is written whole.
+    #[uniffi(default = None)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminOption>,
 }

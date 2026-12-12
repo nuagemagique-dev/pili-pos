@@ -148,7 +148,7 @@ async fn sync_menu_now(state: &AppState) {
 /// A pili-api failure as the code the screens translate: a setting to
 /// fix, a refused token, the server out of reach (with the detail), or
 /// a refusal of what was sent (a 4xx), or a local fault.
-fn api_error(e: pos_pili_api::ApiError) -> String {
+pub(crate) fn api_error(e: pos_pili_api::ApiError) -> String {
     use pos_pili_api::ApiError;
     match e {
         ApiError::Config(problem) => {

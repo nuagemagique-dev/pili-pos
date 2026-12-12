@@ -974,25 +974,68 @@ export function pullOnlineOrders(): Promise<number> {
   return invoke('pull_online_orders')
 }
 
-/** A part of the exported catalog pili-api could not take. */
-export interface CatalogExportIssue {
-  key: string | null
-  message: string
+/** What one "Synchroniser le menu" pass did (sync_catalog_now, managers only). */
+export interface CatalogSyncOutcome {
+  /** The whole menu went as the first catalog. */
+  baseline_sent: boolean
+  /** POS changes pili-api answered: applied, superseded or invalid. */
+  sent: number
+  applied_remote: number
+  superseded: number
+  invalid: number
+  /** Dashboard changes judged here: applied, kept local, held or rejected. */
+  received: number
+  applied_local: number
+  kept_local: number
+  held: number
+  rejected: number
+  /** POS changes still waiting to be sent. */
+  pending: number
+  /** `hubrise_unreachable` when the pass did not go through entirely. */
+  error: string | null
+  error_detail: string | null
 }
 
-/** What the manual catalog export sent and what pili-api said of it. */
-export interface CatalogExportOutcome {
-  catalog_version: string | null
-  categories: number
-  products: number
-  /** At most 50, each message cut to 200 characters. */
-  issues: CatalogExportIssue[]
-  issue_count: number
+/** One menu change that did not take, on either side. */
+export interface RefusedCatalogChange {
+  origin: 'pos' | 'dashboard'
+  entity: 'category' | 'item' | 'group' | 'option'
+  key: string
+  name: string | null
+  /** `price_cents`, `names.fr`, ..., `_create` for a whole new entry. */
+  field: string
+  /** JSON text, cut; null for a `_create`. */
+  value: string | null
+  outcome: 'superseded' | 'invalid'
+  reason: string | null
+  at: string | null
 }
 
-/** Send the menu to pili-api (managers). Never sent by itself. */
-export function exportCatalog(): Promise<CatalogExportOutcome> {
-  return invoke('export_catalog')
+/** The menu sync panel (catalog_sync_status, any logged-in user). */
+export interface CatalogSyncStatus {
+  /** The installation has a `pili_api` section: the panel is shown. */
+  configured: boolean
+  baseline: 'none' | 'pending_pull' | 'done'
+  pending: number
+  /** The last push or pull that went through (SQLite UTC). */
+  last_sync_at: string | null
+  /** `hubrise_not_connected` or `hubrise_unreachable` (with the detail). */
+  error: string | null
+  error_detail: string | null
+  held: number
+  rejected: number
+  /** The latest 20, newest first. */
+  refused: RefusedCatalogChange[]
+}
+
+/** Sync the menu with pili-api now: push, then the dashboard's changes. Managers only; works with
+ * online orders switched off. (`export_catalog` stays in the engine for older clients.) */
+export function syncCatalogNow(): Promise<CatalogSyncOutcome> {
+  return invoke('sync_catalog_now')
+}
+
+export function catalogSyncStatus(): Promise<CatalogSyncStatus> {
+  return invoke('catalog_sync_status')
 }
 
 /** How a HubRise channel is signed. */

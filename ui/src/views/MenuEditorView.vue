@@ -12,7 +12,8 @@
 // The menu is also edited in pili-api's dashboard (catalog sync): a save sends the entry as the
 // form loaded it (`base`), so only the fields changed here are written; a field changed both here
 // and in the dashboard meanwhile is refused (menu_changed_meanwhile) and the form reloads. A
-// dashboard change ("menu-changed") reloads the editor when the open form is not dirty.
+// dashboard change ("menu-changed") reloads the editor when the open form is not dirty; a dirty
+// form stays as it is under a notice "Le menu a été modifié ailleurs" with a reload button.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as ipc from '../api/ipc'
@@ -506,15 +507,32 @@ function reopen() {
     )
 }
 
+/** A dashboard change arrived while the open form held an edit: the form is left as it is and a
+ * notice offers to reload it. Any other form (or the same one reopened) clears it. */
+const remoteNotice = ref(false)
+watch(form, () => {
+  remoteNotice.value = false
+})
+
 // A change pulled from the dashboard: read the menu again, unless the open form holds an edit.
 watch(
   () => menuStore.remoteChanges,
   async () => {
-    if (dirty.value || busy.value) return
+    if (dirty.value || busy.value) {
+      remoteNotice.value = true
+      return
+    }
     await load()
     reopen()
   },
 )
+
+/** The notice's "Recharger la fiche": the edit is dropped, the form shows the entry as it is now. */
+async function reloadForm() {
+  remoteNotice.value = false
+  await load()
+  reopen()
+}
 
 async function save() {
   const f = form.value
@@ -1139,6 +1157,12 @@ const ui = reactive({ colors: PALETTE })
             </div>
           </div>
 
+          <div v-if="remoteNotice" class="remote-notice" role="status" data-testid="menu-ed-remote">
+            <span>{{ t('menu_ed_remote_notice') }}</span>
+            <button class="btn btn-reload" data-testid="menu-ed-remote-reload" @click="reloadForm">
+              {{ t('menu_ed_remote_reload') }}
+            </button>
+          </div>
           <p v-if="error" class="error" role="alert" data-testid="menu-ed-error">{{ error }}</p>
           <div class="actions">
             <button class="btn btn-cancel" data-testid="menu-ed-cancel" @click="cancel">
@@ -1528,6 +1552,28 @@ const ui = reactive({ colors: PALETTE })
   opacity: 0.85;
 }
 
+.remote-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-warning) 18%, transparent);
+  font-size: var(--font-size-md);
+}
+.remote-notice span {
+  flex: 1;
+  text-wrap: pretty;
+}
+.remote-notice .btn-reload {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-bold);
+}
 .error {
   color: var(--accent-danger);
   font-size: var(--font-size-md);

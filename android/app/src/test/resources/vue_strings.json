@@ -4518,6 +4518,18 @@
       "zh": "商品",
       "area": "settings"
     },
+    "menu_ed_remote_notice": {
+      "fr": "Le menu a été modifié ailleurs. Votre fiche n’est pas rechargée : enregistrez, ou rechargez pour voir la nouvelle version.",
+      "en": "The menu was changed elsewhere. Your form is not reloaded: save it, or reload to see the new version.",
+      "zh": "菜单已在其他地方被修改。当前表单没有自动刷新：可以直接保存，或重新加载查看最新内容。",
+      "area": "settings"
+    },
+    "menu_ed_remote_reload": {
+      "fr": "Recharger la fiche",
+      "en": "Reload the form",
+      "zh": "重新加载",
+      "area": "settings"
+    },
     "menu_ed_required": {
       "fr": "obligatoire",
       "en": "required",
@@ -4648,6 +4660,240 @@
       "fr": "Carte",
       "en": "Menu",
       "zh": "菜单",
+      "area": "settings"
+    },
+    "menu_sync_action": {
+      "fr": "Synchroniser le menu",
+      "en": "Sync the menu",
+      "zh": "立即同步菜单",
+      "area": "settings"
+    },
+    "menu_sync_done": {
+      "fr": "Menu synchronisé : {sent} envoyée(s), {received} reçue(s)",
+      "en": "Menu synced: {sent} sent, {received} received",
+      "zh": "菜单已同步：发送 {sent} 项，接收 {received} 项",
+      "area": "settings"
+    },
+    "menu_sync_done_refused": {
+      "fr": "Menu synchronisé, mais {count} modification(s) non prise(s) : voir la liste",
+      "en": "Menu synced, but {count} change(s) did not take: see the list",
+      "zh": "菜单已同步，但有 {count} 项修改未生效：请查看列表",
+      "area": "settings"
+    },
+    "menu_sync_entity_category": {
+      "fr": "Catégorie",
+      "en": "Category",
+      "zh": "分类",
+      "area": "settings"
+    },
+    "menu_sync_entity_group": {
+      "fr": "Groupe d'options",
+      "en": "Option group",
+      "zh": "选项组",
+      "area": "settings"
+    },
+    "menu_sync_entity_item": {
+      "fr": "Produit",
+      "en": "Product",
+      "zh": "商品",
+      "area": "settings"
+    },
+    "menu_sync_entity_option": {
+      "fr": "Option",
+      "en": "Option",
+      "zh": "选项",
+      "area": "settings"
+    },
+    "menu_sync_field_active": {
+      "fr": "visibilité",
+      "en": "visibility",
+      "zh": "显示",
+      "area": "settings"
+    },
+    "menu_sync_field_allergens": {
+      "fr": "allergènes",
+      "en": "allergens",
+      "zh": "过敏原",
+      "area": "settings"
+    },
+    "menu_sync_field_category_key": {
+      "fr": "catégorie",
+      "en": "category",
+      "zh": "分类",
+      "area": "settings"
+    },
+    "menu_sync_field_code": {
+      "fr": "code",
+      "en": "code",
+      "zh": "编号",
+      "area": "settings"
+    },
+    "menu_sync_field_create": {
+      "fr": "nouvel élément",
+      "en": "new entry",
+      "zh": "新建项目",
+      "area": "settings"
+    },
+    "menu_sync_field_kitchen": {
+      "fr": "bon de cuisine",
+      "en": "kitchen slip",
+      "zh": "厨房单",
+      "area": "settings"
+    },
+    "menu_sync_field_max": {
+      "fr": "maximum",
+      "en": "maximum",
+      "zh": "最多",
+      "area": "settings"
+    },
+    "menu_sync_field_min": {
+      "fr": "minimum",
+      "en": "minimum",
+      "zh": "最少",
+      "area": "settings"
+    },
+    "menu_sync_field_names": {
+      "fr": "nom ({lang})",
+      "en": "name ({lang})",
+      "zh": "名称（{lang}）",
+      "area": "settings"
+    },
+    "menu_sync_field_on_pos": {
+      "fr": "à la caisse",
+      "en": "on the till",
+      "zh": "收银机上显示",
+      "area": "settings"
+    },
+    "menu_sync_field_open_price": {
+      "fr": "prix libre",
+      "en": "open price",
+      "zh": "自定价格",
+      "area": "settings"
+    },
+    "menu_sync_field_price_cents": {
+      "fr": "prix",
+      "en": "price",
+      "zh": "价格",
+      "area": "settings"
+    },
+    "menu_sync_field_sold_by_weight": {
+      "fr": "vente au poids",
+      "en": "sold by weight",
+      "zh": "按重量销售",
+      "area": "settings"
+    },
+    "menu_sync_field_sort_order": {
+      "fr": "position",
+      "en": "position",
+      "zh": "位置",
+      "area": "settings"
+    },
+    "menu_sync_field_vat_eat_in": {
+      "fr": "TVA sur place",
+      "en": "VAT dine-in",
+      "zh": "堂食税率",
+      "area": "settings"
+    },
+    "menu_sync_field_vat_takeaway": {
+      "fr": "TVA à emporter",
+      "en": "VAT takeaway",
+      "zh": "外带税率",
+      "area": "settings"
+    },
+    "menu_sync_from_dashboard": {
+      "fr": "Tableau de bord",
+      "en": "Dashboard",
+      "zh": "后台",
+      "area": "settings"
+    },
+    "menu_sync_from_pos": {
+      "fr": "Caisse",
+      "en": "Till",
+      "zh": "收银机",
+      "area": "settings"
+    },
+    "menu_sync_held": {
+      "fr": "{count} modification(s) du tableau de bord attendent un élément parent",
+      "en": "{count} dashboard change(s) wait for a parent entry",
+      "zh": "{count} 项后台修改正在等待其上级项目",
+      "area": "settings"
+    },
+    "menu_sync_help": {
+      "fr": "Le menu se modifie ici et dans le tableau de bord Pili. Chaque côté reçoit les changements de l’autre toutes les 30 secondes, même sans commandes en ligne.",
+      "en": "The menu is edited here and in the Pili dashboard. Each side gets the other’s changes every 30 seconds, even without online orders.",
+      "zh": "菜单可以在收银机上修改，也可以在 Pili 后台修改。双方每 30 秒自动同步一次，即使没有开启线上订单也一样。",
+      "area": "settings"
+    },
+    "menu_sync_invalid": {
+      "fr": "Refusée",
+      "en": "Refused",
+      "zh": "被拒绝",
+      "area": "settings"
+    },
+    "menu_sync_last": {
+      "fr": "Dernière synchronisation",
+      "en": "Last sync",
+      "zh": "上次同步",
+      "area": "settings"
+    },
+    "menu_sync_never": {
+      "fr": "Jamais",
+      "en": "Never",
+      "zh": "从未",
+      "area": "settings"
+    },
+    "menu_sync_refused_title": {
+      "fr": "Modifications non prises",
+      "en": "Changes that did not take",
+      "zh": "未生效的修改",
+      "area": "settings"
+    },
+    "menu_sync_running": {
+      "fr": "Synchronisation…",
+      "en": "Syncing…",
+      "zh": "正在同步…",
+      "area": "settings"
+    },
+    "menu_sync_state_auth": {
+      "fr": "Liaison refusée par le serveur Pili",
+      "en": "Link refused by the Pili server",
+      "zh": "Pili 服务器拒绝连接",
+      "area": "settings"
+    },
+    "menu_sync_state_first": {
+      "fr": "Première synchronisation pas encore faite",
+      "en": "First sync not done yet",
+      "zh": "尚未完成首次同步",
+      "area": "settings"
+    },
+    "menu_sync_state_offline": {
+      "fr": "Hors ligne : les modifications partiront au retour de la connexion",
+      "en": "Offline: the changes will go out when the connection is back",
+      "zh": "离线：网络恢复后，修改会自动发送",
+      "area": "settings"
+    },
+    "menu_sync_state_ok": {
+      "fr": "Menu à jour",
+      "en": "Menu up to date",
+      "zh": "菜单已是最新",
+      "area": "settings"
+    },
+    "menu_sync_state_pending": {
+      "fr": "{count} modification(s) en attente d’envoi",
+      "en": "{count} change(s) waiting to be sent",
+      "zh": "{count} 项修改等待发送",
+      "area": "settings"
+    },
+    "menu_sync_superseded": {
+      "fr": "Une modification plus récente a gagné",
+      "en": "A newer change won",
+      "zh": "已被更新的修改取代",
+      "area": "settings"
+    },
+    "menu_sync_title": {
+      "fr": "Synchronisation du menu",
+      "en": "Menu sync",
+      "zh": "菜单同步",
       "area": "settings"
     },
     "method_card": {

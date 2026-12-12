@@ -303,7 +303,7 @@ async function onlineOrdersSettings(page: Page, overrides: Record<string, unknow
   await loginAndGoto(page, '/settings')
 }
 
-test.describe('Settings - online orders, catalog export and channels', () => {
+test.describe('Settings - online orders and channels', () => {
   test('the link shows OK with its last pull, and "Actualiser" pulls now', async ({ page }) => {
     await onlineOrdersSettings(page, { pull_online_orders: () => 2 })
     await expect(page.getByTestId('online-orders-link')).toContainText('Liaison OK')
@@ -313,44 +313,10 @@ test.describe('Settings - online orders, catalog export and channels', () => {
     await expect(page.getByText('2 commande(s) reçue(s)').first()).toBeVisible()
   })
 
-  test('a manager exports the catalog by hand, never by itself', async ({ page }) => {
-    await onlineOrdersSettings(page, {
-      export_catalog: () => ({
-        catalog_version: 'v1',
-        categories: 3,
-        products: 12,
-        issues: [],
-        issue_count: 0,
-      }),
-    })
-    expect(await ipcCalls(page, 'export_catalog')).toHaveLength(0)
-    await expect(page.getByTestId('catalog-exported-at')).toHaveText('Jamais')
-    await page.getByTestId('catalog-export').click()
-    expect(await ipcCalls(page, 'export_catalog')).toHaveLength(1)
-    await expect(
-      page.getByText('Catalogue envoyé : 12 produit(s), 3 catégorie(s)').first(),
-    ).toBeVisible()
-    // The status is read again after the export.
-    await expect
-      .poll(async () => (await ipcCalls(page, 'online_orders_status')).length)
-      .toBeGreaterThan(1)
-  })
-
-  test('the issues of an export are listed', async ({ page }) => {
-    await onlineOrdersSettings(page, {
-      export_catalog: () => ({
-        catalog_version: 'v2',
-        categories: 1,
-        products: 2,
-        issues: [{ key: 'pos-i7', message: 'no price' }],
-        issue_count: 1,
-      }),
-    })
-    await page.getByTestId('catalog-export').click()
-    const issues = page.getByTestId('catalog-export-issues')
-    await expect(issues).toContainText('1 point(s) refusé(s)')
-    await expect(issues).toContainText('no price')
-    await expect(issues).toContainText('pos-i7')
+  test('the catalog export button is gone: the menu has its own sync panel', async ({ page }) => {
+    await onlineOrdersSettings(page, {})
+    await expect(page.getByTestId('online-orders-panel')).toBeVisible()
+    await expect(page.getByTestId('catalog-export')).toHaveCount(0)
   })
 
   test('a channel is added as a platform and its kind changes its payment', async ({ page }) => {

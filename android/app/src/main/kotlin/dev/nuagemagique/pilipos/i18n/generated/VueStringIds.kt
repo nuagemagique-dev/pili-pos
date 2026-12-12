@@ -6,7 +6,7 @@ import dev.nuagemagique.pilipos.R
 /** Vue message key to Android string resource id, in the order of the Vue dictionary. */
 internal object VueStringIds {
     private val ids: Map<String, Int> by lazy {
-        buildMap { part0(); part1(); part2(); part3(); part4() }
+        buildMap { part0(); part1(); part2(); part3(); part4(); part5() }
     }
 
     /** Every Vue key, in dictionary order. */
@@ -1123,6 +1123,47 @@ internal object VueStringIds {
         this["gv_settings_max"] = R.string.gv_settings_max
         this["gv_settings_save"] = R.string.gv_settings_save
         this["gv_settings_saved"] = R.string.gv_settings_saved
+        this["menu_sync_title"] = R.string.menu_sync_title
+        this["menu_sync_help"] = R.string.menu_sync_help
+        this["menu_sync_state_ok"] = R.string.menu_sync_state_ok
+        this["menu_sync_state_pending"] = R.string.menu_sync_state_pending
+        this["menu_sync_state_offline"] = R.string.menu_sync_state_offline
+        this["menu_sync_state_auth"] = R.string.menu_sync_state_auth
+        this["menu_sync_state_first"] = R.string.menu_sync_state_first
+        this["menu_sync_last"] = R.string.menu_sync_last
+        this["menu_sync_never"] = R.string.menu_sync_never
+        this["menu_sync_action"] = R.string.menu_sync_action
+        this["menu_sync_running"] = R.string.menu_sync_running
+        this["menu_sync_done"] = R.string.menu_sync_done
+        this["menu_sync_done_refused"] = R.string.menu_sync_done_refused
+        this["menu_sync_held"] = R.string.menu_sync_held
+        this["menu_sync_refused_title"] = R.string.menu_sync_refused_title
+        this["menu_sync_from_pos"] = R.string.menu_sync_from_pos
+        this["menu_sync_from_dashboard"] = R.string.menu_sync_from_dashboard
+        this["menu_sync_superseded"] = R.string.menu_sync_superseded
+        this["menu_sync_invalid"] = R.string.menu_sync_invalid
+        this["menu_sync_entity_category"] = R.string.menu_sync_entity_category
+        this["menu_sync_entity_item"] = R.string.menu_sync_entity_item
+        this["menu_sync_entity_group"] = R.string.menu_sync_entity_group
+        this["menu_sync_entity_option"] = R.string.menu_sync_entity_option
+        this["menu_sync_field_create"] = R.string.menu_sync_field_create
+        this["menu_sync_field_names"] = R.string.menu_sync_field_names
+        this["menu_sync_field_price_cents"] = R.string.menu_sync_field_price_cents
+        this["menu_sync_field_vat_eat_in"] = R.string.menu_sync_field_vat_eat_in
+        this["menu_sync_field_vat_takeaway"] = R.string.menu_sync_field_vat_takeaway
+        this["menu_sync_field_category_key"] = R.string.menu_sync_field_category_key
+        this["menu_sync_field_sort_order"] = R.string.menu_sync_field_sort_order
+        this["menu_sync_field_active"] = R.string.menu_sync_field_active
+        this["menu_sync_field_on_pos"] = R.string.menu_sync_field_on_pos
+        this["menu_sync_field_code"] = R.string.menu_sync_field_code
+        this["menu_sync_field_allergens"] = R.string.menu_sync_field_allergens
+        this["menu_sync_field_kitchen"] = R.string.menu_sync_field_kitchen
+        this["menu_sync_field_open_price"] = R.string.menu_sync_field_open_price
+        this["menu_sync_field_sold_by_weight"] = R.string.menu_sync_field_sold_by_weight
+        this["menu_sync_field_min"] = R.string.menu_sync_field_min
+        this["menu_sync_field_max"] = R.string.menu_sync_field_max
+        this["menu_ed_remote_notice"] = R.string.menu_ed_remote_notice
+        this["menu_ed_remote_reload"] = R.string.menu_ed_remote_reload
         this["integrations_title"] = R.string.integrations_title
         this["integrations_hubrise_text"] = R.string.integrations_hubrise_text
         this["integrations_on"] = R.string.integrations_on
@@ -1237,6 +1278,9 @@ internal object VueStringIds {
         this["hubrise_channel_platform"] = R.string.hubrise_channel_platform
         this["hubrise_channel_webshop"] = R.string.hubrise_channel_webshop
         this["hubrise_channel_charges_include"] = R.string.hubrise_channel_charges_include
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["hubrise_channel_charges_exclude"] = R.string.hubrise_channel_charges_exclude
         this["hubrise_channel_add"] = R.string.hubrise_channel_add
         this["hubrise_channel_name"] = R.string.hubrise_channel_name

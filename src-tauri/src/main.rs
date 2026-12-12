@@ -346,6 +346,8 @@ fn main() {
         ipc::hubrise::online_orders_status,
         ipc::hubrise::pull_online_orders,
         ipc::hubrise::export_catalog,
+        ipc::hubrise::sync_catalog_now,
+        ipc::hubrise::catalog_sync_status,
         ipc::hubrise::hubrise_list_channels,
         ipc::hubrise::hubrise_set_channel,
         ipc::menu_admin::menu_admin_get,

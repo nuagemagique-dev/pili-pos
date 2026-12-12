@@ -2,11 +2,11 @@
 // Online orders panel for Settings, shown while the integration is
 // switched on (stores/integrations.ts). The orders come through
 // pili-api (pos.json section `pili_api`, set up by the installer): the
-// POS never talks to HubRise itself. The menu stays the POS's own; a
-// manager sends it to pili-api with "Exporter le catalogue".
+// POS never talks to HubRise itself. The menu sync with the dashboard has its own panel
+// (CatalogSyncPanel.vue), shown with online orders switched on or off.
 import { computed, onMounted, ref } from 'vue'
 import * as ipc from '../api/ipc'
-import type { CatalogExportOutcome, HubriseChannel, OnlineOrdersStatus } from '../api/ipc'
+import type { HubriseChannel, OnlineOrdersStatus } from '../api/ipc'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import { formatDayTime, formatTimestamp } from '../utils/datetime'
@@ -24,8 +24,6 @@ const toast = useToastStore()
 const status = ref<OnlineOrdersStatus | null>(null)
 const error = ref<string | null>(null)
 const pulling = ref(false)
-const exporting = ref(false)
-const lastExport = ref<CatalogExportOutcome | null>(null)
 const channels = ref<HubriseChannel[]>([])
 const newChannel = ref('')
 
@@ -46,11 +44,6 @@ const linkState = computed(() => {
 
 const lastPull = computed(() => {
   const at = status.value?.sync.last_ok_at
-  return at ? formatTimestamp(at, formatDayTime) : t('online_orders_never')
-})
-
-const lastExportAt = computed(() => {
-  const at = status.value?.sync.catalog_exported_at
   return at ? formatTimestamp(at, formatDayTime) : t('online_orders_never')
 })
 
@@ -75,25 +68,6 @@ async function pullNow() {
     error.value = describeError(e)
   } finally {
     pulling.value = false
-    await loadStatus()
-  }
-}
-
-async function exportCatalog() {
-  exporting.value = true
-  error.value = null
-  lastExport.value = null
-  try {
-    const outcome = await ipc.exportCatalog()
-    lastExport.value = outcome
-    toast.show(
-      t('catalog_export_done', { products: outcome.products, categories: outcome.categories }),
-      outcome.issue_count > 0 ? 'error' : 'success',
-    )
-  } catch (e) {
-    error.value = describeError(e)
-  } finally {
-    exporting.value = false
     await loadStatus()
   }
 }
@@ -199,44 +173,6 @@ onMounted(loadStatus)
       >
         {{ t('online_orders_pull') }}
       </button>
-
-      <!-- Catalog: sent by hand only, the menu stays the POS's own -->
-      <template v-if="auth.isManager">
-        <div class="section-label">{{ t('catalog_export_title') }}</div>
-        <p class="hubrise-help">{{ t('catalog_export_help') }}</p>
-        <div class="info-row">
-          <span>{{ t('catalog_export_last') }}</span
-          ><span class="info-value" data-testid="catalog-exported-at">{{ lastExportAt }}</span>
-        </div>
-        <p
-          v-if="status.sync.catalog_export_error"
-          class="banner banner-err"
-          data-testid="catalog-export-error"
-        >
-          {{ t('catalog_export_failed') }}
-          <span class="mono"> · {{ status.sync.catalog_export_error }}</span>
-        </p>
-        <div
-          v-if="lastExport && lastExport.issue_count > 0"
-          class="banner"
-          data-testid="catalog-export-issues"
-        >
-          {{ t('catalog_export_issues', { count: lastExport.issue_count }) }}
-          <ul class="issues">
-            <li v-for="(issue, i) in lastExport.issues" :key="i">
-              {{ issue.message }}<span v-if="issue.key" class="mono"> · {{ issue.key }}</span>
-            </li>
-          </ul>
-        </div>
-        <button
-          class="action-btn"
-          :disabled="exporting"
-          data-testid="catalog-export"
-          @click="exportCatalog"
-        >
-          {{ t('catalog_export_action') }}
-        </button>
-      </template>
 
       <!-- Channels: how each one is signed -->
       <template v-if="auth.isManager">
@@ -423,10 +359,6 @@ onMounted(loadStatus)
 }
 .banner-err {
   background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
-}
-.issues {
-  margin: 6px 0 0;
-  padding-left: 18px;
 }
 .channels {
   list-style: none;
