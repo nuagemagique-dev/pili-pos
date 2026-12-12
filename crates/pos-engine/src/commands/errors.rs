@@ -736,6 +736,17 @@ pub mod hubrise {
     /// pili-api answered and refused what the POS sent (a 4xx other
     /// than 401): the detail says why.
     pub const REFUSED: &str = "hubrise_refused";
+    /// The menu sync: pili-api refused the menu changes sent (a 4xx other
+    /// than 401, 413 and 429; `detail`). They wait for a fix, the menu
+    /// stays usable.
+    pub const CATALOG_SYNC_REFUSED: &str = "catalog_sync_refused";
+    /// The menu sync is held for a while: pili-api asked to wait (429), the
+    /// batch was too large for it (413), or it settled none of the changes
+    /// (`detail`). Retried by itself.
+    pub const CATALOG_SYNC_HELD: &str = "catalog_sync_held";
+    /// The menu sync failed otherwise: a server error, an answer or a menu
+    /// of pili-api that could not be read, a local fault (`detail`).
+    pub const CATALOG_SYNC_FAILED: &str = "catalog_sync_failed";
 
     pub const ALL: &[&str] = &[
         NOT_CONNECTED,
@@ -758,6 +769,9 @@ pub mod hubrise {
         NOT_CONFIGURED,
         UNREACHABLE,
         REFUSED,
+        CATALOG_SYNC_REFUSED,
+        CATALOG_SYNC_HELD,
+        CATALOG_SYNC_FAILED,
     ];
 }
 

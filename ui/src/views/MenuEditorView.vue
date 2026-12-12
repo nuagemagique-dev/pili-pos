@@ -65,6 +65,10 @@ const allergenDraft = ref<AllergenDraft>({ declared: false, contains: [], may_co
 const formBase = ref<string | null>(null)
 const allergenBase = ref<AllergenDraft>({ declared: false, contains: [], may_contain: [] })
 const courseBase = ref(0)
+/** A dashboard change arrived while the open form held an edit (or a save ran): the menu is not
+ * read under the user. The flag stays until the menu is read again (any `load()`): when the form
+ * closes or another one opens, the editor reads it then. */
+const remotePending = ref(false)
 
 const VAT_CODES = ['A', 'B', 'C', 'D', 'X'] as const
 const PALETTE = ['#E94560', '#FFB020', '#22C55E', '#00D4FF', '#9B59B6', '#D7FF3A', '#F2F4F2']
@@ -94,6 +98,7 @@ function langLabel(lang: string): string {
 async function load() {
   try {
     menu.value = await ipc.menuAdminGet()
+    remotePending.value = false
     if (
       selectedCategory.value === null ||
       !menu.value.categories.some((c) => c.id === selectedCategory.value)
@@ -507,11 +512,17 @@ function reopen() {
     )
 }
 
-/** A dashboard change arrived while the open form held an edit: the form is left as it is and a
- * notice offers to reload it. Any other form (or the same one reopened) clears it. */
-const remoteNotice = ref(false)
-watch(form, () => {
-  remoteNotice.value = false
+/** The notice shows while a dashboard change waits ([remotePending]) and the form holds an edit. */
+const remoteNotice = computed(() => remotePending.value && dirty.value)
+/** A new entry has nothing to reload: its notice says when the menu will be read. */
+const remoteNoticeNew = computed(() => form.value !== null && form.value.data.id === null)
+
+// The form closed or another one opened while a dashboard change waits: read the menu now, and
+// show the newly opened entry as the menu holds it (unless it is a new one).
+watch(form, async (now, before) => {
+  if (!remotePending.value || now === before) return
+  await load()
+  if (!dirty.value) reopen()
 })
 
 // A change pulled from the dashboard: read the menu again, unless the open form holds an edit.
@@ -519,7 +530,7 @@ watch(
   () => menuStore.remoteChanges,
   async () => {
     if (dirty.value || busy.value) {
-      remoteNotice.value = true
+      remotePending.value = true
       return
     }
     await load()
@@ -529,7 +540,6 @@ watch(
 
 /** The notice's "Recharger la fiche": the edit is dropped, the form shows the entry as it is now. */
 async function reloadForm() {
-  remoteNotice.value = false
   await load()
   reopen()
 }
@@ -1158,8 +1168,15 @@ const ui = reactive({ colors: PALETTE })
           </div>
 
           <div v-if="remoteNotice" class="remote-notice" role="status" data-testid="menu-ed-remote">
-            <span>{{ t('menu_ed_remote_notice') }}</span>
-            <button class="btn btn-reload" data-testid="menu-ed-remote-reload" @click="reloadForm">
+            <span>{{
+              remoteNoticeNew ? t('menu_ed_remote_notice_new') : t('menu_ed_remote_notice')
+            }}</span>
+            <button
+              v-if="!remoteNoticeNew"
+              class="btn btn-reload"
+              data-testid="menu-ed-remote-reload"
+              @click="reloadForm"
+            >
               {{ t('menu_ed_remote_reload') }}
             </button>
           </div>

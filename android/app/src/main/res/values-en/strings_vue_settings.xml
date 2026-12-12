@@ -246,6 +246,8 @@
     <string name="menu_sync_state_ok">Menu up to date</string>
     <string name="menu_sync_state_pending">{count} change(s) waiting to be sent</string>
     <string name="menu_sync_state_offline">Offline: the changes will go out when the connection is back</string>
+    <string name="menu_sync_state_held">Sync paused: it will resume by itself</string>
+    <string name="menu_sync_state_error">Sync failing: see the detail below</string>
     <string name="menu_sync_state_auth">Link refused by the Pili server</string>
     <string name="menu_sync_state_first">First sync not done yet</string>
     <string name="menu_sync_last">Last sync</string>
@@ -255,6 +257,14 @@
     <string name="menu_sync_done">Menu synced: {sent} sent, {received} received</string>
     <string name="menu_sync_done_refused">Menu synced, but {count} change(s) did not take: see the list</string>
     <string name="menu_sync_held">{count} dashboard change(s) wait for a parent entry</string>
+    <string name="menu_sync_rejected">{count} dashboard change(s) refused by the till</string>
+    <string name="menu_sync_loading">Reading the sync state…</string>
+    <string name="menu_sync_load_failed">The sync state could not be read.</string>
+    <string name="menu_sync_retry">Try again</string>
+    <string name="menu_sync_first_done">First sync done</string>
+    <string name="menu_sync_unreachable">The Pili server does not answer: the menu changes will go out when the connection is back. Detail: {detail}</string>
+    <string name="menu_sync_yes">Yes</string>
+    <string name="menu_sync_no">No</string>
     <string name="menu_sync_refused_title">Changes that did not take</string>
     <string name="menu_sync_from_pos">Till</string>
     <string name="menu_sync_from_dashboard">Dashboard</string>
@@ -282,4 +292,5 @@
     <string name="menu_sync_field_max">maximum</string>
     <string name="menu_ed_remote_notice">The menu was changed elsewhere. Your form is not reloaded: save it, or reload to see the new version.</string>
     <string name="menu_ed_remote_reload">Reload the form</string>
+    <string name="menu_ed_remote_notice_new">The menu was changed elsewhere. It will be read again when you close or save this new entry.</string>
 </resources>

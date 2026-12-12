@@ -33,8 +33,12 @@ pub struct CatalogSyncHealth {
     pub last_pull_at: Option<String>,
     /// The push is held (backoff) after a failure: its detail.
     pub push_error: Option<String>,
+    /// The kind of `push_error` ([`crate::catalog_sync::ErrorKind`]).
+    pub push_error_code: Option<String>,
     /// The last read of the dashboard's changes failed: its detail.
     pub pull_error: Option<String>,
+    /// The kind of `pull_error`.
+    pub pull_error_code: Option<String>,
     /// Pulled changes waiting for their parent.
     pub held: i64,
     /// Pulled changes the POS refused.
@@ -97,7 +101,13 @@ pub fn health(conn: &Connection, lang: &str) -> Result<CatalogSyncHealth> {
         } else {
             None
         },
+        push_error_code: if state.failures > 0 {
+            state.last_error_code
+        } else {
+            None
+        },
         pull_error: pull.pull_error,
+        pull_error_code: pull.pull_error_code,
         held: pull.held,
         rejected: pull.rejected,
         refused: refused(conn, lang, REFUSED_MAX)?,

@@ -1848,6 +1848,24 @@
       "zh": "此附加项随碗一起：如需修改，请删除该碗。",
       "area": "errors"
     },
+    "err_catalog_sync_failed": {
+      "fr": "La synchronisation du menu a échoué : la carte de la caisse reste utilisable, réessayez plus tard. Détail : {detail}",
+      "en": "The menu sync failed: the till’s menu stays usable, try again later. Detail: {detail}",
+      "zh": "菜单同步失败：收银机菜单照常可用，请稍后重试。详情：{detail}",
+      "area": "errors"
+    },
+    "err_catalog_sync_held": {
+      "fr": "Synchronisation du menu en pause : le serveur Pili demande d’attendre, elle reprendra d’elle-même. Détail : {detail}",
+      "en": "Menu sync paused: the Pili server asks to wait, it will resume by itself. Detail: {detail}",
+      "zh": "菜单同步已暂停：Pili 服务器要求稍候，稍后会自动继续。详情：{detail}",
+      "area": "errors"
+    },
+    "err_catalog_sync_refused": {
+      "fr": "Le serveur Pili a refusé les modifications du menu : elles attendent une correction, la carte de la caisse reste utilisable. Détail : {detail}",
+      "en": "The Pili server refused the menu changes: they wait for a fix, the till’s menu stays usable. Detail: {detail}",
+      "zh": "Pili 服务器拒绝了菜单修改：需要修正后再发送，收银机菜单照常可用。详情：{detail}",
+      "area": "errors"
+    },
     "err_concurrent_operation": {
       "fr": "Une autre opération était en cours : rien n'a été enregistré, réessayez.",
       "en": "Another operation was in progress: nothing was recorded, try again.",
@@ -4524,6 +4542,12 @@
       "zh": "菜单已在其他地方被修改。当前表单没有自动刷新：可以直接保存，或重新加载查看最新内容。",
       "area": "settings"
     },
+    "menu_ed_remote_notice_new": {
+      "fr": "Le menu a été modifié ailleurs. Il sera relu quand vous fermerez ou enregistrerez cette nouvelle fiche.",
+      "en": "The menu was changed elsewhere. It will be read again when you close or save this new entry.",
+      "zh": "菜单已在其他地方被修改。关闭或保存此新项目后会重新读取菜单。",
+      "area": "settings"
+    },
     "menu_ed_remote_reload": {
       "fr": "Recharger la fiche",
       "en": "Reload the form",
@@ -4800,6 +4824,12 @@
       "zh": "外带税率",
       "area": "settings"
     },
+    "menu_sync_first_done": {
+      "fr": "Première synchronisation faite",
+      "en": "First sync done",
+      "zh": "首次同步已完成",
+      "area": "settings"
+    },
     "menu_sync_from_dashboard": {
       "fr": "Tableau de bord",
       "en": "Dashboard",
@@ -4815,7 +4845,7 @@
     "menu_sync_held": {
       "fr": "{count} modification(s) du tableau de bord attendent un élément parent",
       "en": "{count} dashboard change(s) wait for a parent entry",
-      "zh": "{count} 项后台修改正在等待其上级项目",
+      "zh": "{count} 项后台修改：所属分类或商品尚未同步",
       "area": "settings"
     },
     "menu_sync_help": {
@@ -4836,16 +4866,46 @@
       "zh": "上次同步",
       "area": "settings"
     },
+    "menu_sync_load_failed": {
+      "fr": "L’état de la synchronisation n’a pas pu être lu.",
+      "en": "The sync state could not be read.",
+      "zh": "无法读取同步状态。",
+      "area": "settings"
+    },
+    "menu_sync_loading": {
+      "fr": "Lecture de l’état de la synchronisation…",
+      "en": "Reading the sync state…",
+      "zh": "正在读取同步状态…",
+      "area": "settings"
+    },
     "menu_sync_never": {
       "fr": "Jamais",
       "en": "Never",
       "zh": "从未",
       "area": "settings"
     },
+    "menu_sync_no": {
+      "fr": "Non",
+      "en": "No",
+      "zh": "否",
+      "area": "settings"
+    },
     "menu_sync_refused_title": {
       "fr": "Modifications non prises",
       "en": "Changes that did not take",
       "zh": "未生效的修改",
+      "area": "settings"
+    },
+    "menu_sync_rejected": {
+      "fr": "{count} modification(s) du tableau de bord refusée(s) par la caisse",
+      "en": "{count} dashboard change(s) refused by the till",
+      "zh": "{count} 项后台修改被收银机拒绝",
+      "area": "settings"
+    },
+    "menu_sync_retry": {
+      "fr": "Réessayer",
+      "en": "Try again",
+      "zh": "重试",
       "area": "settings"
     },
     "menu_sync_running": {
@@ -4860,10 +4920,22 @@
       "zh": "Pili 服务器拒绝连接",
       "area": "settings"
     },
+    "menu_sync_state_error": {
+      "fr": "Synchronisation en erreur : voir le détail ci-dessous",
+      "en": "Sync failing: see the detail below",
+      "zh": "同步出错：请查看下方详情",
+      "area": "settings"
+    },
     "menu_sync_state_first": {
       "fr": "Première synchronisation pas encore faite",
       "en": "First sync not done yet",
       "zh": "尚未完成首次同步",
+      "area": "settings"
+    },
+    "menu_sync_state_held": {
+      "fr": "Synchronisation en pause : elle reprendra d’elle-même",
+      "en": "Sync paused: it will resume by itself",
+      "zh": "同步已暂停：稍后会自动继续",
       "area": "settings"
     },
     "menu_sync_state_offline": {
@@ -4887,13 +4959,25 @@
     "menu_sync_superseded": {
       "fr": "Une modification plus récente a gagné",
       "en": "A newer change won",
-      "zh": "已被更新的修改取代",
+      "zh": "已被较新的修改取代",
       "area": "settings"
     },
     "menu_sync_title": {
       "fr": "Synchronisation du menu",
       "en": "Menu sync",
       "zh": "菜单同步",
+      "area": "settings"
+    },
+    "menu_sync_unreachable": {
+      "fr": "Le serveur Pili ne répond pas : les modifications du menu partiront au retour de la connexion. Détail : {detail}",
+      "en": "The Pili server does not answer: the menu changes will go out when the connection is back. Detail: {detail}",
+      "zh": "Pili 服务器没有响应：网络恢复后，菜单修改会自动发送。详情：{detail}",
+      "area": "settings"
+    },
+    "menu_sync_yes": {
+      "fr": "Oui",
+      "en": "Yes",
+      "zh": "是",
       "area": "settings"
     },
     "method_card": {
@@ -7941,6 +8025,9 @@
     "hubrise_online_orders_open",
     "hubrise_not_configured",
     "hubrise_unreachable",
-    "hubrise_refused"
+    "hubrise_refused",
+    "catalog_sync_refused",
+    "catalog_sync_held",
+    "catalog_sync_failed"
   ]
 }

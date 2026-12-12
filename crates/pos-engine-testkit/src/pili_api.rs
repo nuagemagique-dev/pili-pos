@@ -97,9 +97,12 @@ pub async fn drain_inventory(app: &TestApp) -> pos_pili_api::outbox::PassReport 
 /// One catalog sync pass (the baseline if needed, then the pending
 /// changes), as the outbox worker runs it.
 pub async fn sync_catalog(app: &TestApp) -> pos_pili_api::catalog_sync::SyncReport {
-    pos_pili_api::outbox::process_catalog(&pos_engine::commands::hubrise::outbox_ctx(&app.state))
-        .await
-        .expect("catalog sync pass")
+    pos_pili_api::outbox::process_catalog(
+        &pos_engine::commands::hubrise::outbox_ctx(&app.state),
+        pos_pili_api::catalog_sync::Backoff::Keep,
+    )
+    .await
+    .expect("catalog sync pass")
 }
 
 /// End the catalog sync's backoff now.

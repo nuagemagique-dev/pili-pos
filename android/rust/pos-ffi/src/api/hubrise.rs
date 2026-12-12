@@ -112,7 +112,7 @@ impl PosEngine {
         convert::out(&outcome)
     }
 
-    /// The menu sync panel: pending changes, last sync, error and the refused changes.
+    /// The menu sync panel (managers): pending changes, last sync, error and the refused changes.
     pub async fn catalog_sync_status(&self) -> Result<CatalogSyncStatus, PosError> {
         let status = self
             .blocking(|state| pos_engine::commands::menu_sync::do_catalog_sync_status(state))

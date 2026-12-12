@@ -357,7 +357,18 @@ pub struct CatalogSyncOutcome {
     pub held: i64,
     pub rejected: i64,
     pub pending: i64,
-    /// `hubrise_unreachable` when the pass did not go through entirely.
+    /// pili-api already had a menu and the POS merged it in this pass.
+    pub snapshot_applied: bool,
+    /// Fields of that menu where the POS's later value won.
+    pub snapshot_kept_local: i64,
+    /// POS entries it did not hold, sent as new entries.
+    pub snapshot_pushed_creates: i64,
+    /// Where the first sync stands after the pass: `none`, `pending_pull` or `done`.
+    pub baseline: String,
+    /// The first sync was completed by this pass ("Première synchronisation faite").
+    pub first_sync_done: bool,
+    /// When the pass did not go through entirely: `hubrise_unreachable` (the network),
+    /// `catalog_sync_refused`, `catalog_sync_held` or `catalog_sync_failed`.
     pub error: Option<String>,
     pub error_detail: Option<String>,
 }

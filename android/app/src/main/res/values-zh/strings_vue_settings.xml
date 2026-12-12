@@ -246,6 +246,8 @@
     <string name="menu_sync_state_ok">菜单已是最新</string>
     <string name="menu_sync_state_pending">{count} 项修改等待发送</string>
     <string name="menu_sync_state_offline">离线：网络恢复后，修改会自动发送</string>
+    <string name="menu_sync_state_held">同步已暂停：稍后会自动继续</string>
+    <string name="menu_sync_state_error">同步出错：请查看下方详情</string>
     <string name="menu_sync_state_auth">Pili 服务器拒绝连接</string>
     <string name="menu_sync_state_first">尚未完成首次同步</string>
     <string name="menu_sync_last">上次同步</string>
@@ -254,11 +256,19 @@
     <string name="menu_sync_running">正在同步…</string>
     <string name="menu_sync_done">菜单已同步：发送 {sent} 项，接收 {received} 项</string>
     <string name="menu_sync_done_refused">菜单已同步，但有 {count} 项修改未生效：请查看列表</string>
-    <string name="menu_sync_held">{count} 项后台修改正在等待其上级项目</string>
+    <string name="menu_sync_held">{count} 项后台修改：所属分类或商品尚未同步</string>
+    <string name="menu_sync_rejected">{count} 项后台修改被收银机拒绝</string>
+    <string name="menu_sync_loading">正在读取同步状态…</string>
+    <string name="menu_sync_load_failed">无法读取同步状态。</string>
+    <string name="menu_sync_retry">重试</string>
+    <string name="menu_sync_first_done">首次同步已完成</string>
+    <string name="menu_sync_unreachable">Pili 服务器没有响应：网络恢复后，菜单修改会自动发送。详情：{detail}</string>
+    <string name="menu_sync_yes">是</string>
+    <string name="menu_sync_no">否</string>
     <string name="menu_sync_refused_title">未生效的修改</string>
     <string name="menu_sync_from_pos">收银机</string>
     <string name="menu_sync_from_dashboard">后台</string>
-    <string name="menu_sync_superseded">已被更新的修改取代</string>
+    <string name="menu_sync_superseded">已被较新的修改取代</string>
     <string name="menu_sync_invalid">被拒绝</string>
     <string name="menu_sync_entity_category">分类</string>
     <string name="menu_sync_entity_item">商品</string>
@@ -282,4 +292,5 @@
     <string name="menu_sync_field_max">最多</string>
     <string name="menu_ed_remote_notice">菜单已在其他地方被修改。当前表单没有自动刷新：可以直接保存，或重新加载查看最新内容。</string>
     <string name="menu_ed_remote_reload">重新加载</string>
+    <string name="menu_ed_remote_notice_new">菜单已在其他地方被修改。关闭或保存此新项目后会重新读取菜单。</string>
 </resources>

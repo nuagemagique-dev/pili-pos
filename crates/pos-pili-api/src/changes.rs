@@ -355,6 +355,44 @@ pub fn promote_keys(conn: &Connection, keys: &[(Entity, String)], author: &str) 
     Ok(promoter.written)
 }
 
+/// The first field that differs between `before` and `after` whose last
+/// change came from the dashboard and reached this POS less than
+/// `within_secs` ago (its `recorded_at`, the local clock). The safety net
+/// of a save that carries no base: such a field was most likely loaded
+/// before that change, so writing it would revert it.
+pub fn recent_dashboard_field(
+    conn: &Connection,
+    before: &Snapshot,
+    after: &Snapshot,
+    within_secs: i64,
+) -> Result<Option<String>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT 1 FROM catalog_field_clock f JOIN catalog_changes c ON c.change_id = f.change_id
+         WHERE f.entity = ?1 AND f.key = ?2 AND f.field = ?3 AND f.origin = 'dashboard'
+           AND c.origin = 'dashboard'
+           AND c.recorded_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?4)",
+    )?;
+    let window = format!("-{within_secs} seconds");
+    let fields: std::collections::BTreeSet<&String> =
+        before.fields.keys().chain(after.fields.keys()).collect();
+    for field in fields {
+        if before.fields.get(field) == after.fields.get(field) {
+            continue;
+        }
+        let recent = stmt
+            .query_row(
+                params![after.entity.as_str(), after.key, field, window],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if recent {
+            return Ok(Some(field.clone()));
+        }
+    }
+    Ok(None)
+}
+
 /// Set the clock of `field` to a pulled change, unless the clock is
 /// already later.
 pub(crate) fn clock_remote(

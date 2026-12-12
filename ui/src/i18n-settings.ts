@@ -571,6 +571,16 @@ export const settingsMessages: Messages = {
     en: 'Offline: the changes will go out when the connection is back',
     zh: '离线：网络恢复后，修改会自动发送',
   },
+  menu_sync_state_held: {
+    fr: 'Synchronisation en pause : elle reprendra d’elle-même',
+    en: 'Sync paused: it will resume by itself',
+    zh: '同步已暂停：稍后会自动继续',
+  },
+  menu_sync_state_error: {
+    fr: 'Synchronisation en erreur : voir le détail ci-dessous',
+    en: 'Sync failing: see the detail below',
+    zh: '同步出错：请查看下方详情',
+  },
   menu_sync_state_auth: {
     fr: 'Liaison refusée par le serveur Pili',
     en: 'Link refused by the Pili server',
@@ -598,8 +608,36 @@ export const settingsMessages: Messages = {
   menu_sync_held: {
     fr: '{count} modification(s) du tableau de bord attendent un élément parent',
     en: '{count} dashboard change(s) wait for a parent entry',
-    zh: '{count} 项后台修改正在等待其上级项目',
+    zh: '{count} 项后台修改：所属分类或商品尚未同步',
   },
+  menu_sync_rejected: {
+    fr: '{count} modification(s) du tableau de bord refusée(s) par la caisse',
+    en: '{count} dashboard change(s) refused by the till',
+    zh: '{count} 项后台修改被收银机拒绝',
+  },
+  menu_sync_loading: {
+    fr: 'Lecture de l’état de la synchronisation…',
+    en: 'Reading the sync state…',
+    zh: '正在读取同步状态…',
+  },
+  menu_sync_load_failed: {
+    fr: 'L’état de la synchronisation n’a pas pu être lu.',
+    en: 'The sync state could not be read.',
+    zh: '无法读取同步状态。',
+  },
+  menu_sync_retry: { fr: 'Réessayer', en: 'Try again', zh: '重试' },
+  menu_sync_first_done: {
+    fr: 'Première synchronisation faite',
+    en: 'First sync done',
+    zh: '首次同步已完成',
+  },
+  menu_sync_unreachable: {
+    fr: 'Le serveur Pili ne répond pas : les modifications du menu partiront au retour de la connexion. Détail : {detail}',
+    en: 'The Pili server does not answer: the menu changes will go out when the connection is back. Detail: {detail}',
+    zh: 'Pili 服务器没有响应：网络恢复后，菜单修改会自动发送。详情：{detail}',
+  },
+  menu_sync_yes: { fr: 'Oui', en: 'Yes', zh: '是' },
+  menu_sync_no: { fr: 'Non', en: 'No', zh: '否' },
   menu_sync_refused_title: {
     fr: 'Modifications non prises',
     en: 'Changes that did not take',
@@ -610,7 +648,7 @@ export const settingsMessages: Messages = {
   menu_sync_superseded: {
     fr: 'Une modification plus récente a gagné',
     en: 'A newer change won',
-    zh: '已被更新的修改取代',
+    zh: '已被较新的修改取代',
   },
   menu_sync_invalid: { fr: 'Refusée', en: 'Refused', zh: '被拒绝' },
   menu_sync_entity_category: { fr: 'Catégorie', en: 'Category', zh: '分类' },
@@ -640,4 +678,9 @@ export const settingsMessages: Messages = {
     zh: '菜单已在其他地方被修改。当前表单没有自动刷新：可以直接保存，或重新加载查看最新内容。',
   },
   menu_ed_remote_reload: { fr: 'Recharger la fiche', en: 'Reload the form', zh: '重新加载' },
+  menu_ed_remote_notice_new: {
+    fr: 'Le menu a été modifié ailleurs. Il sera relu quand vous fermerez ou enregistrerez cette nouvelle fiche.',
+    en: 'The menu was changed elsewhere. It will be read again when you close or save this new entry.',
+    zh: '菜单已在其他地方被修改。关闭或保存此新项目后会重新读取菜单。',
+  },
 }

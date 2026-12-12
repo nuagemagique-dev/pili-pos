@@ -1128,6 +1128,8 @@ internal object VueStringIds {
         this["menu_sync_state_ok"] = R.string.menu_sync_state_ok
         this["menu_sync_state_pending"] = R.string.menu_sync_state_pending
         this["menu_sync_state_offline"] = R.string.menu_sync_state_offline
+        this["menu_sync_state_held"] = R.string.menu_sync_state_held
+        this["menu_sync_state_error"] = R.string.menu_sync_state_error
         this["menu_sync_state_auth"] = R.string.menu_sync_state_auth
         this["menu_sync_state_first"] = R.string.menu_sync_state_first
         this["menu_sync_last"] = R.string.menu_sync_last
@@ -1137,6 +1139,14 @@ internal object VueStringIds {
         this["menu_sync_done"] = R.string.menu_sync_done
         this["menu_sync_done_refused"] = R.string.menu_sync_done_refused
         this["menu_sync_held"] = R.string.menu_sync_held
+        this["menu_sync_rejected"] = R.string.menu_sync_rejected
+        this["menu_sync_loading"] = R.string.menu_sync_loading
+        this["menu_sync_load_failed"] = R.string.menu_sync_load_failed
+        this["menu_sync_retry"] = R.string.menu_sync_retry
+        this["menu_sync_first_done"] = R.string.menu_sync_first_done
+        this["menu_sync_unreachable"] = R.string.menu_sync_unreachable
+        this["menu_sync_yes"] = R.string.menu_sync_yes
+        this["menu_sync_no"] = R.string.menu_sync_no
         this["menu_sync_refused_title"] = R.string.menu_sync_refused_title
         this["menu_sync_from_pos"] = R.string.menu_sync_from_pos
         this["menu_sync_from_dashboard"] = R.string.menu_sync_from_dashboard
@@ -1164,6 +1174,7 @@ internal object VueStringIds {
         this["menu_sync_field_max"] = R.string.menu_sync_field_max
         this["menu_ed_remote_notice"] = R.string.menu_ed_remote_notice
         this["menu_ed_remote_reload"] = R.string.menu_ed_remote_reload
+        this["menu_ed_remote_notice_new"] = R.string.menu_ed_remote_notice_new
         this["integrations_title"] = R.string.integrations_title
         this["integrations_hubrise_text"] = R.string.integrations_hubrise_text
         this["integrations_on"] = R.string.integrations_on
@@ -1267,6 +1278,9 @@ internal object VueStringIds {
         this["webshop_attention_unknown_product"] = R.string.webshop_attention_unknown_product
         this["webshop_attention_unknown_option"] = R.string.webshop_attention_unknown_option
         this["webshop_attention_unknown_charge"] = R.string.webshop_attention_unknown_charge
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["webshop_attention_sold_by_weight"] = R.string.webshop_attention_sold_by_weight
         this["webshop_attention_fractional_quantity"] = R.string.webshop_attention_fractional_quantity
         this["webshop_attention_bad_price"] = R.string.webshop_attention_bad_price
@@ -1278,9 +1292,6 @@ internal object VueStringIds {
         this["hubrise_channel_platform"] = R.string.hubrise_channel_platform
         this["hubrise_channel_webshop"] = R.string.hubrise_channel_webshop
         this["hubrise_channel_charges_include"] = R.string.hubrise_channel_charges_include
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["hubrise_channel_charges_exclude"] = R.string.hubrise_channel_charges_exclude
         this["hubrise_channel_add"] = R.string.hubrise_channel_add
         this["hubrise_channel_name"] = R.string.hubrise_channel_name
@@ -1305,6 +1316,9 @@ internal object VueStringIds {
         this["err_hubrise_not_configured"] = R.string.err_hubrise_not_configured
         this["err_hubrise_unreachable"] = R.string.err_hubrise_unreachable
         this["err_hubrise_refused"] = R.string.err_hubrise_refused
+        this["err_catalog_sync_refused"] = R.string.err_catalog_sync_refused
+        this["err_catalog_sync_held"] = R.string.err_catalog_sync_held
+        this["err_catalog_sync_failed"] = R.string.err_catalog_sync_failed
         this["err_hubrise_online_orders_open"] = R.string.err_hubrise_online_orders_open
         this["err_refund_discounted_line"] = R.string.err_refund_discounted_line
         this["err_modifier_open_price"] = R.string.err_modifier_open_price

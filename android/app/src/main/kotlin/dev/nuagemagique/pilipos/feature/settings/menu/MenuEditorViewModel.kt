@@ -249,7 +249,9 @@ internal class MenuEditorViewModel(
         return when (form.kind) {
             FormKind.Category ->
                 gateway.call { engine ->
-                    engine.menuSaveCategory(SaveCategoryInput(form.id, names, form.sortOrder, form.color, form.active))
+                    engine.menuSaveCategory(
+                        SaveCategoryInput(form.id, names, form.sortOrder, form.color, form.active, base = form.baseCategory),
+                    )
                 }
             FormKind.Product ->
                 gateway.call { engine ->
@@ -268,18 +270,38 @@ internal class MenuEditorViewModel(
                             form.scaleTareGrams,
                             form.sortOrder,
                             form.active,
+                            base = form.baseProduct,
                         ),
                     )
                 }
             FormKind.Group ->
                 gateway.call { engine ->
                     engine.menuSaveModifierGroup(
-                        SaveModifierGroupInput(form.id, form.parentId, names, form.minSelect, form.maxSelect, form.sortOrder, form.active),
+                        SaveModifierGroupInput(
+                            form.id,
+                            form.parentId,
+                            names,
+                            form.minSelect,
+                            form.maxSelect,
+                            form.sortOrder,
+                            form.active,
+                            base = form.baseGroup,
+                        ),
                     )
                 }
             FormKind.Option ->
                 gateway.call { engine ->
-                    engine.menuSaveModifier(SaveModifierInput(form.id, form.parentId, names, form.priceCents, form.sortOrder, form.active))
+                    engine.menuSaveModifier(
+                        SaveModifierInput(
+                            form.id,
+                            form.parentId,
+                            names,
+                            form.priceCents,
+                            form.sortOrder,
+                            form.active,
+                            base = form.baseOption,
+                        ),
+                    )
                 }
         }
     }

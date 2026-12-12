@@ -432,6 +432,21 @@ export const webshopMessages: Messages = {
     en: 'The online orders server refused what was sent. Detail: {detail}',
     zh: '线上订单服务器拒绝了发送的内容。详情：{detail}',
   },
+  err_catalog_sync_refused: {
+    fr: 'Le serveur Pili a refusé les modifications du menu : elles attendent une correction, la carte de la caisse reste utilisable. Détail : {detail}',
+    en: 'The Pili server refused the menu changes: they wait for a fix, the till’s menu stays usable. Detail: {detail}',
+    zh: 'Pili 服务器拒绝了菜单修改：需要修正后再发送，收银机菜单照常可用。详情：{detail}',
+  },
+  err_catalog_sync_held: {
+    fr: 'Synchronisation du menu en pause : le serveur Pili demande d’attendre, elle reprendra d’elle-même. Détail : {detail}',
+    en: 'Menu sync paused: the Pili server asks to wait, it will resume by itself. Detail: {detail}',
+    zh: '菜单同步已暂停：Pili 服务器要求稍候，稍后会自动继续。详情：{detail}',
+  },
+  err_catalog_sync_failed: {
+    fr: 'La synchronisation du menu a échoué : la carte de la caisse reste utilisable, réessayez plus tard. Détail : {detail}',
+    en: 'The menu sync failed: the till’s menu stays usable, try again later. Detail: {detail}',
+    zh: '菜单同步失败：收银机菜单照常可用，请稍后重试。详情：{detail}',
+  },
   err_hubrise_online_orders_open: {
     fr: "Terminez d'abord les {count} commande(s) en ligne en cours.",
     en: 'First settle the {count} online order(s) in progress.',

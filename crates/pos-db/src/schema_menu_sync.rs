@@ -156,3 +156,15 @@ ALTER TABLE catalog_sync_cursor ADD COLUMN last_pull_at TEXT;
 ALTER TABLE catalog_sync_cursor ADD COLUMN pull_error TEXT;
 CREATE INDEX IF NOT EXISTS idx_catalog_changes_origin ON catalog_changes(origin);
 ";
+
+/// v97 - the kind of the last catalog sync failure, beside its text: the
+/// status panel and the "Synchroniser le menu" button tell a server out of
+/// reach (`unreachable`) from a refusal (`refused`, a 4xx), a held queue
+/// (`held`: 413, 429, or nothing of a batch settled) and any other failure
+/// (`failed`: a 5xx, an unreadable answer or snapshot). `last_error_code`
+/// goes with `last_error` (the push and the snapshot), `pull_error_code`
+/// with `pull_error`. Null with no error, or for an error written before.
+pub(crate) const MIGRATION_097_CATALOG_ERROR_CODES: &str = r"
+ALTER TABLE catalog_sync_cursor ADD COLUMN last_error_code TEXT;
+ALTER TABLE catalog_sync_cursor ADD COLUMN pull_error_code TEXT;
+";

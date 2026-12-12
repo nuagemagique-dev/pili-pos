@@ -246,6 +246,8 @@
     <string name="menu_sync_state_ok">Menu à jour</string>
     <string name="menu_sync_state_pending">{count} modification(s) en attente d’envoi</string>
     <string name="menu_sync_state_offline">Hors ligne : les modifications partiront au retour de la connexion</string>
+    <string name="menu_sync_state_held">Synchronisation en pause : elle reprendra d’elle-même</string>
+    <string name="menu_sync_state_error">Synchronisation en erreur : voir le détail ci-dessous</string>
     <string name="menu_sync_state_auth">Liaison refusée par le serveur Pili</string>
     <string name="menu_sync_state_first">Première synchronisation pas encore faite</string>
     <string name="menu_sync_last">Dernière synchronisation</string>
@@ -255,6 +257,14 @@
     <string name="menu_sync_done">Menu synchronisé : {sent} envoyée(s), {received} reçue(s)</string>
     <string name="menu_sync_done_refused">Menu synchronisé, mais {count} modification(s) non prise(s) : voir la liste</string>
     <string name="menu_sync_held">{count} modification(s) du tableau de bord attendent un élément parent</string>
+    <string name="menu_sync_rejected">{count} modification(s) du tableau de bord refusée(s) par la caisse</string>
+    <string name="menu_sync_loading">Lecture de l’état de la synchronisation…</string>
+    <string name="menu_sync_load_failed">L’état de la synchronisation n’a pas pu être lu.</string>
+    <string name="menu_sync_retry">Réessayer</string>
+    <string name="menu_sync_first_done">Première synchronisation faite</string>
+    <string name="menu_sync_unreachable">Le serveur Pili ne répond pas : les modifications du menu partiront au retour de la connexion. Détail : {detail}</string>
+    <string name="menu_sync_yes">Oui</string>
+    <string name="menu_sync_no">Non</string>
     <string name="menu_sync_refused_title">Modifications non prises</string>
     <string name="menu_sync_from_pos">Caisse</string>
     <string name="menu_sync_from_dashboard">Tableau de bord</string>
@@ -282,4 +292,5 @@
     <string name="menu_sync_field_max">maximum</string>
     <string name="menu_ed_remote_notice">Le menu a été modifié ailleurs. Votre fiche n’est pas rechargée : enregistrez, ou rechargez pour voir la nouvelle version.</string>
     <string name="menu_ed_remote_reload">Recharger la fiche</string>
+    <string name="menu_ed_remote_notice_new">Le menu a été modifié ailleurs. Il sera relu quand vous fermerez ou enregistrerez cette nouvelle fiche.</string>
 </resources>

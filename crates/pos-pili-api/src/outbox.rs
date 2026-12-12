@@ -76,15 +76,19 @@ pub async fn run_loop(ctx: OutboxCtx, cancel: CancellationToken) {
         }
         // The menu is synced whenever pili-api is configured, online
         // orders switched on or not.
-        if let Err(e) = process_catalog(&ctx).await {
+        if let Err(e) = process_catalog(&ctx, crate::catalog_sync::Backoff::Keep).await {
             tracing::warn!(error = %e, "pili-api catalog sync pass");
         }
     }
 }
 
 /// One catalog sync pass ([`crate::catalog_sync`]); nothing without a
-/// `pili_api` section.
-pub async fn process_catalog(ctx: &OutboxCtx) -> Result<crate::catalog_sync::SyncReport> {
+/// `pili_api` section. [`crate::catalog_sync::Backoff::End`] (a manager's
+/// request) ends the backoff first, under the PUT lock.
+pub async fn process_catalog(
+    ctx: &OutboxCtx,
+    backoff: crate::catalog_sync::Backoff,
+) -> Result<crate::catalog_sync::SyncReport> {
     let Ok(Some(client)) = (ctx.client)() else {
         return Ok(crate::catalog_sync::SyncReport::default());
     };
@@ -95,6 +99,7 @@ pub async fn process_catalog(ctx: &OutboxCtx) -> Result<crate::catalog_sync::Syn
         crate::catalog::SoldOut::of(&ctx.enabled),
         &ctx.catalog_put,
         ctx.catalog_applier.as_ref(),
+        backoff,
     )
     .await
 }

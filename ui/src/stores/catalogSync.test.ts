@@ -38,6 +38,11 @@ function outcome(over: Partial<CatalogSyncOutcome> = {}): CatalogSyncOutcome {
     held: 0,
     rejected: 0,
     pending: 0,
+    snapshot_applied: false,
+    snapshot_kept_local: 0,
+    snapshot_pushed_creates: 0,
+    baseline: 'done',
+    first_sync_done: false,
     error: null,
     error_detail: null,
     ...over,
@@ -55,6 +60,11 @@ describe('syncStateOf', () => {
   it('reads an unreachable server as offline, pending changes or not', () => {
     expect(syncStateOf(status({ error: 'hubrise_unreachable', pending: 3 }))).toBe('offline')
     expect(syncStateOf(status({ error: 'hubrise_unreachable' }))).toBe('offline')
+  })
+  it('tells a held sync from a refused or failed one', () => {
+    expect(syncStateOf(status({ error: 'catalog_sync_held', pending: 1 }))).toBe('held')
+    expect(syncStateOf(status({ error: 'catalog_sync_refused' }))).toBe('error')
+    expect(syncStateOf(status({ error: 'catalog_sync_failed' }))).toBe('error')
   })
   it('says the first sync is to do, then what waits, then up to date', () => {
     expect(syncStateOf(status({ baseline: 'none' }))).toBe('first')
@@ -85,6 +95,15 @@ describe('codedError and outcomeToast', () => {
       vars: { count: 3 },
       kind: 'error',
     })
+  })
+  it('says once that the first sync is done', () => {
+    expect(
+      outcomeToast(outcome({ first_sync_done: true, snapshot_applied: true, sent: 0 })),
+    ).toEqual({ key: 'menu_sync_first_done', vars: {}, kind: 'success' })
+    // What did not take comes first.
+    expect(outcomeToast(outcome({ first_sync_done: true, rejected: 1 })).key).toBe(
+      'menu_sync_done_refused',
+    )
   })
 })
 

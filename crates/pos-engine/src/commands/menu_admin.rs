@@ -220,7 +220,8 @@ fn merge_value(
 /// The row to write for an update: `before` (the row now) with only the fields the form changed
 /// from `base` (what it loaded). A field the form changed that also changed in the row since
 /// (a dashboard edit pulled meanwhile) is refused, `menu_changed_meanwhile`. Without a base (an
-/// older client) the form's row is written whole, as before.
+/// older client) the form's row is written whole, under the safety net of
+/// [`guard_without_base`].
 pub(crate) fn merge_on_base<T>(
     entity: &str,
     base: Option<&T>,
@@ -443,6 +444,7 @@ fn commit<T: Serialize + PartialEq>(
     user: &pos_core::user::User,
     write: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<i64>,
     entity_id_if_unchanged: i64,
+    base: Base,
 ) -> Result<i64, String> {
     if before == Some(after) {
         return Ok(entity_id_if_unchanged);
@@ -454,6 +456,11 @@ fn commit<T: Serialize + PartialEq>(
         None => None,
     };
     let id = write(&tx).map_err(errors::internal)?;
+    if base == Base::Missing
+        && let Some(synced_before) = &synced_before
+    {
+        guard_without_base(&tx, entity_type, sync, id, synced_before)?;
+    }
     // The "after" snapshot carries the id the row got.
     let mut after_value = serde_json::to_value(after).map_err(errors::internal)?;
     after_value["id"] = id.into();
@@ -480,6 +487,66 @@ fn commit<T: Serialize + PartialEq>(
     tx.commit().map_err(errors::internal)?;
     tracing::info!(entity_type, id, journalled, "menu entry saved");
     Ok(id)
+}
+
+/// Whether a save carried the entry as its form loaded it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Base {
+    Sent,
+    /// An older client: [`guard_without_base`] applies.
+    Missing,
+}
+
+impl Base {
+    fn of<T>(base: Option<&T>) -> Self {
+        if base.is_some() {
+            Self::Sent
+        } else {
+            Self::Missing
+        }
+    }
+}
+
+/// How recent a dashboard change must be for a save without a base to be
+/// refused on its field ([`guard_without_base`]).
+pub const NO_BASE_WINDOW_SECS: i64 = 10 * 60;
+
+/// The safety net of an update that carries no base (an older client, or
+/// one that does not send it): once the first sync is done, a field the
+/// save changes whose last change is a dashboard edit that reached this POS
+/// less than [`NO_BASE_WINDOW_SECS`] ago is refused,
+/// `menu_changed_meanwhile`, and nothing is written (the caller's
+/// transaction is dropped). Without a base the POS cannot tell an edit from
+/// a stale form, so a fresh dashboard edit is taken to be one the form
+/// never showed; an older one was most likely loaded, and the save stands.
+/// Fields the save leaves as the row holds them are never in question.
+fn guard_without_base(
+    tx: &rusqlite::Connection,
+    entity_type: &str,
+    sync: SyncEntity,
+    id: i64,
+    before: &pos_pili_api::changes::Snapshot,
+) -> Result<(), String> {
+    let baseline = pos_pili_api::catalog_sync::cursor(tx)
+        .map_err(errors::internal)?
+        .baseline;
+    if baseline != pos_pili_api::catalog_sync::Baseline::Done {
+        return Ok(());
+    }
+    let Some(after) = pos_pili_api::changes::prepare(tx, sync, id).map_err(errors::internal)?
+    else {
+        return Ok(());
+    };
+    match pos_pili_api::changes::recent_dashboard_field(tx, before, &after, NO_BASE_WINDOW_SECS)
+        .map_err(errors::internal)?
+    {
+        Some(field) => {
+            tracing::warn!(entity_type, id, %field,
+                "save without a base refused: the dashboard changed the field just before");
+            Err(changed_meanwhile(entity_type, &field))
+        }
+        None => Ok(()),
+    }
 }
 
 fn saved(state: &AppState, id: i64) -> Result<MenuSaved, String> {
@@ -556,6 +623,7 @@ pub fn do_menu_save_category(
             &user,
             |tx| q::write_category(tx, &after),
             input.id.unwrap_or(0),
+            Base::of(input.base.as_ref()),
         )?
     };
     saved(state, id)
@@ -642,6 +710,7 @@ pub fn do_menu_save_product(
             &user,
             |tx| q::write_product(tx, &after),
             input.id.unwrap_or(0),
+            Base::of(input.base.as_ref()),
         )?
     };
     saved(state, id)
@@ -715,6 +784,7 @@ pub fn do_menu_save_modifier_group(
             &user,
             |tx| q::write_group(tx, &after),
             input.id.unwrap_or(0),
+            Base::of(input.base.as_ref()),
         )?
     };
     saved(state, id)
@@ -772,6 +842,7 @@ pub fn do_menu_save_modifier(
             &user,
             |tx| q::write_option(tx, &after),
             input.id.unwrap_or(0),
+            Base::of(input.base.as_ref()),
         )?
     };
     saved(state, id)

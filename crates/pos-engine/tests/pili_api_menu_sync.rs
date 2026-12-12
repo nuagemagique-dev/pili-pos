@@ -147,7 +147,8 @@ async fn offline_the_changes_wait_and_the_next_press_sends_them_at_once() {
     do_sync_catalog_now(&app.state).await.unwrap();
     let (id, _) = product(&app);
     set_price(&app, id, 999);
-    mock.fault("POST", "/catalog/changes", 503, Some(1));
+    // pili-api out of reach: nothing listens there.
+    let url = point_at(&app, "http://127.0.0.1:9");
 
     let outcome = do_sync_catalog_now(&app.state).await.unwrap();
     assert_eq!(outcome.error.as_deref(), Some(errors::hubrise::UNREACHABLE));
@@ -157,6 +158,8 @@ async fn offline_the_changes_wait_and_the_next_press_sends_them_at_once() {
     assert_eq!(status.error.as_deref(), Some(errors::hubrise::UNREACHABLE));
     assert!(status.error_detail.is_some());
     assert_eq!(status.pending, 1);
+    point_at(&app, &url);
+    assert!(mock.requests("POST", "/catalog/changes").is_empty());
 
     // The button ends the backoff: no waiting for the worker.
     let outcome = do_sync_catalog_now(&app.state).await.unwrap();
@@ -167,6 +170,137 @@ async fn offline_the_changes_wait_and_the_next_press_sends_them_at_once() {
     );
     let status = do_catalog_sync_status(&app.state).unwrap();
     assert!(status.error.is_none() && status.error_detail.is_none());
+}
+
+/// Point the `pili_api` section at `url`; returns the one it had.
+fn point_at(app: &TestApp, url: &str) -> String {
+    let mut config = app.state.config.lock().unwrap();
+    let section = config.pili_api.as_mut().unwrap();
+    std::mem::replace(&mut section.url, url.to_string())
+}
+
+/// Review item 4: each failure of the menu sync has its own code, on the button and on the
+/// panel; `hubrise_unreachable` is the network only.
+#[tokio::test]
+async fn each_failure_of_the_push_has_its_own_code() {
+    let (app, _dir, mock) = app().await;
+    do_sync_catalog_now(&app.state).await.unwrap();
+    let (id, _) = product(&app);
+    let mut cents = 900;
+    for (status, code) in [
+        (503, errors::hubrise::CATALOG_SYNC_FAILED),
+        (500, errors::hubrise::CATALOG_SYNC_FAILED),
+        (429, errors::hubrise::CATALOG_SYNC_HELD),
+        (413, errors::hubrise::CATALOG_SYNC_HELD),
+        (403, errors::hubrise::CATALOG_SYNC_REFUSED),
+        (404, errors::hubrise::CATALOG_SYNC_REFUSED),
+    ] {
+        cents += 1;
+        set_price(&app, id, cents);
+        mock.fault("POST", "/catalog/changes", status, Some(1));
+        let outcome = do_sync_catalog_now(&app.state).await.unwrap();
+        assert_eq!(
+            outcome.error.as_deref(),
+            Some(code),
+            "{status}: {outcome:?}"
+        );
+        assert!(outcome.error_detail.is_some(), "{status}");
+        let panel = do_catalog_sync_status(&app.state).unwrap();
+        assert_eq!(panel.error.as_deref(), Some(code), "{status}");
+        // The next press goes through and clears it.
+        let outcome = do_sync_catalog_now(&app.state).await.unwrap();
+        assert_eq!(outcome.error, None, "{status}: {outcome:?}");
+        assert!(do_catalog_sync_status(&app.state).unwrap().error.is_none());
+    }
+    // The feed that cannot be read has its code too.
+    mock.fault("GET", "/catalog/changes", 502, Some(1));
+    let outcome = do_sync_catalog_now(&app.state).await.unwrap();
+    assert_eq!(
+        outcome.error.as_deref(),
+        Some(errors::hubrise::CATALOG_SYNC_FAILED),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        do_catalog_sync_status(&app.state).unwrap().error.as_deref(),
+        Some(errors::hubrise::CATALOG_SYNC_FAILED)
+    );
+}
+
+/// Review item 8: pili-api already holds a menu. The first press merges it (the `pending_pull`
+/// path), says so, and completes the first sync without a whole `PUT`.
+#[tokio::test]
+async fn the_first_press_onto_an_existing_menu_merges_it_and_says_so() {
+    let (app, _dir, mock) = app().await;
+    let (id, key) = product(&app);
+    let mut catalog = {
+        let mut db = app.state.db.lock().unwrap();
+        serde_json::to_value(
+            pos_pili_api::catalog::export(&mut db, pos_pili_api::catalog::SoldOut::Left).unwrap(),
+        )
+        .unwrap()
+    };
+    for item in catalog["items"].as_array_mut().unwrap() {
+        if item["key"] == json!(key) {
+            item["price_cents"] = json!(2468);
+        }
+    }
+    mock.hold_catalog(catalog);
+    let before = do_catalog_sync_status(&app.state).unwrap();
+    assert_eq!(before.baseline, "none");
+
+    let outcome = do_sync_catalog_now(&app.state).await.unwrap();
+    assert!(outcome.snapshot_applied, "{outcome:?}");
+    assert!(!outcome.baseline_sent, "{outcome:?}");
+    assert!(outcome.first_sync_done, "{outcome:?}");
+    assert_eq!(outcome.baseline, "done");
+    assert_eq!(outcome.snapshot_kept_local, 0);
+    assert_eq!(outcome.error, None);
+    assert_eq!(price(&app, id), 2468, "pili-api's menu merged");
+    assert_eq!(mock.inner().catalogs.len(), 0, "never a whole PUT onto it");
+    assert_eq!(do_catalog_sync_status(&app.state).unwrap().baseline, "done");
+
+    // The next press is an ordinary pass.
+    let outcome = do_sync_catalog_now(&app.state).await.unwrap();
+    assert!(
+        !outcome.first_sync_done && !outcome.snapshot_applied,
+        "{outcome:?}"
+    );
+}
+
+/// Review item 9: the button ends the backoff under the PUT lock, so a pass of the worker held
+/// at that moment cannot leave the press waiting for the backoff it set.
+#[tokio::test]
+async fn the_button_ends_the_backoff_after_the_running_pass() {
+    let (app, _dir, mock) = app().await;
+    do_sync_catalog_now(&app.state).await.unwrap();
+    let (id, _) = product(&app);
+    set_price(&app, id, 777);
+    let ctx = pos_engine::commands::hubrise::outbox_ctx(&app.state);
+    // A worker pass holds the lock and fails: it sets the backoff while the press waits.
+    let guard = std::sync::Arc::clone(&ctx.catalog_put).lock_owned().await;
+    let worker = async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        app.state
+            .db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE catalog_sync_cursor SET failures = 1,
+                        next_attempt_at = datetime('now', '+30 minutes'), last_error = 'held'
+                 WHERE id = 1",
+                [],
+            )
+            .unwrap();
+        drop(guard);
+    };
+    let (press, ()) = tokio::join!(do_sync_catalog_now(&app.state), worker);
+    let outcome = press.unwrap();
+    assert_eq!(
+        (outcome.error.as_deref(), outcome.pending, outcome.sent),
+        (None, 0, 1),
+        "{outcome:?}"
+    );
+    assert_eq!(mock.requests("POST", "/catalog/changes").len(), 1);
 }
 
 #[tokio::test]
@@ -226,7 +360,7 @@ async fn a_refused_token_is_not_connected_on_the_button_and_on_the_panel() {
 }
 
 #[tokio::test]
-async fn only_a_manager_presses_the_button_and_staff_read_the_panel() {
+async fn only_a_manager_presses_the_button_and_reads_the_panel() {
     let (app, _dir, mock) = app().await;
     app.login_as(CASHIER, UserRole::Waiter);
     assert_eq!(
@@ -234,7 +368,10 @@ async fn only_a_manager_presses_the_button_and_staff_read_the_panel() {
         ERR_FORBIDDEN
     );
     assert!(mock.requests("GET", "/catalog").is_empty(), "nothing sent");
-    assert!(do_catalog_sync_status(&app.state).unwrap().configured);
+    assert_eq!(
+        do_catalog_sync_status(&app.state).unwrap_err(),
+        ERR_FORBIDDEN
+    );
 }
 
 #[tokio::test]

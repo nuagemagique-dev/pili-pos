@@ -43,9 +43,24 @@ pub struct CatalogSyncOutcome {
     pub rejected: usize,
     /// POS changes still waiting to be sent after the pass.
     pub pending: i64,
+    /// pili-api already had a menu and the POS merged it in this pass
+    /// (the first sync onto an existing catalog).
+    pub snapshot_applied: bool,
+    /// ... fields of it where the POS's later value won (pushed).
+    pub snapshot_kept_local: usize,
+    /// ... POS entries it did not hold, sent as new entries.
+    pub snapshot_pushed_creates: usize,
+    /// Where the first sync stands after the pass: `none`, `pending_pull`
+    /// or `done`.
+    pub baseline: String,
+    /// The first sync was completed by this pass (the whole menu sent, or
+    /// pili-api's merged): the screens say so once.
+    pub first_sync_done: bool,
     /// The pass did not go through entirely: the error code the screens
-    /// translate (`hubrise_unreachable`), with its detail. What went
-    /// through is counted above.
+    /// translate, with its detail. What went through is counted above.
+    /// `hubrise_unreachable` (the network only), `catalog_sync_refused`
+    /// (a 4xx), `catalog_sync_held` (429, 413, nothing settled) or
+    /// `catalog_sync_failed` (anything else).
     pub error: Option<String>,
     pub error_detail: Option<String>,
 }
@@ -56,8 +71,9 @@ pub struct CatalogSyncOutcome {
 ///
 /// Errors: `hubrise_not_configured` (no `pili_api` section), the
 /// configuration problem, `hubrise_not_connected` (token refused). A
-/// server out of reach is not an error of the command: the outcome
-/// carries `hubrise_unreachable` with what went through.
+/// server out of reach or a refusal is not an error of the command: the
+/// outcome carries its code ([`CatalogSyncOutcome::error`]) with what
+/// went through.
 pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome, String> {
     access::operator(state, Access::Admin)?;
     match (client_source(state))() {
@@ -65,18 +81,14 @@ pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome,
         Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
         Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
     }
-    state
-        .db
-        .lock()
-        .map_err(errors::internal)?
-        .execute(
-            "UPDATE catalog_sync_cursor SET next_attempt_at = NULL WHERE id = 1",
-            [],
-        )
-        .map_err(errors::internal)?;
-    let report = pos_pili_api::outbox::process_catalog(&outbox_ctx(state))
-        .await
-        .map_err(api_error)?;
+    // The backoff is ended under the PUT lock (`Backoff::End`), so a worker pass
+    // running now cannot set it again before this one starts.
+    let report = pos_pili_api::outbox::process_catalog(
+        &outbox_ctx(state),
+        pos_pili_api::catalog_sync::Backoff::End,
+    )
+    .await
+    .map_err(api_error)?;
     tracing::info!(?report, "catalog sync on a manager's request");
     if report.unauthorized {
         return Err(errors::hubrise::NOT_CONNECTED.to_string());
@@ -85,20 +97,29 @@ pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome,
     let cursor = pos_pili_api::catalog_sync::cursor(&db).map_err(errors::internal)?;
     let pull = pos_pili_api::catalog_pull::health(&db).map_err(errors::internal)?;
     let held = report.retried > 0 || (cursor.failures > 0 && !cursor.due);
-    let detail = if held {
-        Some(
-            cursor
-                .last_error
-                .unwrap_or_else(|| "catalog sync held".into()),
+    let (error, detail) = if held {
+        // Changes left unanswered without a failure recorded: held.
+        let kind = cursor.last_error_code.as_deref().or(Some("held"));
+        (
+            Some(error_code(kind)),
+            Some(
+                cursor
+                    .last_error
+                    .unwrap_or_else(|| "catalog sync held".into()),
+            ),
         )
     } else if report.pull_failed {
-        Some(
-            pull.pull_error
-                .unwrap_or_else(|| "catalog feed not read".into()),
+        (
+            Some(error_code(pull.pull_error_code.as_deref())),
+            Some(
+                pull.pull_error
+                    .unwrap_or_else(|| "catalog feed not read".into()),
+            ),
         )
     } else {
-        None
+        (None, None)
     };
+    let baseline = baseline_name(cursor.baseline);
     Ok(CatalogSyncOutcome {
         baseline_sent: report.baseline_sent,
         sent: report.applied + report.superseded + report.invalid,
@@ -115,11 +136,36 @@ pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome,
         held: report.remote_held,
         rejected: report.remote_rejected,
         pending: pos_pili_api::catalog_sync::pending_count(&db).map_err(errors::internal)?,
-        error: detail
-            .is_some()
-            .then(|| errors::hubrise::UNREACHABLE.to_string()),
+        snapshot_applied: report.snapshot_applied,
+        snapshot_kept_local: report.snapshot_kept_local,
+        snapshot_pushed_creates: report.snapshot_pushed_creates,
+        first_sync_done: (report.baseline_sent || report.snapshot_applied) && baseline == "done",
+        baseline: baseline.to_string(),
+        error: error.map(str::to_string),
         error_detail: detail,
     })
+}
+
+/// The screens' code of a stored failure kind
+/// ([`pos_pili_api::catalog_sync::ErrorKind`]); an unknown one (written
+/// before the kinds were kept) is `catalog_sync_failed`.
+fn error_code(kind: Option<&str>) -> &'static str {
+    use pos_pili_api::catalog_sync::ErrorKind;
+    match ErrorKind::parse(kind) {
+        ErrorKind::Unreachable => errors::hubrise::UNREACHABLE,
+        ErrorKind::Refused => errors::hubrise::CATALOG_SYNC_REFUSED,
+        ErrorKind::Held => errors::hubrise::CATALOG_SYNC_HELD,
+        ErrorKind::Failed => errors::hubrise::CATALOG_SYNC_FAILED,
+    }
+}
+
+fn baseline_name(baseline: pos_pili_api::catalog_sync::Baseline) -> &'static str {
+    use pos_pili_api::catalog_sync::Baseline;
+    match baseline {
+        Baseline::None => "none",
+        Baseline::Done => "done",
+        Baseline::PendingPull => "pending_pull",
+    }
 }
 
 /// What the menu sync panel shows.
@@ -135,8 +181,9 @@ pub struct CatalogSyncStatus {
     /// The last push or pull that went through (SQLite UTC).
     pub last_sync_at: Option<String>,
     /// The link's problem, as a code the screens translate:
-    /// `hubrise_not_connected` (token refused) or `hubrise_unreachable`
-    /// (with `error_detail`).
+    /// `hubrise_not_connected` (token refused), else, with `error_detail`,
+    /// `hubrise_unreachable` (the network), `catalog_sync_refused`,
+    /// `catalog_sync_held` or `catalog_sync_failed`.
     pub error: Option<String>,
     pub error_detail: Option<String>,
     /// Pulled changes waiting for their parent.
@@ -147,9 +194,9 @@ pub struct CatalogSyncStatus {
     pub refused: Vec<pos_pili_api::catalog_status::RefusedChange>,
 }
 
-/// The panel's state. Any logged-in user (read only, menu data only).
+/// The panel's state. Managers only, like the panel and the button.
 pub fn do_catalog_sync_status(state: &AppState) -> Result<CatalogSyncStatus, String> {
-    access::operator(state, Access::Staff)?;
+    access::operator(state, Access::Admin)?;
     let (configured, lang) = {
         let config = state.config.lock().map_err(errors::internal)?;
         (config.pili_api.is_some(), config.language.clone())
@@ -164,8 +211,16 @@ pub fn do_catalog_sync_status(state: &AppState) -> Result<CatalogSyncStatus, Str
         (None, None)
     } else if auth_error {
         (Some(errors::hubrise::NOT_CONNECTED.to_string()), None)
-    } else if let Some(detail) = health.push_error.or(health.pull_error) {
-        (Some(errors::hubrise::UNREACHABLE.to_string()), Some(detail))
+    } else if let Some(detail) = health.push_error {
+        (
+            Some(error_code(health.push_error_code.as_deref()).to_string()),
+            Some(detail),
+        )
+    } else if let Some(detail) = health.pull_error {
+        (
+            Some(error_code(health.pull_error_code.as_deref()).to_string()),
+            Some(detail),
+        )
     } else {
         (None, None)
     };

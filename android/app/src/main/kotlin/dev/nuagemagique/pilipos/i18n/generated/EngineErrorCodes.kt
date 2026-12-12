@@ -236,5 +236,8 @@ object EngineErrorCodes {
             "hubrise_not_configured",
             "hubrise_unreachable",
             "hubrise_refused",
+            "catalog_sync_refused",
+            "catalog_sync_held",
+            "catalog_sync_failed",
         )
 }

@@ -3,17 +3,22 @@ import { computed, ref } from 'vue'
 import * as ipc from '../api/ipc'
 
 /** What the menu sync panel says, in one word (each has its text in i18n-settings.ts). */
-export type SyncState = 'off' | 'auth' | 'offline' | 'first' | 'pending' | 'ok'
+export type SyncState = 'off' | 'auth' | 'offline' | 'held' | 'error' | 'first' | 'pending' | 'ok'
 
 /** The panel's state from the engine's status (catalog_sync_status). */
 export function syncStateOf(s: ipc.CatalogSyncStatus | null): SyncState {
   if (!s || !s.configured) return 'off'
   if (s.error === 'hubrise_not_connected') return 'auth'
-  if (s.error !== null) return 'offline'
+  if (s.error === 'hubrise_unreachable') return 'offline'
+  if (s.error === 'catalog_sync_held') return 'held'
+  if (s.error !== null) return 'error'
   if (s.baseline !== 'done') return 'first'
   if (s.pending > 0) return 'pending'
   return 'ok'
 }
+
+/** How often the panel reads the status again while it is shown (the worker's pace). */
+export const STATUS_REFRESH_MS = 30_000
 
 /** The coded error a status or an outcome carries, for describeError (null when none). */
 export function codedError(e: { error: string | null; error_detail: string | null }) {
@@ -30,6 +35,7 @@ export function outcomeToast(o: ipc.CatalogSyncOutcome): {
 } {
   const refused = o.invalid + o.rejected
   if (refused > 0) return { key: 'menu_sync_done_refused', vars: { count: refused }, kind: 'error' }
+  if (o.first_sync_done) return { key: 'menu_sync_first_done', vars: {}, kind: 'success' }
   return { key: 'menu_sync_done', vars: { sent: o.sent, received: o.received }, kind: 'success' }
 }
 

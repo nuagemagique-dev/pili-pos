@@ -62,6 +62,64 @@ const MAX_BACKOFF_SECS: i64 = 30 * 60;
 /// Batches sent in one pass at most.
 const MAX_BATCHES: usize = 50;
 
+/// The kind of a catalog sync failure, stored beside its text
+/// (`last_error_code`, `pull_error_code`) for the screens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorKind {
+    /// The network: pili-api could not be reached.
+    Unreachable,
+    /// pili-api refused the request (a 4xx other than 401, 413 and 429).
+    Refused,
+    /// The queue is held for a while: 413, 429, or nothing of a batch
+    /// settled.
+    Held,
+    /// Anything else: a 5xx, an unreadable answer or snapshot, a local fault.
+    Failed,
+}
+
+impl ErrorKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unreachable => "unreachable",
+            Self::Refused => "refused",
+            Self::Held => "held",
+            Self::Failed => "failed",
+        }
+    }
+
+    /// The stored text back; an unknown or missing one is `Failed`.
+    pub fn parse(s: Option<&str>) -> Self {
+        match s {
+            Some("unreachable") => Self::Unreachable,
+            Some("refused") => Self::Refused,
+            Some("held") => Self::Held,
+            _ => Self::Failed,
+        }
+    }
+
+    /// The kind of a request's error.
+    pub fn of(e: &ApiError) -> Self {
+        match e {
+            ApiError::Http(_) => Self::Unreachable,
+            ApiError::Api {
+                status: 413 | 429, ..
+            } => Self::Held,
+            ApiError::Api { status, .. } if (400..500).contains(status) => Self::Refused,
+            _ => Self::Failed,
+        }
+    }
+}
+
+/// Whether a pass ends the push's backoff first (the `force` of a
+/// manager's request), under the PUT lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backoff {
+    /// The worker's pass: a running backoff holds the push.
+    Keep,
+    /// A manager's request: the backoff is ended once the lock is held.
+    End,
+}
+
 /// Where the baseline is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Baseline {
@@ -91,12 +149,15 @@ pub struct Cursor {
     /// No backoff running.
     pub due: bool,
     pub last_error: Option<String>,
+    /// The kind of `last_error`.
+    pub last_error_code: Option<String>,
 }
 
 pub fn cursor(conn: &Connection) -> Result<Cursor> {
     Ok(conn.query_row(
         "SELECT changes_version, baseline, failures,
-                next_attempt_at IS NULL OR next_attempt_at <= datetime('now'), last_error
+                next_attempt_at IS NULL OR next_attempt_at <= datetime('now'), last_error,
+                last_error_code
          FROM catalog_sync_cursor WHERE id = 1",
         [],
         |r| {
@@ -106,6 +167,7 @@ pub fn cursor(conn: &Connection) -> Result<Cursor> {
                 failures: r.get(2)?,
                 due: r.get(3)?,
                 last_error: r.get(4)?,
+                last_error_code: r.get(5)?,
             })
         },
     )?)
@@ -323,6 +385,9 @@ fn finish(conn: &Connection, sent: &Marked, changes_version: Option<i64>) -> Res
 /// dashboard's. Holds `put_lock` throughout; sold-out goes with a baseline
 /// only with [`SoldOut::Sent`]. When pulled changes were written (even in
 /// a pass that then failed), the applier is told once, at the end.
+/// [`Backoff::End`] (a manager's request, the "force") ends the backoff
+/// first, under the lock, so a pass of the worker running meanwhile cannot
+/// set it again before this one starts.
 pub async fn sync(
     db: &Arc<Mutex<Connection>>,
     client: &Client,
@@ -330,8 +395,15 @@ pub async fn sync(
     sold_out: SoldOut,
     put_lock: &PutLock,
     applier: Option<&SharedApplier>,
+    backoff: Backoff,
 ) -> Result<SyncReport> {
     let _put = put_lock.lock().await;
+    if backoff == Backoff::End {
+        lock(db).execute(
+            "UPDATE catalog_sync_cursor SET next_attempt_at = NULL WHERE id = 1",
+            [],
+        )?;
+    }
     let mut report = SyncReport::default();
     let outcome = pass(db, client, pos_sw_version, sold_out, applier, &mut report).await;
     if report.remote_applied > 0
@@ -462,7 +534,11 @@ async fn post(
             if settled == 0 {
                 // Nothing of the batch came back settled: try later
                 // rather than send it again at once.
-                failure(&lock(db), "pili-api settled none of the changes")?;
+                failure(
+                    &lock(db),
+                    ErrorKind::Held,
+                    "pili-api settled none of the changes",
+                )?;
                 return Ok(Step::Stop);
             }
             Ok(Step::Go)
@@ -491,7 +567,7 @@ async fn post(
             // 413 (a smaller limit than ours), 429, 5xx, the network: hold.
             let db = lock(db);
             attempted(&db, &body.changes)?;
-            failure(&db, &e.to_string())?;
+            failure(&db, ErrorKind::of(&e), &e.to_string())?;
             report.retried += body.changes.len();
             Ok(Step::Stop)
         }
@@ -530,7 +606,7 @@ async fn baseline(
             db.execute(
                 "UPDATE catalog_sync_cursor SET baseline = 'pending_pull',
                         baseline_at = datetime('now'), failures = 0, next_attempt_at = NULL,
-                        last_error = NULL, sent_catalog = NULL, sent_mark = NULL, sent_at = NULL
+                        last_error = NULL, last_error_code = NULL, sent_catalog = NULL, sent_mark = NULL, sent_at = NULL
                  WHERE id = 1",
                 [],
             )?;
@@ -573,7 +649,7 @@ fn baseline_error(
         report.unauthorized = true;
         return Ok(());
     }
-    failure(&db, &format!("catalog baseline: {e}"))
+    failure(&db, ErrorKind::of(e), &format!("catalog baseline: {e}"))
 }
 
 fn pending(conn: &Connection) -> Result<Vec<CatalogChange>> {
@@ -769,7 +845,7 @@ fn attempted(conn: &Connection, changes: &[CatalogChange]) -> Result<()> {
 fn succeeded(conn: &Connection) -> Result<()> {
     conn.execute(
         "UPDATE catalog_sync_cursor
-         SET failures = 0, next_attempt_at = NULL, last_error = NULL,
+         SET failures = 0, next_attempt_at = NULL, last_error = NULL, last_error_code = NULL,
              last_push_at = datetime('now')
          WHERE id = 1",
         [],
@@ -778,12 +854,12 @@ fn succeeded(conn: &Connection) -> Result<()> {
 }
 
 /// Hold the catalog pass (push and snapshot) with the backoff.
-pub(crate) fn hold(conn: &Connection, error: &str) -> Result<()> {
-    failure(conn, error)
+pub(crate) fn hold(conn: &Connection, kind: ErrorKind, error: &str) -> Result<()> {
+    failure(conn, kind, error)
 }
 
 /// Hold the queue: the backoff doubles with each failure in a row.
-fn failure(conn: &Connection, error: &str) -> Result<()> {
+fn failure(conn: &Connection, kind: ErrorKind, error: &str) -> Result<()> {
     let failures: i64 = conn
         .query_row(
             "SELECT failures FROM catalog_sync_cursor WHERE id = 1",
@@ -795,9 +871,10 @@ fn failure(conn: &Connection, error: &str) -> Result<()> {
     let delay = (BASE_BACKOFF_SECS << failures.clamp(0, 10)).min(MAX_BACKOFF_SECS);
     conn.execute(
         "UPDATE catalog_sync_cursor
-         SET failures = failures + 1, next_attempt_at = datetime('now', ?1), last_error = ?2
+         SET failures = failures + 1, next_attempt_at = datetime('now', ?1), last_error = ?2,
+             last_error_code = ?3
          WHERE id = 1",
-        params![format!("+{delay} seconds"), error],
+        params![format!("+{delay} seconds"), error, kind.as_str()],
     )?;
     tracing::warn!(error, delay, "catalog sync held");
     Ok(())

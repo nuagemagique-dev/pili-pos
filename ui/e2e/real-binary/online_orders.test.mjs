@@ -309,7 +309,14 @@ test('the manager syncs the menu: PUT /catalog', { skip }, async () => {
   const exported = (await mock('GET', '/catalog')).count
   await go('/settings')
   await tap('[data-testid="menu-sync-now"]', 'Synchroniser le menu')
-  await waitFind('.toast', 'Menu synchronisé')
+  // The press that makes the baseline says so; a later one counts what went.
+  await waitFor('the menu sync toast', async () => {
+    for (const label of ['Première synchronisation faite', 'Menu synchronisé']) {
+      const id = await find('.toast', label)
+      if (id) return id
+    }
+    return null
+  })
   const catalog = await mock('GET', '/catalog')
   // The first export is the baseline PUT; once pili-api holds a baseline the
   // export is a sync (push then pull) and sends no second PUT.

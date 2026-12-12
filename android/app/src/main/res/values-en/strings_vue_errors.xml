@@ -227,6 +227,9 @@
     <string name="err_hubrise_not_configured">Online orders are not set up on this till: add the \"pili_api\" section of pos.json.</string>
     <string name="err_hubrise_unreachable">The online orders server does not answer: the till carries on without it, try again later. Detail: {detail}</string>
     <string name="err_hubrise_refused">The online orders server refused what was sent. Detail: {detail}</string>
+    <string name="err_catalog_sync_refused">The Pili server refused the menu changes: they wait for a fix, the till’s menu stays usable. Detail: {detail}</string>
+    <string name="err_catalog_sync_held">Menu sync paused: the Pili server asks to wait, it will resume by itself. Detail: {detail}</string>
+    <string name="err_catalog_sync_failed">The menu sync failed: the till’s menu stays usable, try again later. Detail: {detail}</string>
     <string name="err_hubrise_online_orders_open">First settle the {count} online order(s) in progress.</string>
     <string name="err_refund_discounted_line">Line sold with a discount: refund the whole order.</string>
     <string name="err_modifier_open_price">A free-price product has no options.</string>

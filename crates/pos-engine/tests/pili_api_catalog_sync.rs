@@ -69,7 +69,8 @@ fn seeded_product(app: &TestApp) -> (i64, String) {
         .unwrap()
 }
 
-/// The editor's input for product `id` as it is now.
+/// The editor's input for product `id` as it is now, with the row as its base (as both UIs send
+/// it).
 fn product_input(app: &TestApp, id: i64) -> SaveProductInput {
     let menu = do_menu_admin_get(&app.state).unwrap();
     let p = menu.products.iter().find(|p| p.id == id).unwrap();
@@ -87,7 +88,7 @@ fn product_input(app: &TestApp, id: i64) -> SaveProductInput {
         scale_tare_grams: p.scale_tare_grams,
         sort_order: p.sort_order,
         active: p.active,
-        base: None,
+        base: Some(p.clone()),
     }
 }
 

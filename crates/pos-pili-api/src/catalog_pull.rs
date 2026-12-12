@@ -96,6 +96,8 @@ pub type SharedApplier = Arc<dyn Applier>;
 pub struct PullHealth {
     pub last_pull_at: Option<String>,
     pub pull_error: Option<String>,
+    /// The kind of `pull_error` ([`crate::catalog_sync::ErrorKind`]).
+    pub pull_error_code: Option<String>,
     /// Pulled changes waiting for their parent.
     pub held: i64,
     /// Pulled changes the POS refused.
@@ -103,10 +105,10 @@ pub struct PullHealth {
 }
 
 pub fn health(conn: &Connection) -> Result<PullHealth> {
-    let (last_pull_at, pull_error) = conn.query_row(
-        "SELECT last_pull_at, pull_error FROM catalog_sync_cursor WHERE id = 1",
+    let (last_pull_at, pull_error, pull_error_code) = conn.query_row(
+        "SELECT last_pull_at, pull_error, pull_error_code FROM catalog_sync_cursor WHERE id = 1",
         [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
     let count = |state: &str| -> Result<i64> {
         Ok(conn.query_row(
@@ -120,6 +122,7 @@ pub fn health(conn: &Connection) -> Result<PullHealth> {
     Ok(PullHealth {
         last_pull_at,
         pull_error,
+        pull_error_code,
         held: count("pending")?,
         rejected: count("invalid")?,
     })
@@ -181,8 +184,12 @@ pub async fn pull(
             }
             Err(e) => {
                 lock(db).execute(
-                    "UPDATE catalog_sync_cursor SET pull_error = ?1 WHERE id = 1",
-                    params![e.to_string()],
+                    "UPDATE catalog_sync_cursor SET pull_error = ?1, pull_error_code = ?2
+                     WHERE id = 1",
+                    params![
+                        e.to_string(),
+                        crate::catalog_sync::ErrorKind::of(&e).as_str()
+                    ],
                 )?;
                 tracing::warn!(error = %e, "catalog feed not read");
                 report.pull_failed = true;
@@ -217,7 +224,7 @@ pub async fn pull(
         tx.execute(
             "UPDATE catalog_sync_cursor
              SET changes_version = max(COALESCE(changes_version, 0), ?1),
-                 last_pull_at = datetime('now'), pull_error = NULL
+                 last_pull_at = datetime('now'), pull_error = NULL, pull_error_code = NULL
              WHERE id = 1",
             params![next],
         )?;
@@ -877,7 +884,7 @@ pub fn apply_snapshot(
          SET baseline = 'done', baseline_at = datetime('now'),
              changes_version = max(COALESCE(changes_version, 0), COALESCE(?1, 0)),
              sent_catalog = NULL, sent_mark = NULL, sent_at = NULL,
-             failures = 0, next_attempt_at = NULL, last_error = NULL
+             failures = 0, next_attempt_at = NULL, last_error = NULL, last_error_code = NULL
          WHERE id = 1",
         params![snapshot.changes_version],
     )?;
@@ -1002,7 +1009,11 @@ async fn read_snapshot(
             Ok(None)
         }
         Err(e) => {
-            crate::catalog_sync::hold(&lock(db), &format!("catalog snapshot: {e}"))?;
+            crate::catalog_sync::hold(
+                &lock(db),
+                crate::catalog_sync::ErrorKind::of(&e),
+                &format!("catalog snapshot: {e}"),
+            )?;
             Ok(None)
         }
     }
@@ -1032,6 +1043,7 @@ pub async fn snapshot(
         Err(e) => {
             crate::catalog_sync::hold(
                 &lock(db),
+                crate::catalog_sync::ErrorKind::Failed,
                 &format!("catalog snapshot: snapshot of pili-api unreadable: {e}"),
             )?;
             return Ok(false);
@@ -1065,7 +1077,11 @@ pub async fn snapshot(
         first
     };
     if let Err(e) = apply_snapshot(db, applier.as_ref(), &snap, report) {
-        crate::catalog_sync::hold(&lock(db), &format!("catalog snapshot: {e}"))?;
+        crate::catalog_sync::hold(
+            &lock(db),
+            crate::catalog_sync::ErrorKind::Failed,
+            &format!("catalog snapshot: {e}"),
+        )?;
         return Ok(false);
     }
     Ok(true)

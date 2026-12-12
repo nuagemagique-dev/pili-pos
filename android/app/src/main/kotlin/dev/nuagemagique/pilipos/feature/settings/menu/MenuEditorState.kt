@@ -98,6 +98,11 @@ internal data class MenuForm(
     val color: String? = null,
     val minSelect: Int = 0,
     val maxSelect: Int = 1,
+    /** The entry as the form loaded it, sent back as the save's `base` (catalog sync); null for a new one. */
+    val baseCategory: AdminCategory? = null,
+    val baseProduct: AdminProduct? = null,
+    val baseGroup: AdminGroup? = null,
+    val baseOption: AdminOption? = null,
 ) {
     /** True for an entry the engine does not know yet (its options and groups wait for the first save). */
     val isNew: Boolean get() = id == null
@@ -178,7 +183,15 @@ internal fun labelOf(
 
 /** The form that edits [c]. */
 internal fun formOf(c: AdminCategory): MenuForm =
-    MenuForm(FormKind.Category, c.id, names = c.names, sortOrder = c.sortOrder, active = c.active, color = c.color)
+    MenuForm(
+        FormKind.Category,
+        c.id,
+        names = c.names,
+        sortOrder = c.sortOrder,
+        active = c.active,
+        color = c.color,
+        baseCategory = c,
+    )
 
 /** The form that edits [p]. */
 internal fun formOf(p: AdminProduct): MenuForm =
@@ -197,6 +210,7 @@ internal fun formOf(p: AdminProduct): MenuForm =
         scaleTareGrams = p.scaleTareGrams,
         sortOrder = p.sortOrder,
         active = p.active,
+        baseProduct = p,
     )
 
 /** The form that edits [g]. */
@@ -210,6 +224,7 @@ internal fun formOf(g: AdminGroup): MenuForm =
         active = g.active,
         minSelect = g.minSelect,
         maxSelect = g.maxSelect,
+        baseGroup = g,
     )
 
 /** The form that edits [o]. */
@@ -222,6 +237,7 @@ internal fun formOf(o: AdminOption): MenuForm =
         priceCents = o.priceCents,
         sortOrder = o.sortOrder,
         active = o.active,
+        baseOption = o,
     )
 
 /** The Vue key of the label of a VAT code (`menu_ed_vat_<code>`). */

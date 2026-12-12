@@ -2,11 +2,18 @@
 // Menu sync panel for Settings (catalog sync step 4, managers): the menu is edited here and in
 // the Pili dashboard, each side gets the other's changes every 30 s. Shown whenever the
 // installation has a `pili_api` section, online orders switched on or off. One button,
-// "Synchroniser le menu" (sync_catalog_now), and the latest changes that did not take.
-import { computed, onMounted, watch } from 'vue'
+// "Synchroniser le menu" (sync_catalog_now), and the latest changes that did not take. While the
+// status is not read yet the panel shows a loading row, when it cannot be read its error with a
+// retry: it never just disappears. It reads the status again every 30 s while it is shown.
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import type { RefusedCatalogChange } from '../api/ipc'
 import { hasMessage, useI18n } from '../i18n'
-import { codedError, outcomeToast, useCatalogSyncStore } from '../stores/catalogSync'
+import {
+  STATUS_REFRESH_MS,
+  codedError,
+  outcomeToast,
+  useCatalogSyncStore,
+} from '../stores/catalogSync'
 import { useMenuStore } from '../stores/menu'
 import { useToastStore } from '../stores/toast'
 import { formatDayTime, formatTimestamp } from '../utils/datetime'
@@ -18,6 +25,9 @@ const sync = useCatalogSyncStore()
 const menu = useMenuStore()
 const toast = useToastStore()
 
+/** Shown until the status says this installation has no `pili_api` section. */
+const shown = computed(() => sync.status === null || sync.configured)
+
 const stateText = computed(() => {
   const s = sync.status
   switch (sync.state) {
@@ -25,6 +35,10 @@ const stateText = computed(() => {
       return t('menu_sync_state_auth')
     case 'offline':
       return t('menu_sync_state_offline')
+    case 'held':
+      return t('menu_sync_state_held')
+    case 'error':
+      return t('menu_sync_state_error')
     case 'first':
       return t('menu_sync_state_first')
     case 'pending':
@@ -36,7 +50,7 @@ const stateText = computed(() => {
 
 /** Green, amber or red, as the other panels' pills. */
 const tone = computed(() => {
-  if (sync.state === 'auth') return 'err'
+  if (sync.state === 'auth' || sync.state === 'error') return 'err'
   if (sync.state === 'ok') return 'ok'
   return 'warn'
 })
@@ -46,32 +60,72 @@ const lastSync = computed(() => {
   return at ? formatTimestamp(at, formatDayTime) : t('menu_sync_never')
 })
 
-const errorText = computed(() => {
-  const s = sync.status
-  const coded = s ? codedError(s) : null
+/** The text of a menu sync error: the network one in the menu's own words. */
+function syncErrorText(e: { error: string | null; error_detail: string | null }): string | null {
+  if (e.error === 'hubrise_unreachable') {
+    return t('menu_sync_unreachable', { detail: e.error_detail ?? '' })
+  }
+  const coded = codedError(e)
   return coded ? describeError(coded) : null
-})
+}
+
+const errorText = computed(() => (sync.status ? syncErrorText(sync.status) : null))
+
+const loadErrorText = computed(() =>
+  sync.loadError === null ? null : describeError(sync.loadError),
+)
+
+function langLabel(lang: string): string {
+  const key = `menu_ed_lang_${lang}`
+  return hasMessage(key) ? t(key) : lang
+}
 
 function fieldLabel(c: RefusedCatalogChange): string {
   if (c.field === '_create') return t('menu_sync_field_create')
   if (c.field.startsWith('names.')) {
-    return t('menu_sync_field_names', { lang: c.field.slice('names.'.length) })
+    return t('menu_sync_field_names', { lang: langLabel(c.field.slice('names.'.length)) })
   }
   const key = `menu_sync_field_${c.field}`
   return hasMessage(key) ? t(key) : c.field
+}
+
+function allergenName(code: string): string {
+  const key = `allergen_${code}`
+  return hasMessage(key) ? t(key) : code
+}
+
+/** A declared allergen list as names: "Contient : Poissons, Soja · Traces possibles : Sésame". */
+function allergensText(v: unknown): string {
+  if (v === null || typeof v !== 'object') return '—'
+  const list = v as { contains?: unknown; may_contain?: unknown }
+  const names = (x: unknown) =>
+    Array.isArray(x) ? x.filter((c): c is string => typeof c === 'string').map(allergenName) : []
+  const contains = names(list.contains)
+  const traces = names(list.may_contain)
+  if (contains.length === 0 && traces.length === 0) return t('allergens_none')
+  const parts: string[] = []
+  if (contains.length > 0) parts.push(`${t('allergens_contains')} : ${contains.join(', ')}`)
+  if (traces.length > 0) parts.push(`${t('allergens_traces')} : ${traces.join(', ')}`)
+  return parts.join(' · ')
 }
 
 function valueText(c: RefusedCatalogChange): string | null {
   if (c.value === null) return null
   try {
     const v: unknown = JSON.parse(c.value)
+    if (c.field === 'allergens') return allergensText(v)
     if (c.field === 'price_cents' && typeof v === 'number') return formatPrice(v)
+    if (typeof v === 'boolean') return v ? t('menu_sync_yes') : t('menu_sync_no')
     if (typeof v === 'string') return v
     if (v === null) return '—'
     return c.value
   } catch {
     return c.value
   }
+}
+
+function atText(c: RefusedCatalogChange): string | null {
+  return c.at ? formatTimestamp(c.at, formatDayTime) : null
 }
 
 function nameOf(c: RefusedCatalogChange): string {
@@ -82,9 +136,9 @@ async function syncNow() {
   try {
     const outcome = await sync.syncNow()
     if (!outcome) return
-    const coded = codedError(outcome)
-    if (coded) {
-      toast.show(describeError(coded), 'error', 6000)
+    const text = syncErrorText(outcome)
+    if (text) {
+      toast.show(text, 'error', 6000)
       return
     }
     const { key, vars, kind } = outcomeToast(outcome)
@@ -94,7 +148,15 @@ async function syncNow() {
   }
 }
 
-onMounted(() => void sync.load())
+let refresh: ReturnType<typeof setInterval> | null = null
+onMounted(() => {
+  void sync.load()
+  refresh = setInterval(() => void sync.load(), STATUS_REFRESH_MS)
+})
+onUnmounted(() => {
+  if (refresh !== null) clearInterval(refresh)
+  refresh = null
+})
 // A pass of the worker that changed the menu: the state moved too.
 watch(
   () => menu.remoteChanges,
@@ -103,72 +165,104 @@ watch(
 </script>
 
 <template>
-  <section v-if="sync.configured" class="menu-sync" data-testid="menu-sync-panel">
+  <section v-if="shown" class="menu-sync" data-testid="menu-sync-panel">
     <h2>{{ t('menu_sync_title') }}</h2>
     <p class="help">{{ t('menu_sync_help') }}</p>
 
-    <div class="pills">
-      <span class="pill" :class="`status-${tone}`" data-testid="menu-sync-state">
-        <span class="dot"></span>{{ stateText }}
-      </span>
-      <span
-        v-if="sync.state === 'offline' && (sync.status?.pending ?? 0) > 0"
-        class="pill status-warn"
-        data-testid="menu-sync-pending"
-      >
-        <span class="dot"></span
-        >{{ t('menu_sync_state_pending', { count: sync.status?.pending ?? 0 }) }}
-      </span>
-    </div>
-
-    <div class="info-row">
-      <span>{{ t('menu_sync_last') }}</span
-      ><span class="info-value" data-testid="menu-sync-last">{{ lastSync }}</span>
+    <div
+      v-if="loadErrorText"
+      class="banner banner-err load-error"
+      data-testid="menu-sync-load-error"
+    >
+      <span>{{ t('menu_sync_load_failed') }} {{ loadErrorText }}</span>
+      <button class="retry-btn" data-testid="menu-sync-retry" @click="sync.load()">
+        {{ t('menu_sync_retry') }}
+      </button>
     </div>
 
     <p
-      v-if="errorText"
-      class="banner"
-      :class="{ 'banner-err': tone === 'err' }"
-      data-testid="menu-sync-error"
+      v-if="sync.status === null && !loadErrorText"
+      class="loading"
+      data-testid="menu-sync-loading"
     >
-      {{ errorText }}
-    </p>
-    <p v-if="(sync.status?.held ?? 0) > 0" class="banner" data-testid="menu-sync-held">
-      {{ t('menu_sync_held', { count: sync.status?.held ?? 0 }) }}
+      <span class="spinner" aria-hidden="true"></span>{{ t('menu_sync_loading') }}
     </p>
 
-    <button
-      class="sync-btn"
-      :disabled="sync.syncing"
-      :aria-busy="sync.syncing"
-      data-testid="menu-sync-now"
-      @click="syncNow"
-    >
-      <span v-if="sync.syncing" class="spinner" aria-hidden="true"></span>
-      {{ sync.syncing ? t('menu_sync_running') : t('menu_sync_action') }}
-    </button>
+    <template v-if="sync.status !== null">
+      <div class="pills">
+        <span class="pill" :class="`status-${tone}`" data-testid="menu-sync-state">
+          <span class="dot"></span>{{ stateText }}
+        </span>
+        <span
+          v-if="sync.state !== 'ok' && sync.state !== 'pending' && sync.status.pending > 0"
+          class="pill status-warn"
+          data-testid="menu-sync-pending"
+        >
+          <span class="dot"></span
+          >{{ t('menu_sync_state_pending', { count: sync.status.pending }) }}
+        </span>
+      </div>
 
-    <template v-if="(sync.status?.refused.length ?? 0) > 0">
-      <div class="section-label">{{ t('menu_sync_refused_title') }}</div>
-      <ul class="refused" data-testid="menu-sync-refused">
-        <li v-for="(c, i) in sync.status?.refused" :key="i" class="refused-row">
-          <div class="refused-head">
-            <span class="refused-name">{{ nameOf(c) }}</span>
-            <span class="origin">{{
-              c.origin === 'pos' ? t('menu_sync_from_pos') : t('menu_sync_from_dashboard')
-            }}</span>
-          </div>
-          <div class="refused-what">
-            {{ fieldLabel(c)
-            }}<span v-if="valueText(c) !== null" class="mono"> → {{ valueText(c) }}</span>
-          </div>
-          <div class="refused-why">
-            {{ c.outcome === 'superseded' ? t('menu_sync_superseded') : t('menu_sync_invalid')
-            }}<span v-if="c.reason" class="mono"> · {{ c.reason }}</span>
-          </div>
-        </li>
-      </ul>
+      <div class="info-row">
+        <span>{{ t('menu_sync_last') }}</span
+        ><span class="info-value" data-testid="menu-sync-last">{{ lastSync }}</span>
+      </div>
+
+      <p
+        v-if="errorText"
+        class="banner"
+        :class="{ 'banner-err': tone === 'err' }"
+        data-testid="menu-sync-error"
+      >
+        {{ errorText }}
+      </p>
+      <p v-if="sync.status.held > 0" class="banner" data-testid="menu-sync-held">
+        {{ t('menu_sync_held', { count: sync.status.held }) }}
+      </p>
+      <p v-if="sync.status.rejected > 0" class="banner" data-testid="menu-sync-rejected">
+        {{ t('menu_sync_rejected', { count: sync.status.rejected }) }}
+      </p>
+
+      <button
+        class="sync-btn"
+        :disabled="sync.syncing"
+        :aria-busy="sync.syncing"
+        data-testid="menu-sync-now"
+        @click="syncNow"
+      >
+        <span v-if="sync.syncing" class="spinner" aria-hidden="true"></span>
+        {{ sync.syncing ? t('menu_sync_running') : t('menu_sync_action') }}
+      </button>
+
+      <template v-if="sync.status.refused.length > 0">
+        <div class="section-label">{{ t('menu_sync_refused_title') }}</div>
+        <ul class="refused" data-testid="menu-sync-refused">
+          <li
+            v-for="(c, i) in sync.status.refused"
+            :key="i"
+            class="refused-row"
+            :data-testid="`menu-sync-refused-${i}`"
+          >
+            <div class="refused-head">
+              <span class="refused-name">{{ nameOf(c) }}</span>
+              <span class="origin">{{
+                c.origin === 'pos' ? t('menu_sync_from_pos') : t('menu_sync_from_dashboard')
+              }}</span>
+            </div>
+            <div class="refused-what">
+              {{ fieldLabel(c)
+              }}<span v-if="valueText(c) !== null" class="mono"> → {{ valueText(c) }}</span>
+            </div>
+            <div class="refused-why">
+              {{ c.outcome === 'superseded' ? t('menu_sync_superseded') : t('menu_sync_invalid')
+              }}<span v-if="c.reason" class="mono"> · {{ c.reason }}</span>
+              <span v-if="atText(c)" class="refused-at" data-testid="menu-sync-refused-at">{{
+                atText(c)
+              }}</span>
+            </div>
+          </li>
+        </ul>
+      </template>
     </template>
   </section>
 </template>
@@ -328,5 +422,37 @@ watch(
 }
 .mono {
   font-family: var(--font-mono);
+}
+.refused-at {
+  margin-left: 8px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  color: var(--text-secondary);
+  font-size: 16px;
+}
+.load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.retry-btn {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: var(--font-weight-bold);
+}
+.retry-btn:active {
+  transform: scale(var(--tap-scale));
 }
 </style>

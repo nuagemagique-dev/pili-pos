@@ -991,7 +991,19 @@ export interface CatalogSyncOutcome {
   rejected: number
   /** POS changes still waiting to be sent. */
   pending: number
-  /** `hubrise_unreachable` when the pass did not go through entirely. */
+  /** pili-api already had a menu and the POS merged it in this pass. */
+  snapshot_applied: boolean
+  /** Fields of that menu where the POS's later value won (pushed). */
+  snapshot_kept_local: number
+  /** POS entries it did not hold, sent as new entries. */
+  snapshot_pushed_creates: number
+  /** Where the first sync stands after the pass. */
+  baseline: 'none' | 'pending_pull' | 'done'
+  /** The first sync was completed by this pass ("Première synchronisation faite"). */
+  first_sync_done: boolean
+  /** When the pass did not go through entirely: `hubrise_unreachable` (the network),
+   * `catalog_sync_refused` (a 4xx), `catalog_sync_held` (429, 413, nothing settled) or
+   * `catalog_sync_failed` (anything else); with the detail. */
   error: string | null
   error_detail: string | null
 }
@@ -1011,7 +1023,7 @@ export interface RefusedCatalogChange {
   at: string | null
 }
 
-/** The menu sync panel (catalog_sync_status, any logged-in user). */
+/** The menu sync panel (catalog_sync_status, managers). */
 export interface CatalogSyncStatus {
   /** The installation has a `pili_api` section: the panel is shown. */
   configured: boolean
@@ -1019,7 +1031,8 @@ export interface CatalogSyncStatus {
   pending: number
   /** The last push or pull that went through (SQLite UTC). */
   last_sync_at: string | null
-  /** `hubrise_not_connected` or `hubrise_unreachable` (with the detail). */
+  /** `hubrise_not_connected`, else with the detail `hubrise_unreachable` (the network),
+   * `catalog_sync_refused`, `catalog_sync_held` or `catalog_sync_failed`. */
   error: string | null
   error_detail: string | null
   held: number

@@ -330,6 +330,8 @@ class MenuEditorViewModelTest {
             assertNull(input.captured.vatCodeTakeaway)
             assertEquals(mapOf("fr" to "Maki saumon"), input.captured.names)
             assertEquals("A1", input.captured.code)
+            // The row as the form loaded it goes back as the base (catalog sync).
+            assertEquals(makiProduct, input.captured.base)
             assertEquals(FormKind.Product, r.state.form?.kind)
             assertEquals(720L, r.state.form?.priceCents)
             assertFalse(r.state.busy)
@@ -353,6 +355,7 @@ class MenuEditorViewModelTest {
             runCurrent()
 
             assertNull(input.captured.id)
+            assertNull(input.captured.base)
             assertEquals(3, input.captured.sortOrder)
             assertEquals("#22C55E", input.captured.color)
             assertEquals(3L, r.state.selectedCategoryId)
@@ -378,6 +381,7 @@ class MenuEditorViewModelTest {
 
             assertEquals(10L, group.captured.menuItemId)
             assertNull(group.captured.id)
+            assertNull(group.captured.base)
             assertEquals(2, group.captured.maxSelect)
             assertEquals(FormKind.Group, r.state.form?.kind)
 
@@ -389,6 +393,7 @@ class MenuEditorViewModelTest {
             assertEquals(30L, option.captured.id)
             assertEquals(20L, option.captured.groupId)
             assertEquals(75L, option.captured.priceCents)
+            assertEquals(sojaOption, option.captured.base)
         }
 
     @Test

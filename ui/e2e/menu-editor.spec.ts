@@ -260,6 +260,8 @@ test.describe('Menu editor', () => {
       sort_order: 3,
     })
     expect(calls[0].input.names.fr).toBe('Teaé')
+    // A new entry has nothing loaded: no base.
+    expect(calls[0].input.base).toBeNull()
   })
 
   test('Chinese is typed in a plain field, not on the keyboard', async ({ page }) => {
@@ -303,6 +305,7 @@ test.describe('Menu editor', () => {
       min_select: 1,
       max_select: 1,
     })
+    expect(groups[0].input.base).toBeNull()
     // The group is reopened with its options.
     await expect(page.getByTestId('menu-ed-edit-option')).toHaveCount(1)
     await page.getByTestId('menu-ed-edit-option').click()
@@ -520,6 +523,7 @@ test.describe('Menu editor: option groups', () => {
       active: true,
     })
     expect(calls[0].input.names).toEqual({ fr: 'W' })
+    expect(calls[0].input.base).toBeNull()
   })
 
   test('the minimum can be lowered down to 0 and leaves the maximum alone', async ({ page }) => {
@@ -769,6 +773,45 @@ test.describe('Menu editor: kitchen course and allergens (lane 4 in the editor)'
   })
 })
 
+test.describe('Menu editor: the base sent with each save (catalog sync)', () => {
+  test('each kind is saved with the entry as the form loaded it, a new one with none', async ({
+    page,
+  }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-category-row').first().click()
+    await page.getByTestId('menu-ed-active').click()
+    await page.getByTestId('menu-ed-save').click()
+    const categories = await ipcCalls(page, 'menu_save_category')
+    expect(categories[0].input.base).toEqual(MENU.categories[0])
+
+    await openProduct10(page)
+    await page.getByTestId('menu-ed-active').click()
+    await page.getByTestId('menu-ed-save').click()
+    const products = await ipcCalls(page, 'menu_save_product')
+    expect(products[0].input.base).toEqual(MENU.products[0])
+
+    await page.getByTestId('menu-ed-edit-group').click()
+    await page.getByTestId('menu-ed-active').click()
+    await page.getByTestId('menu-ed-save').click()
+    const groups = await ipcCalls(page, 'menu_save_modifier_group')
+    expect(groups[0].input.base).toEqual(MENU.groups[0])
+
+    await page.getByTestId('menu-ed-edit-option').click()
+    await page.getByTestId('menu-ed-active').click()
+    await page.getByTestId('menu-ed-save').click()
+    const options = await ipcCalls(page, 'menu_save_modifier')
+    expect(options[0].input.base).toEqual(MENU.options[0])
+
+    await page.getByTestId('menu-ed-add-category').click()
+    await page.getByTestId('menu-ed-name-fr').click()
+    await key(page, 'D').click()
+    await page.getByTestId('menu-ed-save').click()
+    const created = await ipcCalls(page, 'menu_save_category')
+    expect(created).toHaveLength(2)
+    expect(created[1].input.base).toBeNull()
+  })
+})
+
 test.describe('Menu editor: changes made in the dashboard (catalog sync)', () => {
   test('a dashboard change while a form holds an edit: a notice, no reload under the user', async ({
     page,
@@ -805,14 +848,60 @@ test.describe('Menu editor: changes made in the dashboard (catalog sync)', () =>
     await expect(page.getByTestId('menu-ed-form-title')).toHaveText('Maki saumon')
   })
 
-  test('the notice goes when another form opens', async ({ page }) => {
+  test('a new entry: the notice has no reload button and says when the menu is read', async ({
+    page,
+  }) => {
     await editor(page)
     await page.getByTestId('menu-ed-add-product').click()
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect(page.getByTestId('menu-ed-remote')).toContainText(
+      'Il sera relu quand vous fermerez ou enregistrerez',
+    )
+    await expect(page.getByTestId('menu-ed-remote-reload')).toHaveCount(0)
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(reads)
+    // Annuler closes it: the menu is read then.
+    await page.getByTestId('menu-ed-cancel').click()
+    await expect
+      .poll(async () => (await ipcCalls(page, 'menu_admin_get')).length)
+      .toBeGreaterThan(reads)
+  })
+
+  test('another form opened without cancelling: the notice goes and the menu is read', async ({
+    page,
+  }) => {
+    await editor(page)
+    await openProduct10(page)
+    await page.getByTestId('menu-ed-price').click()
+    await page.locator('.numpad .key-clear').click()
+    await digits(page, '720')
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
     await emitTauriEvent(page, 'menu-changed', { applied: 1 })
     await expect(page.getByTestId('menu-ed-remote')).toBeVisible()
-    await page.getByTestId('menu-ed-cancel').click()
-    await page.getByTestId('menu-ed-product-row').first().click()
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(reads)
+    // Straight to another row, no Annuler.
+    await page.getByTestId('menu-ed-product-row').nth(1).click()
+    await expect(page.getByTestId('menu-ed-form-title')).toHaveText('Edamame')
     await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await expect
+      .poll(async () => (await ipcCalls(page, 'menu_admin_get')).length)
+      .toBeGreaterThan(reads)
+    // Once read, a later open reads nothing more.
+    const after = (await ipcCalls(page, 'menu_admin_get')).length
+    await openProduct10(page)
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(after)
+  })
+
+  test('the notice goes when the edit is undone, and comes back with it', async ({ page }) => {
+    await editor(page)
+    await openProduct10(page)
+    await page.getByTestId('menu-ed-active').click()
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect(page.getByTestId('menu-ed-remote')).toBeVisible()
+    await page.getByTestId('menu-ed-active').click()
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await page.getByTestId('menu-ed-active').click()
+    await expect(page.getByTestId('menu-ed-remote')).toBeVisible()
   })
 
   test('a field changed in the dashboard meanwhile: told, and the form reloads', async ({

@@ -128,18 +128,15 @@ pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
 }
 
 /// One catalog sync pass now (the manual "Actualiser"): the push's
-/// backoff is ended first. A failure is logged only: the order pull that
-/// follows reports the link's state.
+/// backoff is ended first (under the PUT lock). A failure is logged only:
+/// the order pull that follows reports the link's state.
 async fn sync_menu_now(state: &AppState) {
-    if let Ok(db) = state.db.lock()
-        && let Err(e) = db.execute(
-            "UPDATE catalog_sync_cursor SET next_attempt_at = NULL WHERE id = 1",
-            [],
-        )
+    match pos_pili_api::outbox::process_catalog(
+        &outbox_ctx(state),
+        pos_pili_api::catalog_sync::Backoff::End,
+    )
+    .await
     {
-        tracing::warn!(error = %e, "catalog sync backoff not ended");
-    }
-    match pos_pili_api::outbox::process_catalog(&outbox_ctx(state)).await {
         Ok(report) => tracing::info!(?report, "catalog sync on request"),
         Err(e) => tracing::warn!(error = %e, "catalog sync on request"),
     }
@@ -279,17 +276,16 @@ pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome,
 async fn export_by_sync(state: &AppState) -> Result<CatalogExportOutcome, String> {
     let started: String = {
         let db = state.db.lock().map_err(errors::internal)?;
-        db.execute(
-            "UPDATE catalog_sync_cursor SET next_attempt_at = NULL WHERE id = 1",
-            [],
-        )
-        .map_err(errors::internal)?;
         db.query_row("SELECT datetime('now')", [], |r| r.get(0))
             .map_err(errors::internal)?
     };
-    let report = pos_pili_api::outbox::process_catalog(&outbox_ctx(state))
-        .await
-        .map_err(api_error)?;
+    // The backoff is ended under the PUT lock (`Backoff::End`).
+    let report = pos_pili_api::outbox::process_catalog(
+        &outbox_ctx(state),
+        pos_pili_api::catalog_sync::Backoff::End,
+    )
+    .await
+    .map_err(api_error)?;
     let db = state.db.lock().map_err(errors::internal)?;
     let failure = |e: String| {
         if let Err(db_err) = pos_pili_api::sync_state::record_export(&db, None, Some(&e)) {

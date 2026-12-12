@@ -1140,11 +1140,80 @@ async fn a_form_left_open_never_reverts_a_newer_dashboard_edit() {
     );
     assert_eq!(price(&app, id), 1777);
 
-    // An older client sends no base: its form is written whole, as before.
+    // An older client sends no base (review item 1b): the price its form still carries would
+    // revert the dashboard's edit pulled just before, so the save is refused, nothing written.
     let mut old = form;
     old.base = None;
+    let err = do_menu_save_product(&app.state, old.clone()).unwrap_err();
+    assert_eq!(
+        err,
+        errors::coded(
+            errors::MENU_CHANGED_MEANWHILE,
+            &[("entity", &"product"), ("field", &"price_cents")]
+        )
+    );
+    assert_eq!(price(&app, id), 1777);
+    // The same form carrying the price as it now stands: what it changes is written.
+    let mut fresh = old.clone();
+    fresh.price_cents = 1777;
+    fresh.names.insert("zh".into(), "三文鱼卷".into());
+    do_menu_save_product(&app.state, fresh).unwrap();
+    assert_eq!(product_row(&app, id).names["zh"], "三文鱼卷");
+
+    // A dashboard edit that reached the POS more than ten minutes ago no longer stands in the
+    // way: the form is taken to have shown it, and it is written whole, as before.
+    {
+        let db = app.state.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at,
+                 recorded_at)
+             VALUES ('old-dashboard', 'dashboard', 'Marie', 'item', ?1, 'price_cents', '1777',
+                     '2026-01-01T10:00:00.000+01:00', '2026-01-01T09:00:00.000Z')",
+            [&key],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE catalog_field_clock SET change_id = 'old-dashboard'
+             WHERE entity = 'item' AND key = ?1 AND field = 'price_cents'",
+            [&key],
+        )
+        .unwrap();
+    }
     do_menu_save_product(&app.state, old).unwrap();
     assert_eq!(price(&app, id), loaded.price_cents);
+}
+
+/// Review item 1b: before the first sync no dashboard edit can be in the way, so a save without
+/// a base is written whole.
+#[tokio::test]
+async fn before_the_first_sync_a_save_without_a_base_is_written_whole() {
+    let (app, _dir, _mock) = app().await;
+    let (id, key) = seeded_product(&app);
+    // A dashboard clock just recorded on the price (as a snapshot merge would leave it).
+    {
+        let db = app.state.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+             VALUES ('fresh-dashboard', 'dashboard', 'Marie', 'item', ?1, 'price_cents', '990',
+                     '2026-12-12T10:00:00.000+01:00')",
+            [&key],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO catalog_field_clock (entity, key, field, changed_at, change_id, origin)
+             VALUES ('item', ?1, 'price_cents', '2026-12-12T10:00:00.000+01:00',
+                     'fresh-dashboard', 'dashboard')",
+            [&key],
+        )
+        .unwrap();
+    }
+    let mut form = product_input(&app, id);
+    form.base = None;
+    form.price_cents = 1234;
+    do_menu_save_product(&app.state, form).unwrap();
+    assert_eq!(price(&app, id), 1234);
 }
 
 /// Proposal A: a local edit that lost on pili-api comes back with the winning value, applied at
