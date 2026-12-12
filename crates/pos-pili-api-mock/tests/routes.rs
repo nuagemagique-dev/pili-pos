@@ -193,7 +193,8 @@ async fn requests_catalog_and_inventory_are_logged() {
         )
         .await;
     assert_eq!(status, 202);
-    assert_eq!(version["catalog_version"], "v1");
+    assert!(version["catalog_version"].is_string());
+    assert_eq!(version["mode"], "baseline");
     assert_eq!(
         mock.inventory(json!({ "key": "COCA-33", "available": false }))
             .await
@@ -266,13 +267,17 @@ async fn a_fault_without_times_stays_until_deleted() {
     .await;
     for _ in 0..3 {
         assert_eq!(
-            mock.api(Method::PUT, "/catalog", Some(json!({}))).await.0,
+            mock.api(Method::PUT, "/catalog", Some(json!({ "catalog": {} })))
+                .await
+                .0,
             413
         );
     }
     assert_eq!(mock.control(Method::DELETE, "/faults", None).await.0, 200);
     assert_eq!(
-        mock.api(Method::PUT, "/catalog", Some(json!({}))).await.0,
+        mock.api(Method::PUT, "/catalog", Some(json!({ "catalog": {} })))
+            .await
+            .0,
         202
     );
 

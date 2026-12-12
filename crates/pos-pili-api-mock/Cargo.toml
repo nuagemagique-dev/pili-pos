@@ -27,7 +27,11 @@ pos-catalog = { path = "../pos-catalog" }
 rusqlite = { workspace = true }
 chrono = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+# raw_value: the exact bytes of a `PUT /catalog`'s `catalog` member, whose
+# SHA-256 the answer gives (`catalog_sha256`).
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2 = "0.10"
+uuid = { workspace = true }
 tokio = { version = "1", features = ["full"] }
 axum = { workspace = true }
 

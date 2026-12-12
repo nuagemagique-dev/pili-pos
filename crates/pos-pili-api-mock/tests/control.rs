@@ -71,13 +71,16 @@ async fn the_control_api_injects_and_reports() {
         reqwest::Method::PUT,
         &format!("{url}/catalog"),
         Some("t"),
-        Some(json!({ "products": [] })),
+        Some(json!({ "catalog": { "categories": [], "items": [] } })),
     )
     .await;
     assert_eq!(status, 202);
     let (_, catalog) = call(get.clone(), &format!("{url}/mock/catalog"), None, None).await;
     assert_eq!(catalog["count"], 1);
-    assert_eq!(catalog["last"], json!({ "products": [] }));
+    assert_eq!(
+        catalog["last"],
+        json!({ "catalog": { "categories": [], "items": [] } })
+    );
     let (_, inventory) = call(get.clone(), &format!("{url}/mock/inventory"), None, None).await;
     assert_eq!(inventory["count"], 0);
 

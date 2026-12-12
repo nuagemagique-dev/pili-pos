@@ -1,7 +1,7 @@
 //! A fake pili-api: contract v1 (`docs/internal/design/EXTERNAL_ORDERS_API.md`,
 //! `GET /orders`, `PATCH /orders/{id}`, `PUT /catalog`, `PUT /inventory`,
-//! bearer token) and the two-way catalog sync of v1.1 (`GET /catalog`,
-//! `POST` and `GET /catalog/changes`, [`catalog`]), with a `/mock/*`
+//! bearer token) and the two-way catalog sync as pili-api built it (`GET
+//! /catalog`, `POST` and `GET /catalog/changes`, [`catalog`]), with a `/mock/*`
 //! control API.
 //!
 //! Two users: the in-process suites of `crates/pos-engine/tests`, through
@@ -26,8 +26,11 @@
 //! - `GET /mock/requests`: every contract request, oldest first;
 //! - `GET /mock/catalog`, `GET /mock/inventory`: `{"count", "last", "all"}`,
 //!   the bodies of `PUT /catalog` and `PUT /inventory`;
-//! - `PUT /mock/catalog`: a catalog pili-api already holds (made in the
-//!   dashboard), so `GET /catalog` answers it;
+//! - `PUT /mock/catalog`: a merged catalog pili-api already holds (its
+//!   first sync made earlier, by another POS database), so `GET /catalog`
+//!   answers it;
+//! - `PUT /mock/dashboard-menu`: a menu made in the dashboard before the
+//!   first sync, which the first `PUT /catalog` matches the export with;
 //! - `POST /mock/catalog/changes`: `{"change": {...}}` or `{"changes": [...]}`,
 //!   edits made in the dashboard (v1.1), answers their results;
 //! - `POST /mock/catalog/feed`: `{"change": {...}}` or `{"changes": [...]}`,
@@ -222,12 +225,21 @@ async fn handle(
     let path = uri
         .path_and_query()
         .map_or_else(|| uri.path().to_string(), ToString::to_string);
-    let body: Option<Value> = serde_json::from_slice(&body).ok();
+    let raw = body;
+    let body: Option<Value> = serde_json::from_slice(&raw).ok();
     if let Some(rest) = uri.path().strip_prefix("/mock/") {
         return control(&state, &method, rest, body);
     }
     let mut inner = lock(&state);
-    let response = route(&mut inner, &method, &uri, &path, &headers, body.clone());
+    let response = route(
+        &mut inner,
+        &method,
+        &uri,
+        &path,
+        &headers,
+        body.clone(),
+        &raw,
+    );
     inner.requests.push(LoggedRequest {
         method: method.to_string(),
         path,
@@ -244,6 +256,7 @@ fn route(
     path: &str,
     headers: &HeaderMap,
     body: Option<Value>,
+    raw: &[u8],
 ) -> Response {
     let authorized = headers
         .get("authorization")
@@ -263,9 +276,12 @@ fn route(
             patch_order(inner, &id, &body.unwrap_or(Value::Null))
         }
         ("PUT", "/catalog") => {
+            let Some(sha) = catalog::catalog_sha256(raw) else {
+                return invalid("a catalog expected");
+            };
             let body = body.unwrap_or(Value::Null);
             inner.catalogs.push(body.clone());
-            answer(StatusCode::ACCEPTED, &inner.put_catalog(&body))
+            answer(StatusCode::ACCEPTED, &inner.put_catalog(&body, &sha))
         }
         ("GET", "/catalog") => match inner.get_catalog() {
             Some(catalog) => answer(StatusCode::OK, &catalog),
@@ -283,6 +299,7 @@ fn route(
             let query = uri.query().unwrap_or_default();
             let after = query_param(query, "after").unwrap_or(0);
             let limit = usize::try_from(query_param(query, "limit").unwrap_or(200)).unwrap_or(200);
+            // `limit` 1 to 500, 200 by default.
             answer(StatusCode::OK, &inner.list_changes(after, limit))
         }
         ("PUT", "/inventory") => {
@@ -718,27 +735,17 @@ impl PiliApiMock {
         order.clone()
     }
 
-    /// An edit made in the dashboard: `origin` dashboard, and a
-    /// `change_id`, an author and `changed_at` (now) when the change has
-    /// none. Answers its result.
-    pub fn dashboard_change(&self, mut change: Value) -> Value {
-        let mut inner = self.inner();
-        // Never reused, whatever became of the earlier ones (an invalid one
-        // is in neither the feed nor the losing list).
-        inner.catalog.dashboard_seq += 1;
-        let n = inner.catalog.dashboard_seq;
-        let defaults = [
-            ("origin", json!("dashboard")),
-            ("change_id", json!(format!("d-change-{n}"))),
-            ("author", json!("Dashboard")),
-            ("changed_at", json!(now())),
-        ];
-        for (field, value) in defaults {
-            if change.get(field).is_none_or(Value::is_null) {
-                change[field] = value;
-            }
-        }
-        inner.submit_change(&change)
+    /// An edit made in the dashboard ([`catalog::CatalogSync`]'s rules:
+    /// stamped now, or 1 µs after the field's clock when that is ahead,
+    /// unless the change names its `changed_at`). Answers its result.
+    pub fn dashboard_change(&self, change: Value) -> Value {
+        self.inner().dashboard_edit(change)
+    }
+
+    /// A menu made in the dashboard before the first sync: the first
+    /// `PUT /catalog` matches the export with it (`PUT /mock/dashboard-menu`).
+    pub fn dashboard_menu(&self, catalog: Value) {
+        self.inner().catalog.dashboard_menu = Some(catalog);
     }
 
     /// A raw feed entry past every check ([`Inner::push_raw_feed`]).

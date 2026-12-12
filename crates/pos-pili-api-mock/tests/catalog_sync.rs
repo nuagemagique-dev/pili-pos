@@ -1,9 +1,13 @@
-//! The v1.1 catalog routes over HTTP: `GET /catalog` (404 `no_catalog`
-//! first), `PUT /catalog` with `changes_version`, `POST` and `GET
-//! /catalog/changes`, and the control routes that play the dashboard.
+//! The catalog sync routes over HTTP, as pili-api built them: `GET
+//! /catalog` (404 `no_catalog` first), `PUT /catalog` (`baseline`, then
+//! `stored`), `POST` and `GET /catalog/changes`, and the control routes
+//! that play the dashboard.
+
+use std::fmt::Write as _;
 
 use reqwest::Method;
 use serde_json::{Value, json};
+use sha2::Digest;
 
 mod common;
 
@@ -34,24 +38,57 @@ fn catalog() -> Value {
 fn change(id: &str, field: &str, value: &Value) -> Value {
     json!({ "change_id": id, "origin": "pos", "author": "Marie", "entity": "item",
             "key": "pos-i10", "field": field, "value": value,
-            "changed_at": chrono::Utc::now().to_rfc3339() })
+            "changed_at": later() })
+}
+
+/// One instant a minute ahead, the same for every call (a replay compares it).
+fn later() -> &'static str {
+    static AT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    AT.get_or_init(|| (chrono::Utc::now() + chrono::Duration::seconds(60)).to_rfc3339())
+}
+
+fn put_body(export_id: &str) -> Value {
+    json!({ "export_id": export_id, "exported_at": chrono::Utc::now().to_rfc3339(),
+            "pos_sw_version": "pili-pos/1.0.0", "catalog": catalog() })
 }
 
 #[tokio::test]
-async fn no_catalog_then_a_baseline_then_changes_in_the_feed() {
+async fn no_catalog_then_a_baseline_whose_changes_the_feed_replays() {
     let url = server(TOKEN).await;
     let (status, body) = api(&url, Method::GET, "/catalog", None).await;
     assert_eq!((status, body["error"].as_str()), (404, Some("no_catalog")));
 
-    let put = json!({ "exported_at": chrono::Utc::now().to_rfc3339(),
-                      "pos_sw_version": "pili-pos/1.0.0", "catalog": catalog() });
-    let (status, body) = api(&url, Method::PUT, "/catalog", Some(put)).await;
+    let (status, body) = api(&url, Method::PUT, "/catalog", Some(put_body("e-1"))).await;
     assert_eq!(status, 202);
-    assert_eq!(body["changes_version"], 0);
-    assert!(
-        body["applied"].is_null(),
-        "the first catalog is the baseline"
+    assert_eq!(body["mode"], "baseline");
+    assert_eq!(body["export_id"], "e-1");
+    assert_eq!(body["baseline_export_id"], "e-1");
+    assert_eq!(body["changes_version"], 0, "the head before the first sync");
+    assert_eq!(body["catalog_sha256"].as_str().map(str::len), Some(64));
+    assert!(body["applied"].is_null() && body["superseded"].is_null());
+    assert_eq!(
+        (body["created"].as_i64(), body["linked"].as_i64()),
+        (Some(2), Some(0))
     );
+
+    // The first sync's own changes: one `_create` per entity, parents first.
+    let (_, feed) = api(&url, Method::GET, "/catalog/changes?after=0", None).await;
+    let changes = feed["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2);
+    assert_eq!(
+        (changes[0]["entity"].as_str(), changes[0]["field"].as_str()),
+        (Some("category"), Some("_create"))
+    );
+    assert_eq!(changes[1]["key"], "pos-i10");
+    assert_eq!(changes[1]["value"]["groups"], json!([]));
+    assert_eq!(changes[1]["origin"], "pos");
+
+    // GET /catalog names the export of the first sync.
+    let (_, snap) = api(&url, Method::GET, "/catalog", None).await;
+    assert_eq!(snap["baseline_export_id"], "e-1");
+    assert_eq!(snap["changes_version"], 2);
+    assert_eq!(snap["catalog"]["items"][0]["active"], true);
+    assert!(snap["clocks"]["item:pos-i10:price_cents"].is_string());
 
     let (status, body) = api(
         &url,
@@ -66,11 +103,17 @@ async fn no_catalog_then_a_baseline_then_changes_in_the_feed() {
     assert_eq!(status, 200);
     let results = body["results"].as_array().unwrap();
     assert_eq!(results[0]["outcome"], "applied");
-    assert_eq!(results[0]["version"], 1);
+    assert_eq!(results[0]["version"], 3);
+    assert!(
+        results[0]["changed_at"].is_string(),
+        "the effective instant"
+    );
     assert_eq!(results[1]["outcome"], "invalid");
-    assert!(results[1]["message"].is_string());
+    assert_eq!(results[1]["current"]["value"], "B");
+    assert!(results[1]["current"]["changed_at"].is_string());
 
-    // The same change again is done once.
+    // The same change again answers its stored result; other content under
+    // the same id is invalid.
     let (_, again) = api(
         &url,
         Method::POST,
@@ -78,7 +121,15 @@ async fn no_catalog_then_a_baseline_then_changes_in_the_feed() {
         Some(json!({ "changes": [change("c1", "price_cents", &json!(700))] })),
     )
     .await;
-    assert_eq!(again["results"][0]["version"], 1);
+    assert_eq!(again["results"][0]["version"], 3);
+    let (_, other) = api(
+        &url,
+        Method::POST,
+        "/catalog/changes",
+        Some(json!({ "changes": [change("c1", "price_cents", &json!(800))] })),
+    )
+    .await;
+    assert_eq!(other["results"][0]["outcome"], "invalid");
 
     // The dashboard edits a name; the feed holds both, in version order.
     let (_, dash) = control(
@@ -89,69 +140,98 @@ async fn no_catalog_then_a_baseline_then_changes_in_the_feed() {
                                  "field": "names.fr", "value": "Maki saumon" } })),
     )
     .await;
-    assert_eq!(dash["results"][0]["version"], 2);
-    let (_, feed) = api(&url, Method::GET, "/catalog/changes?after=0&limit=1", None).await;
+    assert_eq!(dash["results"][0]["version"], 4);
+    let (_, feed) = api(&url, Method::GET, "/catalog/changes?after=2&limit=1", None).await;
     assert_eq!(feed["changes"].as_array().unwrap().len(), 1);
     assert_eq!(
         (feed["next"].as_i64(), feed["more"].as_bool()),
-        (Some(1), Some(true))
+        (Some(3), Some(true))
     );
-    let (_, feed) = api(&url, Method::GET, "/catalog/changes?after=1", None).await;
+    let (_, feed) = api(&url, Method::GET, "/catalog/changes?after=3", None).await;
     assert_eq!(feed["changes"][0]["origin"], "dashboard");
     assert_eq!(feed["more"], false);
     assert!(feed["changes"][0]["origin_changed_at"].is_string());
 
-    // GET /catalog now answers the catalog with both edits.
     let (status, body) = api(&url, Method::GET, "/catalog", None).await;
     assert_eq!(status, 200);
-    assert_eq!(body["changes_version"], 2);
+    assert_eq!(body["changes_version"], 4);
     assert_eq!(body["catalog"]["items"][0]["price_cents"], 700);
     assert_eq!(body["catalog"]["items"][0]["names"]["fr"], "Maki saumon");
 
-    let (_, stored) = control(&url, Method::GET, "/catalog/changes", None).await;
-    assert_eq!(stored["head"], 2);
-    assert_eq!(stored["received"].as_array().unwrap().len(), 3);
+    // Beyond the head: reset.
+    let (_, feed) = api(&url, Method::GET, "/catalog/changes?after=99", None).await;
+    assert_eq!(
+        (feed["reset"].as_bool(), feed["next"].as_i64()),
+        (Some(true), Some(4))
+    );
 }
 
 #[tokio::test]
-async fn an_export_onto_a_catalog_becomes_changes_that_lose_to_newer_edits() {
+async fn an_export_after_the_first_sync_is_only_stored() {
     let url = server(TOKEN).await;
-    let (status, _) = control(&url, Method::PUT, "/catalog", Some(catalog())).await;
-    assert_eq!(status, 200);
-    let (status, _) = api(&url, Method::GET, "/catalog", None).await;
-    assert_eq!(status, 200, "pili-api already has a catalog");
+    api(&url, Method::PUT, "/catalog", Some(put_body("e-1"))).await;
+    let mut later = put_body("e-2");
+    later["catalog"]["items"][0]["price_cents"] = json!(500);
+    let (status, body) = api(&url, Method::PUT, "/catalog", Some(later)).await;
+    assert_eq!(status, 202);
+    assert_eq!(body["mode"], "stored");
+    assert_eq!(body["export_id"], "e-2");
+    assert_eq!(body["baseline_export_id"], "e-1");
+    let (_, now) = api(&url, Method::GET, "/catalog", None).await;
+    assert_eq!(
+        now["catalog"]["items"][0]["price_cents"], 650,
+        "never merged"
+    );
+}
 
-    // The dashboard changed the price now; an export stamped an hour ago
-    // changes the price and the name.
-    control(
+#[tokio::test]
+async fn creates_take_no_children_and_an_existing_key_is_superseded() {
+    let url = server(TOKEN).await;
+    api(&url, Method::PUT, "/catalog", Some(put_body("e-1"))).await;
+    let create = |id: &str, entity: &str, key: &str, value: Value| {
+        json!({ "change_id": id, "author": "M", "entity": entity, "key": key,
+                "field": "_create", "value": value,
+                "changed_at": chrono::Utc::now().to_rfc3339() })
+    };
+    let item = json!({ "key": "pos-i11", "category_key": "pos-c1", "names": { "fr": "Temaki" },
+                       "price_cents": 500, "vat_eat_in": "B", "vat_takeaway": "C",
+                       "groups": [{ "key": "pos-g1", "names": { "fr": "Sauce" } }] });
+    let (_, r) = api(
         &url,
         Method::POST,
         "/catalog/changes",
-        Some(json!({ "change": { "entity": "item", "key": "pos-i10",
-                                 "field": "price_cents", "value": 900 } })),
+        Some(json!({ "changes": [create("k1", "item", "pos-i11", item)] })),
     )
     .await;
-    let mut old = catalog();
-    old["items"][0]["price_cents"] = json!(500);
-    old["items"][0]["names"]["fr"] = json!("Maki 8");
-    let exported_at = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
-    let (_, body) = api(
+    assert_eq!(r["results"][0]["outcome"], "invalid");
+    assert!(
+        r["results"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("without its groups")
+    );
+    let (_, r) = api(
         &url,
-        Method::PUT,
-        "/catalog",
-        Some(json!({ "exported_at": exported_at, "pos_sw_version": "x", "catalog": old })),
+        Method::POST,
+        "/catalog/changes",
+        Some(json!({ "changes": [create("k2", "item", "pos-i10",
+            json!({ "key": "pos-i10", "category_key": "pos-c1", "names": { "fr": "Maki" },
+                    "price_cents": 1, "vat_eat_in": "B", "vat_takeaway": "C" }))] })),
     )
     .await;
-    assert_eq!(
-        (body["applied"].as_i64(), body["superseded"].as_i64()),
-        (Some(1), Some(1))
-    );
-    let (_, now) = api(&url, Method::GET, "/catalog", None).await;
-    assert_eq!(
-        now["catalog"]["items"][0]["price_cents"], 900,
-        "the newer edit stays"
-    );
-    assert_eq!(now["catalog"]["items"][0]["names"]["fr"], "Maki 8");
+    assert_eq!(r["results"][0]["outcome"], "superseded");
+    assert_eq!(r["results"][0]["current"]["value"]["price_cents"], 650);
+    assert_eq!(r["results"][0]["current"]["value"]["available"], true);
+    assert!(r["results"][0]["superseded_by"].is_string());
+    let (_, r) = api(
+        &url,
+        Method::POST,
+        "/catalog/changes",
+        Some(json!({ "changes": [create("k3", "group", "pos-g9",
+            json!({ "key": "pos-g9", "item_key": "pos-i99", "names": { "fr": "Sauce" } }))] })),
+    )
+    .await;
+    assert_eq!(r["results"][0]["outcome"], "invalid", "an unknown parent");
 }
 
 #[tokio::test]
@@ -171,11 +251,17 @@ async fn too_many_changes_and_a_bad_body_are_refused() {
         (status, body["error"].as_str()),
         (413, Some("too_many_changes"))
     );
-    let (status, body) = api(&url, Method::POST, "/catalog/changes", Some(json!({}))).await;
-    assert_eq!(
-        (status, body["error"].as_str()),
-        (400, Some("invalid_request"))
-    );
+    for bad in [
+        json!({}),
+        json!({ "changes": [] }),
+        json!({ "changes": [{ "change_id": "x", "entity": "item" }] }),
+    ] {
+        let (status, body) = api(&url, Method::POST, "/catalog/changes", Some(bad)).await;
+        assert_eq!(
+            (status, body["error"].as_str()),
+            (400, Some("invalid_request"))
+        );
+    }
     let (status, _) = call(Method::GET, &format!("{url}/catalog/changes"), None, None).await;
     assert_eq!(status, 401);
 }
@@ -218,16 +304,35 @@ async fn a_dashboard_change_after_an_invalid_one_gets_a_new_id() {
     )
     .await;
     assert_eq!(unknown["results"][0]["outcome"], "invalid");
+    assert_eq!(unknown["results"][0]["message"], "unknown item \"pos-i99\"");
 }
 
 #[tokio::test]
-async fn catalog_version_is_the_content_hash() {
+async fn catalog_sha256_is_of_the_bytes_received() {
     let url = server(TOKEN).await;
-    let put = json!({ "exported_at": chrono::Utc::now().to_rfc3339(),
-                      "pos_sw_version": "pili-pos/1.0.0", "catalog": catalog() });
-    let (_, body) = api(&url, Method::PUT, "/catalog", Some(put)).await;
-    let ours: pos_catalog::Catalog = serde_json::from_value(catalog()).unwrap();
-    assert_eq!(body["catalog_version"], json!(pos_catalog::hash(&ours)));
-    let (_, now) = api(&url, Method::GET, "/catalog", None).await;
-    assert_eq!(now["catalog_version"], body["catalog_version"]);
+    // The catalog member written with odd spacing: its own bytes are hashed.
+    let raw = r#"{"export_id":"e-1","exported_at":"2026-12-12T18:00:00Z","pos_sw_version":"x","catalog":{ "categories": [], "items": [] }}"#;
+    let client = reqwest::Client::new();
+    let body: Value = client
+        .put(format!("{url}/catalog"))
+        .bearer_auth(TOKEN)
+        .header("content-type", "application/json")
+        .body(raw)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let want: String = sha2::Sha256::digest(br#"{ "categories": [], "items": [] }"#)
+        .iter()
+        .fold(String::new(), |mut hex, b| {
+            let _ = write!(hex, "{b:02x}");
+            hex
+        });
+    assert_eq!(body["catalog_sha256"], json!(want));
+    assert_ne!(
+        body["catalog_version"], body["catalog_sha256"],
+        "the content hash is another one"
+    );
 }

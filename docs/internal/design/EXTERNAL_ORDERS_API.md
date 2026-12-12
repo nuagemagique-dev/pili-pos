@@ -118,7 +118,12 @@ Leaves the POS (moves to pili-api):
   system product never leaves the POS.
 - A key that disappears from a later export comes back in orders as
   `item_key: null`.
-- 202 `{"catalog_version":"...", "issues":[{"key":"...","message":"..."}]}`.
+- 202 `{"catalog_version":"...", "issues":[{"key":"...","message":"..."}], ...}`;
+  with the catalog sync the body also carries `export_id` and the answer
+  `export_id`, `catalog_sha256`, `changes_version`, `mode` and
+  `baseline_export_id` (section 5). After the first sync an export is
+  only stored by pili-api, and the POS's manual export runs a sync pass
+  instead.
 
 ## 4. Push sold-out
 
@@ -194,232 +199,274 @@ has a key, that is, one that was exported or came with a key).
 
 ## 5. Two-way catalog sync (v1.1)
 
-Status: agreed in principle with the pili-api thread, 2026-12-12 (its
-answer: `/mnt/project-files/pili-api/catalog-sync-v1.1-pili-api-answer.md`).
-Owner decision (Bruno, 2026-12-12): the menu is edited on the POS (also
-offline) and in the dashboard, each side gets the other's changes. This
-replaces "nothing from outside overwrites the menu" of v1. Additive: the
-v1 endpoints are unchanged.
+Reference: pili-api's own wire contract, "Two-way catalog sync: wire
+contract (v1)" (copy: `/mnt/project-files/pili-api/catalog-sync-contract.md`;
+its design in pili-api's `DESIGN.md` beside it). That file wins over this
+section; this section says what the POS does with it. Owner decision
+(Bruno, 2026-12-12): the menu is edited on the POS (also offline) and in
+the dashboard, each side gets the other's changes. This replaces "nothing
+from outside overwrites the menu" of v1. Additive: the v1 endpoints are
+unchanged, `PUT /catalog` gains `export_id` and a new answer (below).
 
-A change is one field of one entity:
+### Changes
+
+A change is one field of one entity, `change_id` (a UUID the origin makes)
+being its idempotency key:
 
 ```json
-{ "change_id": "<uuid made by the origin>", "origin": "pos",
+{ "change_id": "9b1f0f7e-3c1a-4c55-9d8e-2a53a1e0c6b1", "origin": "pos",
   "author": "Marie", "entity": "item", "key": "pos-i12",
   "field": "price_cents", "value": 1250,
-  "changed_at": "2026-12-12T18:01:02+01:00" }
+  "changed_at": "2026-12-12T18:01:02.000+01:00" }
 ```
 
-- `origin`: `pos` or `dashboard`. `entity`: `category`, `item`, `group`,
+- `origin`: `pos` (may be left out) or `dashboard`; pili-api refuses any
+  other origin from the POS. `entity`: `category`, `item`, `group`,
   `option`. `key`: the stable keys of section 3; a dashboard creation gets
-  `d-<uuid>`.
-- Fields: `names.<lang>`, `price_cents`, `vat_eat_in`, `vat_takeaway`,
-  `category_key`, `sort_order`, `active`, `on_pos`, `code`, `allergens`,
-  `kitchen`, `open_price`, `sold_by_weight`; groups `min`, `max`; options
-  `price_cents`. `_create` carries the whole entity (neutral `pos_catalog`
-  shape). There is never a delete: `active: false`.
+  `d-<uuid>` (the POS never makes one up). `author`: at most 100
+  characters.
+- Fields and pili-api's ranges: `names.fr|en|nl|zh` (200 characters,
+  `""` or null removes the language, never `names.fr`), `sort_order`
+  (-1 000 000 to 1 000 000), `active` (there is never a delete), items
+  `price_cents` (0 to 10 000 000), `vat_eat_in`, `vat_takeaway`,
+  `category_key`, `code` (null or 40 characters), `on_pos`, `kitchen`,
+  `open_price`, `sold_by_weight`, items and options `allergens` (null =
+  no information, or `{contains, may_contain}` with the 14 POS codes),
+  groups `min` (0 to 99) and `max` (null = no maximum, or 1 to 99), options
+  `price_cents`, and `_create`.
 - VAT is the POS letter (`A` 21 %, `B` 12 %, `C` 6 %, `D` 0 %, `X` out of
-  scope), stored and edited as such on both sides, no category mapping.
-  Anything else is `invalid`.
-- Webshop-only fields (images, descriptions, flags, web visibility) are
-  never in the feed. A POS creation is hidden on the webshop until the
-  owner shows it in the dashboard.
-- Sold-out stays on `PUT /inventory` (section 4).
+  scope), per product, on both sides, no category mapping. Usual pairs
+  today: food B/C (12 % eaten in, 6 % taken away or delivered: the 12 %
+  takeaway measure announced for 1 March 2026 is suspended), alcohol A/A,
+  soft drinks A/C.
+- `_create`: the entity in the neutral `pos_catalog` shape plus
+  `sort_order`, `active` and the parent's key (`category_key`, `item_key`
+  of a group, `group_key` of an option). An item comes WITHOUT its groups
+  and a group without its options: each child is its own `_create`, parents
+  first (pili-api refuses nested children as `invalid`). Absent members
+  take the POS defaults (`kind` product, `kitchen`, `on_pos`, `active`,
+  `visible` true, `sort_order` 0, `min` 0, `max` null, `allergens` null,
+  an option's price 0); an item's `price_cents`, both VAT letters and a
+  French name are required. A `_create` from pili-api (feed or `current`)
+  always carries `available: true`: sold-out never travels with the sync,
+  it stays on `PUT /inventory` (section 4).
+- Parents are fixed: a group never moves to another item, nor an option
+  to another group (the menu editor refuses it, `menu_parent_fixed`). An
+  item may change category.
+- Webshop-only fields (images, descriptions, flags, web visibility) never
+  enter the feed. A POS creation starts hidden on the webshop.
+- Last write wins per field by the effective `changed_at`; on a tie the
+  dashboard wins, between two changes of the same origin the greater
+  `change_id` (text order). pili-api clamps a `changed_at` more than
+  2 minutes after its receive time to that time; times are RFC 3339,
+  truncated to microseconds. A dashboard edit is stamped now, or 1 µs after
+  the field's clock when that clock is ahead. The POS stores the effective
+  `changed_at` as the field's clock: the one of an `applied` result, and
+  the feed's when its own change comes back.
 
-`POST /catalog/changes` `{"changes": [...]}`, at most 200, applied in
-order, each one on its own, idempotent by `change_id`:
-`200 {"results": [{"change_id", "version", "outcome", "message"?}]}`,
-same order; `outcome` is `applied`, `superseded` (a later change of the
-same field already won) or `invalid` (final, with a message). The POS
-sends from a local outbox, so edits made offline wait there.
+### POST /catalog/changes
 
-`GET /catalog/changes?after=<version>&limit=200`
-`{"changes": [{..., "version", "changed_at", "origin_changed_at"}], "next", "more"}`:
-`version` is pili-api's monotonic sequence per location. The feed holds
-the POS's own changes too (the POS skips them by `change_id`). Polled
-with the orders (every 30 s, at start, on "Actualiser").
+`{"changes": [...]}`, 1 to 200, applied each on its own and in order.
+More than 200: 413 `too_many_changes`, nothing applied. No changes, a
+change without `change_id` or `changed_at`, or a NUL character: 400
+`invalid_request` for the whole batch. 200 `{"results": [...]}`, one per
+change, in order:
 
-Conflict rule, the same on both sides so they converge: last write wins
-PER FIELD by `changed_at`; on a tie the dashboard wins. pili-api clamps a
-`changed_at` more than 2 minutes in the future to its receive time; the
-feed's `changed_at` is the effective one and the POS compares with it.
-The POS applies a feed change only if that `changed_at` is not older
-than the field's last local change. pili-api keeps the losing changes for
-a later conflict screen in the back office.
+- `applied`: `version` (its place in the feed) and the effective
+  `changed_at`, which the POS takes as the field's clock.
+- `superseded`: `version` null, `superseded_by` (the winner's
+  `change_id`, absent for a `_create` of an entity the first sync linked
+  that nothing touched since) and `current`.
+- `invalid`: final, `message`, and `current` when the entity and the field
+  exist (an unknown key, a key waiting for a manual link in the dashboard,
+  an unknown parent, nested children, a bad type or range, `min` above
+  `max`).
+- `current` = `{"value", "changed_at"?}`: the value pili-api holds and the
+  effective instant of its last change (`changed_at` absent when the field
+  has no clock: a language the entity lacks, `value` `""`). The POS
+  applies it like a pulled change (id `current:<change_id>`, last write
+  wins against its clock; for an `invalid` change, which never counted,
+  the field's clock first takes the winner's instant while it is still
+  that change's; without an instant, only while the clock is still the
+  refused change's).
+- A `_create` of a key pili-api already has is `superseded` with
+  `current.value` = the entity in `_create` shape (no children). The POS
+  then takes pili-api's fields, except a local edit the `_create` carried,
+  which it sends again as an ordinary change at the instant of the edit
+  (pili-api judges it).
+- Replays (same `change_id`, origin, entity, key, field, `changed_at`,
+  value as JSON) get the stored result again; the same `change_id` with
+  other content is `invalid` ("change_id already used for another
+  change").
 
-Baseline: `PUT /catalog` and `GET /catalog` return `changes_version`, the
-starting cursor (`catalog_version` stays the content id). First sync with
-no catalog on pili-api: the POS sends it whole (`PUT /catalog`). pili-api
-already has one: the POS reads `GET /catalog` (`{catalog_version,
-changes_version, catalog}`) and applies it with the same rule. A
-`PUT /catalog` onto an existing catalog is turned by pili-api into
-per-field changes stamped with `exported_at`, so a late export never
-overwrites a newer dashboard edit (response: `applied` / `superseded`
-counts).
+The POS sends from a local outbox (journal `catalog_changes`), oldest
+first, so edits made offline wait there. 413, 5xx, 429 and a network error
+hold the queue (same `change_id`s later, backoff 30 s doubling, at most
+30 min). A 400 or 422 for a batch sends its changes again one at a time;
+only a change's own answer (its result, or the refusal of a request that
+carried it alone) makes it `invalid`. A change of a key pili-api does not
+know (`catalog_known_keys`: the keys of the baseline and of applied or
+superseded `_create`s; rows the baseline left out: inactive rows, products
+of an inactive category, inactive groups and options) goes as a `_create`
+of the whole entity as it is then, parents first, then one `_create` per
+active child. On the POS each change of a field is at least 1 ms after the
+field's last change (`max(now, last + 1 ms)`); the POS sends Brussels time
+with its offset, to the millisecond.
 
-Precisions (POS step 2, 2026-12-12; the mock `crates/pos-pili-api-mock`
-follows them):
+### GET /catalog/changes?after=N&limit=N
 
-- No catalog yet: `GET /catalog` answers 404 `{"error": "no_catalog"}`
-  (any other 404 is an older server: the POS retries later). Any 200 is
-  "pili-api has a catalog".
-- `PUT /catalog` always answers `changes_version`. `applied` and
-  `superseded` are present only when pili-api already had a catalog and
-  turned this one into changes; their absence means this catalog was the
-  first one, the baseline.
-- `_create` value: the neutral shape plus `sort_order`, `active`, and the
-  parent's key (`item_key` of a group, `group_key` of an option).
-  Category fields: `names.<lang>`, `sort_order`, `active`; group:
-  `names.<lang>`, `min`, `max` (null: no maximum, which the POS refuses, see below), `sort_order`,
-  `active`; option: `names.<lang>`, `price_cents`, `sort_order`,
-  `active`, `allergens`. `names.<lang>: null` removes that language.
-  `allergens` is null ("no information") or `{contains, may_contain}`.
-  `vat_takeaway` is the label that applies (the eat-in one when the
-  product has no own takeaway label).
-- `changed_at` is Brussels time with its offset, to the millisecond;
-  compare instants, not strings.
-- `version` of a result is the feed version of an `applied` change, null
-  for `superseded` and `invalid`. More than 200 changes: 413
-  `too_many_changes`; a body without `changes`: 400 `invalid_request`.
-  Only a change's own answer makes it `invalid`: on a 400 or 422 for a
-  batch the POS sends its changes again one at a time, and a 400 or 422
-  for a request that carried one change alone is that change's refusal.
-  413, 5xx, 429 and a network error hold the queue (same `change_id`s
-  later, with backoff).
-- A key pili-api does not know (never in a catalog it accepted, never
-  created by an applied `_create`) makes a change `invalid`, and so does a
-  `_create` whose parent it does not know. The POS keeps which keys
-  pili-api knows (`catalog_known_keys`: the keys of an acknowledged
-  `PUT /catalog`, the entity of an applied or superseded `_create` with
-  the groups and options nested in it) and sends the first change of an
-  unknown key as a `_create` of the whole entity as it is then, its
-  parent's `_create` first when the parent is unknown too (rows the
-  baseline left out: inactive rows, products of an inactive category,
-  inactive groups and options). The `PUT /catalog` content stays active
-  rows only.
-- An applied `_create` stamps its `changed_at` on every field of the
-  entity it carries. On the POS each change of a field is at least 1 ms
-  after the field's last change (`max(now, last + 1 ms)`), so a clock set
-  back never reorders a field's changes.
-- A group never moves to another product, nor an option to another group
-  (their keys belong to their parent): the menu editor refuses it
-  (`menu_parent_fixed`). A product may change category (`category_key`;
-  an unknown category goes first as a `_create`).
-- Sold-out never travels with the sync: a `_create` always carries
-  `available: true`. The whole catalog (baseline and manual export)
-  carries the sold-out state (`available: false`) only while online
-  orders are switched on; otherwise every product is `available: true`.
-- `catalog_version` is the content hash of the catalog: hex SHA-256 of
-  its neutral JSON as the POS serialises it (`pos_catalog::hash`, the
-  bytes of the `catalog` member of the POS's `PUT`). `exported_at` is the
-  instant the POS read the menu it sends. Before the baseline is done the
-  POS keeps the catalog it is about to send; if the answer is lost and
-  `GET /catalog` then answers a `catalog_version` equal to that hash (or
-  serves a catalog that hashes the same), the baseline is done with it.
-  A `PUT` answered with counts also completes the baseline when its
-  `catalog_version` is the hash of the catalog sent (pili-api now holds
-  exactly it), so a manual export can complete it. To confirm by
-  pili-api: its `catalog_version` is this hash.
-- The worker's baseline and a manual export never run at the same time,
-  so their answers are recorded in the order they were sent.
-- The POS pushes, and a manager may export, whenever `pili_api` is
-  configured, online orders switched on or not. The online orders switch
-  governs only the orders, their statuses and the sold-out
-  (`PUT /inventory`).
+The feed of applied changes from both origins, oldest first, gap-free
+versions. `limit` defaults to 200, at most 500; the POS asks 200.
+`{"changes": [{version, change_id, origin, author, entity, key, field,
+value, changed_at, origin_changed_at}], "next", "more"}`: `changed_at` is
+the effective one, `origin_changed_at` the one sent; `next` is the last
+version returned (`after` on an empty page). The feed holds the
+dashboard's changes, the POS's own and the first sync's.
 
-Precisions (POS step 3, the pull, 2026-12-12; the mock follows them):
+`{"changes": [], "next": <head>, "more": false, "reset": true}`: `after`
+is beyond the head (pili-api restored from a backup). The POS merges
+`GET /catalog` again (the snapshot rule below), pushes what is newer
+locally and continues from the snapshot's `changes_version`.
 
-- The POS pulls in the same catalog pass as the push, after it, every
-  30 s and on "Actualiser" (also with online orders switched off: only
-  the order part is then refused). Pages of 200 until `more` is false;
-  `next` is stored once the whole page is in, each change being journalled
-  with its local verdict in its own transaction, so a page read again
-  (after a crash) changes nothing: a `change_id` already in the journal
-  (the POS's own, or pulled before) is skipped. A feed failure is
-  recorded and retried at the next pass, without holding the push.
-- A change applies only if its `changed_at` is not older than the
-  field's last change on the POS; on a tie the dashboard wins. A losing
-  change is kept (`superseded`), not applied.
-- The POS applies through its menu editor's rules (names with the
-  establishment's language, 60 characters; prices 0 to 999 999 cents; VAT
-  `A`/`B`/`C`/`D`/`X`; `sort_order` 0 to 99 999; a code of 12 characters
-  no other active product holds; never `open_price` with
-  `sold_by_weight`; a group `max` of at least 1, `min` not above it). What it refuses (a bad value, an unknown key, an unknown field,
-  the POS's own `pili:` rows, a group or option moved to another parent)
-  is kept as `invalid` with the reason, never applied, and never stops
-  the feed: pili-api and the POS then differ on that field until one of
-  them changes it again.
-- A `_create` whose parent the POS does not have yet, and a change of an
-  entity whose `_create` waits, are held and tried again on every pass.
-  A `_create` of a key the POS already has is `superseded` (nothing
-  written). A product created in the dashboard is sold online only on
-  the POS (`on_pos: false` unless the value says otherwise).
-- When the dine-in label changes on a product without a takeaway label
-  of its own, the POS keeps the old label as its takeaway label, so
+The POS pulls in the same pass as the push, after it, every 30 s and on
+"Actualiser" (also with online orders switched off). Pages until `more` is
+false; `next` is stored once the whole page is in, each change journalled
+with its local verdict in its own transaction, so a page read again
+changes nothing (a `change_id` already in the journal is skipped). A feed
+failure is recorded and retried next pass without holding the push.
+
+- A change applies only if its `changed_at` is not older than the field's
+  clock, with the tie rules above. A losing change is kept `superseded`,
+  unless its value is the one the POS already has (counted as
+  `remote_same`, no conflict: the first sync replays the POS's own
+  values). When one of the POS's own changes comes back, every clock it
+  still holds takes the feed's `changed_at`.
+- The POS applies through its menu editor's rules, which are narrower than
+  pili-api's ranges (names in the establishment's language, 60
+  characters; prices 0 to 999 999 cents; `sort_order` 0 to 99 999; a code
+  of 12 characters no other active product holds; never `open_price` with
+  `sold_by_weight`; a group `max` of at least 1, never null, `min` not
+  above it; `_create` flags booleans, `kind` product or charge; a product
+  put back on sale whose code an active product holds is refused). What it
+  refuses (also an unknown key or field, the POS's own `pili:` rows, a
+  moved group or option) is journalled `invalid` with the reason, never
+  applied, and never stops the feed: the two sides then differ on that
+  field until one of them changes it again.
+- A `_create` whose parent the POS lacks, and a change of an entity whose
+  `_create` waits, are held and tried again each pass; a held change is
+  settled `invalid` when its parent's `_create` was `invalid`, or after 50
+  tries. A `_create` of a key the POS has writes the fields it carries
+  that differ (a field of its own each, id `<change_id>#<field>`, same
+  rule). A dashboard product is sold online only on the POS (`on_pos`
+  false unless the value says otherwise).
+- When the dine-in label changes on a product without a takeaway label of
+  its own, the POS keeps the old label as its takeaway label, so
   `vat_takeaway` stays the value pili-api holds.
-- The snapshot (`pending_pull`: pili-api already had a catalog at the
-  first sync). The POS reads `GET /catalog` (its keys are then known to
-  pili-api), pushes its pending changes first (pili-api judges each one,
-  last write wins), reads `GET /catalog` again when something went out,
-  and merges it: field by field pili-api's value is the truth, unless the
-  POS changed the field itself (a clock of origin `pos`; a clock a pulled
-  change set does not count) later than pili-api's instant for it
-  (`clocks`, proposal D below; a tie goes to pili-api), or, without an
-  instant, with a change that has not gone out yet. A local value that
-  wins is pushed at the instant of the local edit (its clock), never
-  "now". A language the snapshot does not name is left alone; an entity
-  only pili-api holds is created on the POS; an active POS row pili-api
-  does not hold is pushed as a `_create`, parents first. One short
-  transaction per entity, the baseline flip last; the merge's changes
-  have ids made of the snapshot's `changes_version`, entity, key and
-  field, so a merge resumed after a crash does nothing twice. Then the
-  cursor is the snapshot's `changes_version` and the baseline is done. A
-  whole `PUT /catalog` never goes onto a catalog pili-api already holds.
-- Held changes: a held change is settled `invalid` when the `_create` of
-  the parent it waits for was journalled `invalid` (it can never come),
-  or after 50 tries. The status panel reads `held`, `rejected` and
-  `pull_error` (`catalog_pull::health`).
+- Every applied remote change is written in the append-only
+  `menu_change_log` (`changed_by` = `pili-api:<author>`). Order lines keep
+  their own name, price and VAT, so an open order or a signed ticket never
+  changes (AM art. 44). The UIs get `menu-changed` once per pass, only when
+  a pulled change wrote something.
 - The menu editor sends the entry as its form loaded it (`base`); the
-  engine writes and journals only the fields the form changed from it,
-  and refuses `menu_changed_meanwhile` when a field the form changed also
-  changed since (a dashboard edit pulled meanwhile). Without `base` (an
-  older client) the form is written whole.
-- Events: the UIs get `menu-changed` once per pass, only when a pulled
-  change wrote something (a change that finds its value already there
-  counts apart), also when the pass then fails.
+  engine journals only the fields the form changed and refuses
+  `menu_changed_meanwhile` when one of them changed since.
 
-Proposed to pili-api (POS step 3 review, 2026-12-12; the mock follows
-them):
+### GET /catalog
 
-- A. A `superseded` or `invalid` result of a field pili-api holds carries
-  `"current": {"value", "changed_at"}`: the field's winning value and the
-  instant of its change. The POS applies it like a pulled change (last
-  write wins against its clock, id `current:<change_id>`); for an
-  `invalid` one, whose value never counted, the field's clock takes the
-  winner's instant first while it is still that change's.
-- B. When the feed brings back one of the POS's own changes, the POS
-  replaces the instant of every clock that change still holds
-  (`catalog_field_clock.change_id`) with the feed's effective, clamped
-  `changed_at`, so a dashboard edit made after a clamped POS change wins
-  on both sides.
-- C. Once the baseline is done, the manual export ("Exporter le
-  catalogue") runs a sync pass (push, then pull) instead of `PUT
-  /catalog`, and an answer to a `PUT` never moves the cursor once the
-  baseline is done: the pull owns it, so no dashboard change is skipped.
-- D. `GET /catalog` carries `"clocks": {"<entity>:<key>:<field>":
-  changed_at}`, the instant of each field's last change; the snapshot
-  merge compares real instants when it is there.
-- Applying, the POS also refuses a `_create` flag that is present but
-  not a boolean (`active`, `visible`, `on_pos`, `kitchen`, `open_price`,
-  `sold_by_weight`), a `kind` other than `product` or `charge`, a group
-  `max` of null (the menu editor has no "no maximum": a group needs a
-  maximum of at least 1), and a product put back on sale whose code an
-  active product already holds.
+`{catalog_version, changes_version, baseline_export_id, catalog, clocks}`
+read in one snapshot; 404 `{"error": "no_catalog"}` before the first sync
+(any other 404 is an older server: the POS retries later).
 
-On the POS: every applied remote change is written in the append-only
-`menu_change_log` (`changed_by` = `pili-api:<author>`), like a manager's
-edit in the menu editor. Order lines keep their own name, price and VAT,
-so an open order or a signed ticket never changes (AM art. 44).
+- `catalog`: the `pos_catalog` shape plus `sort_order` and `active` on
+  every entity, `item_key` on groups and `group_key` on options; retired
+  entities are listed with `active: false`; `code` is absent when there is
+  none, `sold_by_weight` when false; `available` is `active`.
+- `catalog_version` is pili-api's canonical content hash, NOT a hash of
+  the POS's bytes: the POS never compares it with anything.
+- `changes_version`: the feed head the snapshot reflects; the pull
+  continues after it.
+- `baseline_export_id`: the `export_id` of the export that made the first
+  sync.
+- `clocks`: `{"<entity>:<key>:<field>": changed_at}`, the effective
+  instant of every field that has one.
+
+The snapshot merge (`pending_pull`, or a feed `reset`): field by field
+pili-api's value is the truth, unless the POS changed the field itself (a
+clock of origin `pos`; one a pulled change set does not count) later than
+pili-api's clock for it (a tie goes to pili-api), or, without a clock,
+with a change that has not gone out yet. Before merging, the POS pushes
+its pending changes (pili-api judges each one) and reads `GET /catalog`
+again when something went out. A local value that wins is pushed at the
+instant of the local edit, never "now". A language the snapshot does not
+name is left alone; an entity only pili-api holds is created on the POS;
+an active POS row pili-api lacks is pushed as `_create`s, parents first.
+One short transaction per entity, the baseline flip last; the merge's
+change ids are made of the snapshot's `changes_version`, entity, key and
+field, so a merge resumed after a crash does nothing twice. Then the
+cursor is exactly `changes_version`.
+
+### PUT /catalog and the first sync
+
+The body of section 3 plus `export_id`, a UUID the POS makes for each
+export. 202 always carries `catalog_version`, `export_id` (echoed),
+`catalog_sha256` (hex SHA-256 of the bytes of the `catalog` member as
+received), `issues`, `changes_version`, `mode` and `baseline_export_id`.
+
+- `mode` `baseline`: this export made the first sync, with `linked`,
+  `created`, `assigned` and `pending` counts. pili-api matched it with the
+  dashboard menu (a code match needs the same normalized French name and
+  kind; then by name inside the parent; ambiguous ones wait for a manual
+  link in the dashboard), applied the POS's money and till fields, kept
+  the dashboard's presentation (names, item category, category order),
+  created the unmatched POS entities, and gave the dashboard-only ones a
+  `d-` key (products `on_pos: false`). `changes_version` is the head
+  BEFORE the first sync's own changes, so the POS's pull replays them and
+  learns the kept names and the `d-` products. The POS sends `sort_order`
+  on every entity of its export so the created entities keep the POS's
+  order.
+- `mode` `stored`: the first sync is done; the export is kept (support,
+  HubRise publish) and nothing of it reaches the merged catalog.
+  `changes_version` is the head; the POS never moves its cursor on it.
+- 409 `hubrise_import_active`: stored, but the first sync waits for the
+  owner to switch the HubRise import off; the POS treats it as a refusal
+  and sends the `PUT` again with backoff. 500: the first sync was rolled
+  back; the POS retries.
+
+The POS's first sync: `GET /catalog`; 404 `no_catalog`: the whole menu
+(active rows only) goes with `PUT /catalog`. Before the `PUT` the POS
+remembers the catalog it sends, its `export_id` and the SHA-256 of its
+`catalog` bytes (the first unanswered export is kept until the baseline is
+done). An answer is the POS's own when its `export_id` matches, else its
+`catalog_sha256`. Then:
+
+- `baseline` and ours: the cursor is its `changes_version`, the changes
+  journalled up to the read of the menu and carried by the catalog are
+  settled `baseline`, the baseline is done.
+- `stored` (or `baseline` of another export) whose `baseline_export_id` is
+  the remembered export: the first answer got lost; the baseline is done
+  and the POS merges `GET /catalog` once (snapshot rule), which also sets
+  the cursor.
+- A 200 to `GET /catalog` whose `baseline_export_id` is the remembered
+  export: same. Any other 200, or a `stored` answer naming another export:
+  `pending_pull`, the snapshot merge, never a whole `PUT` onto a catalog
+  pili-api already holds.
+
+The worker's baseline and a manual export never run at the same time, so
+their answers are recorded in the order they were sent. Once the baseline
+is done (or pending a pull), the manual export ("Exporter le catalogue")
+runs a sync pass (push, then pull) instead of `PUT /catalog`. The POS
+pushes, and a manager may export, whenever `pili_api` is configured,
+online orders switched on or not; the online orders switch governs only
+the orders, their statuses and the sold-out.
+
+Not settled by pili-api's contract (the POS copes either way): the
+`change_id`s and origins of the first sync's feed changes (the mock
+`crates/pos-pili-api-mock` uses fresh UUIDs, author "first sync", origin
+`pos` for the POS's entities and `dashboard` for kept presentation and
+`d-` entities). Where the POS's ranges are narrower than pili-api's
+(above), a dashboard value outside them stays `invalid` on the POS and the
+two sides differ on that field; a non-French establishment's `_create`s
+need a French name, which pili-api requires.
 
 ## pili-api's precisions (its `docs/poslink/README.md`, 2026-12-12)
 

@@ -23,6 +23,8 @@ chrono = { workspace = true }
 chrono-tz = { workspace = true }
 # The `change_id` of a catalog change.
 uuid = { workspace = true }
+# The SHA-256 of the catalog bytes a `PUT /catalog` sent (`catalog_sha256`).
+sha2 = "0.10"
 thiserror = { workspace = true }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }

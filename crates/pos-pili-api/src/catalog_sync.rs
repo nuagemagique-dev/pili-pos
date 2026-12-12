@@ -1,17 +1,23 @@
 //! The push of the catalog change journal ([`crate::changes`]) to pili-api
 //! (contract v1.1, section 5), a pass of the outbox worker.
 //!
-//! - Baseline first: before the first push, `GET /catalog`. pili-api has
-//!   no catalog (404 `no_catalog`): the whole menu goes with `PUT /catalog`
-//!   and its `changes_version` is the cursor; the changes journalled up to
-//!   that read, of the keys that catalog holds, are carried by it (state
-//!   `baseline`). pili-api has one: when it is the catalog this POS sent
-//!   last (its `catalog_version`, the content hash, is the hash of the
-//!   catalog remembered before the `PUT`: the answer got lost), the
-//!   baseline is done; otherwise the state is `pending_pull` and the POS
-//!   merges pili-api's catalog first ([`crate::catalog_pull::snapshot`]),
-//!   nothing being pushed before. A manual export
-//!   completes the baseline the same way.
+//! - Baseline first (pili-api's catalog sync contract,
+//!   `/mnt/project-files/pili-api/catalog-sync-contract.md`): before the
+//!   first push, `GET /catalog`. pili-api has no catalog (404
+//!   `no_catalog`): the whole menu goes with `PUT /catalog` and an
+//!   `export_id` (a UUID, remembered with the SHA-256 of the `catalog`
+//!   bytes before the `PUT`). An answer of `mode` `baseline` that is ours
+//!   (its `export_id`, else its `catalog_sha256`) makes its
+//!   `changes_version` the cursor, and the pull then replays the first
+//!   sync's own changes (dashboard names kept, `d-` products); the changes
+//!   journalled up to that read, of the keys that catalog holds, are
+//!   carried by it (state `baseline`). pili-api has one (or a `PUT` is
+//!   answered `stored`): when its `baseline_export_id` is the export this
+//!   POS remembered (the first answer got lost), the baseline is done and
+//!   the POS merges `GET /catalog` once; otherwise the state is
+//!   `pending_pull` and the POS merges pili-api's catalog first
+//!   ([`crate::catalog_pull::snapshot`]), nothing being pushed before. A
+//!   `stored` answer never moves the cursor.
 //! - The worker's baseline and a manual export never overlap (the PUT
 //!   lock, held for the whole pass), so their answers are recorded in the
 //!   order they were sent.
@@ -217,6 +223,9 @@ pub struct SyncReport {
     pub remote_skipped: usize,
     /// The feed could not be read.
     pub pull_failed: bool,
+    /// The feed answered `reset` (pili-api's database was restored): its
+    /// catalog is merged again.
+    pub pull_reset: bool,
     /// The snapshot of pili-api was merged (baseline `pending_pull` done).
     pub snapshot_applied: bool,
     /// Snapshot fields where the local value won (it is pushed).
@@ -261,16 +270,24 @@ pub async fn put_whole(
     })
 }
 
-/// Keep the catalog about to be sent while the baseline is not done: if
-/// its answer gets lost, a later `GET /catalog` recognises it.
+/// Keep the first catalog sent while the baseline is not done, with its
+/// `export_id` and the SHA-256 of its bytes: if its answer gets lost,
+/// `GET /catalog` (or a later `PUT` answer) names the export that made the
+/// first sync (`baseline_export_id`). Kept until an answer settles the
+/// baseline, so a second export after a lost answer does not hide the
+/// first one.
 fn remember(conn: &Connection, sent: &Marked) -> Result<()> {
     conn.execute(
-        "UPDATE catalog_sync_cursor SET sent_catalog = ?1, sent_mark = ?2, sent_at = ?3
-         WHERE id = 1 AND baseline <> 'done'",
+        "UPDATE catalog_sync_cursor
+         SET sent_catalog = ?1, sent_mark = ?2, sent_at = ?3, sent_export_id = ?4,
+             sent_sha256 = ?5
+         WHERE id = 1 AND baseline <> 'done' AND sent_export_id IS NULL",
         params![
             serde_json::to_string(&sent.catalog)?,
             sent.mark,
-            sent.exported_at
+            sent.exported_at,
+            sent.export_id,
+            sent.sha256()?
         ],
     )?;
     Ok(())
@@ -278,94 +295,125 @@ fn remember(conn: &Connection, sent: &Marked) -> Result<()> {
 
 /// The catalog [`remember`]ed, if any.
 fn remembered(conn: &Connection) -> Result<Option<Marked>> {
-    let row: Option<(Option<String>, Option<i64>, Option<String>)> = conn
+    type Row = (Option<String>, Option<i64>, Option<String>, Option<String>);
+    let row: Option<Row> = conn
         .query_row(
-            "SELECT sent_catalog, sent_mark, sent_at FROM catalog_sync_cursor WHERE id = 1",
+            "SELECT sent_catalog, sent_mark, sent_at, sent_export_id
+             FROM catalog_sync_cursor WHERE id = 1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let Some((Some(catalog), Some(mark), Some(exported_at))) = row else {
+    let Some((Some(catalog), Some(mark), Some(exported_at), Some(export_id))) = row else {
         return Ok(None);
     };
     Ok(Some(Marked {
         catalog: serde_json::from_str(&catalog)?,
         mark,
         exported_at,
+        export_id,
+        sort_orders: std::collections::BTreeMap::new(),
     }))
 }
 
-/// Whether pili-api's catalog is `sent`: its `catalog_version` (the
-/// content hash) is the hash of `sent`, or the catalog it serves hashes
-/// the same.
-fn is_ours(
-    catalog_version: Option<&str>,
-    served: Option<&serde_json::Value>,
-    sent: &Marked,
-) -> bool {
-    let ours = pos_catalog::hash::hash(&sent.catalog);
-    catalog_version == Some(ours.as_str())
-        || served
-            .and_then(|c| serde_json::from_value::<pos_catalog::Catalog>(c.clone()).ok())
-            .is_some_and(|c| pos_catalog::hash::hash(&c) == ours)
+/// Whether a `PUT` answer is the answer to `sent`: it echoes its
+/// `export_id`, or, echoing none, names the SHA-256 of its bytes.
+fn answers(accepted: &CatalogAccepted, sent: &Marked) -> Result<bool> {
+    Ok(match accepted.export_id.as_deref() {
+        Some(id) => id == sent.export_id,
+        None => accepted.catalog_sha256.as_deref() == Some(sent.sha256()?.as_str()),
+    })
 }
 
-/// Store what a `PUT /catalog` answered (the automatic baseline or the
-/// manual export): the cursor, the keys pili-api now knows, and, while
-/// the baseline is not done, whether this catalog completes it: it was
-/// the first catalog pili-api got (no counts), or pili-api's catalog is
-/// now exactly this one (`catalog_version` is its hash).
+/// Whether `baseline_export_id` names the export of `sent`.
+fn made_by(baseline_export_id: Option<&str>, sent: &Marked) -> bool {
+    baseline_export_id == Some(sent.export_id.as_str())
+}
+
+/// Where a baseline goes once its catalog is known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Then {
+    /// Done, the feed read from this cursor: the head before the first
+    /// sync's own changes, which the pull then replays.
+    Pull(Option<i64>),
+    /// Done on pili-api, but the cursor of its changes is unknown (the
+    /// answer got lost): the POS merges `GET /catalog` first.
+    Merge,
+}
+
+/// Store what a `PUT /catalog` answered (the automatic baseline or a
+/// manual export before the baseline is done).
+///
+/// - `mode` `baseline`, the answer to `sent`: this export made the first
+///   sync. The keys it holds are known, the changes it carried are settled
+///   `baseline`, and the cursor is its `changes_version` (the head before
+///   the first sync's own changes: the pull replays them).
+/// - `mode` `stored`: the first sync was made before. By the export the
+///   POS remembered (its answer got lost): those keys are known and its
+///   changes carried, then the snapshot is merged (`pending_pull`), the
+///   cursor of the first sync being unknown. By anything else: the POS
+///   merges pili-api's catalog first (`pending_pull`). A stored export
+///   never moves the cursor and makes no key known: nothing of it reaches
+///   the merged catalog.
+/// - Once the baseline is done, an answer changes nothing.
 pub fn record_put(conn: &Connection, accepted: &CatalogAccepted, sent: &Marked) -> Result<()> {
-    let Some(version) = accepted.changes_version else {
+    let Some(mode) = accepted.mode.as_deref() else {
         // A v1 server: no change feed, nothing to store.
         return Ok(());
     };
     let tx = conn.unchecked_transaction()?;
-    for (entity, key) in keys_of(&sent.catalog) {
-        changes::mark_known(&tx, entity.as_str(), &key)?;
+    if cursor(&tx)?.baseline == Baseline::Done {
+        return Ok(());
     }
-    let baseline = cursor(&tx)?.baseline;
-    if baseline != Baseline::Done {
-        // Once the baseline is done the cursor belongs to the pull: the
-        // changes this PUT made are read from the feed like any other, so a
-        // dashboard change before them is never skipped.
-        tx.execute(
-            "UPDATE catalog_sync_cursor
-             SET changes_version = max(COALESCE(changes_version, 0), ?1) WHERE id = 1",
-            params![version],
-        )?;
-        // Counts only come when pili-api already had a catalog and turned
-        // this one into changes: then the POS has to read it first, unless
-        // the result is exactly this catalog.
-        let first = accepted.applied.is_none() && accepted.superseded.is_none();
-        if first || is_ours(accepted.catalog_version.as_deref(), None, sent) {
-            finish(&tx, sent, None)?;
-        } else {
-            tx.execute(
-                "UPDATE catalog_sync_cursor SET baseline = 'pending_pull',
-                        baseline_at = datetime('now'), sent_catalog = NULL, sent_mark = NULL,
-                        sent_at = NULL
-                 WHERE id = 1",
-                [],
-            )?;
+    let first = remembered(&tx)?.filter(|f| made_by(accepted.baseline_export_id.as_deref(), f));
+    if mode == crate::types::MODE_BASELINE && answers(accepted, sent)? {
+        finish(&tx, sent, Then::Pull(accepted.changes_version))?;
+    } else if let (crate::types::MODE_STORED, Some(first)) = (mode, &first) {
+        finish(&tx, first, Then::Merge)?;
+    } else {
+        if mode != crate::types::MODE_STORED {
+            tracing::warn!(mode, export_id = ?accepted.export_id,
+                "catalog export answer not recognised: pili-api's catalog is merged first");
         }
+        pending_pull(&tx)?;
     }
     tx.commit()?;
     Ok(())
 }
 
-/// The baseline is `sent`: done, the cursor at least `changes_version`,
-/// and the pending changes up to its mark of the keys it holds carried by
-/// it. The others (rows it left out) stay pending and go as `_create`s.
-fn finish(conn: &Connection, sent: &Marked, changes_version: Option<i64>) -> Result<()> {
+/// pili-api holds a catalog this POS did not make (or cannot tell): merge
+/// it first; nothing is remembered any more.
+fn pending_pull(conn: &Connection) -> Result<()> {
     conn.execute(
-        "UPDATE catalog_sync_cursor
-         SET baseline = 'done', baseline_at = datetime('now'),
-             changes_version = max(COALESCE(changes_version, 0), COALESCE(?1, 0)),
-             sent_catalog = NULL, sent_mark = NULL, sent_at = NULL
+        "UPDATE catalog_sync_cursor SET baseline = 'pending_pull',
+                baseline_at = datetime('now'), sent_catalog = NULL, sent_mark = NULL,
+                sent_at = NULL, sent_export_id = NULL, sent_sha256 = NULL
          WHERE id = 1",
-        params![changes_version],
+        [],
     )?;
+    Ok(())
+}
+
+/// The first sync is `sent`: the keys it holds are known, and the pending
+/// changes up to its mark of those keys are carried by it. The others
+/// (rows it left out) stay pending and go as `_create`s. Then the
+/// baseline is done at the given cursor, or waits for the snapshot merge.
+fn finish(conn: &Connection, sent: &Marked, then: Then) -> Result<()> {
+    match then {
+        Then::Pull(changes_version) => conn.execute(
+            "UPDATE catalog_sync_cursor
+             SET baseline = 'done', baseline_at = datetime('now'),
+                 changes_version = COALESCE(?1, changes_version, 0),
+                 sent_catalog = NULL, sent_mark = NULL, sent_at = NULL,
+                 sent_export_id = NULL, sent_sha256 = NULL
+             WHERE id = 1",
+            params![changes_version],
+        )?,
+        Then::Merge => {
+            pending_pull(conn)?;
+            0
+        }
+    };
     for (entity, key) in keys_of(&sent.catalog) {
         changes::mark_known(conn, entity.as_str(), &key)?;
         conn.execute(
@@ -457,6 +505,9 @@ async fn pass(
         && let Some(applier) = applier
     {
         crate::catalog_pull::pull(db, client, applier, report).await?;
+        if report.pull_reset && crate::catalog_pull::snapshot(db, client, applier, report).await? {
+            crate::catalog_pull::pull(db, client, applier, report).await?;
+        }
     }
     Ok(())
 }
@@ -586,30 +637,21 @@ async fn baseline(
         Ok(snapshot) => {
             let db = lock(db);
             let snapshot = snapshot.unwrap_or_default();
-            // The catalog this POS sent, whose answer got lost?
-            if let Some(sent) = remembered(&db)?
-                && is_ours(
-                    snapshot.catalog_version.as_deref(),
-                    Some(&snapshot.catalog),
-                    &sent,
-                )
+            let tx = db.unchecked_transaction()?;
+            // The catalog this POS sent, whose answer got lost? Its first
+            // sync is done, but the cursor of its changes is unknown: the
+            // snapshot is merged (its changes are in it).
+            match remembered(&tx)?
+                .filter(|sent| made_by(snapshot.baseline_export_id.as_deref(), sent))
             {
-                let tx = db.unchecked_transaction()?;
-                finish(&tx, &sent, snapshot.changes_version)?;
-                succeeded(&tx)?;
-                tx.commit()?;
-                report.baseline_sent = true;
-                return Ok(true);
+                Some(sent) => finish(&tx, &sent, Then::Merge)?,
+                // pili-api already holds a catalog (made by another POS
+                // database, or by an export whose answer is lost and that
+                // this POS no longer knows): step 3 merges it first.
+                None => pending_pull(&tx)?,
             }
-            // pili-api already holds a catalog (made in the dashboard, or
-            // sent by an earlier export): step 3 reads it first.
-            db.execute(
-                "UPDATE catalog_sync_cursor SET baseline = 'pending_pull',
-                        baseline_at = datetime('now'), failures = 0, next_attempt_at = NULL,
-                        last_error = NULL, last_error_code = NULL, sent_catalog = NULL, sent_mark = NULL, sent_at = NULL
-                 WHERE id = 1",
-                [],
-            )?;
+            succeeded(&tx)?;
+            tx.commit()?;
             report.baseline_pending_pull = true;
             Ok(false)
         }
@@ -723,13 +765,15 @@ fn settle(
                 )?;
                 if change.field == changes::CREATE && outcome != "invalid" {
                     // Applied, or superseded by an entity pili-api already had.
-                    for (entity, key) in
-                        changes::created_keys(&change.entity, &change.key, &change.value)
-                    {
-                        changes::mark_known(&tx, &entity, &key)?;
-                    }
+                    changes::mark_known(&tx, &change.entity, &change.key)?;
                 }
                 settled += 1;
+                if outcome == "applied"
+                    && let Some(at) = result.changed_at.as_deref()
+                {
+                    // The effective instant pili-api compares with.
+                    crate::catalog_pull::own_instant(&tx, &change.change_id, at)?;
+                }
                 if outcome != "applied"
                     && let (Some(current), Some(applier)) = (&result.current, applier)
                 {
@@ -765,12 +809,17 @@ fn settle(
 }
 
 /// A POS change pili-api did not take (`superseded`, or `invalid`) came
-/// back with the field's winning value (proposal A): the POS applies it
-/// like a pulled change, last write wins against its clock, under the id
-/// `current:<change_id>` (so a result read twice applies once). An
-/// `invalid` change never counted on pili-api: while the field's clock is
-/// still that change, the clock takes the winner's instant first, so the
-/// refused value does not stand against it.
+/// back with the value pili-api holds (`current`): the POS applies it like
+/// a pulled change, last write wins against its clock, under the id
+/// `current:<change_id>` (so a result read twice applies once). The
+/// refused change never counted on pili-api: while the field's clock is
+/// still that change, the clock takes pili-api's instant first, so the
+/// refused value does not stand against it. Without an instant (a field
+/// with no clock on pili-api) the value is taken only while the clock is
+/// still the refused change's.
+///
+/// A `_create` of an entity pili-api already has is `superseded` with the
+/// entity as it is ([`take_current_entity`]).
 fn take_current(
     tx: &Connection,
     applier: &dyn Applier,
@@ -780,34 +829,141 @@ fn take_current(
     report: &mut SyncReport,
 ) -> Result<()> {
     if change.field == changes::CREATE {
-        return Ok(());
+        return take_current_entity(tx, applier, change, current, report);
     }
-    if outcome == "invalid" {
-        tx.execute(
-            "UPDATE catalog_field_clock SET changed_at = ?2, origin = 'dashboard'
-             WHERE change_id = ?1 AND entity = ?3 AND key = ?4 AND field = ?5",
-            params![
-                change.change_id,
-                current.changed_at,
-                change.entity,
-                change.key,
-                change.field
-            ],
-        )?;
-    }
-    let winner = FeedChange {
-        change_id: format!("current:{}", change.change_id),
+    take_current_field(
+        tx,
+        applier,
+        change,
+        &change.field,
+        &current.value,
+        current.changed_at.as_deref(),
+        if outcome == "invalid" {
+            Counted::Never
+        } else {
+            Counted::Lost
+        },
+        report,
+    )
+}
+
+/// Whether a refused change ever counted on pili-api.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    /// `superseded`: kept there, lost to a newer write.
+    Lost,
+    /// `invalid`, or a `_create` of an entity pili-api had: it never
+    /// counted, so its instant stands against nothing.
+    Never,
+}
+
+/// [`take_current`] for one field of `change`'s entity.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one field of a refused change: where, what pili-api holds, and how it was refused"
+)]
+fn take_current_field(
+    tx: &Connection,
+    applier: &dyn Applier,
+    change: &CatalogChange,
+    field: &str,
+    value: &serde_json::Value,
+    changed_at: Option<&str>,
+    counted: Counted,
+    report: &mut SyncReport,
+) -> Result<()> {
+    let still_ours: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM catalog_field_clock
+            WHERE change_id = ?1 AND entity = ?2 AND key = ?3 AND field = ?4)",
+        params![change.change_id, change.entity, change.key, field],
+        |r| r.get(0),
+    )?;
+    let id = if field == change.field {
+        format!("current:{}", change.change_id)
+    } else {
+        format!("current:{}:{field}", change.change_id)
+    };
+    let winner = |at: String| FeedChange {
+        change_id: id.clone(),
         origin: "dashboard".into(),
         author: CURRENT_AUTHOR.into(),
         entity: change.entity.clone(),
         key: change.key.clone(),
-        field: change.field.clone(),
-        value: current.value.clone(),
-        changed_at: current.changed_at.clone(),
+        field: field.to_string(),
+        value: value.clone(),
+        changed_at: at,
         origin_changed_at: None,
         version: None,
     };
-    crate::catalog_pull::ingest(tx, applier, &winner, Mode::Feed, report)
+    match changed_at {
+        Some(at) => {
+            if counted == Counted::Never && still_ours {
+                tx.execute(
+                    "UPDATE catalog_field_clock SET changed_at = ?2, origin = 'dashboard'
+                     WHERE change_id = ?1 AND entity = ?3 AND key = ?4 AND field = ?5",
+                    params![change.change_id, at, change.entity, change.key, field],
+                )?;
+            }
+            crate::catalog_pull::ingest(tx, applier, &winner(at.to_string()), Mode::Feed, report)
+        }
+        None if still_ours => crate::catalog_pull::ingest(
+            tx,
+            applier,
+            &winner(changes::now()),
+            Mode::Snapshot(false),
+            report,
+        ),
+        None => Ok(()),
+    }
+}
+
+/// A `_create` pili-api answered `superseded`: it already had the entity
+/// (`current.value`, in the `_create` shape without its children). The
+/// `_create` never counted there, so field by field where pili-api's value
+/// differs from the local one: a local edit the `_create` carried is sent
+/// again as a change of its own, at the instant it was made (pili-api
+/// judges it, last write wins); any other field takes pili-api's value.
+fn take_current_entity(
+    tx: &Connection,
+    applier: &dyn Applier,
+    change: &CatalogChange,
+    current: &CurrentValue,
+    report: &mut SyncReport,
+) -> Result<()> {
+    let Some(entity) = crate::keys::Entity::parse(&change.entity) else {
+        return Ok(());
+    };
+    let Some(local) = changes::local_snapshot(tx, entity, &change.key)? else {
+        return Ok(());
+    };
+    let theirs = changes::create_fields(entity, &current.value);
+    let fields: std::collections::BTreeSet<&String> =
+        theirs.keys().chain(local.fields.keys()).collect();
+    let null = serde_json::Value::Null;
+    for field in fields {
+        let (mine, value) = (
+            local.fields.get(field).unwrap_or(&null),
+            theirs.get(field).unwrap_or(&null),
+        );
+        if mine == value {
+            continue;
+        }
+        if let Some(at) = changes::carried_edit(tx, &change.change_id, field)? {
+            changes::ensure_pushed(tx, entity, &change.key, field, mine, &change.author, &at)?;
+            continue;
+        }
+        take_current_field(
+            tx,
+            applier,
+            change,
+            field,
+            value,
+            current.changed_at.as_deref(),
+            Counted::Never,
+            report,
+        )?;
+    }
+    Ok(())
 }
 
 /// Author of the winning values a push result brings back.
@@ -900,6 +1056,8 @@ mod tests {
             },
             mark,
             exported_at: "2026-12-12T18:00:00.000+01:00".into(),
+            export_id: format!("export-{}-{mark}", keys.join("-")),
+            sort_orders: std::collections::BTreeMap::new(),
         }
     }
 
@@ -929,6 +1087,28 @@ mod tests {
         .unwrap()
     }
 
+    fn baseline_answer(sent: &Marked, changes_version: i64) -> CatalogAccepted {
+        CatalogAccepted {
+            mode: Some(crate::types::MODE_BASELINE.into()),
+            export_id: Some(sent.export_id.clone()),
+            baseline_export_id: Some(sent.export_id.clone()),
+            catalog_sha256: Some(sent.sha256().unwrap()),
+            changes_version: Some(changes_version),
+            ..Default::default()
+        }
+    }
+
+    fn stored_answer(sent: &Marked, baseline: Option<&str>, head: i64) -> CatalogAccepted {
+        CatalogAccepted {
+            mode: Some(crate::types::MODE_STORED.into()),
+            export_id: Some(sent.export_id.clone()),
+            baseline_export_id: baseline.map(str::to_string),
+            catalog_sha256: Some(sent.sha256().unwrap()),
+            changes_version: Some(head),
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn a_first_catalog_is_the_baseline_and_carries_the_older_changes_of_its_keys() {
         let c = Connection::open_in_memory().unwrap();
@@ -936,14 +1116,10 @@ mod tests {
         // b: after the read; z: a key the catalog left out (inactive).
         journal(&c, &[("a", "k"), ("z", "gone"), ("b", "k")]);
         let catalog = sent(&["k"], 2);
-        let v1 = CatalogAccepted::default();
-        record_put(&c, &v1, &catalog).unwrap();
+        record_put(&c, &CatalogAccepted::default(), &catalog).unwrap();
         assert_eq!(cursor(&c).unwrap().baseline, Baseline::None, "a v1 answer");
-        let first = CatalogAccepted {
-            changes_version: Some(4),
-            ..Default::default()
-        };
-        record_put(&c, &first, &catalog).unwrap();
+        // The baseline's changes_version is the head before its own changes.
+        record_put(&c, &baseline_answer(&catalog, 4), &catalog).unwrap();
         let state = cursor(&c).unwrap();
         assert_eq!(
             (state.baseline, state.changes_version),
@@ -958,71 +1134,101 @@ mod tests {
         assert_eq!(state_of(&c, "b"), "pending", "after the read");
         assert!(changes::is_known(&c, "category", "k").unwrap());
         assert!(!changes::is_known(&c, "category", "gone").unwrap());
-        // Once the baseline is done a later export never moves the cursor.
-        let later = CatalogAccepted {
-            changes_version: Some(2),
-            applied: Some(0),
-            superseded: Some(0),
-            ..Default::default()
-        };
-        record_put(&c, &later, &sent(&["k"], 3)).unwrap();
+        // Once the baseline is done a stored export moves nothing.
+        let later = sent(&["k", "new"], 3);
+        record_put(
+            &c,
+            &stored_answer(&later, Some(&catalog.export_id), 9),
+            &later,
+        )
+        .unwrap();
         let state = cursor(&c).unwrap();
         assert_eq!(
             (state.baseline, state.changes_version),
             (Baseline::Done, Some(4))
         );
-    }
-
-    #[test]
-    fn an_export_onto_a_catalog_waits_for_the_pull_unless_the_result_is_ours() {
-        let c = Connection::open_in_memory().unwrap();
-        run_migrations(&c).unwrap();
-        let ours = sent(&["k"], 0);
-        let onto = CatalogAccepted {
-            changes_version: Some(9),
-            applied: Some(3),
-            superseded: Some(1),
-            catalog_version: Some("someone-else".into()),
-            ..Default::default()
-        };
-        record_put(&c, &onto, &ours).unwrap();
-        assert_eq!(cursor(&c).unwrap().baseline, Baseline::PendingPull);
-        // A later manual export after which pili-api holds exactly this
-        // catalog completes it.
-        let same = CatalogAccepted {
-            changes_version: Some(11),
-            applied: Some(1),
-            superseded: Some(0),
-            catalog_version: Some(pos_catalog::hash(&ours.catalog)),
-            ..Default::default()
-        };
-        record_put(&c, &same, &ours).unwrap();
-        let state = cursor(&c).unwrap();
-        assert_eq!(
-            (state.baseline, state.changes_version),
-            (Baseline::Done, Some(11))
+        assert!(
+            !changes::is_known(&c, "category", "new").unwrap(),
+            "stored, not merged"
         );
     }
 
     #[test]
-    fn the_remembered_catalog_is_recognised_by_its_hash() {
+    fn a_stored_answer_waits_for_the_merge_and_recognises_a_lost_baseline() {
+        let c = Connection::open_in_memory().unwrap();
+        run_migrations(&c).unwrap();
+        journal(&c, &[("a", "k")]);
+        // pili-api's first sync was made by another export.
+        let ours = sent(&["k"], 1);
+        remember(&c, &ours).unwrap();
+        record_put(&c, &stored_answer(&ours, Some("someone-else"), 9), &ours).unwrap();
+        let state = cursor(&c).unwrap();
+        assert_eq!(
+            (state.baseline, state.changes_version),
+            (Baseline::PendingPull, None)
+        );
+        assert_eq!(state_of(&c, "a"), "pending", "pushed before the merge");
+        assert!(!changes::is_known(&c, "category", "k").unwrap());
+        assert_eq!(remembered(&c).unwrap(), None);
+
+        // The first PUT made the first sync but its answer got lost; a
+        // second export is answered `stored` naming the first one.
+        let c = Connection::open_in_memory().unwrap();
+        run_migrations(&c).unwrap();
+        journal(&c, &[("a", "k")]);
+        let first = sent(&["k"], 1);
+        remember(&c, &first).unwrap();
+        let second = sent(&["k", "l"], 1);
+        remember(&c, &second).unwrap();
+        assert_eq!(
+            remembered(&c).unwrap(),
+            Some(first.clone()),
+            "the first one is kept"
+        );
+        record_put(
+            &c,
+            &stored_answer(&second, Some(&first.export_id), 12),
+            &second,
+        )
+        .unwrap();
+        let state = cursor(&c).unwrap();
+        assert_eq!(
+            (state.baseline, state.changes_version),
+            (Baseline::PendingPull, None),
+            "the cursor of the first sync is unknown: the snapshot is merged"
+        );
+        assert_eq!(state_of(&c, "a"), "baseline", "carried by the first export");
+        assert!(changes::is_known(&c, "category", "k").unwrap());
+        assert!(!changes::is_known(&c, "category", "l").unwrap());
+    }
+
+    #[test]
+    fn an_answer_is_the_one_to_its_export_id_or_its_bytes() {
+        let ours = sent(&["k"], 0);
+        assert!(answers(&baseline_answer(&ours, 0), &ours).unwrap());
+        let other = sent(&["k", "l"], 0);
+        assert!(!answers(&baseline_answer(&other, 0), &ours).unwrap());
+        // Without an export_id, the SHA-256 of the bytes sent.
+        let mut by_bytes = baseline_answer(&ours, 0);
+        by_bytes.export_id = None;
+        assert!(answers(&by_bytes, &ours).unwrap());
+        by_bytes.catalog_sha256 = Some(other.sha256().unwrap());
+        assert!(!answers(&by_bytes, &ours).unwrap());
+        // A baseline answer that is not ours is merged first.
+        let c = Connection::open_in_memory().unwrap();
+        run_migrations(&c).unwrap();
+        record_put(&c, &baseline_answer(&other, 3), &ours).unwrap();
+        assert_eq!(cursor(&c).unwrap().baseline, Baseline::PendingPull);
+    }
+
+    #[test]
+    fn nothing_is_remembered_once_the_baseline_is_done() {
         let c = Connection::open_in_memory().unwrap();
         run_migrations(&c).unwrap();
         let ours = sent(&["k"], 0);
         remember(&c, &ours).unwrap();
         assert_eq!(remembered(&c).unwrap(), Some(ours.clone()));
-        let hash = pos_catalog::hash(&ours.catalog);
-        assert!(is_ours(Some(&hash), None, &ours));
-        let served = serde_json::to_value(&ours.catalog).unwrap();
-        assert!(
-            is_ours(Some("other"), Some(&served), &ours),
-            "the served content"
-        );
-        assert!(!is_ours(Some("other"), None, &ours));
-        let theirs = serde_json::to_value(&sent(&["k", "d-1"], 0).catalog).unwrap();
-        assert!(!is_ours(None, Some(&theirs), &ours));
-        // Nothing is remembered once the baseline is done.
-        finish(&c, &ours, Some(3)).unwrap();
+        finish(&c, &ours, Then::Pull(Some(3))).unwrap();
         assert_eq!(remembered(&c).unwrap(), None);
         remember(&c, &ours).unwrap();
         assert_eq!(remembered(&c).unwrap(), None);

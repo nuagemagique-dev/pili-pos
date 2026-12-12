@@ -234,10 +234,11 @@ async fn the_first_press_onto_an_existing_menu_merges_it_and_says_so() {
     let (id, key) = product(&app);
     let mut catalog = {
         let mut db = app.state.db.lock().unwrap();
-        serde_json::to_value(
-            pos_pili_api::catalog::export(&mut db, pos_pili_api::catalog::SoldOut::Left).unwrap(),
-        )
-        .unwrap()
+        // As `GET /catalog` serves it: with every `sort_order`.
+        pos_pili_api::catalog::export_marked(&mut db, pos_pili_api::catalog::SoldOut::Left)
+            .unwrap()
+            .wire()
+            .unwrap()
     };
     for item in catalog["items"].as_array_mut().unwrap() {
         if item["key"] == json!(key) {

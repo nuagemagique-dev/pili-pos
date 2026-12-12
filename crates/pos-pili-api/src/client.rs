@@ -104,6 +104,18 @@ impl Client {
         Self::decode(&body)
     }
 
+    /// A `PUT` of a JSON body the caller wrote itself (its exact bytes
+    /// matter: `PUT /catalog`).
+    pub async fn put_raw_json<T: DeserializeOwned>(&self, path: &str, body: Vec<u8>) -> Result<T> {
+        let req = self
+            .http
+            .put(self.url(path))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body);
+        let body = self.send(req).await?;
+        Self::decode(&body)
+    }
+
     pub async fn put_json<B: Serialize, T: DeserializeOwned>(
         &self,
         path: &str,

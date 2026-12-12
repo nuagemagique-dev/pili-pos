@@ -20,7 +20,7 @@ use pos_db::queries::allergens::{self, Entity as AllergenEntity};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-use crate::catalog::{groups, names, vat};
+use crate::catalog::{names, vat};
 use crate::errors::Result;
 use crate::keys::{self, Entity, SYSTEM_CATEGORY_ID};
 
@@ -177,9 +177,10 @@ pub fn mark_known(conn: &Connection, entity: &str, key: &str) -> Result<()> {
     Ok(())
 }
 
-/// The keys a `_create` value brings along: the entity's own, and the
-/// groups and options nested in it (an item carries its groups, a group
-/// its options).
+/// The keys a `_create` value brings along: the entity's own. The POS
+/// never nests children in a `_create` (pili-api refuses it: each group and
+/// option is its own `_create`, parent first), nor does pili-api; nested
+/// groups and options are still read, for an older feed.
 pub fn created_keys(entity: &str, key: &str, value: &Value) -> Vec<(String, String)> {
     let mut out = vec![(entity.to_string(), key.to_string())];
     let options = |group: &Value, out: &mut Vec<(String, String)>| {
@@ -202,6 +203,99 @@ pub fn created_keys(entity: &str, key: &str, value: &Value) -> Vec<(String, Stri
         _ => {}
     }
     out
+}
+
+/// The synced fields of a `_create` value (an entity in the `_create`
+/// shape: pili-api's `current` of a superseded `_create`, or a pulled
+/// `_create`), keyed like [`Snapshot::fields`], the members it leaves out
+/// taking the POS defaults of the contract (`on_pos`, `kitchen` and
+/// `active` true, `sort_order` 0, `min` 0, `max`, `code` and `allergens`
+/// null, an option's `price_cents` 0, `open_price` and `sold_by_weight`
+/// false). The parent's key of a group or option is not a field.
+pub fn create_fields(entity: Entity, value: &Value) -> BTreeMap<String, Value> {
+    let mut fields = BTreeMap::new();
+    for (lang, name) in value["names"].as_object().into_iter().flatten() {
+        if name.as_str().is_some_and(|n| !n.is_empty()) {
+            fields.insert(format!("names.{lang}"), name.clone());
+        }
+    }
+    let or = |member: &str, default: Value| -> Value {
+        match &value[member] {
+            Value::Null => default,
+            v => v.clone(),
+        }
+    };
+    let allergens = || -> Value {
+        match serde_json::from_value::<pos_core::allergen::AllergenSet>(value["allergens"].clone())
+        {
+            Ok(set) => serde_json::to_value(set.normalized()).unwrap_or(Value::Null),
+            Err(_) => value["allergens"].clone(),
+        }
+    };
+    fields.insert("sort_order".into(), or("sort_order", json!(0)));
+    fields.insert("active".into(), or("active", json!(true)));
+    match entity {
+        Entity::Category => {}
+        Entity::Item => {
+            for member in ["price_cents", "vat_eat_in", "category_key", "code"] {
+                fields.insert(member.into(), value[member].clone());
+            }
+            fields.insert(
+                "vat_takeaway".into(),
+                or("vat_takeaway", value["vat_eat_in"].clone()),
+            );
+            fields.insert("on_pos".into(), or("on_pos", json!(true)));
+            fields.insert("kitchen".into(), or("kitchen", json!(true)));
+            fields.insert("open_price".into(), or("open_price", json!(false)));
+            fields.insert("sold_by_weight".into(), or("sold_by_weight", json!(false)));
+            fields.insert("allergens".into(), allergens());
+        }
+        Entity::Group => {
+            fields.insert("min".into(), or("min", json!(0)));
+            fields.insert("max".into(), value["max"].clone());
+        }
+        Entity::Option => {
+            fields.insert("price_cents".into(), or("price_cents", json!(0)));
+            fields.insert("allergens".into(), allergens());
+        }
+    }
+    fields
+}
+
+/// The local entity holding `key`, as the sync sees it.
+pub fn local_snapshot(conn: &Connection, entity: Entity, key: &str) -> Result<Option<Snapshot>> {
+    let id: Option<i64> = conn
+        .query_row(
+            &format!("SELECT id FROM {} WHERE external_id = ?1", entity.table()),
+            params![key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match id {
+        Some(id) => prepare(conn, entity, id),
+        None => Ok(None),
+    }
+}
+
+/// The instant of the latest local edit of `field` that the `_create`
+/// `create_change_id` carried (settled `carried` by it), if any.
+pub fn carried_edit(
+    conn: &Connection,
+    create_change_id: &str,
+    field: &str,
+) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT c.changed_at FROM catalog_changes c
+             JOIN catalog_change_state s ON s.change_id = c.change_id
+             JOIN catalog_changes k ON k.change_id = ?1
+             WHERE c.origin = 'pos' AND c.entity = k.entity AND c.key = k.key AND c.field = ?2
+               AND s.state = 'carried' AND s.message = 'carried by the _create ' || ?1
+             ORDER BY c.id DESC LIMIT 1",
+            params![create_change_id, field],
+            |r| r.get(0),
+        )
+        .optional()?)
 }
 
 /// The parent an entity hangs from, as (entity, value field): an item's
@@ -471,6 +565,10 @@ impl Promoter<'_> {
             && !self.ready(p, &parent)?
         {
             self.promote(p, &parent, author)?;
+            if self.ready(entity, key)? {
+                // Created with its parent, as one of its children.
+                return Ok(());
+            }
         }
         let change_id = create(self.conn, &snapshot, author)?;
         let new_id: i64 = self.conn.query_row(
@@ -491,12 +589,52 @@ impl Promoter<'_> {
                 format!("carried by the _create {change_id}")
             ],
         )?;
-        for (e, k) in created_keys(entity, key, &snapshot.whole) {
-            self.ready.insert((e, k));
-        }
+        self.ready.insert((entity.to_string(), key.to_string()));
         self.written += 1;
+        // Then its children pili-api does not know, each as its own
+        // `_create` (the active ones with a key, as an export holds them).
+        for (child, child_key) in children(self.conn, sync, &snapshot.whole)? {
+            if !self.ready(child, &child_key)? {
+                self.promote(child, &child_key, author)?;
+            }
+        }
         Ok(())
     }
+}
+
+/// The active, keyed children of an entity (an item's groups, a group's
+/// options), in their order.
+fn children(
+    conn: &Connection,
+    entity: Entity,
+    whole: &Value,
+) -> Result<Vec<(&'static str, String)>> {
+    let key = whole["key"].as_str().unwrap_or_default();
+    let sql = match entity {
+        Entity::Item => {
+            "SELECT 'group', g.external_id FROM modifier_groups g JOIN menu_items m
+                ON m.id = g.menu_item_id
+             WHERE m.external_id = ?1 AND g.active = 1 AND g.external_id IS NOT NULL
+             ORDER BY g.sort_order, g.id"
+        }
+        Entity::Group => {
+            "SELECT 'option', o.external_id FROM modifiers o JOIN modifier_groups g
+                ON g.id = o.group_id
+             WHERE g.external_id = ?1 AND o.active = 1 AND o.external_id IS NOT NULL
+             ORDER BY o.sort_order, o.id"
+        }
+        _ => return Ok(Vec::new()),
+    };
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt
+        .query_map(params![key], |r| r.get::<_, String>(1))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let kind = if entity == Entity::Item {
+        "group"
+    } else {
+        "option"
+    };
+    Ok(rows.into_iter().map(|k| (kind, k)).collect())
 }
 
 fn append(
@@ -721,7 +859,9 @@ fn item(conn: &Connection, id: i64) -> Result<Option<Snapshot>> {
         // Sold-out never travels with the sync (it stays on `PUT
         // /inventory`, online orders only): a creation is on sale.
         available: true,
-        groups: groups(conn, id)?,
+        // Never nested: each group is its own `_create` (pili-api refuses
+        // a `_create` with children).
+        groups: Vec::new(),
         allergens: declared,
     })?;
     Ok(Some(Snapshot {
@@ -764,18 +904,13 @@ fn group(conn: &Connection, id: i64) -> Result<Option<Snapshot>> {
     fields.insert("max".into(), json!(max));
     fields.insert("sort_order".into(), json!(sort_order));
     fields.insert("active".into(), json!(active));
-    // The options under it that already have a key (none on a creation).
-    let options = groups(conn, item_id)?
-        .into_iter()
-        .find(|g| g.key == key)
-        .map(|g| g.options)
-        .unwrap_or_default();
+    // Never nested: each option is its own `_create`.
     let whole = serde_json::to_value(Group {
         key: key.clone(),
         names,
         min,
         max,
-        options,
+        options: Vec::new(),
     })?;
     Ok(Some(Snapshot {
         entity: Entity::Group,

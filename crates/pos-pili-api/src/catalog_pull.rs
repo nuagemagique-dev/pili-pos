@@ -10,8 +10,15 @@
 //!   again changes nothing.
 //! - Last write wins per field: a change applies only if its effective
 //!   `changed_at` is not older than the field's clock
-//!   (`catalog_field_clock`); on a tie the dashboard wins. A losing change
-//!   is journalled `superseded` and not applied.
+//!   (`catalog_field_clock`); on a tie the dashboard wins, and between two
+//!   changes of one origin the greater `change_id`. A losing change is
+//!   journalled `superseded` and not applied, unless it brings the value
+//!   the POS already has (`remote_same`, no conflict: the first sync's
+//!   replay of the POS's own values). A `_create` of a key the POS has
+//!   writes only the fields it carries that differ.
+//! - `reset: true` (pili-api restored, the cursor beyond its head): the
+//!   POS merges `GET /catalog` again and continues from its
+//!   `changes_version`.
 //! - The local write goes through the engine's [`Applier`] (the menu
 //!   editor's validation and queries, `menu_change_log` with
 //!   `pili-api:<author>`, the allergen code path). What the POS cannot
@@ -154,6 +161,10 @@ enum Verdict {
     Applied,
     /// It won, but the menu already held that value: nothing written.
     Same,
+    /// Nothing to apply and no clock to set: a `_create` of an entity the
+    /// POS has whose fields all hold its values (or were judged one by
+    /// one), or a losing change holding the local value.
+    Known,
     Superseded(String),
     Rejected(String),
     Held(String),
@@ -197,6 +208,21 @@ pub async fn pull(
             }
         };
         report.pulled_pages += 1;
+        if page.reset {
+            // The cursor is beyond the head of the feed: pili-api's database
+            // was restored. The POS merges `GET /catalog` again (its own
+            // newer values go out as changes) and continues from its
+            // `changes_version`.
+            tracing::warn!(after, head = ?page.next, "catalog feed reset: pili-api's catalog is merged again");
+            lock(db).execute(
+                "UPDATE catalog_sync_cursor SET baseline = 'pending_pull', baseline_at = datetime('now'),
+                        last_pull_at = datetime('now'), pull_error = NULL, pull_error_code = NULL
+                 WHERE id = 1",
+                [],
+            )?;
+            report.pull_reset = true;
+            break;
+        }
         let mut last = after;
         for raw in &page.changes {
             if let Some(v) = raw["version"].as_i64() {
@@ -248,12 +274,14 @@ fn journalled(conn: &Connection, change_id: &str) -> Result<Option<String>> {
         .optional()?)
 }
 
-/// The feed brings back one of the POS's own changes: its effective
-/// `changed_at` (clamped by pili-api when the POS's clock ran more than
-/// 2 minutes ahead) replaces the instant of every clock that change still
-/// holds, so both sides compare the same instant (proposal B).
-fn own_clock(conn: &Connection, change: &FeedChange) -> Result<()> {
-    let Ok(effective) = chrono::DateTime::parse_from_rfc3339(&change.changed_at) else {
+/// pili-api's effective `changed_at` of one of the POS's own changes (an
+/// `applied` result, or the change back in the feed; pili-api clamps one
+/// more than 2 minutes ahead of its receive time) replaces the instant of
+/// every clock that change still holds, so both sides compare the same
+/// instant and a dashboard edit made after a clamped POS change wins on
+/// both sides.
+pub(crate) fn own_instant(conn: &Connection, change_id: &str, at: &str) -> Result<()> {
+    let Ok(effective) = chrono::DateTime::parse_from_rfc3339(at) else {
         return Ok(());
     };
     let clocks: Vec<(String, String, String, String)> = {
@@ -261,20 +289,19 @@ fn own_clock(conn: &Connection, change: &FeedChange) -> Result<()> {
             "SELECT entity, key, field, changed_at FROM catalog_field_clock
              WHERE change_id = ?1",
         )?;
-        stmt.query_map(params![change.change_id], |r| {
+        stmt.query_map(params![change_id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })?
         .collect::<rusqlite::Result<_>>()?
     };
-    // Kept as pili-api wrote it: the very instant it compares with.
-    let at = &change.changed_at;
     for (entity, key, field, local) in clocks {
         let same = chrono::DateTime::parse_from_rfc3339(&local).is_ok_and(|l| l == effective);
         if same {
             continue;
         }
         tracing::info!(%entity, %key, %field, %local, effective = %at,
-            "own catalog change clamped by pili-api: clock set to its instant");
+            "own catalog change: clock set to pili-api's effective instant");
+        // Kept as pili-api wrote it: the very instant it compares with.
         conn.execute(
             "UPDATE catalog_field_clock SET changed_at = ?4
              WHERE entity = ?1 AND key = ?2 AND field = ?3",
@@ -298,7 +325,7 @@ pub(crate) fn ingest(
     }
     if let Some(origin) = journalled(tx, &change.change_id)? {
         if origin == "pos" {
-            own_clock(tx, change)?;
+            own_instant(tx, &change.change_id, &change.changed_at)?;
         }
         report.remote_skipped += 1;
         return Ok(());
@@ -310,7 +337,7 @@ pub(crate) fn ingest(
         report.remote_rejected += 1;
         return Ok(());
     };
-    let verdict = judge(tx, applier, entity, change, mode)?;
+    let verdict = judge(tx, applier, entity, change, mode, report)?;
     tx.execute(
         "INSERT INTO catalog_changes
             (change_id, origin, author, entity, key, field, value_json, changed_at)
@@ -350,7 +377,7 @@ fn settle(
     report: &mut SyncReport,
 ) -> Result<()> {
     let (state, message) = match verdict {
-        Verdict::Applied | Verdict::Same => ("applied", None),
+        Verdict::Applied | Verdict::Same | Verdict::Known => ("applied", None),
         Verdict::Superseded(m) => ("superseded", Some(m.as_str())),
         Verdict::Rejected(m) => ("invalid", Some(m.as_str())),
         Verdict::Held(m) => {
@@ -382,6 +409,7 @@ fn settle(
                 clock_applied(tx, entity, change)?;
             }
         }
+        Verdict::Known => report.remote_same += 1,
         Verdict::Superseded(_) => report.remote_superseded += 1,
         _ => {
             tracing::warn!(change_id = %change.change_id, key = %change.key,
@@ -440,7 +468,10 @@ fn local_id(conn: &Connection, entity: Entity, key: &str) -> Result<Option<i64>>
         .optional()?)
 }
 
-/// Whether a change at `at` (by `origin`) wins over the field's clock.
+/// Whether a change at `at` (by `origin`, id `change_id`) wins over the
+/// field's clock: the later instant wins; on a tie the dashboard wins, and
+/// between two changes of the same origin the greater `change_id` (in text
+/// order), as on pili-api.
 fn wins(
     conn: &Connection,
     entity: Entity,
@@ -448,22 +479,30 @@ fn wins(
     field: &str,
     at: chrono::DateTime<chrono::FixedOffset>,
     origin: &str,
+    change_id: &str,
 ) -> Result<bool> {
-    let clock: Option<(String, String)> = conn
+    let clock: Option<(String, String, String)> = conn
         .query_row(
-            "SELECT changed_at, origin FROM catalog_field_clock
+            "SELECT changed_at, origin, change_id FROM catalog_field_clock
              WHERE entity = ?1 AND key = ?2 AND field = ?3",
             params![entity.as_str(), key, field],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    let Some((last, last_origin)) = clock else {
+    let Some((last, last_origin, last_id)) = clock else {
         return Ok(true);
     };
     let Ok(last) = chrono::DateTime::parse_from_rfc3339(&last) else {
         return Ok(true);
     };
-    Ok(at > last || (at == last && (origin != "pos" || last_origin != "dashboard")))
+    let origin = if origin == "pos" { "pos" } else { "dashboard" };
+    Ok(at > last
+        || (at == last
+            && if origin == last_origin {
+                change_id >= last_id.as_str()
+            } else {
+                origin == "dashboard"
+            }))
 }
 
 /// Whether a pulled `_create` of (entity, key) is in the journal in `state`.
@@ -528,6 +567,7 @@ fn judge(
     entity: Entity,
     change: &FeedChange,
     mode: Mode,
+    report: &mut SyncReport,
 ) -> Result<Verdict> {
     if change.key.is_empty() {
         return Ok(Verdict::Rejected("a key expected".into()));
@@ -547,12 +587,28 @@ fn judge(
                 "the _create value carries another key".into(),
             ));
         }
-        if local_id(tx, entity, &change.key)?.is_some() {
-            return Ok(Verdict::Superseded("the entity is already here".into()));
+        if let Some(local) = changes::local_snapshot(tx, entity, &change.key)? {
+            return known_create(tx, applier, entity, change, &local, mode, report);
         }
     } else if mode == Mode::Feed
-        && !wins(tx, entity, &change.key, &change.field, at, &change.origin)?
+        && !wins(
+            tx,
+            entity,
+            &change.key,
+            &change.field,
+            at,
+            &change.origin,
+            &change.change_id,
+        )?
     {
+        // A change that loses but holds the value the POS already has (the
+        // first sync's replay of a field, an older step of a field's
+        // history) is no conflict: nothing to write, nothing to show.
+        if changes::local_snapshot(tx, entity, &change.key)?
+            .is_some_and(|local| local.fields.get(&change.field) == Some(&change.value))
+        {
+            return Ok(Verdict::Known);
+        }
         return Ok(Verdict::Superseded(
             "a later local change of the field won".into(),
         ));
@@ -596,6 +652,37 @@ fn judge(
             }
         }
     }
+}
+
+/// A `_create` of a key the POS already has: the first sync's replay of an
+/// entity it created from the POS's export, or a creation that crossed one
+/// of the POS's. Its fields are judged one by one like pulled changes of
+/// their own (`<change_id>#<field>`, last write wins against the field's
+/// clock), only those whose value differs from the local one; the
+/// `_create` itself writes nothing and sets no clock.
+fn known_create(
+    tx: &Connection,
+    applier: &dyn Applier,
+    entity: Entity,
+    change: &FeedChange,
+    local: &changes::Snapshot,
+    mode: Mode,
+    report: &mut SyncReport,
+) -> Result<Verdict> {
+    let theirs = changes::create_fields(entity, &change.value);
+    for (field, value) in &theirs {
+        if local.fields.get(field) == Some(value) {
+            continue;
+        }
+        let one = FeedChange {
+            change_id: format!("{}#{field}", change.change_id),
+            field: field.clone(),
+            value: value.clone(),
+            ..change.clone()
+        };
+        ingest(tx, applier, &one, mode, report)?;
+    }
+    Ok(Verdict::Known)
 }
 
 /// Try the held changes again, oldest first, until none moves.
@@ -646,7 +733,7 @@ fn retry_held(tx: &Connection, applier: &dyn Applier, report: &mut SyncReport) -
             let Some(entity) = Entity::parse(&change.entity) else {
                 continue;
             };
-            let verdict = judge(tx, applier, entity, &change, Mode::Feed)?;
+            let verdict = judge(tx, applier, entity, &change, Mode::Feed, report)?;
             if let Verdict::Held(m) = &verdict {
                 // One more try counted.
                 tx.execute(
@@ -752,6 +839,47 @@ fn entities_of(catalog: &pos_catalog::Catalog) -> Result<Vec<SnapshotEntity>> {
     out.extend(groups);
     out.extend(options);
     Ok(out)
+}
+
+/// `GET /catalog` gives every entity its `sort_order` and `active` (a
+/// retired one is listed with `active: false`), beside the neutral shape:
+/// both become fields of the merge and members of a `_create` of an
+/// entity only pili-api holds. An entity without them keeps the local
+/// values.
+fn with_order_and_state(entities: &mut [SnapshotEntity], raw: &Value) {
+    let mut extra = std::collections::HashMap::new();
+    let mut put = |entity: Entity, v: &Value| {
+        if let Some(key) = v["key"].as_str() {
+            extra.insert(
+                (entity, key.to_string()),
+                (v["sort_order"].clone(), v["active"].clone()),
+            );
+        }
+    };
+    for category in raw["categories"].as_array().into_iter().flatten() {
+        put(Entity::Category, category);
+    }
+    for item in raw["items"].as_array().into_iter().flatten() {
+        put(Entity::Item, item);
+        for group in item["groups"].as_array().into_iter().flatten() {
+            put(Entity::Group, group);
+            for option in group["options"].as_array().into_iter().flatten() {
+                put(Entity::Option, option);
+            }
+        }
+    }
+    for (entity, key, whole, fields) in entities.iter_mut() {
+        let Some((sort_order, active)) = extra.get(&(*entity, key.clone())) else {
+            continue;
+        };
+        for (field, value) in [("sort_order", sort_order), ("active", active)] {
+            if value.is_null() {
+                continue;
+            }
+            fields.push((field.to_string(), value.clone()));
+            whole[field] = value.clone();
+        }
+    }
 }
 
 /// The parent key a local row hangs from, as the snapshot names it
@@ -861,7 +989,9 @@ pub fn apply_snapshot(
     };
     keys::assign_all(&lock(db))?;
     let mut remote_keys = BTreeSet::new();
-    for one in &entities_of(&catalog)? {
+    let mut entities = entities_of(&catalog)?;
+    with_order_and_state(&mut entities, &snapshot.catalog);
+    for one in &entities {
         remote_keys.insert((one.0, one.1.clone()));
         let mut conn = lock(db);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -882,8 +1012,9 @@ pub fn apply_snapshot(
     conn.execute(
         "UPDATE catalog_sync_cursor
          SET baseline = 'done', baseline_at = datetime('now'),
-             changes_version = max(COALESCE(changes_version, 0), COALESCE(?1, 0)),
+             changes_version = COALESCE(?1, 0),
              sent_catalog = NULL, sent_mark = NULL, sent_at = NULL,
+             sent_export_id = NULL, sent_sha256 = NULL,
              failures = 0, next_attempt_at = NULL, last_error = NULL, last_error_code = NULL
          WHERE id = 1",
         params![snapshot.changes_version],

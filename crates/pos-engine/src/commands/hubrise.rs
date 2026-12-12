@@ -205,13 +205,14 @@ fn shown_issues(
 /// synced for itself, and the switch governs orders, statuses and
 /// sold-out only (sold-out products are `available: false` only while it
 /// is on). It shares the sync's PUT lock, so its answer and the worker's
-/// baseline are recorded in the order they were sent, and it completes the
-/// baseline when pili-api had no catalog, or now holds exactly this one.
+/// baseline are recorded in the order they were sent, and it makes the
+/// first sync when pili-api has no catalog yet (`mode` `baseline`).
 ///
-/// Once the baseline is done (contract v1.1, section 5), the button runs a
-/// sync pass instead (the pending changes pushed, then the dashboard's
-/// pulled): a whole `PUT /catalog` would move nothing the change journal
-/// does not already carry, and the pull keeps the cursor.
+/// Once pili-api holds the merged catalog (the baseline done, or
+/// `pending_pull`; contract v1.1, section 5), the button runs a sync pass
+/// instead (the pending changes pushed, then the dashboard's pulled): a
+/// `PUT /catalog` there is only stored (`mode` `stored`), never merged,
+/// and the pull keeps the cursor.
 pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome, String> {
     access::operator(state, Access::Admin)?;
     let client = match (client_source(state))() {
@@ -225,7 +226,10 @@ pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome,
             .map_err(errors::internal)?
             .baseline
     };
-    if baseline == pos_pili_api::catalog_sync::Baseline::Done {
+    // pili-api holds the merged catalog once the first sync is done, or
+    // when it already had one (`pending_pull`): a `PUT` would only be
+    // stored there, never merged, so the button runs a sync pass.
+    if baseline != pos_pili_api::catalog_sync::Baseline::None {
         return export_by_sync(state).await;
     }
     let _put = state.catalog_put.lock().await;

@@ -41,7 +41,7 @@
 //!   go out in their order), and the last whole catalog sent while the
 //!   baseline is not done (`sent_catalog`, `sent_mark`, `sent_at`): when
 //!   its answer got lost, a later `GET /catalog` recognises it by its
-//!   hash.
+//!   `export_id` (migration 98: `sent_export_id`, `sent_sha256`).
 
 /// v95 - the catalog change journal, its push state, the per-field clock
 /// and the sync cursor.
@@ -167,4 +167,18 @@ CREATE INDEX IF NOT EXISTS idx_catalog_changes_origin ON catalog_changes(origin)
 pub(crate) const MIGRATION_097_CATALOG_ERROR_CODES: &str = r"
 ALTER TABLE catalog_sync_cursor ADD COLUMN last_error_code TEXT;
 ALTER TABLE catalog_sync_cursor ADD COLUMN pull_error_code TEXT;
+";
+
+/// v98 - the first sync as pili-api built it (its catalog sync contract,
+/// `/mnt/project-files/pili-api/catalog-sync-contract.md`):
+/// each `PUT /catalog` carries an `export_id` (a UUID) and pili-api answers
+/// the SHA-256 of the catalog bytes it got. While the first sync is not
+/// done, the POS keeps, beside the catalog it sent first (`sent_catalog`,
+/// `sent_mark`, `sent_at`), that export's id and the SHA-256 of its bytes:
+/// when the answer got lost, `GET /catalog` names the export that made the
+/// first sync (`baseline_export_id`), and an answer is recognised as the
+/// one to these bytes by its `export_id` or its `catalog_sha256`.
+pub(crate) const MIGRATION_098_CATALOG_EXPORT_ID: &str = r"
+ALTER TABLE catalog_sync_cursor ADD COLUMN sent_export_id TEXT;
+ALTER TABLE catalog_sync_cursor ADD COLUMN sent_sha256 TEXT;
 ";

@@ -246,46 +246,87 @@ pub struct StatusPatch {
     pub idempotency_key: String,
 }
 
-/// Body of `PUT /catalog`.
+/// Body of `PUT /catalog`. The POS writes it itself
+/// ([`crate::catalog::push`]) so it knows the exact bytes of the `catalog`
+/// member, whose SHA-256 pili-api answers (`catalog_sha256`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CatalogExport {
+    /// A UUID the POS makes for each export: pili-api echoes it, and names
+    /// the one that made the first sync (`baseline_export_id`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export_id: Option<String>,
     pub exported_at: String,
     pub pos_sw_version: String,
     pub catalog: pos_catalog::Catalog,
 }
 
-/// Answer of `PUT /catalog`.
+/// What a `PUT /catalog` was to pili-api (`mode` of the answer).
+pub const MODE_BASELINE: &str = "baseline";
+/// The first sync is done: the export is only stored, never merged.
+pub const MODE_STORED: &str = "stored";
+
+/// Answer of `PUT /catalog` (202).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CatalogAccepted {
+    /// The canonical content hash of the catalog pili-api computed (not the
+    /// SHA-256 of the bytes sent).
     #[serde(default)]
     pub catalog_version: Option<String>,
     #[serde(default)]
     pub issues: Vec<CatalogIssue>,
-    /// v1.1: the cursor of the change feed after this catalog.
+    /// The request's `export_id`, echoed (absent when it had none).
+    #[serde(default)]
+    pub export_id: Option<String>,
+    /// Hex SHA-256 of the bytes of the `catalog` member as pili-api got them.
+    #[serde(default)]
+    pub catalog_sha256: Option<String>,
+    /// With `mode` `baseline`: the head of the feed BEFORE the first sync's
+    /// own changes (the feed replays them). With `stored`: the head now,
+    /// which the POS never takes as its cursor (the pull owns it).
     #[serde(default)]
     pub changes_version: Option<i64>,
-    /// v1.1: present when pili-api already had a catalog and turned this
-    /// one into per-field changes (how many won, how many lost). Absent
-    /// when this `PUT` was the first catalog: the baseline.
+    /// `baseline` (this export made the first sync) or `stored` (the first
+    /// sync was done before: nothing of it reaches the merged catalog).
+    /// Absent from a v1 server.
     #[serde(default)]
-    pub applied: Option<u64>,
+    pub mode: Option<String>,
+    /// The `export_id` of the export that made the first sync (null when
+    /// that export had none).
     #[serde(default)]
-    pub superseded: Option<u64>,
+    pub baseline_export_id: Option<String>,
+    /// The first sync's counts (`mode` `baseline` only): entities matched
+    /// with the dashboard's, created from the export, given a `d-` key, and
+    /// waiting for a manual link in the dashboard.
+    #[serde(default)]
+    pub linked: Option<u64>,
+    #[serde(default)]
+    pub created: Option<u64>,
+    #[serde(default)]
+    pub assigned: Option<u64>,
+    #[serde(default)]
+    pub pending: Option<u64>,
 }
 
-/// Answer of `GET /catalog` (v1.1). The catalog stays raw JSON here: step
-/// 3 (applying the dashboard's catalog) reads it.
+/// Answer of `GET /catalog`: the merged catalog in one snapshot. The
+/// catalog stays raw JSON here (its entities carry `sort_order`, `active`
+/// and their parent's key beside the neutral shape; retired ones are
+/// listed with `active: false`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct CatalogSnapshot {
     #[serde(default)]
     pub catalog_version: Option<String>,
+    /// The head of the feed the snapshot reflects: the POS continues with
+    /// `GET /catalog/changes?after=<changes_version>`.
     #[serde(default)]
     pub changes_version: Option<i64>,
+    /// The `export_id` of the export that made the first sync.
+    #[serde(default)]
+    pub baseline_export_id: Option<String>,
     #[serde(default)]
     pub catalog: serde_json::Value,
-    /// v1.1 (proposed, D): the instant of each field's last change, keyed
-    /// `<entity>:<key>:<field>`. Absent from an older server: the snapshot's
-    /// fields then have no instant.
+    /// The effective `changed_at` of every field that has one, keyed
+    /// `<entity>:<key>:<field>`. Absent from an older server: the
+    /// snapshot's fields then have no instant.
     #[serde(default)]
     pub clocks: std::collections::BTreeMap<String, String>,
 }
@@ -328,18 +369,33 @@ pub struct CatalogChangeResult {
     pub outcome: String,
     #[serde(default)]
     pub message: Option<String>,
-    /// v1.1 (proposed, A): with `superseded` or `invalid`, the value the field
-    /// holds on pili-api and the instant of its winning change.
+    /// `applied` only: the effective `changed_at` (pili-api clamps one more
+    /// than 2 minutes ahead of its receive time). The POS keeps it as the
+    /// field's clock.
+    #[serde(default)]
+    pub changed_at: Option<String>,
+    /// `superseded`: the `change_id` of the winning change (absent for a
+    /// `_create` of an entity the first sync linked and nothing touched
+    /// since).
+    #[serde(default)]
+    pub superseded_by: Option<String>,
+    /// On every `superseded` result, and on an `invalid` one when the
+    /// entity and the field exist: the value pili-api holds and the instant
+    /// of its last change. For a `_create`, the entity as it is (the
+    /// `_create` shape, without its children).
     #[serde(default)]
     pub current: Option<CurrentValue>,
 }
 
-/// The winning value of a field on pili-api ([`CatalogChangeResult::current`]).
+/// The value of a field on pili-api ([`CatalogChangeResult::current`]).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CurrentValue {
     #[serde(default)]
     pub value: serde_json::Value,
-    pub changed_at: String,
+    /// Absent when the field has no clock (a name in a language the entity
+    /// does not have: `value` is then `""`).
+    #[serde(default)]
+    pub changed_at: Option<String>,
 }
 
 /// Answer of `POST /catalog/changes`.
@@ -388,4 +444,9 @@ pub struct FeedPage {
     pub next: Option<i64>,
     #[serde(default)]
     pub more: bool,
+    /// `after` is beyond the head of the feed (pili-api's database was
+    /// restored): the POS merges `GET /catalog` again and continues from
+    /// its `changes_version`.
+    #[serde(default)]
+    pub reset: bool,
 }

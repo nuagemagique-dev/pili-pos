@@ -25,7 +25,7 @@ use rusqlite::{Connection, params};
 
 use crate::client::Client;
 use crate::errors::{ApiError, Result};
-use crate::types::{CatalogAccepted, CatalogExport};
+use crate::types::CatalogAccepted;
 
 /// System rows (gift voucher) never leave the POS.
 use crate::keys::SYSTEM_CATEGORY_ID;
@@ -62,9 +62,64 @@ pub struct Marked {
     /// The id of the last catalog change journalled when the menu was read
     /// (0 when none): the changes up to it are in this catalog.
     pub mark: i64,
-    /// `exported_at` of the request: the instant of the read. pili-api
-    /// stamps the fields of an export onto an existing catalog with it.
+    /// `exported_at` of the request: the instant of the read.
     pub exported_at: String,
+    /// The `export_id` of the request, a UUID made for this read: pili-api
+    /// echoes it, and names the export that made its first sync
+    /// (`baseline_export_id`).
+    pub export_id: String,
+    /// The `sort_order` of every entity of `catalog` by (entity, key): the
+    /// neutral shape has none, the `PUT` carries it beside each entity
+    /// (pili-api gives a created entity 0 for a `sort_order` the export
+    /// leaves out, and its first sync would bring that 0 back).
+    pub sort_orders: BTreeMap<(crate::keys::Entity, String), i64>,
+}
+
+impl Marked {
+    /// The `catalog` member the `PUT` carries: the neutral shape, with the
+    /// `sort_order` of every entity.
+    pub fn wire(&self) -> Result<serde_json::Value> {
+        use crate::keys::Entity as E;
+        let mut wire = serde_json::to_value(&self.catalog)?;
+        let order = |entity: E, v: &mut serde_json::Value| {
+            let key = v["key"].as_str().unwrap_or_default().to_string();
+            if let Some(n) = self.sort_orders.get(&(entity, key)) {
+                v["sort_order"] = (*n).into();
+            }
+        };
+        for category in wire["categories"].as_array_mut().into_iter().flatten() {
+            order(E::Category, category);
+        }
+        for item in wire["items"].as_array_mut().into_iter().flatten() {
+            order(E::Item, item);
+            for group in item["groups"].as_array_mut().into_iter().flatten() {
+                order(E::Group, group);
+                for option in group["options"].as_array_mut().into_iter().flatten() {
+                    order(E::Option, option);
+                }
+            }
+        }
+        Ok(wire)
+    }
+
+    /// The bytes of the `catalog` member the `PUT` carries ([`Self::wire`]).
+    pub fn catalog_bytes(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.wire()?)?)
+    }
+
+    /// Hex SHA-256 of [`Self::catalog_bytes`]: what pili-api answers as
+    /// `catalog_sha256` when it got exactly these bytes.
+    pub fn sha256(&self) -> Result<String> {
+        use sha2::{Digest, Sha256};
+        use std::fmt::Write as _;
+        Ok(Sha256::digest(self.catalog_bytes()?).iter().fold(
+            String::with_capacity(64),
+            |mut hex, b| {
+                let _ = write!(hex, "{b:02x}");
+                hex
+            },
+        ))
+    }
 }
 
 /// [`export`], with the journal mark and `exported_at` taken in the same
@@ -79,12 +134,39 @@ pub fn export_marked(conn: &mut Connection, sold_out: SoldOut) -> Result<Marked>
         |r| r.get(0),
     )?;
     let exported_at = crate::changes::now();
+    let sort_orders = sort_orders(&tx, &catalog)?;
     tx.commit()?;
     Ok(Marked {
         catalog,
         mark,
         exported_at,
+        export_id: uuid::Uuid::new_v4().to_string(),
+        sort_orders,
     })
+}
+
+/// The `sort_order` of every entity of `catalog`, read by its key.
+pub fn sort_orders(
+    conn: &Connection,
+    catalog: &Catalog,
+) -> Result<BTreeMap<(crate::keys::Entity, String), i64>> {
+    let mut out = BTreeMap::new();
+    for (entity, key) in keys_of(catalog) {
+        let n: Option<i64> = conn
+            .query_row(
+                &format!(
+                    "SELECT sort_order FROM {} WHERE external_id = ?1",
+                    entity.table()
+                ),
+                params![key],
+                |r| r.get(0),
+            )
+            .ok();
+        if let Some(n) = n {
+            out.insert((entity, key), n);
+        }
+    }
+    Ok(out)
 }
 
 /// Every (entity, key) a catalog holds, nested groups and options
@@ -275,20 +357,37 @@ pub(crate) fn groups(conn: &Connection, item_id: i64) -> Result<Vec<Group>> {
     Ok(out)
 }
 
-/// Send a read catalog (`PUT /catalog`), with the `exported_at` of its read.
+/// Send a read catalog (`PUT /catalog`) with its `export_id` and the
+/// `exported_at` of its read. The body is written here, so the `catalog`
+/// member is exactly [`Marked::catalog_bytes`] (pili-api answers their
+/// SHA-256).
 pub async fn push(client: &Client, sent: &Marked, pos_sw_version: &str) -> Result<CatalogAccepted> {
-    let body = CatalogExport {
-        exported_at: sent.exported_at.clone(),
-        pos_sw_version: pos_sw_version.to_string(),
-        catalog: sent.catalog.clone(),
-    };
-    let accepted: Option<CatalogAccepted> = client.put_json("/catalog", &body).await?;
+    let accepted: Option<CatalogAccepted> = client
+        .put_raw_json("/catalog", body(sent, pos_sw_version)?)
+        .await?;
     Ok(accepted.unwrap_or_default())
+}
+
+/// The body of a `PUT /catalog` ([`crate::types::CatalogExport`]), its `catalog` member
+/// being [`Marked::catalog_bytes`] as they are.
+pub fn body(sent: &Marked, pos_sw_version: &str) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"{\"export_id\":");
+    out.extend(serde_json::to_vec(&sent.export_id)?);
+    out.extend_from_slice(b",\"exported_at\":");
+    out.extend(serde_json::to_vec(&sent.exported_at)?);
+    out.extend_from_slice(b",\"pos_sw_version\":");
+    out.extend(serde_json::to_vec(pos_sw_version)?);
+    out.extend_from_slice(b",\"catalog\":");
+    out.extend(sent.catalog_bytes()?);
+    out.push(b'}');
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::CatalogExport;
     use pos_db::schema::run_migrations;
 
     fn conn() -> Connection {
@@ -357,6 +456,25 @@ mod tests {
         let keys = keys_of(&first.catalog);
         assert!(keys.contains(&(crate::keys::Entity::Option, "pos-g5|pos-o7".into())));
         assert_eq!(keys.len(), 4, "category, product, group, option");
+    }
+
+    #[test]
+    fn the_body_carries_the_export_id_and_the_exact_catalog_bytes() {
+        let mut c = conn();
+        let sent = export_marked(&mut c, SoldOut::Sent).unwrap();
+        let body = body(&sent, "pili-pos/1.0").unwrap();
+        let parsed: CatalogExport = serde_json::from_slice(&body).unwrap();
+        assert_eq!(parsed.export_id.as_deref(), Some(sent.export_id.as_str()));
+        assert_eq!(parsed.catalog, sent.catalog);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap()["catalog"]["items"][0]["sort_order"],
+            0
+        );
+        let text = String::from_utf8(body).unwrap();
+        let bytes = String::from_utf8(sent.catalog_bytes().unwrap()).unwrap();
+        assert!(text.ends_with(&format!("\"catalog\":{bytes}}}")));
+        assert_eq!(sent.sha256().unwrap().len(), 64);
+        assert!(uuid::Uuid::parse_str(&sent.export_id).is_ok());
     }
 
     #[test]

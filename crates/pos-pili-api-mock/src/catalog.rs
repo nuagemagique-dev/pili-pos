@@ -1,48 +1,74 @@
-//! The two-way catalog sync of contract v1.1 (section 5 of
-//! `docs/internal/design/EXTERNAL_ORDERS_API.md`), on the mock's side:
-//! `GET /catalog`, `PUT /catalog` with `changes_version`, `POST
-//! /catalog/changes` and `GET /catalog/changes`.
+//! The two-way catalog sync on the mock's side, after pili-api's own
+//! catalog sync contract (`/mnt/project-files/pili-api/catalog-sync-contract.md`; the POS's
+//! reading: section 5 of `docs/internal/design/EXTERNAL_ORDERS_API.md`):
+//! `GET /catalog`, `PUT /catalog`, `POST /catalog/changes` and
+//! `GET /catalog/changes`.
 //!
-//! - Last write wins per field by `changed_at`, a tie goes to the
-//!   dashboard; a `changed_at` more than 2 minutes in the future is
-//!   clamped to the receive time (the feed carries the effective one and
-//!   the original as `origin_changed_at`).
-//! - Every applied change gets the next `version` of the location's
-//!   sequence and goes into the feed, the POS's own included; a losing
-//!   change is kept (`losing`), for the conflict screen of the back office.
-//! - Idempotent by `change_id`: a change sent again answers its first
-//!   result and is stored once.
-//! - A change of a key pili-api does not know (never in a catalog, never
-//!   created by an applied `_create`) is `invalid`, and so is a `_create`
-//!   whose parent (an item's category, a group's item, an option's group)
-//!   it does not know. An applied `_create` stamps the clock of every field
-//!   of the entity it carries, and its nested groups and options are known.
-//! - A `superseded` or `invalid` result of a field pili-api holds carries
-//!   `current`: the field's winning value and the instant of its change
-//!   (proposal A). `GET /catalog` carries `clocks`, the instant of each
-//!   field's last change keyed `<entity>:<key>:<field>` (proposal D).
-//! - `catalog_version` is the content hash of the catalog
-//!   (`pos_catalog::hash` of its neutral shape), as the POS computes it.
-//! - No catalog yet: `GET /catalog` answers 404 `{"error": "no_catalog"}`.
-//!   A `PUT /catalog` then stores it whole (its fields stamped with
-//!   `exported_at`); onto an existing catalog it is turned into per-field
-//!   changes stamped with `exported_at` and answers the `applied` /
-//!   `superseded` counts.
+//! - The first `PUT /catalog` makes the first sync (`mode` `baseline`): its
+//!   answer gives the head of the feed BEFORE the first sync's own changes,
+//!   which the feed then holds (a `_create` per entity it created, origin
+//!   `pos`, parents first and without children; with a dashboard menu held
+//!   before ([`Inner::dashboard_menu`]): the dashboard's presentation of a
+//!   linked entity as changes of origin `dashboard`, the dashboard-only
+//!   entities as `_create`s of `d-` keys). Every later `PUT` is only stored
+//!   (`mode` `stored`). Both echo `export_id` and answer `catalog_sha256`,
+//!   the SHA-256 of the `catalog` member's bytes as received.
+//! - Last write wins per field by `changed_at`; on a tie the dashboard
+//!   wins, between two changes of one origin the greater `change_id`. A
+//!   `changed_at` more than 2 minutes ahead of the receive time is that
+//!   time (the effective one); times are truncated to microseconds. An
+//!   edit made in the dashboard is stamped now, or 1 µs after the field's
+//!   clock when that clock is ahead.
+//! - `applied` gives the effective `changed_at`; `superseded` names the
+//!   winner (`superseded_by`) and carries `current` `{value, changed_at}`,
+//!   and so does an `invalid` result of a field that exists. A `_create`
+//!   of an existing key is `superseded` with the entity as `current`. A
+//!   `_create` with nested children, an unknown key or an unknown parent
+//!   is `invalid`. A replay answers the stored result; the same
+//!   `change_id` with other content is `invalid`.
+//! - More than 200 changes: 413 `too_many_changes`; no changes, a change
+//!   without `change_id` or `changed_at`, a NUL character: 400
+//!   `invalid_request`.
+//! - The feed holds every applied change, the POS's own included, with the
+//!   effective `changed_at` and `origin_changed_at`. A cursor beyond the
+//!   head answers `reset: true`.
+//! - `GET /catalog` answers 404 `no_catalog` before the first sync, then
+//!   the merged catalog with `sort_order` and `active` on every entity,
+//!   the parent keys, `baseline_export_id` and `clocks` keyed
+//!   `entity:key:field`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, SecondsFormat, Timelike};
 use serde_json::{Value, json};
 
 use crate::{Inner, has_nul, rfc3339};
 
 /// The most changes of one `POST /catalog/changes`.
 pub const MAX_CHANGES: usize = 200;
+/// The largest feed page.
+pub const MAX_PAGE: usize = 500;
 /// How far in the future a `changed_at` may be before it is clamped.
 const FUTURE_TOLERANCE_SECS: i64 = 120;
 
 const ENTITIES: [&str; 4] = ["category", "item", "group", "option"];
 const VAT: [&str; 5] = ["A", "B", "C", "D", "X"];
+const ALLERGENS: [&str; 14] = [
+    "gluten",
+    "crustaceans",
+    "eggs",
+    "fish",
+    "peanuts",
+    "soybeans",
+    "milk",
+    "nuts",
+    "celery",
+    "mustard",
+    "sesame",
+    "sulphites",
+    "lupin",
+    "molluscs",
+];
 
 /// The last change that set a field.
 #[derive(Debug, Clone)]
@@ -57,8 +83,14 @@ pub struct Clock {
 /// The catalog side of the mock's state.
 #[derive(Debug, Default)]
 pub struct CatalogSync {
-    /// The catalog as pili-api holds it now (`None`: never sent).
+    /// The merged catalog (`None`: the first sync is not done), in the
+    /// neutral nested shape with `sort_order` and `active` on every entity.
     pub current: Option<Value>,
+    /// A menu made in the dashboard before the first sync: the baseline
+    /// matches the export with it.
+    pub dashboard_menu: Option<Value>,
+    /// The `export_id` of the export that made the first sync.
+    pub baseline_export_id: Option<String>,
     /// The last `version` given.
     pub head: i64,
     /// The applied changes, in version order.
@@ -68,22 +100,59 @@ pub struct CatalogSync {
     /// The changes that lost to a later one of the same field.
     pub losing: Vec<Value>,
     pub clocks: BTreeMap<(String, String, String), Clock>,
-    /// The first result of each `change_id`.
-    pub results: BTreeMap<String, Value>,
+    /// The stored result of each `change_id`, with the content it judged.
+    pub results: BTreeMap<String, (Value, Value)>,
     /// The (entity, key) pili-api knows.
     pub known: BTreeSet<(String, String)>,
     /// The last number given to a dashboard change without a `change_id`.
     pub dashboard_seq: u64,
 }
 
-/// The content id of a catalog: the hash the POS computes, or a counter
-/// for a body that is not a neutral catalog.
+/// A time as pili-api writes it: UTC, truncated to microseconds.
+pub fn stamp(at: DateTime<FixedOffset>) -> String {
+    truncate(at)
+        .with_timezone(&chrono::Utc)
+        .to_rfc3339_opts(SecondsFormat::AutoSi, true)
+}
+
+fn truncate(at: DateTime<FixedOffset>) -> DateTime<FixedOffset> {
+    let micros = at.nanosecond() / 1_000 * 1_000;
+    at.with_nanosecond(micros).unwrap_or(at)
+}
+
+fn now() -> DateTime<FixedOffset> {
+    truncate(chrono::Utc::now().fixed_offset())
+}
+
+/// The content id of a catalog (canonical, not the bytes sent): the hash of
+/// its neutral shape, or a counter for a body that is not one.
 fn content_version(catalog: &Value, n: usize) -> String {
     serde_json::from_value::<pos_catalog::Catalog>(catalog.clone())
         .map_or_else(|_| format!("v{n}"), |c| pos_catalog::hash(&c))
 }
 
-/// The parent of an entity as (entity, field of a `_create` value).
+/// Hex SHA-256 of the `catalog` member of a raw `PUT /catalog` body, as
+/// its bytes came (`None` when the body is not an object holding one).
+pub fn catalog_sha256(raw: &[u8]) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    #[derive(serde::Deserialize)]
+    struct Body<'a> {
+        #[serde(borrow)]
+        catalog: &'a serde_json::value::RawValue,
+    }
+    let body: Body<'_> = serde_json::from_slice(raw).ok()?;
+    Some(
+        Sha256::digest(body.catalog.get().as_bytes())
+            .iter()
+            .fold(String::new(), |mut hex, b| {
+                let _ = write!(hex, "{b:02x}");
+                hex
+            }),
+    )
+}
+
+/// The parent of an entity as (entity, member of a `_create` value).
 fn parent_of(entity: &str) -> Option<(&'static str, &'static str)> {
     match entity {
         "item" => Some(("category", "category_key")),
@@ -93,50 +162,155 @@ fn parent_of(entity: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// The synced fields of one entity's `_create` value (its nested groups
-/// and options included), as (entity, key, field).
-fn create_fields(entity: &str, whole: &Value) -> BTreeMap<(String, String, String), Value> {
-    let catalog = match entity {
-        "category" => json!({ "categories": [whole] }),
-        "item" => json!({ "items": [whole] }),
-        "group" => json!({ "items": [{ "key": "", "groups": [whole] }] }),
-        _ => json!({ "items": [{ "key": "", "groups": [{ "key": "", "options": [whole] }] }] }),
+/// The synced fields of one entity (a `_create` value, or an entity of the
+/// catalog), the members it leaves out taking the POS defaults.
+fn fields_of(entity: &str, obj: &Value) -> Vec<(String, Value)> {
+    let mut out = Vec::new();
+    for (lang, name) in obj["names"].as_object().into_iter().flatten() {
+        out.push((format!("names.{lang}"), name.clone()));
+    }
+    let or = |member: &str, default: Value| match &obj[member] {
+        Value::Null => default,
+        v => v.clone(),
     };
-    let mut fields = flatten(&catalog);
-    fields.retain(|(_, key, _), _| !key.is_empty());
-    for extra in ["sort_order", "active"] {
-        if !whole[extra].is_null() {
-            let key = whole["key"].as_str().unwrap_or_default().to_string();
-            fields.insert(
-                (entity.to_string(), key, extra.to_string()),
-                whole[extra].clone(),
-            );
+    out.push(("sort_order".into(), or("sort_order", json!(0))));
+    out.push(("active".into(), or("active", json!(true))));
+    match entity {
+        "item" => {
+            for member in ["price_cents", "vat_eat_in", "vat_takeaway", "category_key"] {
+                out.push((member.into(), obj[member].clone()));
+            }
+            out.push(("code".into(), obj["code"].clone()));
+            out.push(("on_pos".into(), or("on_pos", json!(true))));
+            out.push(("kitchen".into(), or("kitchen", json!(true))));
+            out.push(("open_price".into(), or("open_price", json!(false))));
+            out.push(("sold_by_weight".into(), or("sold_by_weight", json!(false))));
+            out.push(("allergens".into(), obj["allergens"].clone()));
         }
+        "group" => {
+            out.push(("min".into(), or("min", json!(0))));
+            out.push(("max".into(), obj["max"].clone()));
+        }
+        "option" => {
+            out.push(("price_cents".into(), or("price_cents", json!(0))));
+            out.push(("allergens".into(), obj["allergens"].clone()));
+        }
+        _ => {}
     }
-    fields
+    out
 }
 
-fn now() -> DateTime<FixedOffset> {
-    chrono::Utc::now().fixed_offset()
+/// The `_create` shape of an entity of the merged catalog: without its
+/// children, with its parent's key and `available: true`.
+fn create_shape(entity: &str, obj: &Value, parent: Option<&str>) -> Value {
+    let mut out = obj.clone();
+    match entity {
+        "item" => {
+            out["groups"] = json!([]);
+            out["available"] = json!(true);
+        }
+        "group" => {
+            out["options"] = json!([]);
+            if let Some(p) = parent {
+                out["item_key"] = json!(p);
+            }
+        }
+        "option" => {
+            out["available"] = json!(true);
+            if let Some(p) = parent {
+                out["group_key"] = json!(p);
+            }
+        }
+        _ => {}
+    }
+    out
 }
 
-/// The check of one change; `Err` is the `invalid` message.
+fn text_ok(value: &Value, max: usize) -> bool {
+    value
+        .as_str()
+        .is_some_and(|s| s.trim().chars().count() <= max)
+}
+
+fn int_in(value: &Value, min: i64, max: i64) -> bool {
+    value.as_i64().is_some_and(|v| (min..=max).contains(&v))
+}
+
+fn allergens_ok(value: &Value) -> bool {
+    if value.is_null() {
+        return true;
+    }
+    let Some(obj) = value.as_object() else {
+        return false;
+    };
+    obj.keys().all(|k| k == "contains" || k == "may_contain")
+        && ["contains", "may_contain"].iter().all(|level| {
+            obj.get(*level).is_none_or(|list| {
+                list.as_array().is_some_and(|codes| {
+                    codes
+                        .iter()
+                        .all(|c| c.as_str().is_some_and(|c| ALLERGENS.contains(&c)))
+                })
+            })
+        })
+}
+
+/// The check of one field's value; `Err` is the `invalid` message.
+fn check_value(entity: &str, field: &str, value: &Value) -> Result<(), String> {
+    let ok = match (entity, field) {
+        ("category" | "item" | "group" | "option", "names.fr") => {
+            if value.is_null() || value.as_str().is_some_and(|s| s.trim().is_empty()) {
+                return Err("names.fr cannot be removed".into());
+            }
+            text_ok(value, 200)
+        }
+        (_, f) if f.starts_with("names.") && f.len() > "names.".len() => {
+            value.is_null() || text_ok(value, 200)
+        }
+        (_, "sort_order") => int_in(value, -1_000_000, 1_000_000),
+        (_, "active") | ("item", "on_pos" | "kitchen" | "open_price" | "sold_by_weight") => {
+            value.is_boolean()
+        }
+        ("item" | "option", "price_cents") => int_in(value, 0, 10_000_000),
+        ("item" | "option", "allergens") => allergens_ok(value),
+        ("item", "vat_eat_in" | "vat_takeaway") => {
+            if !value.as_str().is_some_and(|v| VAT.contains(&v)) {
+                return Err(format!(
+                    "{field} must be one of the VAT letters A, B, C, D, X"
+                ));
+            }
+            true
+        }
+        ("item", "category_key") => value.as_str().is_some_and(|v| !v.is_empty()),
+        ("item", "code") => value.is_null() || text_ok(value, 40),
+        ("group", "min") => int_in(value, 0, 99),
+        ("group", "max") => value.is_null() || int_in(value, 1, 99),
+        _ => return Err(format!("unknown field {field:?} of {entity}")),
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("value of {entity} {field}: {value}"))
+    }
+}
+
+/// The checks of a change that do not need the catalog.
 fn check(change: &Value) -> Result<(), String> {
-    if has_nul(change) {
-        return Err("a NUL character".into());
-    }
-    if !matches!(change["origin"].as_str(), Some("pos" | "dashboard")) {
-        return Err(format!("origin {}", change["origin"]));
+    if change["origin"] != "pos" && change["origin"] != "dashboard" {
+        return Err(format!("origin {} is not pos", change["origin"]));
     }
     let entity = change["entity"].as_str().unwrap_or_default();
     if !ENTITIES.contains(&entity) {
-        return Err(format!("entity {}", change["entity"]));
+        return Err(format!("unknown entity {}", change["entity"]));
     }
     if change["key"].as_str().is_none_or(str::is_empty) {
         return Err("a key expected".into());
     }
-    if change["author"].as_str().is_none() {
-        return Err("an author expected".into());
+    if change["author"]
+        .as_str()
+        .is_some_and(|a| a.chars().count() > 100)
+    {
+        return Err("author is longer than 100 characters".into());
     }
     if rfc3339(&change["changed_at"]).is_none() {
         return Err(format!(
@@ -146,122 +320,226 @@ fn check(change: &Value) -> Result<(), String> {
     }
     let field = change["field"].as_str().unwrap_or_default();
     let value = &change["value"];
-    let int = |min: i64| value.as_i64().is_some_and(|v| v >= min);
-    let ok = match (entity, field) {
-        (_, "_create") => value.is_object() && value["key"] == change["key"],
-        (_, f) if f.starts_with("names.") && f.len() > "names.".len() => {
-            value.is_string() || value.is_null()
-        }
-        (_, "sort_order") | ("item" | "option", "price_cents") | ("group", "min") => int(0),
-        (_, "active") | ("item", "on_pos" | "kitchen" | "open_price" | "sold_by_weight") => {
-            value.is_boolean()
-        }
-        ("item" | "option", "allergens") => value.is_null() || value.is_object(),
-        ("item", "vat_eat_in" | "vat_takeaway") => value.as_str().is_some_and(|v| VAT.contains(&v)),
-        ("item", "category_key") => value.as_str().is_some_and(|v| !v.is_empty()),
-        ("item", "code") => value.is_string() || value.is_null(),
-        ("group", "max") => value.is_null() || int(1),
-        _ => return Err(format!("field {field:?} of {entity}")),
-    };
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("value of {entity} {field}: {value}"))
+    if field != "_create" {
+        return check_value(entity, field, value);
     }
+    if !value.is_object() || value["key"] != change["key"] {
+        return Err("the _create value must be the entity, under its key".into());
+    }
+    if entity == "item" && value["groups"].as_array().is_some_and(|g| !g.is_empty()) {
+        return Err(
+            "an item is created without its groups: send each group as its own _create".into(),
+        );
+    }
+    if entity == "group" && value["options"].as_array().is_some_and(|o| !o.is_empty()) {
+        return Err(
+            "a group is created without its options: send each option as its own _create".into(),
+        );
+    }
+    if value["names"]["fr"]
+        .as_str()
+        .is_none_or(|n| n.trim().is_empty())
+    {
+        return Err("a _create needs a French name".into());
+    }
+    if entity == "item" {
+        for member in ["price_cents", "vat_eat_in", "vat_takeaway"] {
+            if value[member].is_null() {
+                return Err(format!("a _create of an item needs {member}"));
+            }
+        }
+    }
+    for (f, v) in fields_of(entity, value) {
+        check_value(entity, &f, &v)?;
+    }
+    if entity == "group" {
+        let (min, max) = (value["min"].as_i64().unwrap_or(0), value["max"].as_i64());
+        if max.is_some_and(|max| min > max) {
+            return Err("min is above max".into());
+        }
+    }
+    Ok(())
+}
+
+/// What a replay compares: everything but the author.
+fn content(change: &Value) -> Value {
+    json!({
+        "origin": change["origin"], "entity": change["entity"], "key": change["key"],
+        "field": change["field"], "value": change["value"],
+        "changed_at": rfc3339(&change["changed_at"]).map(stamp),
+    })
 }
 
 impl Inner {
-    /// One change through the conflict rule; returns its result.
+    fn knows(&self, entity: &str, key: &str) -> bool {
+        self.catalog
+            .known
+            .contains(&(entity.to_string(), key.to_string()))
+    }
+
+    /// One change through the checks and the conflict rule; returns its
+    /// result (`origin` already filled in).
     pub fn submit_change(&mut self, change: &Value) -> Value {
-        let Some(change_id) = change["change_id"].as_str().filter(|s| !s.is_empty()) else {
-            return json!({ "change_id": change["change_id"], "version": null,
-                           "outcome": "invalid", "message": "a change_id expected" });
-        };
-        if let Some(done) = self.catalog.results.get(change_id) {
-            return done.clone();
-        }
-        let result = match check(change).and_then(|()| self.check_known(change)) {
-            Err(message) => {
-                let mut result = json!({ "change_id": change_id, "version": null,
-                                         "outcome": "invalid", "message": message });
-                if let Some(current) = self.current_of(change) {
-                    result["current"] = current;
-                }
-                result
+        let change_id = change["change_id"].as_str().unwrap_or_default().to_string();
+        if let Some((judged, done)) = self.catalog.results.get(&change_id) {
+            if *judged == content(change) {
+                return done.clone();
             }
-            Ok(()) => self.apply_change(change_id, change),
+            return json!({ "change_id": change_id, "version": null, "outcome": "invalid",
+                           "message": "change_id already used for another change" });
+        }
+        let invalid = |message: String| {
+            json!({ "change_id": change_id, "version": null, "outcome": "invalid",
+                    "message": message })
+        };
+        let entity = change["entity"].as_str().unwrap_or_default();
+        let key = change["key"].as_str().unwrap_or_default();
+        let field = change["field"].as_str().unwrap_or_default();
+        let known = self.knows(entity, key);
+        let result = if field != "_create" && ENTITIES.contains(&entity) && !known {
+            // Not kept: the entity is unknown.
+            return invalid(format!("unknown {entity} {key:?}"));
+        } else if let Err(message) = check(change) {
+            let mut result = invalid(message);
+            if known && let Some(current) = self.current_of(entity, key, field) {
+                result["current"] = current;
+            }
+            result
+        } else if field == "_create" && known {
+            self.superseded_create(&change_id, entity, key)
+        } else if let Some(missing) = self.missing_parent(change) {
+            invalid(missing)
+        } else if entity == "item"
+            && field == "category_key"
+            && !self.knows("category", change["value"].as_str().unwrap_or_default())
+        {
+            invalid(format!("unknown category {}", change["value"]))
+        } else {
+            self.apply_change(&change_id, change)
         };
         self.catalog
             .results
-            .insert(change_id.to_string(), result.clone());
+            .insert(change_id, (content(change), result.clone()));
         result
     }
 
-    /// The winning value of the field `change` names, with its instant, when
-    /// pili-api holds one (never for a `_create`).
-    fn current_of(&self, change: &Value) -> Option<Value> {
-        if change["field"] == "_create" {
+    /// `current` of a field: its value on pili-api and the effective instant
+    /// of its last change (absent when it has none: a name in a language the
+    /// entity does not have, `""`).
+    fn current_of(&self, entity: &str, key: &str, field: &str) -> Option<Value> {
+        if field == "_create" {
             return None;
         }
-        let field_id = (
-            change["entity"].as_str()?.to_string(),
-            change["key"].as_str()?.to_string(),
-            change["field"].as_str()?.to_string(),
-        );
-        let clock = self.catalog.clocks.get(&field_id)?;
-        Some(json!({ "value": clock.value, "changed_at": clock.changed_at.to_rfc3339() }))
+        let id = (entity.to_string(), key.to_string(), field.to_string());
+        match self.catalog.clocks.get(&id) {
+            Some(clock) => {
+                Some(json!({ "value": clock.value, "changed_at": stamp(clock.changed_at) }))
+            }
+            None if field.starts_with("names.") => Some(json!({ "value": "" })),
+            None => None,
+        }
     }
 
-    /// A change names a key pili-api knows; a `_create`, a parent it knows.
-    fn check_known(&self, change: &Value) -> Result<(), String> {
-        let entity = change["entity"].as_str().unwrap_or_default();
-        let key = change["key"].as_str().unwrap_or_default();
-        let knows = |e: &str, k: &str| self.catalog.known.contains(&(e.to_string(), k.to_string()));
+    /// A `_create` of a key pili-api has: `superseded`, the entity as it is
+    /// in `current`.
+    fn superseded_create(&self, change_id: &str, entity: &str, key: &str) -> Value {
+        let (obj, parent) = self
+            .catalog
+            .current
+            .as_ref()
+            .and_then(|c| locate(c, entity, key))
+            .unwrap_or((json!({ "key": key }), None));
+        let own = (entity.to_string(), key.to_string(), "_create".to_string());
+        let winner = self.catalog.clocks.get(&own).cloned().or_else(|| {
+            self.catalog
+                .clocks
+                .iter()
+                .filter(|((e, k, _), _)| e == entity && k == key)
+                .map(|(_, c)| c.clone())
+                .max_by_key(|c| c.changed_at)
+        });
+        let mut result = json!({
+            "change_id": change_id, "version": null, "outcome": "superseded",
+            "current": { "value": create_shape(entity, &obj, parent.as_deref()) },
+        });
+        if let Some(winner) = winner {
+            result["superseded_by"] = json!(winner.change_id);
+            result["current"]["changed_at"] = json!(stamp(winner.changed_at));
+        }
+        result
+    }
+
+    fn missing_parent(&self, change: &Value) -> Option<String> {
         if change["field"] != "_create" {
-            return if knows(entity, key) {
-                Ok(())
-            } else {
-                Err(format!("unknown {entity} {key}"))
-            };
+            return None;
         }
-        match parent_of(entity) {
-            Some((parent, field)) => match change["value"][field].as_str() {
-                Some(k) if knows(parent, k) => Ok(()),
-                other => Err(format!(
-                    "unknown parent {parent} {other:?} of {entity} {key}"
-                )),
-            },
-            None => Ok(()),
+        let entity = change["entity"].as_str().unwrap_or_default();
+        let (parent, member) = parent_of(entity)?;
+        match change["value"][member].as_str() {
+            Some(k) if self.knows(parent, k) => None,
+            other => Some(format!("unknown parent {parent} {other:?}")),
         }
+    }
+
+    fn wins(
+        &self,
+        id: &(String, String, String),
+        at: DateTime<FixedOffset>,
+        origin: &str,
+        change_id: &str,
+    ) -> bool {
+        self.catalog.clocks.get(id).is_none_or(|old| {
+            at > old.changed_at
+                || (at == old.changed_at
+                    && if origin == old.origin {
+                        change_id >= old.change_id.as_str()
+                    } else {
+                        origin == "dashboard"
+                    })
+        })
     }
 
     fn apply_change(&mut self, change_id: &str, change: &Value) -> Value {
         let received = now();
-        let mut changed_at = rfc3339(&change["changed_at"]).unwrap_or(received);
+        let mut changed_at = truncate(rfc3339(&change["changed_at"]).unwrap_or(received));
         if changed_at > received + chrono::Duration::seconds(FUTURE_TOLERANCE_SECS) {
             changed_at = received;
         }
-        let origin = change["origin"].as_str().unwrap_or_default().to_string();
-        let field_id = (
-            change["entity"].as_str().unwrap_or_default().to_string(),
-            change["key"].as_str().unwrap_or_default().to_string(),
-            change["field"].as_str().unwrap_or_default().to_string(),
-        );
-        let wins = self.catalog.clocks.get(&field_id).is_none_or(|old| {
-            changed_at > old.changed_at
-                || (changed_at == old.changed_at
-                    && (origin == "dashboard" || old.origin != "dashboard"))
-        });
-        if !wins {
+        let origin = change["origin"].as_str().unwrap_or("pos").to_string();
+        let entity = change["entity"].as_str().unwrap_or_default().to_string();
+        let key = change["key"].as_str().unwrap_or_default().to_string();
+        let field = change["field"].as_str().unwrap_or_default().to_string();
+        let field_id = (entity.clone(), key.clone(), field.clone());
+        if field != "_create" && !self.wins(&field_id, changed_at, &origin, change_id) {
             self.catalog.losing.push(change.clone());
+            let winner = self
+                .catalog
+                .clocks
+                .get(&field_id)
+                .map(|c| c.change_id.clone());
             let mut result = json!({ "change_id": change_id, "version": null,
-                                     "outcome": "superseded",
-                                     "message": "a later change of the same field already won" });
-            if let Some(current) = self.current_of(change) {
+                                     "outcome": "superseded", "superseded_by": winner });
+            if let Some(current) = self.current_of(&entity, &key, &field) {
                 result["current"] = current;
             }
             return result;
         }
+        let version = self.record(change_id, change, changed_at);
+        json!({ "change_id": change_id, "version": version, "outcome": "applied",
+                "changed_at": stamp(changed_at) })
+    }
+
+    /// Put an applied change in the feed, its clocks and the catalog.
+    fn record(
+        &mut self,
+        change_id: &str,
+        change: &Value,
+        changed_at: DateTime<FixedOffset>,
+    ) -> i64 {
+        let origin = change["origin"].as_str().unwrap_or("pos").to_string();
+        let entity = change["entity"].as_str().unwrap_or_default().to_string();
+        let key = change["key"].as_str().unwrap_or_default().to_string();
+        let field = change["field"].as_str().unwrap_or_default().to_string();
         self.catalog.head += 1;
         let version = self.catalog.head;
         let clock = Clock {
@@ -270,42 +548,30 @@ impl Inner {
             change_id: change_id.to_string(),
             value: change["value"].clone(),
         };
-        if change["field"] == "_create" {
-            // Every field of the entity it carries starts at its instant.
-            let entity = change["entity"].as_str().unwrap_or_default();
-            for (field, value) in create_fields(entity, &change["value"]) {
-                self.catalog
-                    .known
-                    .insert((field.0.clone(), field.1.clone()));
-                let newer = self
-                    .catalog
-                    .clocks
-                    .get(&field)
-                    .is_none_or(|old| old.changed_at < changed_at);
-                if newer {
-                    self.catalog.clocks.insert(
-                        field,
-                        Clock {
-                            value,
-                            ..clock.clone()
-                        },
-                    );
-                }
+        if field == "_create" {
+            // Every field of the entity starts at its instant.
+            for (f, value) in fields_of(&entity, &change["value"]) {
+                self.catalog.clocks.insert(
+                    (entity.clone(), key.clone(), f),
+                    Clock {
+                        value,
+                        ..clock.clone()
+                    },
+                );
             }
-            self.catalog
-                .known
-                .insert((field_id.0.clone(), field_id.1.clone()));
+            self.catalog.known.insert((entity.clone(), key.clone()));
         }
-        self.catalog.clocks.insert(field_id, clock);
+        self.catalog.clocks.insert((entity, key, field), clock);
         let mut stored = change.clone();
+        stored["change_id"] = json!(change_id);
         stored["version"] = json!(version);
         stored["origin_changed_at"] = change["changed_at"].clone();
-        stored["changed_at"] = json!(changed_at.to_rfc3339());
+        stored["changed_at"] = json!(stamp(changed_at));
         self.catalog.feed.push(stored);
         if let Some(catalog) = self.catalog.current.as_mut() {
             materialize(catalog, change);
         }
-        json!({ "change_id": change_id, "version": version, "outcome": "applied" })
+        version
     }
 
     /// Put `change` into the feed as it is, without the checks or the
@@ -321,7 +587,7 @@ impl Inner {
             change["change_id"] = json!(format!("d-raw-{}", self.catalog.dashboard_seq));
         }
         if change.get("changed_at").is_none_or(Value::is_null) {
-            change["changed_at"] = json!(now().to_rfc3339());
+            change["changed_at"] = json!(stamp(now()));
         }
         for (field, value) in [
             ("origin", json!("dashboard")),
@@ -336,6 +602,36 @@ impl Inner {
         version
     }
 
+    /// An edit made in the dashboard: stamped now, or 1 µs after the field's
+    /// clock when that clock is ahead, unless the change names its own
+    /// `changed_at` (a test that sets the instant).
+    pub fn dashboard_edit(&mut self, mut change: Value) -> Value {
+        self.catalog.dashboard_seq += 1;
+        let n = self.catalog.dashboard_seq;
+        if change.get("change_id").is_none_or(Value::is_null) {
+            change["change_id"] = json!(format!("d-change-{n}"));
+        }
+        if change.get("author").is_none_or(Value::is_null) {
+            change["author"] = json!("Dashboard");
+        }
+        change["origin"] = json!("dashboard");
+        if change.get("changed_at").is_none_or(Value::is_null) {
+            let id = (
+                change["entity"].as_str().unwrap_or_default().to_string(),
+                change["key"].as_str().unwrap_or_default().to_string(),
+                change["field"].as_str().unwrap_or_default().to_string(),
+            );
+            let mut at = now();
+            if let Some(clock) = self.catalog.clocks.get(&id)
+                && clock.changed_at >= at
+            {
+                at = clock.changed_at + chrono::Duration::microseconds(1);
+            }
+            change["changed_at"] = json!(stamp(at));
+        }
+        self.submit_change(&change)
+    }
+
     /// `POST /catalog/changes`.
     pub(crate) fn post_changes(&mut self, body: &Value) -> Result<Value, (u16, String)> {
         let Some(changes) = body["changes"].as_array() else {
@@ -344,17 +640,42 @@ impl Inner {
         if changes.len() > MAX_CHANGES {
             return Err((413, format!("at most {MAX_CHANGES} changes")));
         }
+        if changes.is_empty() {
+            return Err((400, "a batch without changes".into()));
+        }
+        if has_nul(body) {
+            return Err((400, "a NUL character".into()));
+        }
+        if changes.iter().any(|c| {
+            c["change_id"].as_str().is_none_or(str::is_empty) || !c["changed_at"].is_string()
+        }) {
+            return Err((400, "a change without a change_id or a changed_at".into()));
+        }
         let mut results = Vec::with_capacity(changes.len());
         for change in changes {
             self.catalog.received.push(change.clone());
-            results.push(self.submit_change(change));
+            let mut change = change.clone();
+            if change.get("origin").is_none_or(Value::is_null) {
+                change["origin"] = json!("pos");
+            }
+            if change["origin"] != "pos" {
+                let id = change["change_id"].clone();
+                results.push(json!({ "change_id": id, "version": null, "outcome": "invalid",
+                                     "message": format!("origin {} is not pos", change["origin"]) }));
+                continue;
+            }
+            results.push(self.submit_change(&change));
         }
         Ok(json!({ "results": results }))
     }
 
     /// `GET /catalog/changes?after=<version>&limit=<n>`.
     pub(crate) fn list_changes(&self, after: i64, limit: usize) -> Value {
-        let limit = limit.clamp(1, MAX_CHANGES);
+        if after > self.catalog.head {
+            return json!({ "changes": [], "next": self.catalog.head, "more": false,
+                           "reset": true });
+        }
+        let limit = limit.clamp(1, MAX_PAGE);
         let newer: Vec<&Value> = self
             .catalog
             .feed
@@ -370,7 +691,7 @@ impl Inner {
         json!({ "changes": page, "next": next, "more": more })
     }
 
-    /// `GET /catalog`: `None` when pili-api has none.
+    /// `GET /catalog`: `None` before the first sync.
     pub(crate) fn get_catalog(&self) -> Option<Value> {
         let catalog = self.catalog.current.as_ref()?;
         let clocks: serde_json::Map<String, Value> = self
@@ -381,118 +702,194 @@ impl Inner {
             .map(|((entity, key, field), clock)| {
                 (
                     format!("{entity}:{key}:{field}"),
-                    json!(clock.changed_at.to_rfc3339()),
+                    json!(stamp(clock.changed_at)),
                 )
             })
             .collect();
         Some(json!({
             "catalog_version": content_version(catalog, self.catalogs.len()),
             "changes_version": self.catalog.head,
-            "catalog": catalog,
+            "baseline_export_id": self.catalog.baseline_export_id,
+            "catalog": served(catalog),
             "clocks": clocks,
         }))
     }
 
-    /// `PUT /catalog` (its body already logged in `catalogs`). Public so a
-    /// test can store a catalog whose answer it then loses.
-    pub fn put_catalog(&mut self, body: &Value) -> Value {
+    /// `PUT /catalog` (its body already logged in `catalogs`), with the
+    /// SHA-256 of its `catalog` member's bytes. Public so a test can store
+    /// a catalog whose answer it then loses.
+    pub fn put_catalog(&mut self, body: &Value, catalog_sha256: &str) -> Value {
         let catalog = body["catalog"].clone();
-        let exported_at = body["exported_at"]
-            .as_str()
-            .map_or_else(|| now().to_rfc3339(), str::to_string);
+        let export_id = body["export_id"].as_str().map(str::to_string);
         let issues = std::mem::take(&mut self.catalog_issues);
-        let Some(current) = self.catalog.current.clone() else {
-            // The first catalog: stored whole, each field stamped.
-            let version = content_version(&catalog, self.catalogs.len());
-            self.catalog.known.extend(entities(&catalog).into_keys());
-            let stamp = rfc3339(&json!(exported_at)).unwrap_or_else(now);
-            for (field_id, value) in flatten(&catalog) {
-                self.catalog.clocks.insert(
-                    field_id,
-                    Clock {
-                        changed_at: stamp,
-                        origin: "pos".into(),
-                        change_id: "baseline".into(),
-                        value,
-                    },
-                );
+        if self.catalog.current.is_some() {
+            // The first sync is done: stored, never merged.
+            let mut answer = json!({
+                "catalog_version": content_version(&catalog, self.catalogs.len()),
+                "catalog_sha256": catalog_sha256, "issues": issues,
+                "changes_version": self.catalog.head, "mode": "stored",
+                "baseline_export_id": self.catalog.baseline_export_id,
+            });
+            if let Some(id) = export_id {
+                answer["export_id"] = json!(id);
             }
-            self.catalog.current = Some(catalog);
-            return json!({ "catalog_version": version, "changes_version": self.catalog.head,
-                           "issues": issues });
-        };
-        // Onto an existing catalog: per-field changes stamped with exported_at.
-        let (mut applied, mut superseded) = (0, 0);
-        for (n, change) in diff(&current, &catalog).into_iter().enumerate() {
-            let mut change = change;
-            change["change_id"] = json!(format!("put-{}-{n}", self.catalogs.len()));
-            change["origin"] = json!("pos");
-            change["author"] = json!("catalog export");
-            change["changed_at"] = json!(exported_at);
-            match self.submit_change(&change)["outcome"].as_str() {
-                Some("applied") => applied += 1,
-                Some("superseded") => superseded += 1,
-                _ => {}
-            }
+            return answer;
         }
-        let version = self
-            .catalog
-            .current
-            .as_ref()
-            .map_or_else(String::new, |c| content_version(c, self.catalogs.len()));
-        json!({ "catalog_version": version, "changes_version": self.catalog.head,
-                "issues": issues, "applied": applied, "superseded": superseded })
+        let before = self.catalog.head;
+        let counts = self.first_sync(&catalog);
+        self.catalog.baseline_export_id.clone_from(&export_id);
+        let merged = self.catalog.current.clone().unwrap_or_default();
+        let mut answer = json!({
+            "catalog_version": content_version(&merged, self.catalogs.len()),
+            "catalog_sha256": catalog_sha256, "issues": issues,
+            "changes_version": before, "mode": "baseline",
+            "baseline_export_id": export_id,
+            "linked": counts.0, "created": counts.1, "assigned": counts.2, "pending": 0,
+        });
+        if let Some(id) = export_id {
+            answer["export_id"] = json!(id);
+        }
+        answer
     }
-}
 
-impl Inner {
-    /// pili-api already holds `catalog` (made in the dashboard), every field
-    /// last changed at `at` (`None`: no instant, as before proposal D).
+    /// The first sync: the export matched with the dashboard menu, each
+    /// step a change of the feed. Returns (linked, created, assigned).
+    fn first_sync(&mut self, export: &Value) -> (u64, u64, u64) {
+        let dashboard = self
+            .catalog
+            .dashboard_menu
+            .take()
+            .unwrap_or_else(|| json!({}));
+        self.catalog.current = Some(json!({ "categories": [], "items": [] }));
+        let mut sync = FirstSync::new(now());
+        sync.categories(export, &dashboard);
+        sync.items(export, &dashboard);
+        sync.dashboard_only(&dashboard);
+        for change in std::mem::take(&mut sync.feed) {
+            let id = change["change_id"].as_str().unwrap_or_default().to_string();
+            self.record(&id, &change, sync.at);
+        }
+        (sync.linked, sync.created, sync.assigned)
+    }
+
+    /// The first sync was done before (by another POS database): pili-api
+    /// holds `catalog`, every field last changed at `at` (`None`: no clocks).
     pub fn hold_catalog(&mut self, catalog: Value, at: Option<DateTime<FixedOffset>>) {
         self.catalog.known.extend(entities(&catalog).into_keys());
         if let Some(at) = at {
-            for (field_id, value) in flatten(&catalog) {
-                self.catalog.clocks.insert(
-                    field_id,
-                    Clock {
-                        changed_at: at,
-                        origin: "dashboard".into(),
-                        change_id: "held".into(),
-                        value,
-                    },
-                );
+            for ((entity, key), obj) in entities(&catalog) {
+                for (field, value) in fields_of(&entity, &obj) {
+                    self.catalog.clocks.insert(
+                        (entity.clone(), key.clone(), field),
+                        Clock {
+                            changed_at: truncate(at),
+                            origin: "dashboard".into(),
+                            change_id: "held".into(),
+                            value,
+                        },
+                    );
+                }
             }
+        }
+        if self.catalog.baseline_export_id.is_none() {
+            self.catalog.baseline_export_id = Some("held-by-another-pos".into());
         }
         self.catalog.current = Some(catalog);
     }
 }
 
-/// The `/mock/catalog...` control routes of v1.1 (`segments` after
-/// `/mock/`); `None` when the route is not one of them.
+/// The merged catalog as `GET /catalog` serves it: `sort_order` and
+/// `active` on every entity, the parent's key on groups and options, no
+/// `code` when there is none, no `sold_by_weight` when it is false, and
+/// `available` = `active`.
+fn served(catalog: &Value) -> Value {
+    let mut out = catalog.clone();
+    let fill = |v: &mut Value| {
+        if v["sort_order"].is_null() {
+            v["sort_order"] = json!(0);
+        }
+        if v["active"].is_null() {
+            v["active"] = json!(true);
+        }
+    };
+    for category in out["categories"].as_array_mut().into_iter().flatten() {
+        fill(category);
+    }
+    for item in out["items"].as_array_mut().into_iter().flatten() {
+        fill(item);
+        let key = item["key"].clone();
+        item["available"] = item["active"].clone();
+        if let Some(obj) = item.as_object_mut() {
+            if obj.get("code").is_some_and(Value::is_null) {
+                obj.remove("code");
+            }
+            if obj.get("sold_by_weight") == Some(&json!(false)) {
+                obj.remove("sold_by_weight");
+            }
+        }
+        for group in item["groups"].as_array_mut().into_iter().flatten() {
+            fill(group);
+            group["item_key"] = key.clone();
+            let gkey = group["key"].clone();
+            for option in group["options"].as_array_mut().into_iter().flatten() {
+                fill(option);
+                option["group_key"] = gkey.clone();
+                option["available"] = option["active"].clone();
+            }
+        }
+    }
+    out
+}
+
+/// An entity of the catalog and its parent's key.
+fn locate(catalog: &Value, entity: &str, key: &str) -> Option<(Value, Option<String>)> {
+    entities(catalog)
+        .remove(&(entity.to_string(), key.to_string()))
+        .map(|obj| {
+            let parent = match entity {
+                "group" => obj["item_key"].as_str().map(str::to_string),
+                "option" => obj["group_key"].as_str().map(str::to_string),
+                _ => None,
+            };
+            (obj, parent)
+        })
+}
+
+/// The `/mock/catalog...` control routes (`segments` after `/mock/`);
+/// `None` when the route is not one of them.
 pub(crate) fn control(
     mock: &crate::PiliApiMock,
     method: &str,
     segments: &[&str],
     body: Value,
 ) -> Option<(u16, Value)> {
+    let list = |body: &Value| match (&body["change"], &body["changes"]) {
+        (Value::Object(_), _) => Some(vec![body["change"].clone()]),
+        (_, Value::Array(list)) => Some(list.clone()),
+        _ => None,
+    };
+    let expected = || {
+        Some((
+            400,
+            json!({ "error": "change or changes expected",
+                    "message": "change or changes expected" }),
+        ))
+    };
     match (method, segments) {
         ("PUT", ["catalog"]) => {
-            // pili-api already holds a catalog (made in the dashboard).
+            // The first sync was done before (by another POS database).
             let mut inner = mock.inner();
             inner.hold_catalog(body, None);
             Some((200, json!({ "changes_version": inner.catalog.head })))
         }
+        ("PUT", ["dashboard-menu"]) => {
+            // A menu made in the dashboard before the first sync.
+            mock.inner().catalog.dashboard_menu = Some(body);
+            Some((200, json!({})))
+        }
         ("POST", ["catalog", "changes"]) => {
-            let changes = match (&body["change"], &body["changes"]) {
-                (Value::Object(_), _) => vec![body["change"].clone()],
-                (_, Value::Array(list)) => list.clone(),
-                _ => {
-                    return Some((
-                        400,
-                        json!({ "error": "change or changes expected",
-                                "message": "change or changes expected" }),
-                    ));
-                }
+            let Some(changes) = list(&body) else {
+                return expected();
             };
             let results: Vec<Value> = changes
                 .into_iter()
@@ -502,19 +899,14 @@ pub(crate) fn control(
         }
         ("POST", ["catalog", "feed"]) => {
             // Raw feed entries, past every check (fault injection).
-            let list = match (&body["change"], &body["changes"]) {
-                (Value::Object(_), _) => vec![body["change"].clone()],
-                (_, Value::Array(list)) => list.clone(),
-                _ => {
-                    return Some((
-                        400,
-                        json!({ "error": "change or changes expected",
-                                "message": "change or changes expected" }),
-                    ));
-                }
+            let Some(changes) = list(&body) else {
+                return expected();
             };
             let mut inner = mock.inner();
-            let versions: Vec<i64> = list.into_iter().map(|c| inner.push_raw_feed(c)).collect();
+            let versions: Vec<i64> = changes
+                .into_iter()
+                .map(|c| inner.push_raw_feed(c))
+                .collect();
             Some((200, json!({ "versions": versions })))
         }
         ("GET", ["catalog", "changes"]) => {
@@ -531,71 +923,6 @@ pub(crate) fn control(
         }
         _ => None,
     }
-}
-
-/// The synced fields of a neutral catalog.
-fn flatten(catalog: &Value) -> BTreeMap<(String, String, String), Value> {
-    let mut out = BTreeMap::new();
-    let mut put = |entity: &str, obj: &Value, fields: &[(&str, Value)]| {
-        let key = obj["key"].as_str().unwrap_or_default().to_string();
-        if let Some(names) = obj["names"].as_object() {
-            for (lang, name) in names {
-                out.insert(
-                    (entity.to_string(), key.clone(), format!("names.{lang}")),
-                    name.clone(),
-                );
-            }
-        }
-        for (field, value) in fields {
-            out.insert(
-                (entity.to_string(), key.clone(), (*field).to_string()),
-                value.clone(),
-            );
-        }
-    };
-    for category in catalog["categories"].as_array().into_iter().flatten() {
-        put("category", category, &[]);
-    }
-    for item in catalog["items"].as_array().into_iter().flatten() {
-        let field = |f: &str| item[f].clone();
-        put(
-            "item",
-            item,
-            &[
-                ("price_cents", field("price_cents")),
-                ("vat_eat_in", field("vat_eat_in")),
-                ("vat_takeaway", field("vat_takeaway")),
-                ("category_key", field("category_key")),
-                ("on_pos", field("on_pos")),
-                ("code", field("code")),
-                ("allergens", field("allergens")),
-                ("kitchen", field("kitchen")),
-                ("open_price", field("open_price")),
-                (
-                    "sold_by_weight",
-                    json!(item["sold_by_weight"].as_bool().unwrap_or(false)),
-                ),
-            ],
-        );
-        for group in item["groups"].as_array().into_iter().flatten() {
-            put(
-                "group",
-                group,
-                &[("min", group["min"].clone()), ("max", group["max"].clone())],
-            );
-            for option in group["options"].as_array().into_iter().flatten() {
-                put(
-                    "option",
-                    option,
-                    &[
-                        ("price_cents", option["price_cents"].clone()),
-                        ("allergens", option["allergens"].clone()),
-                    ],
-                );
-            }
-        }
-    }
-    out
 }
 
 /// Every entity of a catalog by (entity, key), with its parent's key.
@@ -621,42 +948,6 @@ pub(crate) fn entities(catalog: &Value) -> BTreeMap<(String, String), Value> {
     out
 }
 
-/// The changes from `old` to `new`: a `_create` per new entity, a field
-/// change per moved field. Nothing is deleted.
-fn diff(old: &Value, new: &Value) -> Vec<Value> {
-    let known = entities(old);
-    let created = entities(new);
-    let mut out = Vec::new();
-    // Parents first; an entity nested in a created one comes with it.
-    for level in ["category", "item", "group", "option"] {
-        for ((entity, key), whole) in &created {
-            if entity != level || known.contains_key(&(entity.clone(), key.clone())) {
-                continue;
-            }
-            let parent_new = parent_of(entity).is_some_and(|(p, f)| {
-                whole[f].as_str().is_some_and(|k| {
-                    p != "category" && !known.contains_key(&(p.to_string(), k.to_string()))
-                })
-            });
-            if !parent_new {
-                out.push(
-                    json!({ "entity": entity, "key": key, "field": "_create", "value": whole }),
-                );
-            }
-        }
-    }
-    let before = flatten(old);
-    for ((entity, key, field), value) in flatten(new) {
-        if !known.contains_key(&(entity.clone(), key.clone())) {
-            continue;
-        }
-        if before.get(&(entity.clone(), key.clone(), field.clone())) != Some(&value) {
-            out.push(json!({ "entity": entity, "key": key, "field": field, "value": value }));
-        }
-    }
-    out
-}
-
 /// Apply an applied change to the stored catalog (best effort: a key the
 /// catalog does not hold is left in the feed only).
 fn materialize(catalog: &mut Value, change: &Value) {
@@ -667,6 +958,16 @@ fn materialize(catalog: &mut Value, change: &Value) {
     if field == "_create" {
         if find(catalog, entity, key).is_some() {
             return;
+        }
+        let mut whole = value.clone();
+        if let Some(obj) = whole.as_object_mut() {
+            obj.remove("item_key");
+            obj.remove("group_key");
+        }
+        match entity {
+            "item" if whole["groups"].is_null() => whole["groups"] = json!([]),
+            "group" if whole["options"].is_null() => whole["options"] = json!([]),
+            _ => {}
         }
         let list = match entity {
             "category" => catalog["categories"].as_array_mut(),
@@ -681,7 +982,7 @@ fn materialize(catalog: &mut Value, change: &Value) {
             }
         };
         if let Some(list) = list {
-            list.push(value.clone());
+            list.push(whole);
         }
         return;
     }
@@ -693,7 +994,7 @@ fn materialize(catalog: &mut Value, change: &Value) {
             obj["names"] = json!({});
         }
         if let Some(names) = obj["names"].as_object_mut() {
-            if value.is_null() {
+            if value.is_null() || value.as_str() == Some("") {
                 names.remove(lang);
             } else {
                 names.insert(lang.to_string(), value.clone());
@@ -733,200 +1034,167 @@ fn find<'a>(catalog: &'a mut Value, entity: &str, key: &str) -> Option<&'a mut V
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// The feed changes of the first sync being built.
+struct FirstSync {
+    at: DateTime<FixedOffset>,
+    feed: Vec<Value>,
+    /// Dashboard keys matched with a POS entity.
+    used: BTreeSet<String>,
+    /// Dashboard category key to the key it has after the first sync.
+    category_of: BTreeMap<String, String>,
+    linked: u64,
+    created: u64,
+    assigned: u64,
+}
 
-    fn change(id: &str, origin: &str, field: &str, value: &Value, at: &str) -> Value {
-        json!({ "change_id": id, "origin": origin, "author": "M", "entity": "item",
-                "key": "pos-i1", "field": field, "value": value, "changed_at": at })
-    }
+/// The normalized French name of an entity.
+fn french(v: &Value) -> String {
+    v["names"]["fr"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase()
+}
 
-    /// A mock that knows product `pos-i1`.
-    fn knowing() -> Inner {
-        let mut inner = Inner::new("t");
-        inner.catalog.known.insert(("item".into(), "pos-i1".into()));
-        inner
-    }
-
-    #[test]
-    fn last_write_wins_per_field_and_the_dashboard_wins_a_tie() {
-        let mut inner = knowing();
-        let t = "2026-12-12T18:00:00+01:00";
-        assert_eq!(
-            inner.submit_change(&change("a", "pos", "price_cents", &json!(1), t))["version"],
-            1
-        );
-        // Same instant: the dashboard wins over the POS ...
-        assert_eq!(
-            inner.submit_change(&change(
-                "b",
-                "dashboard",
-                "price_cents",
-                &json!(2),
-                "2026-12-12T17:00:00Z"
-            ))["outcome"],
-            "applied"
-        );
-        // ... and the POS loses to the dashboard.
-        assert_eq!(
-            inner.submit_change(&change("c", "pos", "price_cents", &json!(3), t))["outcome"],
-            "superseded"
-        );
-        // Another field is its own.
-        assert_eq!(
-            inner.submit_change(&change("d", "pos", "names.fr", &json!("Maki"), t))["outcome"],
-            "applied"
-        );
-        assert_eq!(inner.catalog.losing.len(), 1);
-        // The same change_id again: the first answer, stored once.
-        assert_eq!(
-            inner.submit_change(&change("a", "pos", "price_cents", &json!(1), t))["version"],
-            1
-        );
-        assert_eq!(inner.catalog.feed.len(), 3);
-        assert_eq!(inner.catalog.head, 3);
-    }
-
-    #[test]
-    fn a_future_clock_is_clamped_to_the_receive_time() {
-        let mut inner = knowing();
-        let future = (chrono::Utc::now() + chrono::Duration::hours(3)).to_rfc3339();
-        inner.submit_change(&change("a", "pos", "price_cents", &json!(1), &future));
-        let fed = &inner.catalog.feed[0];
-        assert_eq!(fed["origin_changed_at"], json!(future));
-        let effective = rfc3339(&fed["changed_at"]).unwrap();
-        assert!(effective <= chrono::Utc::now() + chrono::Duration::seconds(1));
-        // A dashboard edit made now beats it.
-        let now = chrono::Utc::now().to_rfc3339();
-        assert_eq!(
-            inner.submit_change(&change("b", "dashboard", "price_cents", &json!(2), &now))["outcome"],
-            "applied"
-        );
-    }
-
-    #[test]
-    fn bad_changes_are_invalid() {
-        let mut inner = knowing();
-        let t = "2026-12-12T18:00:00+01:00";
-        for bad in [
-            change("v", "pos", "vat_eat_in", &json!("E"), t),
-            change("f", "pos", "colour", &json!("red"), t),
-            change("o", "hubrise", "price_cents", &json!(1), t),
-            change("p", "pos", "price_cents", &json!(-1), t),
-            change("t", "pos", "price_cents", &json!(1), "yesterday"),
-        ] {
-            let result = inner.submit_change(&bad);
-            assert_eq!(result["outcome"], "invalid", "{bad}");
-            assert!(result["message"].is_string());
+impl FirstSync {
+    fn new(at: DateTime<FixedOffset>) -> Self {
+        Self {
+            at,
+            feed: Vec::new(),
+            used: BTreeSet::new(),
+            category_of: BTreeMap::new(),
+            linked: 0,
+            created: 0,
+            assigned: 0,
         }
-        assert_eq!(inner.catalog.feed.len(), 0);
     }
 
-    #[test]
-    fn an_unknown_key_or_parent_is_invalid() {
-        let mut inner = Inner::new("t");
-        let t = "2026-12-12T18:00:00+01:00";
-        let unknown = inner.submit_change(&change("u", "pos", "price_cents", &json!(1), t));
-        assert_eq!(unknown["outcome"], "invalid");
-        assert!(
-            unknown["message"]
+    fn push(&mut self, entity: &str, key: &str, field: &str, value: Value, origin: &str) {
+        let mut change = json!({ "change_id": uuid::Uuid::new_v4().to_string(),
+            "origin": origin, "author": "first sync", "entity": entity, "key": key,
+            "field": field, "changed_at": stamp(self.at) });
+        change["value"] = value;
+        self.feed.push(change);
+    }
+
+    fn unused<'a>(&self, list: &'a Value, matches: impl Fn(&Value) -> bool) -> Option<&'a Value> {
+        list.as_array()
+            .into_iter()
+            .flatten()
+            .find(|d| matches(d) && !self.used.contains(d["key"].as_str().unwrap_or_default()))
+    }
+
+    /// Categories, matched by French name.
+    fn categories(&mut self, export: &Value, dashboard: &Value) {
+        for category in export["categories"].as_array().into_iter().flatten() {
+            let key = category["key"].as_str().unwrap_or_default();
+            let mut whole = category.clone();
+            if whole["sort_order"].is_null() {
+                whole["sort_order"] = json!(0);
+            }
+            whole["active"] = json!(true);
+            let matched = self
+                .unused(&dashboard["categories"], |d| french(d) == french(category))
+                .cloned();
+            self.push("category", key, "_create", whole.clone(), "pos");
+            let Some(d) = matched else {
+                self.created += 1;
+                continue;
+            };
+            let old = d["key"].as_str().unwrap_or_default().to_string();
+            self.used.insert(old.clone());
+            self.category_of.insert(old, key.to_string());
+            self.linked += 1;
+            // The dashboard's presentation stays: the POS learns it.
+            let mut kept = whole.clone();
+            kept["names"] = d["names"].clone();
+            if !d["sort_order"].is_null() && category["sort_order"].is_null() {
+                kept["sort_order"] = d["sort_order"].clone();
+            }
+            let sent = fields_of("category", &whole);
+            for (f, v) in fields_of("category", &kept) {
+                if sent.iter().all(|(wf, wv)| *wf != f || *wv != v) {
+                    self.push("category", key, &f, v, "dashboard");
+                }
+            }
+        }
+    }
+
+    /// Items by French name and kind, then their groups and options.
+    fn items(&mut self, export: &Value, dashboard: &Value) {
+        for item in export["items"].as_array().into_iter().flatten() {
+            let key = item["key"].as_str().unwrap_or_default();
+            let mut whole = create_shape("item", item, None);
+            whole["active"] = json!(true);
+            if whole["sort_order"].is_null() {
+                whole["sort_order"] = json!(0);
+            }
+            let kind = |v: &Value| v["kind"].as_str().unwrap_or("product").to_string();
+            let matched = self
+                .unused(&dashboard["items"], |d| {
+                    french(d) == french(item) && kind(d) == kind(item)
+                })
+                .cloned();
+            self.push("item", key, "_create", whole.clone(), "pos");
+            if let Some(d) = matched {
+                self.used
+                    .insert(d["key"].as_str().unwrap_or_default().to_string());
+                self.linked += 1;
+                for (f, v) in d["names"].as_object().into_iter().flatten() {
+                    if whole["names"][f] != *v {
+                        self.push("item", key, &format!("names.{f}"), v.clone(), "dashboard");
+                    }
+                }
+            } else {
+                self.created += 1;
+            }
+            for group in item["groups"].as_array().into_iter().flatten() {
+                let gkey = group["key"].as_str().unwrap_or_default();
+                let mut g = create_shape("group", group, Some(key));
+                g["active"] = json!(true);
+                self.push("group", gkey, "_create", g, "pos");
+                self.created += 1;
+                for option in group["options"].as_array().into_iter().flatten() {
+                    let okey = option["key"].as_str().unwrap_or_default();
+                    let mut o = create_shape("option", option, Some(gkey));
+                    o["active"] = json!(true);
+                    self.push("option", okey, "_create", o, "pos");
+                    self.created += 1;
+                }
+            }
+        }
+    }
+
+    /// The dashboard-only entities get a `d-` key (products start off the POS).
+    fn dashboard_only(&mut self, dashboard: &Value) {
+        for d in dashboard["categories"].as_array().into_iter().flatten() {
+            let old = d["key"].as_str().unwrap_or_default().to_string();
+            if self.used.contains(&old) {
+                continue;
+            }
+            let key = format!("d-{}", uuid::Uuid::new_v4());
+            self.category_of.insert(old, key.clone());
+            let mut whole = d.clone();
+            whole["key"] = json!(key);
+            self.push("category", &key, "_create", whole, "dashboard");
+            self.assigned += 1;
+        }
+        for d in dashboard["items"].as_array().into_iter().flatten() {
+            if self.used.contains(d["key"].as_str().unwrap_or_default()) {
+                continue;
+            }
+            let key = format!("d-{}", uuid::Uuid::new_v4());
+            let mut whole = create_shape("item", d, None);
+            whole["key"] = json!(key);
+            whole["on_pos"] = json!(false);
+            if let Some(c) = d["category_key"]
                 .as_str()
-                .unwrap()
-                .contains("unknown item")
-        );
-        let orphan = json!({ "change_id": "o", "origin": "pos", "author": "M",
-            "entity": "item", "key": "pos-i1", "field": "_create", "changed_at": t,
-            "value": { "key": "pos-i1", "category_key": "pos-c9" } });
-        assert_eq!(inner.submit_change(&orphan)["outcome"], "invalid");
-        // The category first, then the product: both applied, then known.
-        let category = json!({ "change_id": "c", "origin": "pos", "author": "M",
-            "entity": "category", "key": "pos-c9", "field": "_create", "changed_at": t,
-            "value": { "key": "pos-c9", "names": { "fr": "Boissons" }, "visible": true } });
-        assert_eq!(inner.submit_change(&category)["outcome"], "applied");
-        let mut item = orphan.clone();
-        item["change_id"] = json!("o2");
-        assert_eq!(inner.submit_change(&item)["outcome"], "applied");
-        assert_eq!(
-            inner.submit_change(&change("u2", "pos", "price_cents", &json!(1), t))["outcome"],
-            "applied"
-        );
-    }
-
-    #[test]
-    fn a_create_stamps_every_field_of_its_entity() {
-        let mut inner = Inner::new("t");
-        inner
-            .catalog
-            .known
-            .insert(("category".into(), "pos-c1".into()));
-        let t = "2026-12-12T18:00:00+01:00";
-        let create = json!({ "change_id": "k", "origin": "pos", "author": "M",
-            "entity": "item", "key": "pos-i1", "field": "_create", "changed_at": t,
-            "value": { "key": "pos-i1", "category_key": "pos-c1", "names": { "fr": "Maki" },
-                       "price_cents": 650, "sort_order": 3, "active": false,
-                       "groups": [{ "key": "pos-g2", "names": {}, "min": 0, "max": 1,
-                                    "options": [{ "key": "pos-g2|pos-o3", "price_cents": 0 }] }] } });
-        assert_eq!(inner.submit_change(&create)["outcome"], "applied");
-        for field in [
-            "names.fr",
-            "price_cents",
-            "sort_order",
-            "active",
-            "category_key",
-        ] {
-            let clock = &inner.catalog.clocks[&("item".into(), "pos-i1".into(), field.into())];
-            assert_eq!(clock.change_id, "k", "{field}");
+                .and_then(|c| self.category_of.get(c))
+            {
+                whole["category_key"] = json!(c);
+            }
+            self.push("item", &key, "_create", whole, "dashboard");
+            self.assigned += 1;
         }
-        assert!(inner.catalog.clocks.contains_key(&(
-            "option".into(),
-            "pos-g2|pos-o3".into(),
-            "price_cents".into()
-        )));
-        assert!(
-            inner
-                .catalog
-                .known
-                .contains(&("option".into(), "pos-g2|pos-o3".into()))
-        );
-        // An older change of a field the create set loses to it.
-        let older = change(
-            "old",
-            "dashboard",
-            "price_cents",
-            &json!(1),
-            "2026-12-12T16:00:00Z",
-        );
-        assert_eq!(inner.submit_change(&older)["outcome"], "superseded");
-    }
-
-    #[test]
-    fn a_lost_change_carries_the_winning_value_and_the_catalog_its_clocks() {
-        let mut inner = knowing();
-        inner.catalog.current = Some(json!({ "categories": [], "items": [
-            { "key": "pos-i1", "names": { "fr": "Maki" }, "price_cents": 1 }] }));
-        let t = "2026-12-12T18:00:00+01:00";
-        inner.submit_change(&change("d", "dashboard", "price_cents", &json!(5), t));
-        let lost = inner.submit_change(&change(
-            "p",
-            "pos",
-            "price_cents",
-            &json!(4),
-            "2026-12-12T16:00:00Z",
-        ));
-        assert_eq!(lost["outcome"], "superseded");
-        assert_eq!(lost["current"]["value"], 5);
-        assert_eq!(rfc3339(&lost["current"]["changed_at"]), rfc3339(&json!(t)));
-        // A refused value of a field pili-api holds carries it too.
-        let bad = inner.submit_change(&change("b", "pos", "price_cents", &json!(-1), t));
-        assert_eq!(
-            (bad["outcome"].as_str(), &bad["current"]["value"]),
-            (Some("invalid"), &json!(5))
-        );
-        let catalog = inner.get_catalog().unwrap();
-        assert_eq!(
-            rfc3339(&catalog["clocks"]["item:pos-i1:price_cents"]),
-            rfc3339(&json!(t))
-        );
     }
 }

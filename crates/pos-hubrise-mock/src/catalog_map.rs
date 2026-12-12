@@ -10,7 +10,9 @@
 //!   `collection` for takeaway, and `delivery` must equal `collection`.
 //!   21, 12, 6 and 0 % are A, B, C and D. Without a rate, the SKU's
 //!   `custom_fields.vat_category` decides (food B/C, beverage A/A,
-//!   `zero_rated` D/D, `out_of_scope` X/X).
+//!   `zero_rated` D/D, `out_of_scope` X/X). `beverage` fits alcohol
+//!   only: a soft drink is A/C (6 % taken away), so it needs its
+//!   `tax_rate`.
 //! - An option list attached to a SKU is one group of that item
 //!   (`{sku}|{list}`), its options `{sku}|{list}|{option}`.
 //! - Catalog charges are items of a hidden category (`charge:{ref}`),

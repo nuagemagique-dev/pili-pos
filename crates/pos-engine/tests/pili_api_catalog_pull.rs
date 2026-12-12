@@ -35,11 +35,50 @@ async fn app() -> (TestApp, tempfile::TempDir, PiliApiMock) {
     (app, dir, mock)
 }
 
-/// An app whose baseline is done (pili-api had no catalog).
+/// An app whose baseline is done (pili-api had no catalog). The same pass
+/// read the feed from the baseline's `changes_version`, the head BEFORE the
+/// first sync's own changes: their replay (a `_create` of every entity the
+/// export held) writes nothing, keeps no conflict and leaves every POS
+/// clock as it was.
 async fn synced() -> (TestApp, tempfile::TempDir, PiliApiMock) {
     let (app, dir, mock) = app().await;
+    let clocks = |app: &TestApp| -> Vec<(String, String, String, String)> {
+        let db = app.state.db.lock().unwrap();
+        let mut stmt = db
+            .prepare(
+                "SELECT entity, key, field, changed_at FROM catalog_field_clock
+                 ORDER BY entity, key, field",
+            )
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    let before = clocks(&app);
     let report = sync_catalog(&app).await;
     assert!(report.baseline_sent, "{report:?}");
+    let replayed = mock.catalog_feed().len();
+    assert!(replayed > 0);
+    assert_eq!(
+        (
+            report.remote_same,
+            report.remote_applied,
+            report.remote_superseded,
+            report.remote_rejected,
+            report.remote_held
+        ),
+        (replayed, 0, 0, 0, 0),
+        "{report:?}"
+    );
+    assert_eq!(clocks(&app), before, "the replay sets no clock");
+    let quiet: i64 = query(
+        &app,
+        "SELECT COUNT(*) FROM catalog_change_state WHERE state <> 'applied'
+         AND change_id IN (SELECT change_id FROM catalog_changes WHERE origin = 'dashboard')",
+        [],
+    );
+    assert_eq!(quiet, 0);
     (app, dir, mock)
 }
 
@@ -126,7 +165,8 @@ fn pulled(app: &TestApp, key: &str) -> Vec<(String, String, Option<String>)> {
         .prepare(
             "SELECT c.field, s.state, s.message FROM catalog_changes c
              JOIN catalog_change_state s ON s.change_id = c.change_id
-             WHERE c.origin = 'dashboard' AND c.key = ?1 ORDER BY c.id",
+             WHERE c.origin = 'dashboard' AND c.key = ?1 AND c.author <> 'first sync'
+             ORDER BY c.id",
         )
         .unwrap();
     stmt.query_map([key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -379,19 +419,34 @@ async fn a_dashboard_product_is_created_sold_online_only() {
     let (app, _dir, mock) = synced().await;
     let (seeded, _) = seeded_product(&app);
     let category = category_key_of(&app, seeded);
+    // Each child is its own `_create`, parent first (pili-api refuses nested
+    // children).
     let value = json!({ "key": "d-poke", "category_key": category, "kind": "product",
         "names": { "fr": "Poke bowl", "zh": "波奇饭" }, "price_cents": 1350,
         "vat_eat_in": "B", "vat_takeaway": "C", "open_price": false, "kitchen": true,
-        "on_pos": false, "available": true, "groups": [
-            { "key": "d-sauce", "names": { "fr": "Sauce" }, "min": 0, "max": 1,
-              "options": [{ "key": "d-soja", "names": { "fr": "Soja" }, "price_cents": 50,
-                            "available": true }] }] });
-    let result = mock.dashboard_change(json!({ "entity": "item", "key": "d-poke",
-        "field": "_create", "value": value }));
-    assert_eq!(result["outcome"], "applied");
+        "on_pos": false, "available": true, "groups": [] });
+    for (entity, key, value) in [
+        ("item", "d-poke", value),
+        (
+            "group",
+            "d-sauce",
+            json!({ "key": "d-sauce", "item_key": "d-poke",
+            "names": { "fr": "Sauce" }, "min": 0, "max": 1, "options": [] }),
+        ),
+        (
+            "option",
+            "d-soja",
+            json!({ "key": "d-soja", "group_key": "d-sauce",
+            "names": { "fr": "Soja" }, "price_cents": 50, "available": true }),
+        ),
+    ] {
+        let result = mock.dashboard_change(json!({ "entity": entity, "key": key,
+            "field": "_create", "value": value }));
+        assert_eq!(result["outcome"], "applied", "{result}");
+    }
 
     let report = sync_catalog(&app).await;
-    assert_eq!(report.remote_applied, 1, "{report:?}");
+    assert_eq!(report.remote_applied, 3, "{report:?}");
     let (id, on_pos, vat_takeaway): (i64, bool, String) = app
         .state
         .db
@@ -596,8 +651,9 @@ async fn names_and_allergens_come_through_their_own_rules() {
         mock.dashboard_change(json!({ "entity": "item", "key": key, "field": field,
             "value": value, "author": "Lin" }));
     }
-    // The establishment's name cannot be removed.
-    mock.dashboard_change(json!({ "entity": "item", "key": key, "field": "names.fr",
+    // The establishment's name cannot be removed (pili-api refuses it too:
+    // a faulty feed).
+    mock.inject_feed(json!({ "entity": "item", "key": key, "field": "names.fr",
         "value": null }));
     let report = sync_catalog(&app).await;
     assert_eq!(
@@ -652,6 +708,10 @@ async fn more_than_200_changes_are_read_page_by_page() {
             "value": n }));
     }
     let earlier = mock.requests("GET", "/catalog/changes").len();
+    let start = cursor(&app.state.db.lock().unwrap())
+        .unwrap()
+        .changes_version
+        .unwrap();
     let report = sync_catalog(&app).await;
     assert_eq!(
         (report.pulled_pages, report.remote_applied),
@@ -671,7 +731,10 @@ async fn more_than_200_changes_are_read_page_by_page() {
         .map(|r| r.path)
         .collect();
     assert_eq!(gets.len(), 2, "{gets:?}");
-    assert!(gets[1].contains("after=200"), "{gets:?}");
+    assert!(
+        gets[1].contains(&format!("after={}", start + 200)),
+        "{gets:?}"
+    );
 }
 
 #[tokio::test]
@@ -748,10 +811,11 @@ async fn a_snapshot_is_merged_with_local_edits_winning_and_local_rows_pushed() {
     // dashboard, without one product and with one of its own.
     let mut catalog = {
         let mut db = app.state.db.lock().unwrap();
-        serde_json::to_value(
-            pos_pili_api::catalog::export(&mut db, pos_pili_api::catalog::SoldOut::Left).unwrap(),
-        )
-        .unwrap()
+        // As `GET /catalog` serves it: with every `sort_order`.
+        pos_pili_api::catalog::export_marked(&mut db, pos_pili_api::catalog::SoldOut::Left)
+            .unwrap()
+            .wire()
+            .unwrap()
     };
     let category = category_key_of(&app, untouched);
     let items = catalog["items"].as_array_mut().unwrap();
@@ -1283,10 +1347,11 @@ async fn a_snapshot_with_clocks_takes_the_later_of_both_sides() {
         .unwrap();
     let mut catalog = {
         let mut db = app.state.db.lock().unwrap();
-        serde_json::to_value(
-            pos_pili_api::catalog::export(&mut db, pos_pili_api::catalog::SoldOut::Left).unwrap(),
-        )
-        .unwrap()
+        // As `GET /catalog` serves it: with every `sort_order`.
+        pos_pili_api::catalog::export_marked(&mut db, pos_pili_api::catalog::SoldOut::Left)
+            .unwrap()
+            .wire()
+            .unwrap()
     };
     for item in catalog["items"].as_array_mut().unwrap() {
         for (key, cents) in [(&older_key, 111), (&newer_key, 333), (&pulled_key, 444)] {
@@ -1327,10 +1392,11 @@ async fn a_merge_resumed_after_a_crash_does_nothing_twice() {
     let products = seeded_products(&app, 2);
     let mut catalog = {
         let mut db = app.state.db.lock().unwrap();
-        serde_json::to_value(
-            pos_pili_api::catalog::export(&mut db, pos_pili_api::catalog::SoldOut::Left).unwrap(),
-        )
-        .unwrap()
+        // As `GET /catalog` serves it: with every `sort_order`.
+        pos_pili_api::catalog::export_marked(&mut db, pos_pili_api::catalog::SoldOut::Left)
+            .unwrap()
+            .wire()
+            .unwrap()
     };
     let category = category_key_of(&app, products[0].0);
     let items = catalog["items"].as_array_mut().unwrap();
@@ -1349,6 +1415,7 @@ async fn a_merge_resumed_after_a_crash_does_nothing_twice() {
     let snapshot = pos_pili_api::types::CatalogSnapshot {
         catalog_version: None,
         changes_version: Some(mock.inner().catalog.head),
+        baseline_export_id: None,
         catalog,
         clocks: std::collections::BTreeMap::new(),
     };
@@ -1370,7 +1437,32 @@ async fn a_merge_resumed_after_a_crash_does_nothing_twice() {
     )
     .unwrap();
     assert!(first.remote_applied >= 2, "{first:?}");
-    assert_eq!(first.snapshot_pushed_creates, 1, "{first:?}");
+    // The product pili-api lacks, then each of its groups and options as a
+    // `_create` of its own (never nested).
+    let creates: Vec<(String, String)> = {
+        let db = app.state.db.lock().unwrap();
+        let mut stmt = db
+            .prepare(
+                "SELECT entity, value_json FROM catalog_changes
+                 WHERE origin = 'pos' AND field = '_create' ORDER BY id",
+            )
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    assert_eq!(first.snapshot_pushed_creates, creates.len(), "{first:?}");
+    assert_eq!(creates[0].0, "item");
+    for (entity, value) in &creates {
+        let value: Value = serde_json::from_str(value).unwrap();
+        let nested = match entity.as_str() {
+            "item" => &value["groups"],
+            "group" => &value["options"],
+            _ => &Value::Null,
+        };
+        assert!(nested.as_array().is_none_or(Vec::is_empty), "{value}");
+    }
     let after_first = counts(&app);
     // The flip did not happen (a crash just before it): the merge runs again.
     app.state
@@ -1716,4 +1808,197 @@ async fn creations_take_strict_flags_and_a_reactivated_code_stays_unique() {
             .unwrap()
             .contains("DUP1")
     );
+}
+
+/// The real contract: the first sync matches the export with the menu the dashboard held, keeps
+/// the dashboard's presentation and gives the dashboard-only products a `d-` key. Its own changes
+/// come after the baseline's `changes_version`: the POS learns the kept names and the new
+/// product, takes the replay of its own values quietly, and keeps no conflict.
+#[tokio::test]
+async fn the_first_sync_brings_the_dashboard_presentation_without_a_conflict() {
+    let (app, _dir, mock) = app().await;
+    let (id, _) = seeded_product(&app);
+    let name = |entity: &str, id: i64| -> String {
+        query(
+            &app,
+            "SELECT value FROM translations WHERE entity_type = ?1 AND entity_id = ?2
+             AND field = 'name' AND lang = 'fr'",
+            rusqlite::params![entity, id],
+        )
+    };
+    let category_id: i64 = query(
+        &app,
+        "SELECT category_id FROM menu_items WHERE id = ?1",
+        [id],
+    );
+    let before_price = price(&app, id);
+    mock.dashboard_menu(json!({
+        "categories": [{ "key": "web-1", "names": { "fr": name("category", category_id),
+                                                    "en": "Rolls" } }],
+        "items": [
+            { "key": "web-2", "category_key": "web-1", "kind": "product",
+              "names": { "fr": name("menu_item", id), "en": "Salmon maki" },
+              "price_cents": 1, "vat_eat_in": "B", "vat_takeaway": "C" },
+            { "key": "web-3", "category_key": "web-1", "kind": "product",
+              "names": { "fr": "Mochi" }, "price_cents": 300, "vat_eat_in": "B",
+              "vat_takeaway": "C" }
+        ]
+    }));
+    let report = sync_catalog(&app).await;
+    assert!(report.baseline_sent, "{report:?}");
+    assert_eq!(
+        (
+            report.remote_superseded,
+            report.remote_rejected,
+            report.remote_held
+        ),
+        (0, 0, 0),
+        "{report:?}"
+    );
+    assert!(report.remote_applied >= 3, "{report:?}");
+    let en: String = query(
+        &app,
+        "SELECT value FROM translations WHERE entity_type = 'menu_item' AND entity_id = ?1
+         AND field = 'name' AND lang = 'en'",
+        [id],
+    );
+    assert_eq!(
+        en, "Salmon maki",
+        "the dashboard's name, kept by the first sync"
+    );
+    assert_eq!(price(&app, id), before_price, "the POS's money fields");
+    let (on_pos, key): (bool, String) = app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT m.on_pos, m.external_id FROM menu_items m JOIN translations t
+               ON t.entity_type = 'menu_item' AND t.entity_id = m.id AND t.field = 'name'
+             WHERE t.value = 'Mochi'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert!(key.starts_with("d-") && !on_pos, "{key} {on_pos}");
+    let conflicts: i64 = query(
+        &app,
+        "SELECT COUNT(*) FROM catalog_change_state WHERE state IN ('superseded', 'invalid')",
+        [],
+    );
+    assert_eq!(conflicts, 0);
+    assert_eq!(
+        cursor(&app.state.db.lock().unwrap())
+            .unwrap()
+            .changes_version,
+        Some(mock.inner().catalog.head)
+    );
+    assert_converged(&app, &mock);
+}
+
+/// `reset: true` (pili-api's database restored, the cursor beyond its head): the POS merges
+/// `GET /catalog` again and continues from its `changes_version`.
+#[tokio::test]
+async fn a_feed_reset_merges_the_catalog_again() {
+    let (app, _dir, mock) = synced().await;
+    let (id, key) = seeded_product(&app);
+    let head = mock.inner().catalog.head;
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE catalog_sync_cursor SET changes_version = ?1 WHERE id = 1",
+            [head + 50],
+        )
+        .unwrap();
+    mock.dashboard_change(
+        json!({ "entity": "item", "key": key, "field": "price_cents",
+        "value": 4321 }),
+    );
+    let report = sync_catalog(&app).await;
+    assert!(report.pull_reset && report.snapshot_applied, "{report:?}");
+    assert_eq!(price(&app, id), 4321);
+    let state = cursor(&app.state.db.lock().unwrap()).unwrap();
+    assert_eq!(
+        (state.baseline, state.changes_version),
+        (Baseline::Done, Some(mock.inner().catalog.head))
+    );
+    assert_converged(&app, &mock);
+}
+
+/// A `_create` of a key pili-api already has is `superseded` with the entity as `current`: the
+/// POS takes pili-api's fields, and sends again as a change of its own a local edit the
+/// `_create` carried (pili-api judges it, last write wins). The dashboard's `_create` of the same
+/// key, pulled later, finds its fields already there.
+#[tokio::test]
+async fn a_create_pili_api_already_has_takes_its_fields_and_resends_the_carried_edit() {
+    let (app, _dir, mock) = app().await;
+    let (id, key) = seeded_product(&app);
+    let category = category_key_of(&app, id);
+    // Retired before the first sync: left out of it, unknown to pili-api.
+    let mut input = product_input(&app, id);
+    input.active = false;
+    do_menu_save_product(&app.state, input).unwrap();
+    mock.fault("POST", "/catalog/changes", 503, Some(1));
+    let report = sync_catalog(&app).await;
+    assert!(report.baseline_sent && report.retried > 0, "{report:?}");
+    // Meanwhile the dashboard makes an entity under that very key.
+    let result = mock.dashboard_change(json!({ "entity": "item", "key": key, "field": "_create",
+        "value": { "key": key, "category_key": category, "kind": "product",
+                   "names": { "fr": "Maki du chef" }, "price_cents": 999,
+                   "vat_eat_in": "B", "vat_takeaway": "C", "available": true } }));
+    assert_eq!(result["outcome"], "applied", "{result}");
+    catalog_sync_due_now(&app);
+    let report = sync_catalog(&app).await;
+    assert!(report.superseded >= 1, "{report:?}");
+    assert_eq!(price(&app, id), 999, "pili-api's price, never edited here");
+    let active: bool = query(&app, "SELECT active FROM menu_items WHERE id = ?1", [id]);
+    assert!(
+        active,
+        "the retirement, older than the dashboard's creation, lost there too"
+    );
+    assert_converged(&app, &mock);
+}
+
+/// An `applied` result carries the effective `changed_at`: a POS clock ahead (more than 2
+/// minutes) is clamped by pili-api, and the field's clock takes pili-api's instant at once.
+#[tokio::test]
+async fn an_applied_result_sets_the_clock_to_the_effective_instant() {
+    let (app, _dir, mock) = synced().await;
+    let (id, key) = seeded_product(&app);
+    set_price(&app, id, 777);
+    let ahead = (chrono::Utc::now() + chrono::Duration::hours(2)).to_rfc3339();
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(&format!(
+            "DROP TRIGGER catalog_changes_no_update;
+             UPDATE catalog_changes SET changed_at = '{ahead}' WHERE origin = 'pos'
+               AND field = 'price_cents';
+             UPDATE catalog_field_clock SET changed_at = '{ahead}' WHERE key = '{key}'
+               AND field = 'price_cents';"
+        ))
+        .unwrap();
+    let report = sync_catalog(&app).await;
+    assert_eq!(report.applied, 1, "{report:?}");
+    let clock: String = query(
+        &app,
+        "SELECT changed_at FROM catalog_field_clock WHERE key = ?1 AND field = 'price_cents'",
+        [&key],
+    );
+    let effective = chrono::DateTime::parse_from_rfc3339(&clock).unwrap();
+    assert!(
+        effective < chrono::Utc::now() + chrono::Duration::minutes(1),
+        "{clock}"
+    );
+    // A dashboard edit now wins on both sides.
+    mock.dashboard_change(
+        json!({ "entity": "item", "key": key, "field": "price_cents",
+        "value": 888 }),
+    );
+    sync_catalog(&app).await;
+    assert_eq!(price(&app, id), 888);
+    assert_converged(&app, &mock);
 }

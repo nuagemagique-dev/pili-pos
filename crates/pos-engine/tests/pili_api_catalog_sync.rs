@@ -99,12 +99,31 @@ fn set_price(app: &TestApp, id: i64, cents: i64) {
 }
 
 /// The journal: (entity, key, field, value, state).
+/// The feed without the first sync's own changes: what the POS pushed (and
+/// the dashboard's edits).
+fn pushed(mock: &PiliApiMock) -> Vec<Value> {
+    mock.catalog_feed()
+        .into_iter()
+        .filter(|c| c["author"] != "first sync")
+        .collect()
+}
+
+fn query<T: rusqlite::types::FromSql>(app: &TestApp, sql: &str, p: impl rusqlite::Params) -> T {
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .query_row(sql, p, |r| r.get(0))
+        .unwrap()
+}
+
 fn journal(app: &TestApp) -> Vec<(String, String, String, Value, String)> {
     let db = app.state.db.lock().unwrap();
     let mut stmt = db
         .prepare(
             "SELECT c.entity, c.key, c.field, c.value_json, s.state
              FROM catalog_changes c JOIN catalog_change_state s ON s.change_id = c.change_id
+             WHERE c.author <> 'first sync'
              ORDER BY c.id",
         )
         .unwrap();
@@ -168,10 +187,18 @@ async fn the_first_sync_sends_the_whole_menu_and_carries_the_earlier_edits() {
     // The edit is carried by the baseline: not sent again.
     assert_eq!(journal(&app)[0].4, "baseline");
     assert_eq!(posts(&mock).len(), 0);
+    // The baseline's cursor is the head before the first sync's own
+    // changes (0); the same pass read their replay up to the head.
+    assert_eq!(mock.requests("PUT", "/catalog").len(), 1);
     let state = cursor(&app.state.db.lock().unwrap()).unwrap();
     assert_eq!(
         (state.baseline, state.changes_version),
-        (Baseline::Done, Some(0))
+        (Baseline::Done, Some(mock.inner().catalog.head))
+    );
+    assert!(
+        mock.requests("GET", "/catalog/changes")[0]
+            .path
+            .contains("after=0")
     );
 }
 
@@ -222,7 +249,7 @@ async fn an_edit_made_offline_is_queued_and_pushed_later() {
     let report = sync_catalog(&app).await;
     assert_eq!(report.applied, 1);
     assert_eq!(pending(&app), 0);
-    let feed = mock.catalog_feed();
+    let feed = pushed(&mock);
     assert_eq!(feed.len(), 1);
     assert_eq!(
         (&feed[0]["key"], &feed[0]["field"], &feed[0]["value"]),
@@ -265,7 +292,7 @@ async fn a_batch_over_200_is_split() {
         .collect();
     assert_eq!(sizes, vec![200, 5]);
     // Oldest first: the last price is the one pili-api keeps.
-    let feed = mock.catalog_feed();
+    let feed = pushed(&mock);
     assert_eq!(feed.last().unwrap()["value"], 304);
     assert_eq!(feed.first().unwrap()["value"], 100);
 }
@@ -292,16 +319,18 @@ async fn a_retry_after_a_5xx_sends_the_same_change_once() {
     let again = posts(&mock);
     assert_eq!(again.len(), 2, "the 503, then the retry");
     assert_eq!(again[1]["changes"][0]["change_id"], change["change_id"]);
-    let feed = mock.catalog_feed();
+    let feed = pushed(&mock);
     assert_eq!(feed.len(), 1, "applied once");
     let version: Option<i64> = app
         .state
         .db
         .lock()
         .unwrap()
-        .query_row("SELECT remote_version FROM catalog_change_state", [], |r| {
-            r.get(0)
-        })
+        .query_row(
+            "SELECT remote_version FROM catalog_change_state WHERE change_id = ?1",
+            [change["change_id"].as_str().unwrap()],
+            |r| r.get(0),
+        )
         .unwrap();
     assert_eq!(version, first["version"].as_i64());
 }
@@ -423,7 +452,7 @@ async fn an_allergen_change_is_sent() {
     .unwrap();
     assert!(changed);
     assert_eq!(sync_catalog(&app).await.applied, 1);
-    let feed = mock.catalog_feed();
+    let feed = pushed(&mock);
     assert_eq!(feed.len(), 1);
     assert_eq!(
         (&feed[0]["key"], &feed[0]["field"]),
@@ -446,7 +475,7 @@ async fn an_allergen_change_is_sent() {
     )
     .unwrap();
     sync_catalog(&app).await;
-    assert_eq!(mock.catalog_feed()[1]["value"], Value::Null);
+    assert_eq!(pushed(&mock)[1]["value"], Value::Null);
 }
 
 #[tokio::test]
@@ -605,17 +634,17 @@ async fn keys_are_stable_across_export_and_changes() {
         "exports do not move"
     );
     // The manual export onto an empty pili-api is the baseline, and stores
-    // the cursor.
+    // the cursor; the pull read the first sync's replay since.
     let state = cursor(&app.state.db.lock().unwrap()).unwrap();
     assert_eq!(
         (state.baseline, state.changes_version),
-        (Baseline::Done, Some(0))
+        (Baseline::Done, Some(mock.inner().catalog.head))
     );
     // A later edit keeps the key.
     set_price(&app, old, 360);
     assert_eq!(journal(&app).last().unwrap().1, expected);
     sync_catalog(&app).await;
-    assert_eq!(mock.catalog_feed().last().unwrap()["key"], json!(expected));
+    assert_eq!(pushed(&mock).last().unwrap()["key"], json!(expected));
 }
 
 #[tokio::test]
@@ -633,10 +662,10 @@ async fn the_menu_syncs_with_online_orders_switched_off() {
     let (id, _) = seeded_product(&app);
     set_price(&app, id, 4242);
     let deadline = Instant::now() + Duration::from_secs(10);
-    while mock.catalog_feed().is_empty() && Instant::now() < deadline {
+    while pushed(&mock).is_empty() && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(mock.catalog_feed()[0]["value"], 4242);
+    assert_eq!(pushed(&mock)[0]["value"], 4242);
     cancel.cancel();
     tokio::time::timeout(Duration::from_secs(5), task)
         .await
@@ -750,7 +779,7 @@ async fn a_product_left_out_of_the_baseline_is_sent_as_a_create() {
     set_price(&app, id, 1999);
     let report = sync_catalog(&app).await;
     assert_eq!((report.applied, report.invalid), (1, 0));
-    assert_eq!(mock.catalog_feed().last().unwrap()["field"], "price_cents");
+    assert_eq!(pushed(&mock).last().unwrap()["field"], "price_cents");
 }
 
 #[tokio::test]
@@ -800,8 +829,7 @@ async fn an_option_of_an_inactive_group_brings_its_group_first() {
     .unwrap();
     let report = sync_catalog(&app).await;
     assert_eq!((report.applied, report.invalid), (2, 0), "{report:?}");
-    let feed: Vec<(String, String)> = mock
-        .catalog_feed()
+    let feed: Vec<(String, String)> = pushed(&mock)
         .iter()
         .map(|c| {
             (
@@ -817,36 +845,52 @@ async fn an_option_of_an_inactive_group_brings_its_group_first() {
             ("option".to_string(), "_create".to_string())
         ]
     );
-    assert_eq!(mock.catalog_feed()[1]["value"]["price_cents"], 30);
+    assert_eq!(pushed(&mock)[1]["value"]["price_cents"], 30);
     let key = format!("pos-g{group}|pos-o{option}");
     assert_eq!(change_state(&app, &key, "price_cents"), vec!["carried"]);
 }
 
 #[tokio::test]
-async fn a_lost_baseline_answer_is_recognised_by_its_hash() {
+async fn a_lost_baseline_answer_is_recognised_by_its_export_id() {
     let (app, _dir, mock) = app().await;
+    let (id, _) = seeded_product(&app);
+    set_price(&app, id, 1212);
     mock.fault("PUT", "/catalog", 503, Some(1));
     let report = sync_catalog(&app).await;
     assert!(!report.baseline_sent);
-    // pili-api had stored it before the answer got lost.
+    // pili-api made its first sync before the answer got lost.
     let body = mock.requests("PUT", "/catalog")[0].body.clone().unwrap();
+    assert!(body["export_id"].is_string());
     {
         let mut inner = mock.inner();
         inner.catalogs.push(body.clone());
-        inner.put_catalog(&body);
+        inner.put_catalog(&body, "lost");
     }
+    let menu_log: i64 = query(&app, "SELECT COUNT(*) FROM menu_change_log", []);
     catalog_sync_due_now(&app);
+    // `GET /catalog` names this export: the first sync is ours, its
+    // cursor unknown, so the snapshot is merged (nothing to change).
     let report = sync_catalog(&app).await;
     assert!(
-        report.baseline_sent && !report.baseline_pending_pull,
+        report.snapshot_applied && !report.baseline_pending_pull,
         "{report:?}"
     );
+    assert_eq!(report.remote_applied, 0, "{report:?}");
     assert_eq!(
         cursor(&app.state.db.lock().unwrap()).unwrap().baseline,
         Baseline::Done
     );
     assert_eq!(mock.requests("PUT", "/catalog").len(), 1, "not sent again");
-    let (id, _) = seeded_product(&app);
+    assert_eq!(journal(&app)[0].4, "baseline", "carried by the lost export");
+    assert_eq!(
+        mock.inner().catalog.received.len(),
+        0,
+        "nothing pushed again"
+    );
+    assert_eq!(
+        query::<i64>(&app, "SELECT COUNT(*) FROM menu_change_log", []),
+        menu_log
+    );
     set_price(&app, id, 1313);
     assert_eq!(sync_catalog(&app).await.applied, 1);
 }
@@ -860,7 +904,7 @@ async fn a_lost_answer_then_a_dashboard_edit_merges_the_dashboard_catalog() {
     {
         let mut inner = mock.inner();
         inner.catalogs.push(body.clone());
-        inner.put_catalog(&body);
+        inner.put_catalog(&body, "lost");
     }
     let (id, key) = seeded_product(&app);
     mock.dashboard_change(
@@ -879,7 +923,7 @@ async fn a_lost_answer_then_a_dashboard_edit_merges_the_dashboard_catalog() {
     assert_eq!(product_input(&app, id).price_cents, 9999);
     set_price(&app, id, 1414);
     assert_eq!(sync_catalog(&app).await.applied, 1);
-    assert_eq!(mock.catalog_feed().last().unwrap()["value"], 1414);
+    assert_eq!(pushed(&mock).last().unwrap()["value"], 1414);
 }
 
 #[tokio::test]
@@ -973,14 +1017,10 @@ async fn with_online_orders_off_only_the_menu_goes_out() {
     app.state.hubrise_poll_now.notify_one();
     set_price(&app, id, 4343);
     let deadline = Instant::now() + Duration::from_secs(10);
-    while mock.catalog_feed().is_empty() && Instant::now() < deadline {
+    while pushed(&mock).is_empty() && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(
-        mock.catalog_feed()[0]["value"],
-        4343,
-        "the menu change went out"
-    );
+    assert_eq!(pushed(&mock)[0]["value"], 4343, "the menu change went out");
     // Give the loops another chance to send anything else.
     app.state.hubrise_poll_now.notify_one();
     app.state.hubrise_outbox_wake.notify_one();
