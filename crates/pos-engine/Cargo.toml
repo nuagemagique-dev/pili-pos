@@ -57,7 +57,7 @@ pos-scale-mock = { path = "../pos-scale-mock" }
 pos-fdm-mock = { path = "../pos-fdm-mock" }
 # A printer with switchable paper, cover and error states.
 pos-printer-mock = { path = "../pos-printer-mock" }
-# The HubRise API, served in-process by the hubrise_* suites.
+# Order builders and the seed catalog of the hubrise_* suites.
 pos-hubrise-mock = { path = "../pos-hubrise-mock" }
 # The export receiver, served in-process by tests/export_nightly.rs.
 pos-export-mock = { path = "../pos-export-mock" }

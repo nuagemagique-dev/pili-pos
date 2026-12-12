@@ -246,7 +246,7 @@ class SoldOutFlowTest {
     // ── The list follows the catalog and the language ─────────────
 
     @Test
-    fun aResyncReadsTheSoldOutListAgain() =
+    fun anotherTillsChangeReachesTheSoldOutListOnAResync() =
         runTest {
             val world = OrderWorld(soldOut = listOf(soldOutItem(10, "Maki saumon", endOfDay)))
             val f = orderFixture(tmp.root, world)

@@ -131,9 +131,9 @@ pub async fn process_pending(ctx: &OutboxCtx) -> Result<PassReport> {
 fn park_echoes(conn: &Connection) -> Result<()> {
     conn.execute(
         "UPDATE hubrise_outbox
-         SET parked_at = datetime('now'), error_msg = 'till sales are not echoed'
+         SET parked_at = datetime('now'), error_msg = ?1
          WHERE kind = 'create_order' AND sent_at IS NULL AND parked_at IS NULL",
-        [],
+        [pos_hubrise::outbox::PARKED_NOT_ECHOED],
     )?;
     Ok(())
 }
@@ -198,7 +198,7 @@ async fn process_round(ctx: &OutboxCtx, client: &Client) -> Result<PassReport> {
                 report.parked += 1;
             }
             Outcome::CancelledUpstream => {
-                park(&db, row.id, "cancelled upstream")?;
+                park(&db, row.id, pos_hubrise::outbox::PARKED_CANCELLED_UPSTREAM)?;
                 report.cancelled_upstream += 1;
             }
             Outcome::Unauthorized => {

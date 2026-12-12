@@ -224,7 +224,7 @@ async fn patches_of_one_order_go_in_order() {
 }
 
 #[tokio::test]
-async fn a_change_to_an_order_cancelled_upstream_is_parked_and_pulled_again() {
+async fn a_change_to_an_order_cancelled_upstream_is_set_aside_and_pulled_again() {
     let (app, _db, mock) = connected_app().await;
     let order = mock.inject("eat_in");
     let id = order["id"].as_str().unwrap().to_string();
@@ -233,9 +233,10 @@ async fn a_change_to_an_order_cancelled_upstream_is_parked_and_pulled_again() {
     mock.update(&id, &json!({ "status": "cancelled" }));
     let pass = drain_outbox(&app).await;
     assert_eq!((pass.parked, pass.cancelled_upstream), (0, 1));
+    // Set aside, but nothing is wrong: the status screens do not count it.
     let s = status(&app);
-    assert_eq!(s.outbox.parked, 1);
-    assert!(s.outbox_error.unwrap().contains("cancelled upstream"));
+    assert_eq!((s.outbox.pending, s.outbox.parked), (0, 0));
+    assert_eq!(s.outbox_error, None);
     poll_once(&poller(&app)).await.unwrap();
     assert_eq!(local_orders(&app)[0].1, "cancelled");
 }

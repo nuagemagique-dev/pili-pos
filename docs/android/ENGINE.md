@@ -92,10 +92,10 @@ The engine tells its shell about things that happen outside a command call throu
 | `scale-progress` | `ScaleProgress` | `commands::scale::ScaleProgress` (`stage` `waiting`, `stabilizing` or `checking`) | a weighing in progress | - |
 | `fdm-status` | `FdmStatus` | `commands::fdm_monitor::FdmHealth` (`connected`, `answered`, `severity` `blocking`, `warning` or `info`, `code`, `mandatory`, `checkedAt`, `nextCheckAt`, the times RFC 3339 UTC) | the FDM monitor after each check, and `fdm_check_now` (PD36); `nextCheckAt` is `null` without a session | always |
 | `presence-failed` | `PresenceFailed` | `commands::social::PresenceFailed` (`insz`, `clockIn`, `error`) | the presence worker, when the clock-in queued by a login was not registered (FDM error or refusal); the login itself is unaffected | always |
-| `webshop-order-received` | `WebshopOrderReceived` | `pos_hubrise_types::CallbackEvent` | HubRise poller, order created | `hubrise` |
-| `webshop-order-updated` | `WebshopOrderUpdated` | `CallbackEvent` | HubRise poller, order changed | `hubrise` |
+| `webshop-order-received` | `WebshopOrderReceived` | `pos_hubrise_types::CallbackEvent` | pili-api pull, an order got its acknowledgement queued (`event_type` `create`); also a menu save or a manual pull that released waiting orders | `hubrise` |
+| `webshop-order-updated` | `WebshopOrderUpdated` | `CallbackEvent` | pili-api pull, orders changed (`event_type` `update`) | `hubrise` |
 
-`events::event_for_outcome` maps a poller `DispatchOutcome` to an event (`Ignored` raises none).
+`events::event_for_pull` turns a pull report into one of these two events; the UI only reloads its list.
 
 ### FDM status classification
 

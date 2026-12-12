@@ -16,13 +16,14 @@ use serde_json::Value;
 
 use crate::errors::Result;
 
-/// The `private_ref` of the `HubRise` order a POS sale creates.
+/// The `private_ref` of the echo of a till sale (older versions only).
 pub fn sale_private_ref(order_id: i64) -> String {
     format!("pili-order-{order_id}")
 }
 
-/// Enqueue a completed POS order for async push to `HubRise`.
-/// Called from the checkout path - pure SQLite write, no network.
+/// Queue an echo of a till sale as older versions did. Nothing calls it
+/// in the product any more (till sales are never sent); the tests use
+/// it to check that such a row left by an upgrade is never sent.
 /// Queuing the same order twice keeps one row.
 pub fn enqueue(conn: &Connection, order_id: i64, body_json: &str) -> Result<()> {
     let private_ref = sale_private_ref(order_id);
@@ -57,6 +58,20 @@ pub fn enqueue_patch(
     Ok(conn.last_insert_rowid())
 }
 
+/// Why a row was set aside although nothing is wrong: the status
+/// screens never count these rows as parked nor show their reason.
+/// Migration 94 sets aside what was waiting for `HubRise` itself.
+pub const PARKED_LINK_REMOVED: &str = "HubRise link removed (migration 94)";
+/// An echo of a till sale left by an older version: never sent.
+pub const PARKED_NOT_ECHOED: &str = "till sales are not echoed";
+/// pili-api answered 409: the order was cancelled upstream, the pull
+/// brings the cancellation.
+pub const PARKED_CANCELLED_UPSTREAM: &str = "cancelled upstream";
+
+/// The SQL condition of a row that counts on the status screens.
+const COUNTED: &str = "kind = 'patch_order' AND COALESCE(error_msg, '') NOT IN \
+     ('HubRise link removed (migration 94)', 'till sales are not echoed', 'cancelled upstream')";
+
 /// Rows waiting to be sent, and rows parked on an error.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Backlog {
@@ -66,10 +81,12 @@ pub struct Backlog {
 
 pub fn backlog(conn: &Connection) -> Result<Backlog> {
     Ok(conn.query_row(
-        "SELECT
-            COALESCE(SUM(sent_at IS NULL AND parked_at IS NULL), 0),
-            COALESCE(SUM(sent_at IS NULL AND parked_at IS NOT NULL), 0)
-         FROM hubrise_outbox",
+        &format!(
+            "SELECT
+                COALESCE(SUM(sent_at IS NULL AND parked_at IS NULL), 0),
+                COALESCE(SUM(sent_at IS NULL AND parked_at IS NOT NULL), 0)
+             FROM hubrise_outbox WHERE {COUNTED}"
+        ),
         [],
         |r| {
             Ok(Backlog {
@@ -84,9 +101,11 @@ pub fn backlog(conn: &Connection) -> Result<Backlog> {
 pub fn last_error(conn: &Connection) -> Result<Option<String>> {
     Ok(conn
         .query_row(
-            "SELECT error_msg FROM hubrise_outbox
-             WHERE sent_at IS NULL AND error_msg IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
+            &format!(
+                "SELECT error_msg FROM hubrise_outbox
+                 WHERE sent_at IS NULL AND error_msg IS NOT NULL AND {COUNTED}
+                 ORDER BY id DESC LIMIT 1"
+            ),
             [],
             |r| r.get(0),
         )
@@ -157,6 +176,41 @@ mod tests {
         );
         let pending = orders_with_pending_patches(&conn).unwrap();
         assert!(pending.contains("o1") && pending.contains("o2"));
+    }
+
+    #[test]
+    fn rows_set_aside_for_a_known_reason_are_not_counted() {
+        for reason in [
+            PARKED_LINK_REMOVED,
+            PARKED_NOT_ECHOED,
+            PARKED_CANCELLED_UPSTREAM,
+        ] {
+            assert!(COUNTED.contains(&format!("'{reason}'")), "{reason}");
+        }
+        let conn = test_conn();
+        for reason in [
+            PARKED_LINK_REMOVED,
+            PARKED_NOT_ECHOED,
+            PARKED_CANCELLED_UPSTREAM,
+        ] {
+            let id = enqueue_patch(&conn, 1, "o1", &json!({"status": "accepted"})).unwrap();
+            conn.execute(
+                "UPDATE hubrise_outbox SET parked_at = datetime('now'), error_msg = ?1 WHERE id = ?2",
+                params![reason, id],
+            )
+            .unwrap();
+        }
+        enqueue(&conn, 7, "{}").unwrap();
+        assert_eq!(backlog(&conn).unwrap(), Backlog::default());
+        assert_eq!(last_error(&conn).unwrap(), None);
+        let id = enqueue_patch(&conn, 2, "o2", &json!({"status": "accepted"})).unwrap();
+        conn.execute(
+            "UPDATE hubrise_outbox SET parked_at = datetime('now'), error_msg = 'refused' WHERE id = ?1",
+            params![id],
+        )
+        .unwrap();
+        assert_eq!(backlog(&conn).unwrap().parked, 1);
+        assert_eq!(last_error(&conn).unwrap().as_deref(), Some("refused"));
     }
 
     #[test]

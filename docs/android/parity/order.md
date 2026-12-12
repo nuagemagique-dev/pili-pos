@@ -14,7 +14,7 @@ an order is sent or left, the closing unpaid); the screen only calls it through 
 | --- | --- | --- |
 | ui/src/views/OrderView.vue | feature/order/OrderScreen.kt (OrderRoute, OrderContent, OrderDialogs), MenuViewModel.kt, OrderState.kt, OrderEntryPoint.kt, OrderEntry.kt | `needs_z_report` |
 | OrderView.vue (handleAddItem, handlePriceConfirmed) over the order store | feature/order/MenuViewModel.kt over ui/state/OrderStore.kt (addItem) | `add_order_line` `update_order_line_quantity` |
-| stores/menu.ts | feature/order/MenuViewModel.kt (loadMenu, selectCategory; reload on language, CatalogUpdated, Resync) | `get_categories` `get_menu_items` |
+| stores/menu.ts | feature/order/MenuViewModel.kt (loadMenu, selectCategory; reload on language, Resync) | `get_categories` `get_menu_items` |
 | components/AllergenBadges.vue, OrderView.vue (Allergènes mode, hint, legend) | feature/order/AllergenBadges.kt, ModeToolbar.kt (Allergènes button, hint, AllergenLegend), MenuViewModel.kt (toggleAllergenMode), MenuGrid.kt, ModifierDialog.kt | `list_allergens` |
 | components/AllergenSheetDialog.vue, stores/allergens.ts | feature/order/AllergenSheetDialog.kt, MenuViewModel.kt (openAllergenSheet, printAllergenSheet) | `get_allergen_sheet` `print_allergen_sheet` |
 | components/CartSidebar.vue (course groups, `course-label`, "Envoyer la suite"), components/OrderLineItem.vue (course chip), components/CoursePickerDialog.vue | feature/order/OrderCartColumn.kt (CourseHeader, NextCourseButton), OrderLineItem.kt (CourseButton in the detail of the selected line, `_course_tag` chip on the row), CoursePickerDialog.kt, MenuViewModel.kt (openCoursePicker, pickCourse, sendNextCourse) over ui/state/OrderStore.kt | `set_line_course` `list_held_courses` `send_next_course` |
@@ -57,7 +57,7 @@ an order is sent or left, the closing unpaid); the screen only calls it through 
   (`order/{orderId}`) is loaded through `OrderStore.loadOrder` when another order, or none, is current. A test hosts
   the route with the engine closed and proves that the root `placeholder_order` is displayed and nothing is navigated.
 - **Reloads (UI-PD303).** The Vue menu store is read on mount and reloaded by `reloadWithLanguage` after Settings. The
-  menu now reloads by itself when the language of the till changes and on `PosEvent.CatalogUpdated` and `Resync`; the
+  menu now reloads by itself when the language of the till changes and on `Resync`; the
   selected category is kept, and the first one is selected when it is gone.
 - **Z reminder.** `needs_z_report` is checked when the screen opens and every 5 minutes while it is composed; a
   failure leaves the banner as it was and shows nothing.
@@ -174,5 +174,5 @@ an order is sent or left, the closing unpaid); the screen only calls it through 
   waiter still sees the greyed products and the refusal.
 - **End of day label.** `18/10 04:00` in Brussels time: `endOfDayLabel` over `PosDateTime` (Vue: `utils/soldOut.ts`
   over `utils/datetime.ts`), whatever the device zone. The engine computes the end of the day; neither UI does.
-- **Reads.** The list is read with the menu (language change, `CatalogUpdated`, `Resync`) and again when the list opens;
+- **Reads.** The list is read with the menu (language change, `Resync`) and again when the list opens;
   every change returns the new list, and the grid is read again.

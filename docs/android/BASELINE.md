@@ -105,6 +105,8 @@ for the Linux-frozen parts as defined by the plan, not byte for byte.
 
 ## 3. FDM request journals (`scripts/e2e_hubrise.sh` flow)
 
+Out of service since 2026-12-12: the POS no longer talks to HubRise (orders come from pili-api) and the flow is skipped until it is rewritten against a pili-api mock server. The journals below are those of the earlier HubRise flow.
+
 Captured by `scripts/android/capture_fdm_journals.sh`, which runs the same
 flow (real cert binary vs `pos-hubrise-mock`, `pos-fdm-mock`,
 `pos-printer-mock`, WebDriver in a Linux arm64 container) without editing

@@ -2,6 +2,10 @@
 # ─────────────────────────────────────────────────────────────────
 # pili-pos - capture the FDM request journal of the HubRise e2e flow
 #
+# Out of service: the flow below is skipped since the POS no longer
+# talks to HubRise (orders come from pili-api); the journal it saves
+# would be empty. It comes back with the pili-api mock server.
+#
 # Runs the same flow as scripts/e2e_hubrise.sh (the real cert binary vs
 # pos-hubrise-mock, pos-fdm-mock and pos-printer-mock, driven over
 # WebDriver in a Linux container) and saves what pos-fdm-mock logged
