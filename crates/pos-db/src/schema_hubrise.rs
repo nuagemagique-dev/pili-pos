@@ -176,7 +176,7 @@ END;
 /// One row keeps the pull cursor and the health of the link. pili-api
 /// already leaves a platform's own fees out of the orders it sends, so
 /// every charge the POS receives is the restaurant's: the channels
-/// include them. What the old `HubRise` connection still had queued is
+/// include them (and `other` is a known platform channel). What the old `HubRise` connection still had queued is
 /// parked, never sent: till sales are no longer echoed, and a `HubRise`
 /// order id means nothing to pili-api.
 pub(crate) const MIGRATION_094_PILI_API: &str = r"
@@ -193,6 +193,19 @@ CREATE TABLE IF NOT EXISTS pili_api_sync (
 INSERT OR IGNORE INTO pili_api_sync (id) VALUES (1);
 
 UPDATE hubrise_channels SET charge_policy = 'include';
+INSERT OR IGNORE INTO hubrise_channels (channel, kind, payment_type, charge_policy)
+    VALUES ('other', 'platform', 'APP', 'include');
+
+-- An order pili-api sent that the POS could not read or store: kept
+-- with its reason so the cursor moves on and a person can look.
+CREATE TABLE IF NOT EXISTS pili_api_failed_orders (
+    id INTEGER PRIMARY KEY,
+    external_id TEXT,
+    seq INTEGER,
+    error TEXT NOT NULL,
+    raw_json TEXT NOT NULL,
+    failed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 UPDATE hubrise_outbox
 SET parked_at = datetime('now'), error_msg = 'HubRise link removed (migration 94)'

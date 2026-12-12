@@ -5,8 +5,10 @@ use serde::{Deserialize, Serialize};
 /// One page of `GET /orders?after=<seq>`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OrdersPage {
+    /// Read one by one ([`ExternalOrder`]), so one order the POS cannot
+    /// read never holds back the others.
     #[serde(default)]
-    pub orders: Vec<ExternalOrder>,
+    pub orders: Vec<serde_json::Value>,
     /// The cursor to store once the page is stored.
     pub next: i64,
     #[serde(default)]
@@ -109,12 +111,21 @@ pub struct ItemOption {
     #[serde(default)]
     pub option_key: Option<String>,
     pub name: String,
+    /// Per option unit.
     #[serde(default)]
     pub price_cents: i64,
     #[serde(default = "one")]
     pub quantity: u32,
     #[serde(default)]
     pub removed: bool,
+}
+
+fn string_or_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(s) => Ok(s),
+        serde_json::Value::Number(n) => Ok(n.to_string()),
+        other => Err(serde::de::Error::custom(format!("quantity: {other}"))),
+    }
 }
 
 fn one() -> u32 {
@@ -130,8 +141,11 @@ pub struct Item {
     #[serde(default)]
     pub item_key: Option<String>,
     pub name: String,
-    /// Decimal string, usually a whole number.
+    /// Decimal string (a JSON number is read too), usually a whole number.
+    #[serde(deserialize_with = "string_or_number")]
     pub quantity: String,
+    /// Per unit, options excluded: the line is (unit price + each option's
+    /// price x its quantity) x quantity.
     pub unit_price_cents: i64,
     #[serde(default)]
     pub notes: Option<String>,
@@ -191,6 +205,11 @@ pub struct ExternalOrder {
     pub seq: i64,
     #[serde(default)]
     pub revision: i64,
+    /// The order hub's id of the order, when it came through it: an order
+    /// the POS already holds under that id (from before pili-api) is the
+    /// same order, never a second one.
+    #[serde(default)]
+    pub hubrise_id: Option<String>,
     pub source: Source,
     #[serde(default)]
     pub source_ref: Option<String>,

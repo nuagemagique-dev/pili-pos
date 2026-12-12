@@ -125,6 +125,7 @@ Leaves the POS (moves to pili-api):
 ```json
 {
   "id": "ord_9f2",            "seq": 1234,          "revision": 3,
+  "hubrise_id": "3qr2nm3",
   "source": "deliveroo",      "source_ref": "#4821", "collection_code": "4821",
   "status": "new",
   "service_type": "delivery", "delivered_by": "platform",
@@ -157,7 +158,16 @@ Leaves the POS (moves to pili-api):
 - `item_key` / `option_key`: POS catalog keys from the last export.
   `null` when pili-api could not match: the POS shows the line for
   review and refuses to accept until it is fixed.
-- `quantity`: decimal string (weight possible), usually an integer.
+- `quantity`: decimal string (a JSON number is read too), usually an
+  integer. `unit_price_cents` is per unit WITHOUT the options; an
+  option's `price_cents` is per option unit. The line is
+  (`unit_price_cents` + sum of option `price_cents` x option `quantity`)
+  x `quantity`; `total_cents` = lines - discounts + charges.
+- `hubrise_id`: the order hub's id of the order, when it came through
+  the hub. The POS may already hold the order under that id (from before
+  the switch to pili-api): it is then the same order, never a second one.
+- One order the POS cannot read or store is set aside with its reason
+  (`pili_api_failed_orders`); the cursor moves on.
 - `payments.method`: `online` (prepaid), `cash`, `card` (paid at
   handover).
 - `kept_by_restaurant`: true for the restaurant's own delivery fee

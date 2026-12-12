@@ -52,11 +52,12 @@ impl Client {
     }
 
     async fn send(&self, req: reqwest::RequestBuilder) -> Result<Vec<u8>> {
-        let mut req = req;
-        if let Ok(v) = HeaderValue::from_str(&format!("Bearer {}", self.token)) {
-            req = req.header(AUTHORIZATION, v);
-        }
-        let resp = req.send().await?;
+        let header = HeaderValue::from_str(&format!("Bearer {}", self.token)).map_err(|_| {
+            ApiError::Config(
+                "pili_api.token_file: the token has characters a header cannot hold".into(),
+            )
+        })?;
+        let resp = req.header(AUTHORIZATION, header).send().await?;
         let status = resp.status();
         let body = resp.bytes().await?.to_vec();
         if status.as_u16() == 401 {

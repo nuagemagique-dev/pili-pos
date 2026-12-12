@@ -48,6 +48,40 @@ fn charge_ref(key: &str) -> &str {
     key.strip_prefix("charge:").unwrap_or(key)
 }
 
+/// The payments the rules classify. The customer paid the platform's
+/// fee online too: it comes off the largest online payment that holds
+/// it, so payment and total agree.
+fn payments(o: &ExternalOrder, platform_fees: i64) -> Vec<Value> {
+    let fee_from = o
+        .payments
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.method == PaymentMethod::Online && p.amount_cents >= platform_fees)
+        .max_by_key(|(_, p)| p.amount_cents)
+        .map(|(i, _)| i);
+    o.payments
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| {
+            let r = match p.method {
+                PaymentMethod::Online => "ONLINE",
+                PaymentMethod::Cash => "CASH",
+                PaymentMethod::Card => return None,
+            };
+            let amount = if Some(i) == fee_from {
+                p.amount_cents - platform_fees
+            } else {
+                p.amount_cents
+            };
+            Some(json!({
+                "name": p.name.clone().unwrap_or_else(|| r.to_lowercase()),
+                "ref": r,
+                "amount": format_cents(amount),
+            }))
+        })
+        .collect()
+}
+
 /// Map `o` to the internal model.
 pub fn to_order(o: &ExternalOrder) -> serde_json::Result<Order> {
     let items: Vec<Value> = o
@@ -97,22 +131,7 @@ pub fn to_order(o: &ExternalOrder) -> serde_json::Result<Order> {
             |d| json!({ "name": d.name, "ref": d.ref_, "price_off": format_cents(d.amount_cents) }),
         )
         .collect();
-    let payments: Vec<Value> = o
-        .payments
-        .iter()
-        .filter_map(|p| {
-            let r = match p.method {
-                PaymentMethod::Online => "ONLINE",
-                PaymentMethod::Cash => "CASH",
-                PaymentMethod::Card => return None,
-            };
-            Some(json!({
-                "name": p.name.clone().unwrap_or_else(|| r.to_lowercase()),
-                "ref": r,
-                "amount": format_cents(p.amount_cents),
-            }))
-        })
-        .collect();
+    let payments = payments(o, platform_fees);
     let customer = o.customer.as_ref().map(|c| {
         json!({
             "first_name": c.name,
@@ -174,8 +193,8 @@ mod tests {
                 { "name": "Delivery", "item_key": "charge:delivery", "amount_cents": 250, "kept_by_restaurant": true },
                 { "name": "Service fee", "amount_cents": 99, "kept_by_restaurant": false }
             ],
-            "payments": [{ "method": "online", "name": "Deliveroo", "amount_cents": 1519 }],
-            "total_cents": 1519
+            "payments": [{ "method": "online", "name": "Deliveroo", "amount_cents": 1619 }],
+            "total_cents": 1619
         }))
         .unwrap()
     }
@@ -192,12 +211,47 @@ mod tests {
         assert_eq!(o.items[0].options[0].ref_.as_deref(), Some("o-7"));
         assert_eq!(o.charges.len(), 1, "the platform fee is left out");
         assert_eq!(o.charges[0].ref_.as_deref(), Some("delivery"));
-        assert_eq!(parse_cents(o.total.as_deref().unwrap()).unwrap(), 1519 - 99);
+        assert_eq!(parse_cents(o.total.as_deref().unwrap()).unwrap(), 1619 - 99);
         assert_eq!(o.payments[0].ref_.as_deref(), Some("ONLINE"));
+        assert_eq!(parse_cents(&o.payments[0].amount).unwrap(), 1619 - 99);
         assert_eq!(
             o.customer.as_ref().unwrap().first_name.as_deref(),
             Some("Anna D.")
         );
+    }
+
+    /// The whole way: converted, then resolved by the online order
+    /// rules against a menu that has the keys.
+    #[test]
+    fn a_prepaid_platform_order_with_a_platform_fee_resolves() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        pos_db::schema::run_migrations(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO categories (id, sort_order, active, external_id) VALUES (1, 0, 1, 'pos-c1');
+             INSERT INTO menu_items (id, external_id, category_id, price_cents, vat_code,
+                    vat_code_takeaway, vat_category, kitchen_printer, sort_order, active, kind)
+                VALUES (10, 'p-12', 1, 650, 'B', 'C', 'food', 1, 0, 1, 'product'),
+                       (20, 'charge:delivery', 1, 250, 'B', 'C', 'food', 0, 1, 1, 'charge');
+             INSERT INTO modifier_groups (id, external_id, min_select, max_select, menu_item_id)
+                VALUES (3, 'g-3', 0, -1, 10);
+             INSERT INTO modifiers (id, external_id, group_id, price_cents, sort_order)
+                VALUES (7, 'g-3|o-7', 3, 50, 0);",
+        )
+        .unwrap();
+        let r = pos_hubrise::webshop::resolve(&c, &to_order(&sample()).unwrap()).unwrap();
+        assert!(r.is_ok(), "{:?}", r.attention);
+        assert_eq!(
+            r.payment_mode,
+            Some(pos_hubrise::webshop::PaymentMode::Prepaid)
+        );
+    }
+
+    #[test]
+    fn a_number_quantity_reads() {
+        let mut v = serde_json::to_value(sample()).unwrap();
+        v["items"][0]["quantity"] = json!(2);
+        let e: ExternalOrder = serde_json::from_value(v).unwrap();
+        assert_eq!(e.items[0].quantity, "2");
     }
 
     #[test]

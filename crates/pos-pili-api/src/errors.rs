@@ -20,6 +20,9 @@ pub enum ApiError {
     #[error("order rules: {0}")]
     Orders(#[from] pos_hubrise::HubriseError),
 
+    #[error("configuration: {0}")]
+    Config(String),
+
     #[error("catalog: {0}")]
     Catalog(String),
 }
