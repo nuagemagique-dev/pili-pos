@@ -22,12 +22,13 @@
 //! needs review.
 
 use pos_core::vat::VatCode;
-use pos_hubrise_types::money::{MAX_AMOUNT_CENTS, parse_cents, parse_quantity};
+use pos_hubrise_types::money::{
+    MAX_AMOUNT_CENTS, parse_cents, parse_quantity, parse_rate_hundredths,
+};
 use pos_hubrise_types::{Order, OrderStatus, ServiceType};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::catalog_map::code_of_rate;
 use crate::errors::Result;
 
 /// The fiscal language of product names on the lines.
@@ -1021,6 +1022,18 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
     state.warnings = serde_json::from_str(&warnings)?;
     state.lines = serde_json::from_str(&lines)?;
     Ok(Some(state))
+}
+
+/// The VAT code of a `HubRise` tax rate: 21, 12, 6 and 0 % are A, B, C
+/// and D; any other rate has none.
+fn code_of_rate(rate: &str) -> Option<VatCode> {
+    match parse_rate_hundredths(rate)? {
+        2100 => Some(VatCode::A),
+        1200 => Some(VatCode::B),
+        600 => Some(VatCode::C),
+        0 => Some(VatCode::D),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

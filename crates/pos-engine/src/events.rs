@@ -7,8 +7,6 @@
 //! listened to.
 
 #[cfg(feature = "hubrise")]
-use pos_hubrise::dispatcher::DispatchOutcome;
-#[cfg(feature = "hubrise")]
 use pos_hubrise_types::CallbackEvent;
 
 /// An event the engine raises on its own, outside any command call.
@@ -37,15 +35,6 @@ pub enum EngineEvent {
     /// An online order changed.
     #[cfg(feature = "hubrise")]
     WebshopOrderUpdated(CallbackEvent),
-    /// The menu was updated from the `HubRise` catalog.
-    #[cfg(feature = "hubrise")]
-    CatalogUpdated(CallbackEvent),
-    /// The catalog has issues; the menu stayed as it was.
-    #[cfg(feature = "hubrise")]
-    CatalogRejected(CallbackEvent),
-    /// First sync over a hand-entered menu: waiting for a manager.
-    #[cfg(feature = "hubrise")]
-    CatalogAwaitingAdoption(CallbackEvent),
 }
 
 impl EngineEvent {
@@ -62,29 +51,7 @@ impl EngineEvent {
             EngineEvent::WebshopOrderReceived(_) => "webshop-order-received",
             #[cfg(feature = "hubrise")]
             EngineEvent::WebshopOrderUpdated(_) => "webshop-order-updated",
-            #[cfg(feature = "hubrise")]
-            EngineEvent::CatalogUpdated(_) => "catalog-updated",
-            #[cfg(feature = "hubrise")]
-            EngineEvent::CatalogRejected(_) => "catalog-rejected",
-            #[cfg(feature = "hubrise")]
-            EngineEvent::CatalogAwaitingAdoption(_) => "catalog-awaiting-adoption",
         }
-    }
-}
-
-/// The event the `HubRise` poller's outcome stands for; `None` for an
-/// outcome the UI is not told about (`Ignored`).
-#[cfg(feature = "hubrise")]
-pub fn event_for_outcome(outcome: DispatchOutcome, event: CallbackEvent) -> Option<EngineEvent> {
-    match outcome {
-        DispatchOutcome::OrderCreated => Some(EngineEvent::WebshopOrderReceived(event)),
-        DispatchOutcome::OrderUpdated => Some(EngineEvent::WebshopOrderUpdated(event)),
-        DispatchOutcome::CatalogUpdated => Some(EngineEvent::CatalogUpdated(event)),
-        DispatchOutcome::CatalogRejected => Some(EngineEvent::CatalogRejected(event)),
-        DispatchOutcome::CatalogAwaitingAdoption => {
-            Some(EngineEvent::CatalogAwaitingAdoption(event))
-        }
-        DispatchOutcome::Ignored => None,
     }
 }
 
@@ -251,14 +218,11 @@ mod tests {
 
     #[cfg(feature = "hubrise")]
     #[test]
-    fn the_six_topics_are_the_ones_the_ui_listens_to() {
+    fn the_three_topics_are_the_ones_the_ui_listens_to() {
         let all = [
             EngineEvent::FdmSignMessages(sign_messages()),
             EngineEvent::WebshopOrderReceived(callback()),
             EngineEvent::WebshopOrderUpdated(callback()),
-            EngineEvent::CatalogUpdated(callback()),
-            EngineEvent::CatalogRejected(callback()),
-            EngineEvent::CatalogAwaitingAdoption(callback()),
         ];
         let topics: Vec<&str> = all.iter().map(EngineEvent::topic).collect();
         assert_eq!(
@@ -267,48 +231,8 @@ mod tests {
                 "fdm-sign-messages",
                 "webshop-order-received",
                 "webshop-order-updated",
-                "catalog-updated",
-                "catalog-rejected",
-                "catalog-awaiting-adoption",
             ]
         );
-    }
-
-    #[cfg(feature = "hubrise")]
-    #[test]
-    fn each_outcome_maps_to_its_topic() {
-        let cases = [
-            (DispatchOutcome::OrderCreated, "webshop-order-received"),
-            (DispatchOutcome::OrderUpdated, "webshop-order-updated"),
-            (DispatchOutcome::CatalogUpdated, "catalog-updated"),
-            (DispatchOutcome::CatalogRejected, "catalog-rejected"),
-            (
-                DispatchOutcome::CatalogAwaitingAdoption,
-                "catalog-awaiting-adoption",
-            ),
-        ];
-        for (outcome, topic) in cases {
-            let event = event_for_outcome(outcome.clone(), callback())
-                .unwrap_or_else(|| panic!("{outcome:?} must emit"));
-            assert_eq!(event.topic(), topic);
-        }
-    }
-
-    #[cfg(feature = "hubrise")]
-    #[test]
-    fn the_event_carries_the_callback_payload() {
-        let Some(EngineEvent::WebshopOrderReceived(ev)) =
-            event_for_outcome(DispatchOutcome::OrderCreated, callback())
-        else {
-            panic!("an order created event");
-        };
-        assert_eq!(ev.id, "ev1");
-    }
-
-    #[cfg(feature = "hubrise")]
-    #[test]
-    fn an_ignored_outcome_emits_nothing() {
-        assert!(event_for_outcome(DispatchOutcome::Ignored, callback()).is_none());
     }
 
     #[test]

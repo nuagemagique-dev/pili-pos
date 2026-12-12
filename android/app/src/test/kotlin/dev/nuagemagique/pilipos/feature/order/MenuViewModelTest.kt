@@ -174,23 +174,6 @@ class MenuViewModelTest {
         }
 
     @Test
-    fun theCatalogEventReadsTheMenuAgain() =
-        runTest {
-            val world = OrderWorld()
-            val f = orderFixture(tmp.root, world)
-            val feed = EventFeed(f)
-            val r = startOrder(f, world, context)
-            r.login()
-            runCurrent()
-            world.items = mapOf(1L to listOf(menuItem(10, 1, "Maki saumon", 650), menuItem(12, 1, "Maki avocat", 450)))
-
-            feed.send(catalogUpdated())
-            runCurrent()
-
-            assertEquals(listOf(10L, 12L), r.state.menu.items.map { it.id })
-        }
-
-    @Test
     fun aResyncReadsTheMenuAgain() =
         runTest {
             val world = OrderWorld()
@@ -219,7 +202,7 @@ class MenuViewModelTest {
             r.model.selectCategory(2L)
             runCurrent()
 
-            feed.send(catalogUpdated())
+            feed.send(menuReload())
             runCurrent()
 
             assertEquals(2L, r.state.menu.selectedCategoryId)
@@ -241,7 +224,7 @@ class MenuViewModelTest {
                     gate.await()
                     world.items.getValue(1L)
                 }
-            feed.send(catalogUpdated())
+            feed.send(menuReload())
             runCurrent()
 
             r.model.selectCategory(2L)
@@ -267,7 +250,7 @@ class MenuViewModelTest {
             runCurrent()
             world.categories = listOf(category(1, "Sushi"))
 
-            feed.send(catalogUpdated())
+            feed.send(menuReload())
             runCurrent()
 
             assertEquals(1L, r.state.menu.selectedCategoryId)
@@ -285,7 +268,7 @@ class MenuViewModelTest {
             runCurrent()
             coEvery { f.engine.getCategories(any()) } throws refusal
 
-            feed.send(catalogUpdated())
+            feed.send(menuReload())
             runCurrent()
 
             assertEquals(listOf(1L, 2L), r.state.menu.categories.map { it.id })

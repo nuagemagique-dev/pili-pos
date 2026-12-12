@@ -40,13 +40,13 @@ anglais et chinois.
 | Règle | Comportement |
 |---|---|
 | Droits | Toutes les écritures sont réservées au gérant (profil administrateur). Lire la carte d'édition et l'historique est aussi réservé au gérant. |
-| Verrou | Tant qu'un catalogue externe gère la carte (HubRise), toute écriture est refusée avec le code `hubrise_menu_managed` ; l'écran affiche qui gère la carte et ne propose aucun bouton d'ajout. La lecture reste possible. |
+| Pas de verrou | La carte est toujours celle de la caisse : rien venant de l'extérieur ne l'écrase et elle reste modifiable, même hors ligne. Un Gérant l'envoie à pili-api par « Exporter le catalogue » (*COMMANDES_EN_LIGNE_FR.md* §8). |
 | Validation | Le nom dans la langue fiscale de l'établissement est obligatoire (les autres sont facultatifs) ; code de TVA parmi A, B, C, D, X ; prix de 0 à 999 999 centimes ; supplément d'option positif ou nul ; minimum et maximum cohérents. Refus : `menu_invalid` avec le champ en cause (`field=`) ; élément ou parent inconnu : `menu_not_found`. |
 | Aucune suppression | Un élément n'est jamais supprimé : il est masqué (`active = 0`). Les commandes et les ventes déjà enregistrées continuent de le référencer. |
 | Atomicité | Une modification écrit la ligne, ses traductions et la ligne du journal dans une seule transaction. Une modification qui ne change rien n'écrit rien. |
 | Lignes système | Les lignes dont l'identifiant externe commence par `pili:` (la catégorie et le produit système « Bon cadeau », *BONS_CADEAUX_FR.md*) n'apparaissent dans aucune liste de l'éditeur, ne peuvent être ni renommées, ni modifiées, ni activées, et la commande des allergènes les refuse comme inconnues. |
-| Allergènes et temps | La saisie locale des allergènes est réservée au gérant et refusée tant qu'un catalogue gère la carte ; un catalogue qui ne dit rien d'un produit n'efface jamais une liste saisie ici. Le temps d'une catégorie n'est écrit que si le service en plusieurs temps est actif. |
-| Options à la vente | Un produit propose le choix d'options dès qu'il possède au moins un groupe actif contenant au moins une option active (indicateur `has_modifiers`), avec ou sans HubRise. |
+| Allergènes et temps | La saisie locale des allergènes est réservée au gérant. Le temps d'une catégorie n'est écrit que si le service en plusieurs temps est actif. |
+| Options à la vente | Un produit propose le choix d'options dès qu'il possède au moins un groupe actif contenant au moins une option active (indicateur `has_modifiers`). |
 
 ## 3. Journal
 
@@ -91,7 +91,7 @@ une catégorie après le rapport Z, jamais en cours de période.
 
 | Test | Ce qu'il démontre |
 |---|---|
-| `crates/pos-engine/tests/menu_editor.rs` | Création et modification des quatre éléments, codes de refus avec le champ, langue fiscale obligatoire, éléments inconnus, journal avant/après et immuable, verrou HubRise (lecture permise), indicateur `has_modifiers`, options vendues au nouveau prix, droits, article 44. |
+| `crates/pos-engine/tests/menu_editor.rs` | Création et modification des quatre éléments, codes de refus avec le champ, langue fiscale obligatoire, éléments inconnus, journal avant/après et immuable, indicateur `has_modifiers`, options vendues au nouveau prix, droits, article 44. |
 | `crates/pos-engine/tests/access_control.rs` | Les six commandes sont réservées au gérant. |
 | `crates/pos-engine/tests/error_codes.rs` | Les codes `menu_invalid` et `menu_not_found` sont listés et bien formés. |
 | `crates/pos-db` (`migrate`) | La migration 42 est ajoutée ; le journal refuse update et delete. |

@@ -28,6 +28,8 @@
 )]
 
 pub mod builders;
+pub mod catalog_map;
+pub mod catalog_mapper;
 pub mod state;
 
 use std::sync::Arc;

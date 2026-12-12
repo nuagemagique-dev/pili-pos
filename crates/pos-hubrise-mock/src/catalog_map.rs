@@ -1,5 +1,8 @@
 //! A `HubRise` catalog as the neutral catalog of `pos-catalog`.
 //!
+//! Test support only: the POS no longer reads `HubRise` catalogs (pili-api
+//! does). The tests use it to seed a menu whose keys the mock orders carry.
+//!
 //! - Each SKU is an item, keyed by its `ref` (the POS product id stays
 //!   tied to it). A product with several SKUs names each one
 //!   "product sku".
@@ -198,24 +201,15 @@ pub fn to_neutral(data: &CatalogData) -> (Catalog, Vec<Issue>) {
     (out, issues)
 }
 
-/// Map and apply a `HubRise` catalog. A catalog without data is refused
-/// like an empty one. `last_catalog_sync_at` is bumped when the menu
-/// mirrors the catalog.
+/// Map and apply a `HubRise` catalog to a test database. A catalog
+/// without data is refused like an empty one.
 pub fn apply(
     conn: &mut rusqlite::Connection,
     catalog: &pos_hubrise_types::Catalog,
-) -> crate::errors::Result<pos_catalog::ApplyOutcome> {
+) -> Result<pos_catalog::ApplyOutcome, String> {
     let empty = CatalogData::default();
     let (neutral, issues) = to_neutral(catalog.data.as_ref().unwrap_or(&empty));
-    let outcome = pos_catalog::apply_checked(conn, SOURCE, &neutral, issues)
-        .map_err(|e| crate::errors::HubriseError::Other(e.to_string()))?;
-    if !matches!(outcome, pos_catalog::ApplyOutcome::Rejected { .. }) {
-        conn.execute(
-            "UPDATE hubrise_connection SET last_catalog_sync_at = datetime('now') WHERE id = 1",
-            [],
-        )?;
-    }
-    Ok(outcome)
+    pos_catalog::apply_checked(conn, SOURCE, &neutral, issues).map_err(|e| e.to_string())
 }
 
 fn map_sku(
@@ -350,7 +344,7 @@ fn vat_category(custom_fields: Option<&serde_json::Value>) -> Option<&str> {
     custom_fields?.get("vat_category")?.as_str()
 }
 
-pub(crate) fn code_of_rate(rate: &str) -> Option<VatCode> {
+fn code_of_rate(rate: &str) -> Option<VatCode> {
     match parse_rate_hundredths(rate)? {
         2100 => Some(VatCode::A),
         1200 => Some(VatCode::B),

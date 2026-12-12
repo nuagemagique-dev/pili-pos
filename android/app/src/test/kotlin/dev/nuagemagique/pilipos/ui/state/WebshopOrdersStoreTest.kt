@@ -246,7 +246,7 @@ class WebshopOrdersStoreTest {
         runTest {
             val r = rig(listOf(order(1)))
 
-            r.feed.send(PosEvent.CatalogUpdated(mockk(relaxed = true)))
+            r.feed.send(PosEvent.ScaleProgress(mockk(relaxed = true)))
             runCurrent()
 
             coVerify(exactly = 1) { r.f.engine.hubriseListWebshopOrders() }

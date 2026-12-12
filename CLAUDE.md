@@ -48,11 +48,11 @@ This is a **Tauri v2 desktop application** running on Linux (Debian minimal + Ca
 
 The fiscal core is Tauri-free and lives in `crates/pos-engine`; `src-tauri` is a thin shell around it.
 
-- **`crates/pos-engine`** - the engine: `commands/` (every `do_*` function: checkout, signing, refund, reports, HubRise, settings), `state.rs` (`AppState`), `engine.rs` (`Engine::open(EngineConfig)`: opens the database under an exclusive `engine.lock`, migrates, recovers, loads the configuration), `background.rs` (`start_background`: automatic Z, mail outbox, presence worker, idle lock, FDM status monitor, HubRise poller and outbox; `shutdown`), `events.rs` (`EngineEvent`, `EventSink`), `install.rs` (`init_db`, `check_config`). It has no platform conditional compilation: platform differences are `EngineConfig` inputs (paths, configuration source, `SoftwareIdentity`, `HttpTls`, optional device id and support program).
+- **`crates/pos-engine`** - the engine: `commands/` (every `do_*` function: checkout, signing, refund, reports, online orders, settings), `state.rs` (`AppState`), `engine.rs` (`Engine::open(EngineConfig)`: opens the database under an exclusive `engine.lock`, migrates, recovers, loads the configuration), `background.rs` (`start_background`: automatic Z, mail outbox, presence worker, idle lock, FDM status monitor, pili-api poller and outbox; `shutdown`), `events.rs` (`EngineEvent`, `EventSink`), `install.rs` (`init_db`, `check_config`). It has no platform conditional compilation: platform differences are `EngineConfig` inputs (paths, configuration source, `SoftwareIdentity`, `HttpTls`, optional device id and support program).
 - **`src-tauri`** - the shell: `main.rs` (CLI, logging, window, health check on `127.0.0.1:9999`, builds the `EngineConfig`), `ipc/` (one `#[tauri::command]` wrapper per command, a single call into `pos_engine::commands`), `events.rs` (`TauriEventSink`), `cli.rs`, `paths.rs`. The configuration is resolved from `PILI_POS_CONFIG`, else `/etc/pili-pos/pos.json`, else the development defaults.
 - **`posSwVersion`** is a value the shell passes at start (`EngineConfig.identity`); on Linux it is `pili-pos/` plus the workspace version (`pili-pos/1.0.0`, the version of the first Linux filing), returned by `get_settings` and shown on the login screen (AM Art. 47).
 - **UI rules owned by the engine** (P1b): the event P when an order is left (`commands/session.rs`: `do_leave_order`, `do_set_active_order`, `do_lock_session`), the clock-in at login (presence worker) and the clock-out at end of shift (`do_end_shift`, `commands/social.rs`), the 5 minute idle lock (`EngineTimers.idle_lock`, `do_user_activity`) and the FDM status polling and classification (`commands/fdm_monitor.rs`, event `fdm-status`). The Vue stores (`auth.ts`, `order.ts`, `fdm.ts`), `App.vue` and the router guard only call these commands and listen to the events; `docs/android/ENGINE.md` section 7 lists them.
-- **`crates/pos-engine-testkit`** - the test harness (`publish = false`): in-memory state, FDM and HubRise mocks, UC fixture loader. It is a dev-dependency of `pos-engine` and of the stand-alone `pos-accounting` only, and is not part of the certified binary.
+- **`crates/pos-engine-testkit`** - the test harness (`publish = false`): in-memory state, FDM and pili-api mocks, UC fixture loader. It is a dev-dependency of `pos-engine` and of the stand-alone `pos-accounting` only, and is not part of the certified binary.
 - **`crates/pos-accounting`** - `pili-accounting`, the accountant export (`publish = false`): a command line tool that reads a COPY of `pos.db` read-only (signed N, I, F, R events and Z reports only), checks every closed booking period against its Z and writes CSV files plus a balanced daily journal. Outside the certified binary: no shipped crate depends on it and it depends on no POS crate at run time (`tests/isolation.rs`). See `crates/pos-accounting/README.md` and `docs/internal/design/EXPORT_COMPTABLE_FR.md`.
 - Integration tests live in `crates/pos-engine/tests` (the `spf_e2e_*`, `hubrise_*`, `access_control` targets, ...). `scripts/android/check_ipc_wrappers.py` checks that every wrapper stays a single engine call; `docs/android/ENGINE.md` documents the engine for the Android port.
 
@@ -234,10 +234,11 @@ pili-pos/
 │   ├── pos-eft/                # Linked card terminal (Worldline, CCV cloud, CCV OPI drivers, scripted terminal)
 │   ├── pos-eft-mock/           # Mock card terminal for development and tests (publish = false)
 │   ├── pos-eft-probe/          # Bench tool: check a real terminal before a go-live
-│   ├── pos-catalog/            # Menu as a mirror of an external catalog (hash, validate, apply)
-│   ├── pos-hubrise/            # HubRise client: OAuth, catalog sync, online orders, outbox
-│   ├── pos-hubrise-types/      # HubRise API types shared by the client and its mock
-│   ├── pos-hubrise-mock/       # HubRise mock HTTP server (tests, demos)
+│   ├── pos-catalog/            # Neutral catalog shape: the export to pili-api (apply and adoption kept for tests and old data)
+│   ├── pos-pili-api/           # pili-api client: order pull, status and sold-out outbox, catalog export
+│   ├── pos-hubrise/            # Online orders, local only: resolution against the menu, local queues, switch
+│   ├── pos-hubrise-types/      # Order types (HubRise shape, kept by pili-api's contract)
+│   ├── pos-hubrise-mock/       # Test support: order builders, seed catalog (and an old HubRise mock server)
 │   ├── pos-mail/               # Digital ticket by e-mail (Scaleway TEM), outbox
 │   ├── pos-export/             # Nightly encrypted export of an installation
 │   ├── pos-export-mock/        # Test receiver of the nightly export
@@ -271,7 +272,7 @@ pili-pos/
         │   ├── fdm.ts          # Pinia store: FDM health as classified by the engine monitor
         │   ├── pos.ts          # Pinia store: POS config, training mode flag
         │   ├── eft.ts          # Pinia store: linked card terminal state
-        │   ├── integrations.ts # Pinia store: HubRise and export switches
+        │   ├── integrations.ts # Pinia store: online orders and export switches
         │   ├── delivery.ts     # Pinia store: ticket medium and digital delivery state
         │   ├── webshopOrders.ts # Pinia store: online orders
         │   ├── support.ts      # Pinia store: remote support session
@@ -288,7 +289,7 @@ pili-pos/
         │   ├── CheckoutView.vue    # Payment method + FDM call + receipt
         │   ├── ReportsView.vue     # X/Z report screen
         │   ├── SettingsView.vue    # Admin settings
-        │   └── WebshopOrdersView.vue # Online (HubRise) orders
+        │   └── WebshopOrdersView.vue # Online orders (through pili-api)
         ├── components/
         │   ├── AppHeader.vue       # Header bar (status lights, user, navigation)
         │   ├── MenuGrid.vue        # Category tabs + item buttons grid
@@ -296,7 +297,7 @@ pili-pos/
         │   ├── MenuItemButton.vue  # Single menu item touch button
         │   ├── CartSidebar.vue     # Order lines list + totals
         │   ├── OrderLineItem.vue   # Single line in cart (qty, name, price, delete)
-        │   ├── ModifierDialog.vue  # Modal for item options (HubRise)
+        │   ├── ModifierDialog.vue  # Modal for item options
         │   ├── NumPad.vue          # Reusable numeric keypad (INSZ, quantities, cash amount)
         │   ├── EmailKeypad.vue     # Keypad for the customer e-mail address
         │   ├── PinDialog.vue       # Manager PIN prompt
@@ -308,7 +309,7 @@ pili-pos/
         │   ├── TicketMediumPicker.vue # Paper or digital ticket choice
         │   ├── DeliveryOutcomePanel.vue # Result of the digital ticket delivery
         │   ├── ExportStatusPanel.vue # Nightly export status
-        │   ├── HubriseConnectDialog.vue / HubriseSettings.vue / IntegrationSwitch.vue # HubRise settings
+        │   ├── HubriseSettings.vue / IntegrationSwitch.vue # Online orders settings (pili-api link, pull, catalog export, channels)
         │   ├── OnlineOrdersNavButton.vue # Header shortcut to the online orders
         │   ├── ConfigProblemsBanner.vue / SupportBanner.vue / TrainingBanner.vue # Banners ("TRAINING MODE" when active)
         │   ├── ToastStack.vue      # Toast notifications
@@ -563,20 +564,23 @@ The MVP is the minimum to run a single dine-in service at Tokyo Sushi Bar with f
 
 ## What This POS Does NOT Do (Out of Scope for MVP)
 
-- **Own webshop frontend** - separate project (tsb-customer, Nuxt 3 SSR); its orders reach the POS only through the HubRise integration (see below)
+- **Own webshop frontend** - separate project (tsb-customer, Nuxt 3 SSR); its orders reach the POS only through pili-api (see below)
 - **Payment terminal integration** - cash + manual card entry for MVP (a linked card terminal is an optional installation setting, see "Payment terminal (EFT)")
 - **Multi-terminal sync** - single terminal for MVP
 - **Inventory management** - not in MVP
 - **Customer loyalty** - not in MVP
 - **Kitchen Display System (KDS)** - kitchen printer only for MVP
 
-### HubRise integration (in the certified binary, switched per installation)
-- One binary for every installation (decided 2026-10-03): the `cert` feature includes `hubrise`; invoicing and Peppol are in every build (V11-D1, no `peppol` feature; they are part of the v1.0.0 certification). Whether HubRise runs is the installation's switch: `hubrise_enabled` in `pos.json` (default off), then an admin in Settings; every change in the append-only `integration_switch_log` (migration 25, `commands/integrations.rs`). Off: no poller pass, no outbox pass, no till sale echoed, accept/reject/sync/connect refused (`hubrise_disabled`); settling an already signed order (handover, refund, closing) always works. Switching off is refused while online orders are unsettled. The UI reads the switch at runtime (`stores/integrations.ts`), no build-time flag. The installation's OAuth client is the `hubrise` section of `pos.json` (`client_id`, `client_secret_file`, URLs default to the real HubRise; `commands/hubrise.rs::oauth_config`): without it a release build refuses to connect (`hubrise_not_configured`), a debug build falls back to the `HUBRISE_*` variables of `.env`, else the local mock.
+### Online orders through pili-api (in the certified binary, switched per installation)
+- The POS never talks to HubRise or a delivery platform (decided 2026-12-12): pili-api, the Go backend, does. The POS pulls the external orders from pili-api, signs each one like a till sale, sends the status changes back and, on a manager's tap, exports its menu. Contract v1: `docs/internal/design/EXTERNAL_ORDERS_API.md` (`GET /orders`, `PATCH /orders/{id}`, `PUT /catalog`, `PUT /inventory`). Client: `crates/pos-pili-api` (poller every 30 s, outbox of the status changes and the sold-out products, catalog export, `pili_api_sync` state). `crates/pos-hubrise` is now local only (no network): an order resolved against the menu (`webshop.rs`), the local queues (`outbox.rs`, `inventory.rs`) and the switch. The crate and command names keep "hubrise" for history.
+- Set up by the `pili_api` section of `pos.json` (`url`, `token_file`: the bearer token lives in a file, never in the database, a log or `pos.json`); without it nothing is pulled (`hubrise_not_configured`). Errors: `hubrise_not_connected` (token refused), `hubrise_unreachable` (with the detail), `hubrise_refused` (another 4xx).
+- One binary for every installation (decided 2026-10-03): the `cert` feature includes `hubrise`; invoicing and Peppol are in every build (V11-D1, no `peppol` feature; they are part of the v1.0.0 certification). Whether online orders run is the installation's switch: `online_orders_enabled` in `pos.json` (older name `hubrise_enabled`, default off), then an admin in Settings; every change in the append-only `integration_switch_log` (migration 25, `commands/integrations.rs`). Off: no pull, no outbox pass, accept/reject/pull/export refused (`hubrise_disabled`); settling an already signed order (handover, refund, closing) always works. Switching off is refused while online orders are unsettled. The UI reads the switch at runtime (`stores/integrations.ts`), no build-time flag.
+- An order whose products the menu does not have waits for review (`needs_review`); a menu save or a manual pull ("Actualiser les commandes") resolves the waiting orders again. A reject sends a reason code (`out_of_stock`, `too_busy`, `closed`, or none).
 - B2B invoices (event I, M150): `commands/invoice.rs` reads the lines and VAT from the archived signed sales (the UI sends sale ids and a customer id), numbers the invoice `<year><seq>` (one continuous sequence), signs I with `costCenter` CUSTOMER and the `fdmRefs` of the sales, and writes `invoices`, `invoice_sales` and `peppol_deliveries` in the archive transaction (`PendingContext::Invoice`). Peppol delivery (`commands/peppol_queue.rs`, `crates/pos-peppol`) runs only with a `peppol` section in `pos.json` and only for Belgian customers; without that section an invoice to a `BE` VAT number is refused before signing (`invoice_peppol_required`, V11-D55), and once configured a delivery failure never blocks the invoice; the Storecove shape is tested against `pos-fdm-mock` only. Decisions V11-D1 to D55 in `docs/android/DECISIONS.md`.
 - Every online order (Deliveroo, Uber Eats, own webshop) must end in an N event signed by the FDM (SPF FAQ Q203). Prepaid: N at acceptance (APP for platforms, ONLINE for the webshop). Unpaid: P at acceptance, N at handover. Rejected orders are never signed; a cancellation after N is a manager-confirmed refund N.
 - The menu is the POS's own and is edited at the till (works offline); nothing from outside overwrites it. A manager sends it to pili-api with the manual `export_catalog` (`PUT /catalog`, `crates/pos-pili-api/src/catalog.rs`): rows keep their `external_id`, a row made on the POS gets a stable key (`pos-i<id>`, ...) on its first export; the result is kept in `pili_api_sync` for the status panel.
 - Migrations: 80 sale by weight (`schema_weight.rs`), 1 to 9 base, 10 pending_signs (signing recovery), 11 table plan (`table_plan`, `table_plan_log` append-only; `commands/table_plan.rs`), 12 to 19 reserved for certified hotfixes, 20+ HubRise (`schema_hubrise.rs`, 25 the integration switch), 21 catalog sync (`schema_catalog.rs`, feature `catalog-sync`), 27 payment terminal (`schema_eft.rs`, not feature-gated: `eft_payments`, never deleted, a final answer never changes), 23 price changes (`order_price_changes`: an online order's discounts, spread over its product lines and sent as priceChanges of scope EVENT; `pos-fiscal/src/price_change.rs`), 28 presence registration (`users.presence_only`, `staff_shifts.started_by` / `ended_by`; not feature-gated: a manager clocks a presence-only employee in and out with `commands::social::do_clock_in_employee` / `do_clock_out_employee`), 30 till discounts (`schema_till.rs`, not feature-gated: `order_entries.till_op`, append-only `till_discounts`; `commands/discount.rs`: a manager's PIN-confirmed order discount, offered item or offered line, written as priceChange TILL-DISCOUNT / TILL-FREE / TILL-FREE-LINE; a line with one unsent entry gets the change directly, else a PRICE_CHANGE correction pair; on a registered dine-in table a P ORDER is signed at once), 31 kitchen notes (`schema_till.rs`, not feature-gated: `order_lines.kitchen_note` and `kitchen_note_printed`, local data only; `commands/order.rs::do_set_line_note`: a staff member's note of at most 60 CP858-printable characters per cart line, printed under its item on the bar / kitchen slip, a MODIFICATION note slip when the line already went to the kitchen; never part of any FDM message, product name, ticket or export), 40 to 42 the invoicing / sold-out / menu editor group (`schema_invoicing.rs`, not feature-gated): 40 invoicing (`b2b_customers`, `invoices`, `invoice_sales`, the extra `peppol_deliveries` columns, append-only `peppol_delivery_log`, view `v_invoice_journal`), 41 sold-out (`menu_item_sold_out`, append-only `sold_out_log`, `hubrise_inventory_sync`), 42 menu editor (append-only `menu_change_log`), 60 to 63 the owner features (`schema_owner.rs`, not feature-gated): 60 owner settings and alerts (`owner_settings`, append-only `owner_settings_log` and `owner_alert_log`), 61 allergens, 62 courses, 63 gift vouchers (see the sections below), 70 staff badges (`schema_badges.rs`, not feature-gated: `badge_settings`, `staff_badges` revoke-only, `badge_log` and `badge_scans` append-only; see "Staff badges"), 90 numbered takeaway (`schema_takeaway.rs`, not feature-gated: `takeaway_tags`, local data only; see "Numbered takeaway"), 91 table zones and covers (`schema_zones.rs`: `zone_names` columns on `table_plan` and `table_plan_log`, `order_covers`; see "Table plan"), 92 favourites cache (`schema_favourites.rs`: `favourites_top_sold`, `favourites_cache_meta`; see "Favourites tab"), 93 manager PIN reuse (`schema_till.rs`: `till_discounts.pin_reused`; see "Manager PIN kept per order"). Migration 11 table plan is described under "Table plan".
-- Tests run against `pos-hubrise-mock` in-process (`crates/pos-engine/tests/hubrise_*.rs`).
+- Tests run against the pili-api mock of `pos-engine-testkit` (`pili_api.rs`, axum, in-process) in `crates/pos-engine/tests/hubrise_*.rs` and `pili_api_*.rs`; `pos-hubrise-mock` only provides the order builders and the seed catalog (`catalog_map.rs`).
 
 ### Table plan (in the certified binary)
 - Table plan (decided 2026-10-10): which table numbers the Tables screen shows, as numbers and ranges ("1-12, 20-25", 1 to 999, at most 200). `pos.json` gives the starting value (`tables`, else 1 to `table_count`); a manager changes it in Settings, panel "Plan de salle" (`get_table_plan` anyone, `set_table_plan(plan, zone_names)` managers, error `table_plan_invalid`). Same switch semantics as HubRise: first start or a NEW `pos.json` plan sets it, otherwise the last value stays; every change in the append-only `table_plan_log`. A table out of the plan with an open order stays visible. No fiscal data depends on it (`crates/pos-core/src/table_plan.rs`).
@@ -677,7 +681,7 @@ cargo tauri build --target x86_64-unknown-linux-gnu
 # Run tests (the integration tests are in crates/pos-engine/tests)
 cargo test --workspace
 
-# Certification build tests (cert feature set, HubRise and invoicing in)
+# Certification build tests (cert feature set, online orders and invoicing in)
 cargo test -p pili-pos --no-default-features --features cert
 cargo test -p pos-engine --no-default-features --features cert
 
@@ -688,8 +692,8 @@ python3 scripts/android/check_ipc_wrappers.py --map
 # Live FDM (module2 simulator, by hand only, never in CI; reads .env.live)
 scripts/live_fdm.sh
 
-# Online orders end to end, offline: the real cert binary vs the HubRise, FDM and printer mocks over WebDriver (Linux container)
-scripts/e2e_hubrise.sh                   # ui/e2e/real-binary/hubrise.test.mjs; logs and the app's database in target/e2e-hubrise/logs/
+# Online orders end to end with the real binary: out of service until rewritten against a pili-api mock server
+# scripts/e2e_hubrise.sh                 # ui/e2e/real-binary/hubrise.test.mjs (skipped)
 
 # Mock peripherals: FDM + email API on :8081, printer on :9100 (jobs on :9180)
 cargo run --package pos-fdm-mock

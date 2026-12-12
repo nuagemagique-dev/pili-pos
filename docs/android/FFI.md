@@ -4,7 +4,7 @@ Status: written at the end of phase P2. English, internal, not part of the dossi
 
 ## 1. What pos-ffi is
 
-`android/rust/pos-ffi` is a Rust crate (UniFFI 0.32.2, proc-macro mode, no UDL) that wraps `crates/pos-engine` for Kotlin. It depends on `pos-engine` with `default-features = false, features = ["cert"]`: HubRise in, Peppol out, no Tauri. It adds no fiscal logic: every command of the Linux shell has one wrapper here that calls the same engine function (PD52).
+`android/rust/pos-ffi` is a Rust crate (UniFFI 0.32.2, proc-macro mode, no UDL) that wraps `crates/pos-engine` for Kotlin. It depends on `pos-engine` with `default-features = false, features = ["cert"]`: online orders (through pili-api) and Peppol in, no Tauri. It adds no fiscal logic: every command of the Linux shell has one wrapper here that calls the same engine function (PD52).
 
 - `PosEngine` (an `Object`): `open` (the only synchronous export, a constructor), `shutdown`, `events`, and one `suspend` method per cert command (108, section 11).
 - `EventStream` (an `Object`): `next()` returns the next `PosEvent`, or `null` once the engine is gone.
@@ -59,7 +59,7 @@ Not passed by Kotlin, built in Rust: the software identity `pili-pos-android/<po
 
 ## 4. Lifecycle (PD55)
 
-1. `initLogging(logDir, filter)` once per process (section 10), then `PosEngine.open(options)` **on `Dispatchers.IO`**: it opens the database, runs the migrations, takes the exclusive lock `<dataDir>/engine.lock` and starts the background tasks (automatic Z, mail outbox, presence worker, idle lock, FDM monitor, HubRise poller). A second engine on the same directory fails with `PosException.Internal("... engine already open ...")`.
+1. `initLogging(logDir, filter)` once per process (section 10), then `PosEngine.open(options)` **on `Dispatchers.IO`**: it opens the database, runs the migrations, takes the exclusive lock `<dataDir>/engine.lock` and starts the background tasks (automatic Z, mail outbox, presence worker, idle lock, FDM monitor, pili-api poller). A second engine on the same directory fails with `PosException.Internal("... engine already open ...")`.
 2. Every other call is a `suspend` method; call it from any coroutine context.
 3. `shutdown()` refuses new calls (`EngineClosed`), cancels the background tasks, waits for them and for the calls in flight for **at most 30 s**, then drops the engine, which releases `engine.lock`. A second `shutdown()` is Ok. On timeout it returns `Internal` and keeps the engine (try again). A `shutdown()` cancelled by its caller still completes in the background, and the next `shutdown()` waits for it, so Ok always means the engine is closed, `engine.lock` is free and every `EventStream` ends. `events()` after shutdown is `EngineClosed`, and `EventStream.next()` returns `null`.
 4. Then `destroy()` (UniFFI objects are `AutoCloseable`; the lifecycle method is called `shutdown`, not `close`, for that reason). A `PosEngine` that is garbage collected without `shutdown()` cancels the engine and is logged as an error; do not rely on it.
@@ -116,9 +116,6 @@ Not every refusal is an exception. The checkout family reports its refusals insi
 | `presence-failed` | `PresenceFailed(failure)` | `PresenceFailed { insz, clockIn, error }` |
 | `webshop-order-received` | `WebshopOrderReceived(event)` | `CallbackEvent` |
 | `webshop-order-updated` | `WebshopOrderUpdated(event)` | `CallbackEvent` |
-| `catalog-updated` | `CatalogUpdated(event)` | `CallbackEvent` |
-| `catalog-rejected` | `CatalogRejected(event)` | `CallbackEvent` |
-| `catalog-awaiting-adoption` | `CatalogAwaitingAdoption(event)` | `CallbackEvent` |
 | none (stream's own) | `Resync(missed)` | `missed: Long` events were dropped because the reader lagged, or a payload could not be converted (`missed = 1`, logged): re-fetch the state |
 
 `CallbackEvent { id, resourceType, eventType, createdAt, previousState?, newState?, extra }` (`previousState`, `newState` and `extra` are JSON texts). `next()` returns `null` after `shutdown()` and stays `null`.
@@ -170,6 +167,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | eft_check | eft::do_eft_check | spawn | posEngine.eftCheck() |
 | eft_pay | eft::do_eft_pay | spawn | posEngine.eftPay() |
 | end_shift | social::do_end_shift | spawn | posEngine.endShift() |
+| export_catalog | hubrise::do_export_catalog | spawn | posEngine.exportCatalog() |
 | export_run_now | export::do_export_run_now | spawn | posEngine.exportRunNow() |
 | export_status | export::do_export_status | spawn | posEngine.exportStatus() |
 | fdm_check_now | fdm_monitor::do_fdm_check_now | spawn | posEngine.fdmCheckNow() |
@@ -197,19 +195,11 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_table_plan | table_plan::do_get_table_plan | blocking | posEngine.getTablePlan() |
 | get_takeaway_numbering | takeaway::do_get_takeaway_numbering | blocking | posEngine.getTakeawayNumbering() |
 | get_takeaway_tag | takeaway::do_get_takeaway_tag | blocking | posEngine.getTakeawayTag() |
-| hubrise_adopt_catalog | hubrise::do_adopt_catalog | blocking | posEngine.hubriseAdoptCatalog() |
-| hubrise_adoption_preview | hubrise::do_adoption_preview | blocking | posEngine.hubriseAdoptionPreview() |
-| hubrise_complete_oauth | hubrise::do_hubrise_complete_oauth | spawn | posEngine.hubriseCompleteOauth() |
-| hubrise_disconnect | hubrise::do_hubrise_disconnect | blocking | posEngine.hubriseDisconnect() |
-| hubrise_get_connection_status | hubrise::do_hubrise_get_connection_status | blocking | posEngine.hubriseGetConnectionStatus() |
 | hubrise_list_channels | hubrise::do_list_channels | blocking | posEngine.hubriseListChannels() |
 | hubrise_list_webshop_orders | hubrise::do_list_webshop_orders | blocking | posEngine.hubriseListWebshopOrders() |
 | hubrise_patch_order_status | hubrise::do_patch_order_status | spawn | posEngine.hubrisePatchOrderStatus() |
 | hubrise_set_channel | hubrise::do_set_channel | blocking | posEngine.hubriseSetChannel() |
 | hubrise_set_confirmed_time | hubrise::do_set_confirmed_time | spawn | posEngine.hubriseSetConfirmedTime() |
-| hubrise_start_oauth_flow | hubrise::do_hubrise_start_oauth_flow | blocking | posEngine.hubriseStartOauthFlow() |
-| hubrise_status | hubrise::do_hubrise_status | blocking | posEngine.hubriseStatus() |
-| hubrise_sync_catalog | hubrise::do_sync_catalog | spawn | posEngine.hubriseSyncCatalog() |
 | invoice_preview | invoice::do_invoice_preview | blocking | posEngine.invoicePreview() |
 | leave_order | session::do_leave_order | spawn | posEngine.leaveOrder() |
 | link_badge | badges::do_link_badge | blocking | posEngine.linkBadge() |
@@ -252,6 +242,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | menu_save_product | menu_admin::do_menu_save_product | blocking | posEngine.menuSaveProduct() |
 | money_in_out | financial::do_money_in_out | spawn | posEngine.moneyInOut() |
 | needs_z_report | report::do_needs_z_report | blocking | posEngine.needsZReport() |
+| online_orders_status | hubrise::do_online_orders_status | blocking | posEngine.onlineOrdersStatus() |
 | open_drawer_fiscal | financial::do_open_drawer_fiscal | spawn | posEngine.openDrawerFiscal() |
 | print_allergen_sheet | allergens::do_print_allergen_sheet | spawn | posEngine.printAllergenSheet() |
 | print_gift_voucher | gift_vouchers::do_print_gift_voucher | spawn | posEngine.printGiftVoucher() |
@@ -259,6 +250,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | print_sales_report | sales_report::do_print_sales_report | spawn | posEngine.printSalesReport() |
 | print_webshop_customer | print::do_print_webshop_customer | spawn | posEngine.printWebshopCustomer() |
 | print_webshop_kitchen | print::do_print_webshop_kitchen | spawn | posEngine.printWebshopKitchen() |
+| pull_online_orders | hubrise::do_pull_online_orders | spawn | posEngine.pullOnlineOrders() |
 | refund_checkout | refund::do_refund_checkout_with | spawn | posEngine.refundCheckout() |
 | remote_support_running | support::do_remote_support_running | blocking | posEngine.remoteSupportRunning() |
 | remote_support_status | support::do_remote_support_status | blocking | posEngine.remoteSupportStatus() |
@@ -310,7 +302,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 164/164.
+Parity: 159/159.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates

@@ -1,30 +1,18 @@
-//! `HubRise` client for pili-pos.
+//! The online orders of pili-pos, on the POS side.
 //!
-//! Single "cloud" crate encapsulating all `HubRise` traffic for the
-//! Rust/Tauri POS: OAuth connection, 30-second event polling,
-//! dispatcher for order/catalog events, and PATCH status updates.
+//! The POS no longer talks to `HubRise` (pili-api does): this crate
+//! resolves an online order against the local menu (`webshop`), keeps
+//! the local queues the `pos-pili-api` client drains (`outbox` for the
+//! status changes, `inventory` for the sold-out products) and the
+//! integration switch. Pure SQLite, no network.
 //!
 //! Strictly isolated from `pos-fiscal` - dine-in orders never reach
-//! this crate. See `plans/witty-sleeping-nygaard.md` for rationale.
+//! this crate.
 
-pub mod callbacks;
-pub mod catalog_map;
-pub mod catalog_mapper;
-pub mod client;
-pub mod dispatcher;
 pub mod errors;
 pub mod inventory;
-pub mod oauth;
 pub mod outbox;
-pub mod poller;
-pub mod push;
 pub mod switch;
-pub mod token_store;
-mod util;
 pub mod webshop;
 
-pub use catalog_map::SOURCE as CATALOG_SOURCE;
-pub use client::Client;
 pub use errors::HubriseError;
-pub use oauth::OAuthConfig;
-pub use token_store::StoredConnection;

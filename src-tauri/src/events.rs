@@ -52,11 +52,9 @@ impl EventSink for TauriEventSink {
             EngineEvent::IdleLockWarning(e) => handle.emit(topic, e),
             EngineEvent::PresenceFailed(e) => handle.emit(topic, e),
             EngineEvent::ScaleProgress(e) => handle.emit(topic, e),
-            EngineEvent::WebshopOrderReceived(e)
-            | EngineEvent::WebshopOrderUpdated(e)
-            | EngineEvent::CatalogUpdated(e)
-            | EngineEvent::CatalogRejected(e)
-            | EngineEvent::CatalogAwaitingAdoption(e) => handle.emit(topic, e),
+            EngineEvent::WebshopOrderReceived(e) | EngineEvent::WebshopOrderUpdated(e) => {
+                handle.emit(topic, e)
+            }
         };
         match emitted {
             // The webview may be reloading; the UI re-reads on its next

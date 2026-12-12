@@ -557,7 +557,7 @@ pub fn seed_menu(app: &TestApp) {
 
 /// [`seed_menu`] on a connection.
 pub fn seed_menu_on(db: &mut rusqlite::Connection) {
-    let (catalog, issues) = pos_hubrise::catalog_map::to_neutral(&builders::seed_catalog());
+    let (catalog, issues) = pos_hubrise_mock::catalog_map::to_neutral(&builders::seed_catalog());
     assert!(issues.is_empty(), "seed catalog issues: {issues:?}");
     let outcome = pos_catalog::apply(db, "seed", &catalog).expect("apply seed menu");
     if matches!(outcome, pos_catalog::ApplyOutcome::AwaitingAdoption) {

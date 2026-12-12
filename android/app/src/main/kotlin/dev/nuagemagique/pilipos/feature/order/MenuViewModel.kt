@@ -210,7 +210,7 @@ private data class Look(
  *
  * The engine owns the catalog and the order: this reads the categories and the products of the selected category
  * (`get_categories`, `get_menu_items`) when the engine is ready and somebody is logged in, again when the language
- * changes, and on [PosEvent.CatalogUpdated] and [PosEvent.Resync] (UI-PD303). It makes the route's order the
+ * changes, and on [PosEvent.Resync] (UI-PD303). It makes the route's order the
  * current one once ready when another one (or none) is current, checks the Z-report reminder (`needs_z_report`) on
  * open and every [Z_CHECK_MS] while [runClock] runs, and turns the taps on products into cart changes through
  * [OrderStore][dev.nuagemagique.pilipos.ui.state.OrderStore]: a plain product is added, a free-price one asks for
@@ -308,7 +308,7 @@ internal class MenuViewModel(
         }
         viewModelScope.launch {
             entry.events().events.collect { event ->
-                if (event is PosEvent.CatalogUpdated || event is PosEvent.Resync) reload.update { it + 1 }
+                if (event is PosEvent.Resync) reload.update { it + 1 }
                 if (event is PosEvent.ScaleProgress) weighing.progress(event.progress.stage)
             }
         }

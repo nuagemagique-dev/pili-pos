@@ -18,7 +18,7 @@ import { formatTime, parseTimestamp } from '../utils/datetime'
 import { useBilingualName } from '../utils/names'
 import AppHeader from '../components/AppHeader.vue'
 import WebshopRejectDialog from '../components/WebshopRejectDialog.vue'
-import { cashierNoteNeeded } from '../utils/webshopRights'
+import { cashierNoteNeeded, type RejectReason } from '../utils/webshopRights'
 import {
   isLateOrder,
   waitingMinutes as minutesWaited,

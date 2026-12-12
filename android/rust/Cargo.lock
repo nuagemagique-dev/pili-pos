@@ -2559,23 +2559,13 @@ dependencies = [
 name = "pos-hubrise"
 version = "1.0.0"
 dependencies = [
- "anyhow",
- "base64 0.23.1",
- "bytes",
- "chrono",
- "pos-catalog",
  "pos-core",
  "pos-db",
  "pos-hubrise-types",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "url",
 ]
 
 [[package]]
@@ -2586,7 +2576,10 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "chrono",
+ "pos-catalog",
+ "pos-core",
  "pos-hubrise-types",
+ "rusqlite",
  "serde",
  "serde_json",
  "tokio",

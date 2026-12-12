@@ -3,7 +3,7 @@
 
 **Plateforme :** Android 13 (API 33), terminal Sunmi D3 Pro (variante avec services Google)
 **Date :** À effectuer (EV-18 : date de dépôt)
-**Code :** `crates/pos-engine/src/commands/webshop.rs`, `crates/pos-engine/src/commands/integrations.rs`, `crates/pos-hubrise/src/webshop.rs`
+**Code :** `crates/pos-engine/src/commands/webshop.rs`, `crates/pos-engine/src/commands/integrations.rs`, `crates/pos-hubrise/src/webshop.rs`, `crates/pos-pili-api/`
 **Références SPF :** FAQ producteurs Q203, Q204 a/b, Q206, Q209, Q211, Q212, Q213, Q301
 
 ---
@@ -12,9 +12,14 @@
 
 Les commandes passées hors de la caisse (plateformes de livraison telles
 que Deliveroo ou Uber Eats, webshop propre de l'établissement) arrivent
-dans pili-pos-android par HubRise, un service tiers de concentration de
-commandes. Le code est celui du moteur fiscal ; l'application Android
-ajoute l'étape de connexion (§11) et l'écran des commandes (§12). Chaque commande en ligne se termine par un événement N
+dans pili-pos-android par pili-api, le serveur de l'éditeur. La caisse
+ne parle jamais aux plateformes ni à HubRise (service tiers de
+concentration de commandes) : pili-api le fait. La caisse tire les
+commandes de pili-api, renvoie leurs statuts et, sur demande d'un
+Gérant, lui envoie sa carte. Le contrat est
+`docs/internal/design/EXTERNAL_ORDERS_API.md`. Le code est celui du
+moteur fiscal ; l'application Android ajoute le panneau de réglage
+(§11) et l'écran des commandes (§12). Chaque commande en ligne se termine par un événement N
 signé par le FDM (FAQ Q203 a), créé sur ce terminal, au nom de
 l'employé qui l'accepte.
 
@@ -27,19 +32,19 @@ build.
 
 | Élément | Comportement |
 |---|---|
-| Valeur de départ | Clé `hubrise_enabled` du `pos.json` du lot de configuration signé, `false` par défaut. |
+| Valeur de départ | Clé `online_orders_enabled` (ancien nom `hubrise_enabled`) du `pos.json` du lot de configuration signé, `false` par défaut. |
 | Changement | Un Gérant (rôle `admin`), connecté avec son PIN, dans Réglages > Intégrations. Un Serveur ou un Apprenti ne peut pas. |
 | Priorité | Le dernier changement l'emporte. Une nouvelle valeur de `pos.json`, lue au démarrage du moteur (donc après l'import d'un nouveau lot), compte comme un changement. |
 | Journal | Chaque changement est inscrit dans `integration_switch_log` (date, valeur, source `config` ou `admin`, INSZ du Gérant). Table en ajout seul : des déclencheurs SQLite refusent toute modification ou suppression. Le journal est affiché dans Réglages. |
-| Client HubRise | Section `hubrise` de `pos.json` : identifiant du client OAuth et fichier de son secret, qui voyage dans le lot signé (`MANUEL_INSTALLATION_FR.md` §4.2). Sans elle, la connexion à HubRise est refusée. |
+| Liaison pili-api | Section `pili_api` de `pos.json` : adresse du serveur (`url`, HTTPS) et fichier du jeton de l'installation (`token_file`), qui voyage dans le lot signé (`MANUEL_INSTALLATION_FR.md` §4.2). Le jeton n'est jamais dans la base, un journal ou `pos.json`. Sans cette section, aucune commande n'arrive. |
 | Coupure refusée | Tant qu'une commande en ligne n'est pas soldée (en attente, en signature, enregistrée P, remboursement ou clôture à faire), la coupure est refusée avec le nombre de commandes concernées. |
 
 Intégration coupée :
 
-- aucun appel vers HubRise (ni réception, ni envoi de statut) ;
-- aucune nouvelle commande en ligne acceptée, refusée ou synchronisée ;
-- les ventes de la caisse ne sont pas transmises à HubRise ;
-- l'écran des commandes en ligne et les réglages HubRise sont masqués
+- aucun appel vers pili-api (ni réception, ni envoi de statut, ni envoi de la carte) ;
+- aucune nouvelle commande en ligne acceptée, refusée ou relue ;
+- les ventes de la caisse ne sont jamais transmises, intégration activée ou non ;
+- l'écran des commandes en ligne et les réglages des commandes en ligne sont masqués
   dès qu'il ne reste aucune commande en ligne à solder.
 
 Une commande déjà signée reste toujours soldable, intégration coupée :
@@ -53,11 +58,12 @@ Code : `crates/pos-engine/src/commands/integrations.rs` (`require_hubrise`,
 
 ## 3. Réception et contrôle
 
-1. HubRise transmet la commande ; pili-pos l'enregistre comme commande
+1. La caisse tire la commande de pili-api (toutes les 30 secondes, ou
+   sur « Actualiser les commandes ») ; elle l'enregistre comme commande
    en attente (table `webshop_orders`, état `pending`) et répond
    `received`. Rien n'est signé à ce stade.
 2. Chaque article, option et frais est rapproché du menu de la caisse
-   (le menu de la caisse est le reflet du catalogue HubRise, §8). Le
+   (le menu est celui de la caisse, §8). Le
    taux de TVA vient du menu de la caisse (sur place, ou à emporter
    pour la livraison et l'enlèvement) et doit correspondre à celui de
    la commande. La somme des lignes doit égaler le total de la
@@ -69,8 +75,9 @@ Code : `crates/pos-engine/src/commands/integrations.rs` (`require_hubrise`,
      livraison ou à l'enlèvement.
 4. Tout écart (article inconnu, TVA différente, total incohérent,
    paiement ambigu, canal inconnu) place la commande « à vérifier » :
-   elle ne peut pas être acceptée, seulement refusée ou
-   resynchronisée.
+   elle ne peut pas être acceptée, seulement refusée. Elle est
+   rapprochée à nouveau après chaque modification de la carte et à
+   chaque « Actualiser les commandes ».
 
 Les commandes en ligne n'apparaissent jamais dans les tables ni dans
 les ventes à emporter de la caisse, et la caisse ne peut ni les
@@ -82,20 +89,19 @@ APP ou ONLINE.
 Intégration activée, le POS traite des données de clients (voir
 `SECURITE_BD_FR.md` §6) :
 
-- chaque commande reçue est conservée telle que HubRise l'envoie
-  (`orders.raw_hubrise_json`, `hubrise_events.payload_json`), avec le nom,
+- chaque commande reçue est conservée telle que pili-api l'envoie
+  (`orders.raw_hubrise_json`, au format des commandes HubRise), avec le nom,
   le téléphone et l'adresse du client ; aucune purge automatique ;
 - le ticket client non fiscal (`pos_print::customer_slip`) imprime le
   nom, le téléphone et l'adresse ; le ticket cuisine
   (`pos_print::kitchen_ticket`) imprime les lignes et les notes ;
-- les ventes de la caisse sont mises en file dans `hubrise_outbox` et
-  envoyées à HubRise (lignes, totaux, paiements, sans données de
-  client). Une vente qui vend un bon cadeau n'est pas renvoyée (aucune
-  ligne de bon n'est envoyée) et un paiement par bon y est nommé « Other »
-  (*BONS_CADEAUX_FR.md*) ;
-- le jeton d'accès HubRise (`hubrise_connection.access_token`) est
-  stocké en clair dans `pos.db`, donc présent dans les sauvegardes et dans
-  l'export du Gérant pour le SPF (`SECURITE_BD_FR.md` §8). Sur Android, la
+- les ventes de la caisse ne sont jamais envoyées : seuls partent vers
+  pili-api les statuts des commandes en ligne, les produits épuisés et,
+  sur demande d'un Gérant, la carte (sans données de client) ;
+- le jeton de l'installation est dans un fichier à part (section
+  `pili_api` de `pos.json`), jamais dans `pos.db` : ni les sauvegardes ni
+  l'export du Gérant pour le SPF ne le contiennent. Les anciennes données
+  de connexion HubRise sont effacées par la migration 94. Sur Android, la
   base est dans le stockage privé de l'application : aucun autre programme
   ni compte du terminal ne la lit. L'export nocturne n'envoie que la
   sauvegarde chiffrée et une copie statistique sans donnée de client
@@ -116,7 +122,7 @@ Chaque commande porte un `costCenter` :
 - `type` : `PLATFORM` pour une plateforme, `WEBSHOP` pour le webshop
   propre ;
 - `id` : le canal (par exemple `DELIVEROO`) ;
-- `reference` : l'identifiant HubRise de la commande, unique et
+- `reference` : l'identifiant externe de la commande (donné par pili-api), unique et
   identique pour le P et le N d'une même commande (FAQ Q211, Q212).
 
 Le `userId` est l'INSZ de l'employé qui accepte (rôle Serveur ou
@@ -165,7 +171,7 @@ derniers jours.
 ## 7. Pannes
 
 - **FDM injoignable ou refus du FDM** à l'acceptation : rien n'est
-  signé, la commande revient en attente, HubRise n'est pas informé, et
+  signé, la commande revient en attente, pili-api n'est pas informé, et
   le même message d'erreur qu'à la caisse est affiché. L'acceptation
   peut être relancée.
 - **Double appui ou événement reçu deux fois** : la commande est
@@ -175,19 +181,21 @@ derniers jours.
   restée en `signing` est marquée signée si l'archive fiscale contient
   son événement, sinon elle revient en attente. Un remboursement ou une
   clôture interrompus sont terminés ou proposés à nouveau.
-- **HubRise injoignable après la signature** : la vente reste signée ;
-  le statut à envoyer attend dans une file locale et part au retour de
-  HubRise.
+- **pili-api injoignable** : la caisse continue de vendre (elle marche
+  entièrement hors ligne) ; après une signature, la vente reste signée,
+  le statut à envoyer attend dans une file locale (`hubrise_outbox`) et
+  part au retour de pili-api.
 
 ## 8. Menu de la caisse
 
-Quand HubRise est connecté, le menu de la caisse est le reflet du
-catalogue HubRise : chaque article garde son identifiant (le
-`productId` envoyé au FDM) d'une synchronisation à l'autre, un article
-retiré est désactivé et jamais supprimé, et un catalogue invalide
-(taux de TVA hors A/B/C/D, référence manquante, prix invalide) est
-refusé en entier, le menu précédent restant en place. La modification
-du menu sur la caisse est bloquée pendant la connexion.
+La carte est celle de la caisse : elle se modifie sur la caisse, même
+hors ligne (*EDITEUR_CARTE_FR.md*), et rien venant de l'extérieur ne
+l'écrase. Un Gérant l'envoie à pili-api par le bouton « Exporter le
+catalogue » (`export_catalog`, `PUT /catalog`), jamais automatiquement ;
+chaque article garde son identifiant externe, et un article créé sur la
+caisse reçoit une clé stable (`pos-i<id>`) à son premier envoi. Le
+résultat (version, points refusés par le serveur) est affiché dans le
+panneau. Une commande en ligne se rapproche de cette carte (§3).
 
 Les taux de TVA : 21 % donne A, 12 % donne B, 6 % donne C, 0 % donne
 D. Le taux sur place fixe la TVA d'une consommation sur place, le taux
@@ -201,8 +209,8 @@ Migrations 20 à 25 (`crates/pos-db/src/schema_hubrise.rs`,
 
 | Version | Contenu |
 |---|---|
-| 20 | File d'envoi vers HubRise (ordre par commande, nouvelles tentatives), état de la connexion |
-| 21 | Menu reflet d'un catalogue externe (articles actifs, catégories masquées, état de synchronisation) |
+| 20 | File d'envoi des statuts (ordre par commande, nouvelles tentatives) ; l'ancien état de connexion HubRise, vidé par la migration 94 |
+| 21 | Identifiants externes des articles (gardés pour l'export de la carte) ; l'état de synchronisation n'est plus utilisé depuis la migration 94 |
 | 22 | `webshop_orders`, `hubrise_channels`, `hubrise_cash_payment_refs` |
 | 23 | `order_price_changes` (ajout seul) |
 | 24 | Frais des plateformes exclus par défaut |
@@ -210,7 +218,7 @@ Migrations 20 à 25 (`crates/pos-db/src/schema_hubrise.rs`,
 
 ## 10. Preuves
 
-Tests d'intégration, exécutés contre un FDM simulé et un HubRise
+Tests d'intégration, exécutés contre un FDM simulé et un pili-api
 simulé dans le processus (`cargo test -p pos-engine --no-default-features --features cert`) :
 
 | Fichier | Couvre |
@@ -220,32 +228,23 @@ simulé dans le processus (`cargo test -p pos-engine --no-default-features --fea
 | `crates/pos-engine/tests/hubrise_cancellations.rs` | Annulation avant acceptation, remboursement par un Gérant avec `fdmRef`, clôture d'un P par corrections et N à 0,00 EUR, annulation trouvée au démarrage |
 | `crates/pos-engine/tests/hubrise_discounts.rs` | Remises en `priceChanges` sur le N, le P et le remboursement |
 | `crates/pos-engine/tests/hubrise_switch.rs` | Intégration coupée : aucun appel, aucune acceptation ; une commande signée reste soldable ; changements par un Gérant seulement, journalisés ; coupure refusée tant qu'une commande n'est pas soldée |
-| `crates/pos-engine/tests/hubrise_catalog.rs` | Menu reflet du catalogue, identifiants stables, catalogue invalide refusé |
+| `crates/pos-engine/tests/pili_api_catalog_export.rs` | Export manuel de la carte : réservé au Gérant, clés stables, points refusés affichés |
+| `crates/pos-engine/tests/pili_api_transport.rs` | Réception et statuts par pili-api : jeton refusé, serveur injoignable, refus définitifs mis de côté |
 
-Les mêmes parcours (catalogue, commande payée annulée puis remboursée,
-commande à payer encaissée à la remise) ont été rejoués contre l'API
-HubRise réelle, sur un établissement de test, avec le moteur ; les réponses
-enregistrées servent à vérifier que le HubRise simulé a la même forme
-(`crates/pos-hubrise-mock/tests/hubrise_shape.rs`). Aucun appel réel à
-HubRise n'est fait depuis l'application Android pour ce dossier. Les tests
+Aucun appel réel n'est fait depuis l'application Android pour ce
+dossier. Les tests
 de l'écran sont dans `android/app/src/test/kotlin/dev/nuagemagique/pilipos/feature/`
 (`settings`, `webshop`). Captures des deux écrans sur le D3 Pro émulé : A52 et A112 à A114 de *CAPTURES_ECRAN_FR.pdf*.
 
-## 11. Connexion à HubRise sur Android
+## 11. Panneau des commandes en ligne sur Android
 
 Écran Réglages (`docs/android/parity/settings.md`), panneau « Intégrations »
-puis section HubRise. Le terminal n'a pas de navigateur et n'ouvre aucun lien :
-
-1. L'intégration étant activée par un Gérant (§2), l'utilisateur touche « Se connecter à HubRise ».
-2. Le moteur construit le lien d'autorisation (`hubrise_start_oauth_flow`) et
-   l'application le dessine en code QR (`qrMatrix`, `FFI.md` §9).
-3. Il scanne le code avec un téléphone, se connecte à HubRise et choisit
-   l'établissement ; HubRise affiche un code d'autorisation.
-4. Il tape ce code dans le champ « Code d'autorisation » ; un code vide est
-   refusé. Le moteur l'échange contre le jeton (`hubrise_complete_oauth`, HTTPS
-   avec les racines embarquées de l'APK : `EXPORT_NOCTURNE_FR.md` §7).
-5. À la première connexion, un Gérant choisit les produits qui gardent leur
-   identifiant, puis les canaux (§5, §8). Se déconnecter demande une confirmation.
+puis section « Commandes en ligne ». Il n'y a aucune connexion à faire sur le
+terminal : la liaison est réglée par l'installateur (§2). Le panneau montre
+l'état de la liaison (non configurée, OK, problème), la dernière réception,
+les problèmes (jeton refusé, réception en échec, envois mis de côté,
+commandes illisibles) et le bouton « Actualiser les commandes ». Un Gérant y
+voit en plus l'export de la carte (§8) et les canaux (§5).
 
 ## 12. Écran des commandes en ligne sur Android
 

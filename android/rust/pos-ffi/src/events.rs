@@ -34,12 +34,6 @@ pub enum PosEvent {
     WebshopOrderReceived { event: CallbackEvent },
     /// Topic `webshop-order-updated`: an online order changed.
     WebshopOrderUpdated { event: CallbackEvent },
-    /// Topic `catalog-updated`: the menu was updated from the `HubRise` catalog.
-    CatalogUpdated { event: CallbackEvent },
-    /// Topic `catalog-rejected`: the catalog has issues, the menu stayed as it was.
-    CatalogRejected { event: CallbackEvent },
-    /// Topic `catalog-awaiting-adoption`: first sync over a hand-entered menu, a manager decides.
-    CatalogAwaitingAdoption { event: CallbackEvent },
     /// The receiver lagged and `missed` events were dropped, or an event payload could not be
     /// converted: the UI must re-fetch its state.
     Resync { missed: i64 },
@@ -58,9 +52,6 @@ impl PosEvent {
             PosEvent::ScaleProgress { .. } => "scale-progress",
             PosEvent::WebshopOrderReceived { .. } => "webshop-order-received",
             PosEvent::WebshopOrderUpdated { .. } => "webshop-order-updated",
-            PosEvent::CatalogUpdated { .. } => "catalog-updated",
-            PosEvent::CatalogRejected { .. } => "catalog-rejected",
-            PosEvent::CatalogAwaitingAdoption { .. } => "catalog-awaiting-adoption",
             PosEvent::Resync { .. } => "resync",
         }
     }
@@ -91,15 +82,6 @@ fn convert_event(event: EngineEvent) -> Result<PosEvent, PosError> {
             event: CallbackEvent::from_engine(&e)?,
         },
         EngineEvent::WebshopOrderUpdated(e) => PosEvent::WebshopOrderUpdated {
-            event: CallbackEvent::from_engine(&e)?,
-        },
-        EngineEvent::CatalogUpdated(e) => PosEvent::CatalogUpdated {
-            event: CallbackEvent::from_engine(&e)?,
-        },
-        EngineEvent::CatalogRejected(e) => PosEvent::CatalogRejected {
-            event: CallbackEvent::from_engine(&e)?,
-        },
-        EngineEvent::CatalogAwaitingAdoption(e) => PosEvent::CatalogAwaitingAdoption {
             event: CallbackEvent::from_engine(&e)?,
         },
     })

@@ -77,7 +77,7 @@ Run A (P5) and the P5b ui-common pieces (FDM, scaffold, delivery, webshop orders
 | components/ConfigProblemsBanner.vue | ui/components/ConfigProblemsBanner.kt | - |
 | components/AppHeader.vue, PiliLogo.vue, OnlineOrdersNavButton.vue | ui/scaffold/AppHeader.kt (AppHeader, PiliLogo), PosScaffold.kt, HeaderViewModel.kt | `set_pin` |
 | views/TablesView.vue, views/ReportsView.vue (card charged badge, Z warning) | feature/tables/TablesScreen.kt, feature/reports/ReportsDayTab.kt | `list_unsettled_card_payments` |
-| components/StatusLights.vue | ui/scaffold/StatusLights.kt | `check_printer` `check_kitchen_printer` `check_payment_terminal` `hubrise_status` |
+| components/StatusLights.vue | ui/scaffold/StatusLights.kt | `check_printer` `check_kitchen_printer` `check_payment_terminal` `online_orders_status` |
 | stores/delivery.ts | ui/state/DeliveryStore.kt | `check_mail_status` `print_missing_original` |
 | components/TicketMediumPicker.vue | ui/components/TicketMediumPicker.kt | - |
 | components/EmailKeypad.vue | ui/components/EmailKeypad.kt | - |

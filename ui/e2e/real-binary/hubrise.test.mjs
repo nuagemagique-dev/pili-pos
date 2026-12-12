@@ -30,10 +30,14 @@ const HUBRISE = process.env.HUBRISE_MOCK_URL
 const PRINTER = process.env.PRINTER_JOBS_URL
 const DB = process.env.PILI_POS_DB
 const ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
-const skip =
-  !DRIVER || !BINARY || !HUBRISE || !PRINTER || !DB
-    ? 'needs the HubRise mocks (scripts/e2e_hubrise.sh)'
-    : false
+// Out of service: the POS no longer talks to HubRise (orders come from
+// pili-api, the menu stays the POS's own), so the OAuth, take-over and
+// catalog steps below are gone from the product. The order steps are
+// to be rewritten against a pili-api mock server; until then the whole
+// file is skipped. The same flows are covered in process by
+// crates/pos-engine/tests/hubrise_*.rs and pili_api_*.rs.
+const skip = 'waits for a pili-api mock server (the POS no longer talks to HubRise)'
+void [DRIVER, BINARY, HUBRISE, PRINTER, DB]
 
 /** The seeded manager (ui/e2e/fixtures/seed_hubrise.sql). */
 const MANAGER = { name: 'Gerant E2E', insz: '94060242576', pin: '1234' }

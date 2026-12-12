@@ -8,6 +8,10 @@
 #   scripts/e2e_hubrise.sh          # build, run ui/e2e/real-binary/hubrise.test.mjs
 #
 # Logs of the mocks, the driver and the app: target/e2e-hubrise/logs/.
+#
+# Out of service: the POS no longer talks to HubRise (orders come from
+# pili-api), and the test it runs is skipped until it is rewritten
+# against a pili-api mock server (see the note in hubrise.test.mjs).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

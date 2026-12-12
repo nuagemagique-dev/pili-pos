@@ -4,7 +4,7 @@ Status: written at the end of phase P1a (engine extraction), final pass at the e
 
 ## 1. What the engine is
 
-`crates/pos-engine` holds everything the till does that is not a window: opening the database, signing events with the FDM, tickets, reports, HubRise, settings. It has no Tauri dependency and no platform conditional compilation: platform differences are `EngineConfig` inputs. The Linux shell `src-tauri` wraps each command as a `#[tauri::command]` (one call each, `src-tauri/src/ipc`); the Android shell (`android/rust/pos-ffi`, phase P2) calls the same functions.
+`crates/pos-engine` holds everything the till does that is not a window: opening the database, signing events with the FDM, tickets, reports, online orders (through pili-api), settings. It has no Tauri dependency and no platform conditional compilation: platform differences are `EngineConfig` inputs. The Linux shell `src-tauri` wraps each command as a `#[tauri::command]` (one call each, `src-tauri/src/ipc`); the Android shell (`android/rust/pos-ffi`, phase P2) calls the same functions.
 
 The Android facade is described in `docs/android/FFI.md` (implemented in P2).
 
@@ -53,7 +53,7 @@ Cargo features: `hubrise` (default) and `cert` (= `hubrise`). Every shipped buil
    1. checks `http_tls` and validates `device_id_override`;
    2. creates the data directory and takes an exclusive lock on `<data_dir>/engine.lock` (`File::try_lock`; an empty file, no data). A second engine on the same data directory fails with `engine already open: <path>`: two engines would sign with the same counters;
    3. opens `pos.db`, runs the migrations, repairs what a crash left (orphaned checkouts, online orders left in signing);
-   4. loads the configuration (`ConfigSource::load`), applies the device id override, logs FDM setting problems, builds the mail client, the HubRise switch and the shared HTTP client from `http_tls`.
+   4. loads the configuration (`ConfigSource::load`), applies the device id override, logs FDM setting problems, builds the mail client, the online orders switch and the shared HTTP client from `http_tls`.
    Any error is fatal: a fiscal terminal never boots with a partial or wrong identity.
 2. `engine.start_background(&tokio::runtime::Handle)`: spawns on the given runtime, once the shell has a runtime and (on Linux) its event handle:
    - automatic Z of a business day left open (at start, then every `timers.auto_z`);
@@ -61,15 +61,15 @@ Cargo features: `hubrise` (default) and `cert` (= `hubrise`). Every shipped buil
    - presence worker: signs the clock-ins that logins queue (`SessionRules` presence queue), one after another in arrival order; an employee already on shift is skipped, a failure raises `presence-failed`. The queue's receiver is taken once, so a second `start_background` spawns no second worker;
    - idle lock (PD35, `background::run_idle_lock`): waits until the last activity plus `timers.idle_lock`, re-arming at every `user_activity` and every login; when the time has really run out and a session is open it runs the lock path (`session::lock`, reason `idle`: the active order is registered, the session closes, `session-locked` is emitted). `idle_warning_lead` (30 s, at most half the delay) before the deadline it emits `idle-lock-warning` with the time left, and emits it again with no time left when a touch or the end of the session cancels it (UX audit L4); Without a session, and after a lock, it waits for the next touch instead of polling; a failed registration never prevents the lock;
    - FDM status monitor (PD36, `background::run_fdm_monitor`): polls the FDM Status only while a session is open (`access::open_session` and `close_session` notify `SessionRules::session_changed`). Without a session it waits and sends nothing. A session that opens is checked at once (the backoff starts again); then it waits `poll_delay(timers.fdm_poll, failures)` (`fdm_poll` while the FDM answers, `fdm_poll * 2^n` up to `fdm_poll * 10` after `n` consecutive unanswered checks) before each check, or until an explicit `fdm_check_now` or a session change makes it recompute from now. When the session closes it stops, and the stored health loses its `nextCheckAt`. Every check goes through `checkout::do_check_fdm_status` (its 20 s cache is kept), is classified (below), stored, and emitted as `fdm-status`;
-   - HubRise poller and HubRise outbox (`hubrise` feature; idle while the installation switch is off).
+   - pili-api poller and outbox (`hubrise` feature; idle while the installation switch is off or without a `pili_api` section).
 Background loops at a glance (all stop at `shutdown()`):
 
 | Loop | Trigger | What it does | Raises |
 |---|---|---|---|
 | automatic Z | start, then every `auto_z` | closes a business day left open | none |
 | mail outbox | every `mail_outbox` | retries queued digital ticket mails, clears addresses after 72 h | none |
-| HubRise poller | HubRise poll interval (`hubrise` feature) | pulls webshop orders and catalog changes | `webshop-order-*`, `catalog-*` |
-| HubRise outbox | HubRise outbox interval (`hubrise` feature) | sends queued status updates | none |
+| pili-api poller | every 30 s (`hubrise` feature) | pulls the online orders from pili-api (`pos-pili-api`) | `webshop-order-*` |
+| pili-api outbox | every 30 s, or woken by a status change (`hubrise` feature) | sends the queued status changes and sold-out products to pili-api | none |
 | presence worker | a login queues a clock-in | signs the S clock-in unless the employee is on shift | `presence-failed` |
 | idle lock | `idle_lock` after the last activity | locks an unattended session (reason `idle`) | `session-locked` |
 | FDM monitor | session opens, then `poll_delay(fdm_poll, failures)` | checks and classifies the FDM status while a session is open | `fdm-status` |
@@ -94,9 +94,6 @@ The engine tells its shell about things that happen outside a command call throu
 | `presence-failed` | `PresenceFailed` | `commands::social::PresenceFailed` (`insz`, `clockIn`, `error`) | the presence worker, when the clock-in queued by a login was not registered (FDM error or refusal); the login itself is unaffected | always |
 | `webshop-order-received` | `WebshopOrderReceived` | `pos_hubrise_types::CallbackEvent` | HubRise poller, order created | `hubrise` |
 | `webshop-order-updated` | `WebshopOrderUpdated` | `CallbackEvent` | HubRise poller, order changed | `hubrise` |
-| `catalog-updated` | `CatalogUpdated` | `CallbackEvent` | menu updated from the HubRise catalog | `hubrise` |
-| `catalog-rejected` | `CatalogRejected` | `CallbackEvent` | catalog has issues, menu unchanged | `hubrise` |
-| `catalog-awaiting-adoption` | `CatalogAwaitingAdoption` | `CallbackEvent` | first sync over a hand-entered menu, waits for a manager | `hubrise` |
 
 `events::event_for_outcome` maps a poller `DispatchOutcome` to an event (`Ignored` raises none).
 
@@ -123,14 +120,13 @@ The engine reads the process environment in two places only (`docs/android/DECIS
 
 | Where | Variable | Effect | On Android |
 |---|---|---|---|
-| `commands/hubrise.rs::oauth_config` | `HUBRISE_OAUTH_BASE_URL`, `HUBRISE_BASE_URL`, `HUBRISE_POS_CLIENT_ID`, `HUBRISE_POS_CLIENT_SECRET`, `HUBRISE_POS_REDIRECT_URI`, `HUBRISE_POS_SCOPE` | development fallback, used only in debug builds (`cfg!(debug_assertions)`) when the `hubrise` section of `pos.json` is absent; a release build without that section answers `hubrise_not_configured` | reached only by a debug build without the `hubrise` section |
 | `commands/support.rs::support_home` | `RUNTIME_DIRECTORY`, else `std::env::temp_dir()` | `HOME` given to the support program (the only production `temp_dir()` use) | reached only with a support program, which Android never passes (`support_program: None`) |
 
 The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy` in debug builds only, the log filter) are in `src-tauri`, not in the engine.
 
 ## 6. Command map
 
-164 wrappers, every one in every build (the `peppol` feature is gone, V11-D1; one `generate_handler!` list, INT-D2). Generated by `python3 scripts/android/check_ipc_wrappers.py --map` (command name as the UI invokes it, module and function in `pos_engine::commands`, async or sync). `python3 scripts/android/check_ipc_wrappers.py` (no option) fails when a wrapper is not a single engine call or when a command is missing from or extra in a `generate_handler!` list of `src-tauri/src/main.rs`.
+159 wrappers, every one in every build (the `peppol` feature is gone, V11-D1; one `generate_handler!` list, INT-D2). Generated by `python3 scripts/android/check_ipc_wrappers.py --map` (command name as the UI invokes it, module and function in `pos_engine::commands`, async or sync). `python3 scripts/android/check_ipc_wrappers.py` (no option) fails when a wrapper is not a single engine call or when a command is missing from or extra in a `generate_handler!` list of `src-tauri/src/main.rs`.
 
 | Command | Module | Engine function | Call |
 |---|---|---|---|
@@ -159,6 +155,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `eft_check` | `eft` | `commands::eft::do_eft_check` | async |
 | `eft_pay` | `eft` | `commands::eft::do_eft_pay` | async |
 | `end_shift` | `social` | `commands::social::do_end_shift` | async |
+| `export_catalog` | `hubrise` | `commands::hubrise::do_export_catalog` | async |
 | `export_run_now` | `export` | `commands::export::do_export_run_now` | async |
 | `export_status` | `export` | `commands::export::do_export_status` | async |
 | `fdm_check_now` | `fdm_monitor` | `commands::fdm_monitor::do_fdm_check_now` | async |
@@ -186,19 +183,11 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `get_table_plan` | `table_plan` | `commands::table_plan::do_get_table_plan` | sync |
 | `get_takeaway_numbering` | `takeaway` | `commands::takeaway::do_get_takeaway_numbering` | sync |
 | `get_takeaway_tag` | `takeaway` | `commands::takeaway::do_get_takeaway_tag` | sync |
-| `hubrise_adopt_catalog` | `hubrise` | `commands::hubrise::do_adopt_catalog` | sync |
-| `hubrise_adoption_preview` | `hubrise` | `commands::hubrise::do_adoption_preview` | sync |
-| `hubrise_complete_oauth` | `hubrise` | `commands::hubrise::do_hubrise_complete_oauth` | async |
-| `hubrise_disconnect` | `hubrise` | `commands::hubrise::do_hubrise_disconnect` | sync |
-| `hubrise_get_connection_status` | `hubrise` | `commands::hubrise::do_hubrise_get_connection_status` | sync |
 | `hubrise_list_channels` | `hubrise` | `commands::hubrise::do_list_channels` | sync |
 | `hubrise_list_webshop_orders` | `hubrise` | `commands::hubrise::do_list_webshop_orders` | sync |
 | `hubrise_patch_order_status` | `hubrise` | `commands::hubrise::do_patch_order_status` | async |
 | `hubrise_set_channel` | `hubrise` | `commands::hubrise::do_set_channel` | sync |
 | `hubrise_set_confirmed_time` | `hubrise` | `commands::hubrise::do_set_confirmed_time` | async |
-| `hubrise_start_oauth_flow` | `hubrise` | `commands::hubrise::do_hubrise_start_oauth_flow` | sync |
-| `hubrise_status` | `hubrise` | `commands::hubrise::do_hubrise_status` | sync |
-| `hubrise_sync_catalog` | `hubrise` | `commands::hubrise::do_sync_catalog` | async |
 | `invoice_preview` | `invoice` | `commands::invoice::do_invoice_preview` | sync |
 | `leave_order` | `session` | `commands::session::do_leave_order` | async |
 | `link_badge` | `badges` | `commands::badges::do_link_badge` | sync |
@@ -241,6 +230,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `menu_save_product` | `menu_admin` | `commands::menu_admin::do_menu_save_product` | sync |
 | `money_in_out` | `financial` | `commands::financial::do_money_in_out` | async |
 | `needs_z_report` | `report` | `commands::report::do_needs_z_report` | sync |
+| `online_orders_status` | `hubrise` | `commands::hubrise::do_online_orders_status` | sync |
 | `open_drawer_fiscal` | `financial` | `commands::financial::do_open_drawer_fiscal` | async |
 | `print_allergen_sheet` | `allergens` | `commands::allergens::do_print_allergen_sheet` | async |
 | `print_gift_voucher` | `gift_vouchers` | `commands::gift_vouchers::do_print_gift_voucher` | async |
@@ -248,6 +238,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `print_sales_report` | `sales_report` | `commands::sales_report::do_print_sales_report` | async |
 | `print_webshop_customer` | `print` | `commands::print::do_print_webshop_customer` | async |
 | `print_webshop_kitchen` | `print` | `commands::print::do_print_webshop_kitchen` | async |
+| `pull_online_orders` | `hubrise` | `commands::hubrise::do_pull_online_orders` | async |
 | `refund_checkout` | `refund` | `commands::refund::do_refund_checkout_with` | async |
 | `remote_support_running` | `support` | `commands::support::do_remote_support_running` | sync |
 | `remote_support_status` | `support` | `commands::support::do_remote_support_status` | sync |
@@ -314,12 +305,12 @@ Before P1b the Vue UI held fiscal rules that a second shell (Android) would have
 
 | Vue rule (file before P1b) | Engine function or event | Vue call site now |
 |---|---|---|
-| P on leaving an order: the router guard and `registerPending` in `stores/order.ts` registered what was ordered before leaving the order or checkout screens (POS description v2.2 §1.3) | `commands::session::do_leave_order` (command `leave_order`; takeaway and non-open orders answer `NothingToPrint`, otherwise `do_sign_table_order`; leaving for any reason but `send_to_kitchen` also voids an open order with no line, no fiscal event and no payment, and the engine does the same for every such order at start, so an empty table or takeaway never blocks the SPF export, an update or the HubRise take-over); `do_set_active_order` (`set_active_order`) tells the engine which order is on screen | `router/index.ts` guard calls `stores/order.ts::leave`, which calls `ipc.leaveOrder`; `startOrder` and `loadOrder` call `ipc.setActiveOrder` |
+| P on leaving an order: the router guard and `registerPending` in `stores/order.ts` registered what was ordered before leaving the order or checkout screens (POS description v2.2 §1.3) | `commands::session::do_leave_order` (command `leave_order`; takeaway and non-open orders answer `NothingToPrint`, otherwise `do_sign_table_order`; leaving for any reason but `send_to_kitchen` also voids an open order with no line, no fiscal event and no payment, and the engine does the same for every such order at start, so an empty table or takeaway never blocks the SPF export or an update); `do_set_active_order` (`set_active_order`) tells the engine which order is on screen | `router/index.ts` guard calls `stores/order.ts::leave`, which calls `ipc.leaveOrder`; `startOrder` and `loadOrder` call `ipc.setActiveOrder` |
 | Table transfer (event P `signCostCenterChange`, M122; new, no earlier Vue rule): the screens only offer the free tables of `list_tables`, the engine re-checks everything | `commands::table_transfer::do_transfer_table` (command `transfer_table`): refuses same table, busy or unknown target, non-table orders, empty or pending orders; registers unsent entries first, signs the move and changes `orders.table_number` in the archive transaction (a late FDM answer has the same effect; an empty order left on the target is voided); prints a transfer notice, never an amount | `CartSidebar.vue` button and `TablePickerDialog.vue`; `TablesView.vue` move mode; both call `ipc.transferTable` |
 | Payment correction (event F `signPaymentCorrection`, M132; new, no earlier Vue rule): the Tickets tab offers it to a manager on a sale row, the engine decides what can be corrected | `commands::payment_correction::do_list_sale_payments` (command `list_sale_payments`, Admin) lists the payment lines and says whether the sale is correctable and why not; `do_correct_payment` (command `correct_payment`) checks the manager PIN, then under the signing lock refuses: not a sale, training mismatch, closed booking period, unpaid, online, refunded, already corrected (one per sale), terminal card, same method, bad line, rounding; signs two MANUAL lines (the line removed, the same amount under the new method) with the `fdmRef` of the sale, no ticket and no drawer; `report_totals.rs` counts the lines as negative and positive corrections of the method, credited to the signing manager in the user report | `ReportsView.vue` button and `PaymentCorrectionDialog.vue` (PIN through `PinDialog.vue`); both call `ipc.listSalePayments` and `ipc.correctPayment` |
 | Cash movement with the drawer (UX audit R3; new, no earlier Vue rule): recording a cash in or out also opens the drawer in the same tap. POS v2.2 reserves `DRAWER_OPEN` for the opening of the drawer outside sales and the producers' FAQ Q405 needs no `signDrawerOpen` before a `signMoneyInOut`, so the movement F is itself the record: one signed event, one kick, no extra `DRAWER_OPEN` (it would inflate `drawersOpenCount` of the Z report) | `commands::financial::do_money_in_out(..., DrawerAfter)` (command `money_in_out`, parameter `open_drawer`, `false` for every other caller): after the movement is signed, `PendingContext::MoneyDrawer` makes the follow-up kick the drawer once; the count of the drawer (`Declaration`) never kicks it, a refused movement never kicks it (the retry signs it and kicks once); the flag is part of the `Op` identity only when set, so a movement without it keeps the subject it always had | `ReportsView.vue::handleCashInOut` passes `true`; the separate "Ouvrir le tiroir" button (`open_drawer_fiscal`) stays |
 | Ticket search by printed number (UX audit R2; new, no earlier Vue rule): a manager types the number of a ticket to copy or refund it, whatever its age, the tickets list keeps only the latest sales | `commands::refund::do_find_ticket_by_number` (command `find_ticket_by_number`, managers only, at most 10 matches because N, P and T each count their own numbers): returns `TicketLookup { matches }`, each match with the copy row, the refund row when something of it can still go back, and `refund_blocked` (the code `refund_sale` would give, checked in its order: unpaid sale, label other than N, training, nothing left to refund, gift voucher used; `refund_already_done` for a sale refunded in full) | `ReportsView.vue` (finder `ticket-find`, `utils/ticketLookup.ts`); "Plus ancien" loads 20 more rows by growing the limits of `list_copyable_tickets` and `list_refundable_events` |
-| Till discount (priceChange scope EVENT / LINE, spec v2.2; migration 30; new, no earlier Vue rule): a manager confirmed by PIN gives a percent, an amount or an offered line, with a reason | `commands::discount::do_apply_discount` (command `apply_discount`) and `do_remove_discount` (command `remove_discount`): validate, then under the signing lock (`Kind::Discount`, which only guards the command; the P itself is signed as `Kind::TableOrder`) spread the amount over the lines with `money::distribute`, write the change directly on a line with one unsent entry or a PRICE_CHANGE correction pair (`order_entries.till_op`), append a row to `till_discounts`; on a dine-in order already sent, a P ORDER is signed at once in the manager's name (FAQ Q303 d), a failure of that P comes back as `registrationError`; checkout, the pre-bill, the HubRise echo and the reports read the recorded changes | Vue and Compose screens (task T4); both call `apply_discount` and `remove_discount`. UX audit P8: `pin` is optional (`Option<String>`): with none, the PIN the same manager gave for an earlier discount of the same order less than two minutes ago stands in (`pin_grant::PinGrants` in `SessionRules`, cleared by every lock, logout, end of shift and login, an order switch and the sale), else `pin_required`; `DiscountResult.pinReused` / `pinGrantMs`; the audit row carries `pin_reused` (migration 93) |
+| Till discount (priceChange scope EVENT / LINE, spec v2.2; migration 30; new, no earlier Vue rule): a manager confirmed by PIN gives a percent, an amount or an offered line, with a reason | `commands::discount::do_apply_discount` (command `apply_discount`) and `do_remove_discount` (command `remove_discount`): validate, then under the signing lock (`Kind::Discount`, which only guards the command; the P itself is signed as `Kind::TableOrder`) spread the amount over the lines with `money::distribute`, write the change directly on a line with one unsent entry or a PRICE_CHANGE correction pair (`order_entries.till_op`), append a row to `till_discounts`; on a dine-in order already sent, a P ORDER is signed at once in the manager's name (FAQ Q303 d), a failure of that P comes back as `registrationError`; checkout, the pre-bill and the reports read the recorded changes | Vue and Compose screens (task T4); both call `apply_discount` and `remove_discount`. UX audit P8: `pin` is optional (`Option<String>`): with none, the PIN the same manager gave for an earlier discount of the same order less than two minutes ago stands in (`pin_grant::PinGrants` in `SessionRules`, cleared by every lock, logout, end of shift and login, an order switch and the sale), else `pin_required`; `DiscountResult.pinReused` / `pinGrantMs`; the audit row carries `pin_reused` (migration 93) |
 | Kitchen note on a cart line (local data, migration 31; new, no earlier Vue rule): any staff member writes at most 60 characters per line, the screens only collect the text | `commands::order::do_set_line_note` (command `set_line_note`, Staff): trims, an empty text clears, refuses `note_too_long` (over 60 characters) and `note_unprintable` (a control character or one `pos_print::escpos::is_cp858_printable` refuses), an order that is not open or an online one (`order_not_open`) and an order waiting for the FDM (`order_sign_pending`); stores `order_lines.kitchen_note`; when the line has sent quantity and the note differs from `kitchen_note_printed`, prints the note slip (`bar_slip::print_note_slip`, `pos_print::bar_ticket::format_note_slip`) and on `Printed` sets `kitchen_note_printed`. `bar_slip::print_bar_slip` prints the note under its item (entries map to lines through `order_entries.line_id`) and marks it printed. The note is in no FDM message, product name or ticket | `CartSidebar.vue` and `OrderLineItem.vue` (Note button), `NoteDialog.vue` over `TextKeypad.vue`; call `ipc.setLineNote` through `stores/order.ts::setLineNote` |
 | Lock with registration: `AppHeader.vue` registered the pending order, navigated to login, then logged out | `commands::session::do_lock_session` (`lock_session`): registers the active order while the session is open, closes it without a clock-out, emits `session-locked` | `AppHeader.vue::lock` calls `stores/auth.ts::lock`, which calls `ipc.lockSession` |
 | Clock-in at login: `clockInIfOffShift` in `stores/auth.ts` called `work_in` after `login` | `do_login` and `do_login_with_new_pin` queue the clock-in (`SessionRules`), the presence worker of `background.rs` runs `social::clock_in_if_off_shift` (`do_work_in` unless on shift); a failure raises `presence-failed` | none: `stores/auth.ts::listenPresenceFailed` only shows the toast |
@@ -331,4 +322,4 @@ Before P1b the Vue UI held fiscal rules that a second shell (Android) would have
 | Version on the login screen (AM Art. 47): not shown | `get_settings` carries `posSwVersion` (the `identity` string) | `views/LoginView.vue` shows `pos.settings.posSwVersion` |
 | DLE EOT status seam (PD37): not a Vue rule; a Linux behaviour kept as is so that Android can differ | `pos_print::PrinterStatus.status_known` (true only when both DLE EOT answers were read) and `EngineTimers.printer_status_read`, passed to every engine print path | none: the Linux UI does not read `status_known`; the Android UI will show the printer state as unknown when it is false |
 
-Deliberately not moved (PD39), they stay in the UI: the once-per-`bookingDate` display of FDM sign messages (`stores/fdm.ts::showSignMessages`; a display convenience, the POS description v2.2 asks for at least once), cash rounding and the VAT split (the P2.7 helpers `settle_preview`, `vat_split` and `cash_due_cents` come with the Android work), the remote support banner poll, and the printer and HubRise status lights.
+Deliberately not moved (PD39), they stay in the UI: the once-per-`bookingDate` display of FDM sign messages (`stores/fdm.ts::showSignMessages`; a display convenience, the POS description v2.2 asks for at least once), cash rounding and the VAT split (the P2.7 helpers `settle_preview`, `vat_split` and `cash_due_cents` come with the Android work), the remote support banner poll, and the printer and online orders status lights.

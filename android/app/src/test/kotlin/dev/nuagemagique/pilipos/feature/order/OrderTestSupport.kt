@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.setMain
-import uniffi.pos_ffi.CallbackEvent
 import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.CartPriceChange
 import uniffi.pos_ffi.Category
@@ -211,18 +210,8 @@ internal fun posSettings(): PosSettings =
         posSwVersion = "pili-pos-android/1.2.3",
     )
 
-internal fun catalogUpdated(): PosEvent =
-    PosEvent.CatalogUpdated(
-        CallbackEvent(
-            id = "1",
-            eventType = "catalog",
-            resourceType = "catalog",
-            previousState = "",
-            newState = "",
-            extra = "",
-            createdAt = "2026-10-09T10:00:00",
-        ),
-    )
+/** The event that makes the order screen read the menu again (a resync). */
+internal fun menuReload(): PosEvent = PosEvent.Resync(missed = 1L)
 
 /** An [AppNavigator] that records what it was asked. */
 internal class RecordingNavigator : AppNavigator {

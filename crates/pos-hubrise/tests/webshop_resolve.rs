@@ -26,7 +26,7 @@ fn menu(data: CatalogData) -> Connection {
         created_at: None,
         data: Some(data),
     };
-    let outcome = pos_hubrise::catalog_map::apply(&mut conn, &catalog).unwrap();
+    let outcome = pos_hubrise_mock::catalog_map::apply(&mut conn, &catalog).unwrap();
     assert!(
         matches!(outcome, pos_catalog::ApplyOutcome::Applied { .. }),
         "{outcome:?}"
@@ -238,7 +238,7 @@ fn an_unknown_product_is_held_until_the_catalog_has_it() {
         created_at: None,
         data: Some(serde_json::from_value(json).unwrap()),
     };
-    pos_hubrise::catalog_map::apply(&mut conn2, &catalog).unwrap();
+    pos_hubrise_mock::catalog_map::apply(&mut conn2, &catalog).unwrap();
     assert_eq!(re_resolve_pending(&conn2).unwrap(), 1);
     let state = load(&conn2, ingested.order_id).unwrap().unwrap();
     assert_eq!(state.resolution, "ok");
