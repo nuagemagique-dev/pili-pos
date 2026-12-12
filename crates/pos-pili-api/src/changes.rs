@@ -177,6 +177,16 @@ pub fn mark_known(conn: &Connection, entity: &str, key: &str) -> Result<()> {
     Ok(())
 }
 
+/// The keys pili-api knows are exactly `keys` (those of a snapshot of its
+/// catalog, `GET /catalog`), whatever was known before.
+pub fn rebuild_known(conn: &Connection, keys: &[(Entity, String)]) -> Result<()> {
+    conn.execute("DELETE FROM catalog_known_keys", [])?;
+    for (entity, key) in keys {
+        mark_known(conn, entity.as_str(), key)?;
+    }
+    Ok(())
+}
+
 /// The keys a `_create` value brings along: the entity's own. The POS
 /// never nests children in a `_create` (pili-api refuses it: each group and
 /// option is its own `_create`, parent first), nor does pili-api; nested
@@ -412,6 +422,59 @@ pub fn ensure_pushed(
     let change_id = append(conn, entity, key, field, value, author, changed_at)?;
     clock(conn, entity, key, field, changed_at, &change_id)?;
     Ok(true)
+}
+
+/// The first sync was made from a read of the menu at journal `mark`: a
+/// field of `key` edited after that read, whose change is still pending,
+/// holds a value the export did not carry. pili-api stamps the first
+/// sync when it receives the export, so after the edit: sent at its own
+/// instant the edit would lose there, and the first sync's replay would
+/// win here. The latest pending change of each such field is journalled
+/// again now (after the field's clock), the older ones settled `carried`,
+/// so the local value is the latest write on both sides. Returns how many
+/// changes were journalled again.
+pub fn reissue_after(conn: &Connection, entity: Entity, key: &str, mark: i64) -> Result<usize> {
+    let rows: Vec<(String, String, String, String)> = {
+        let mut stmt = conn.prepare(
+            "SELECT c.change_id, c.field, c.value_json, c.author
+             FROM catalog_changes c JOIN catalog_change_state s ON s.change_id = c.change_id
+             WHERE s.state = 'pending' AND c.origin = 'pos' AND c.entity = ?1 AND c.key = ?2
+               AND c.id > ?3 AND c.field <> '_create'
+             ORDER BY c.id",
+        )?;
+        stmt.query_map(params![entity.as_str(), key, mark], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?
+    };
+    // Per field: its pending change ids, and the value and author of the latest.
+    let mut fields: BTreeMap<String, (Vec<String>, String, String)> = BTreeMap::new();
+    for (change_id, field, value, author) in rows {
+        let entry = fields.entry(field).or_default();
+        entry.0.push(change_id);
+        entry.1 = value;
+        entry.2 = author;
+    }
+    let mut written = 0;
+    for (field, (ids, value, author)) in fields {
+        let value: Value = serde_json::from_str(&value)?;
+        let changed_at = stamp(conn, entity, key, [field.as_str()])?;
+        let change_id = append(conn, entity, key, &field, &value, &author, &changed_at)?;
+        clock(conn, entity, key, &field, &changed_at, &change_id)?;
+        for old in ids {
+            conn.execute(
+                "UPDATE catalog_change_state
+                 SET state = 'carried', settled_at = datetime('now'), message = ?2
+                 WHERE change_id = ?1 AND state = 'pending'",
+                params![
+                    old,
+                    format!("sent again after the first sync as {change_id}")
+                ],
+            )?;
+        }
+        written += 1;
+    }
+    Ok(written)
 }
 
 /// Journal a `_create` for each of `keys` pili-api does not know yet (and

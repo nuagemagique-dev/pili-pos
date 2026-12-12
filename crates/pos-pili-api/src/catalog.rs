@@ -106,20 +106,18 @@ impl Marked {
     pub fn catalog_bytes(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(&self.wire()?)?)
     }
+}
 
-    /// Hex SHA-256 of [`Self::catalog_bytes`]: what pili-api answers as
-    /// `catalog_sha256` when it got exactly these bytes.
-    pub fn sha256(&self) -> Result<String> {
-        use sha2::{Digest, Sha256};
-        use std::fmt::Write as _;
-        Ok(Sha256::digest(self.catalog_bytes()?).iter().fold(
-            String::with_capacity(64),
-            |mut hex, b| {
-                let _ = write!(hex, "{b:02x}");
-                hex
-            },
-        ))
-    }
+/// Hex SHA-256 of `bytes`.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut hex, b| {
+            let _ = write!(hex, "{b:02x}");
+            hex
+        })
 }
 
 /// [`export`], with the journal mark and `exported_at` taken in the same
@@ -357,20 +355,26 @@ pub(crate) fn groups(conn: &Connection, item_id: i64) -> Result<Vec<Group>> {
     Ok(out)
 }
 
-/// Send a read catalog (`PUT /catalog`) with its `export_id` and the
-/// `exported_at` of its read. The body is written here, so the `catalog`
-/// member is exactly [`Marked::catalog_bytes`] (pili-api answers their
-/// SHA-256).
-pub async fn push(client: &Client, sent: &Marked, pos_sw_version: &str) -> Result<CatalogAccepted> {
-    let accepted: Option<CatalogAccepted> = client
-        .put_raw_json("/catalog", body(sent, pos_sw_version)?)
-        .await?;
+/// A `PUT /catalog` body built once: the bytes sent, and the hex SHA-256
+/// of the very slice of them that is the `catalog` member (what pili-api
+/// answers as `catalog_sha256` when it got exactly these bytes).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Body {
+    pub bytes: Vec<u8>,
+    pub catalog_sha256: String,
+}
+
+/// Send a built body (`PUT /catalog`), as it is.
+pub async fn push(client: &Client, body: Body) -> Result<CatalogAccepted> {
+    let accepted: Option<CatalogAccepted> = client.put_raw_json("/catalog", body.bytes).await?;
     Ok(accepted.unwrap_or_default())
 }
 
-/// The body of a `PUT /catalog` ([`crate::types::CatalogExport`]), its `catalog` member
-/// being [`Marked::catalog_bytes`] as they are.
-pub fn body(sent: &Marked, pos_sw_version: &str) -> Result<Vec<u8>> {
+/// The body of a `PUT /catalog` ([`crate::types::CatalogExport`]) for a
+/// read catalog, with its `export_id` and the `exported_at` of its read:
+/// the `catalog` member ([`Marked::catalog_bytes`]) is written once, and
+/// its SHA-256 is taken over the very bytes that go out.
+pub fn body(sent: &Marked, pos_sw_version: &str) -> Result<Body> {
     let mut out = Vec::new();
     out.extend_from_slice(b"{\"export_id\":");
     out.extend(serde_json::to_vec(&sent.export_id)?);
@@ -379,9 +383,14 @@ pub fn body(sent: &Marked, pos_sw_version: &str) -> Result<Vec<u8>> {
     out.extend_from_slice(b",\"pos_sw_version\":");
     out.extend(serde_json::to_vec(pos_sw_version)?);
     out.extend_from_slice(b",\"catalog\":");
+    let start = out.len();
     out.extend(sent.catalog_bytes()?);
+    let catalog_sha256 = sha256_hex(&out[start..]);
     out.push(b'}');
-    Ok(out)
+    Ok(Body {
+        bytes: out,
+        catalog_sha256,
+    })
 }
 
 #[cfg(test)]
@@ -462,7 +471,8 @@ mod tests {
     fn the_body_carries_the_export_id_and_the_exact_catalog_bytes() {
         let mut c = conn();
         let sent = export_marked(&mut c, SoldOut::Sent).unwrap();
-        let body = body(&sent, "pili-pos/1.0").unwrap();
+        let built = body(&sent, "pili-pos/1.0").unwrap();
+        let body = built.bytes;
         let parsed: CatalogExport = serde_json::from_slice(&body).unwrap();
         assert_eq!(parsed.export_id.as_deref(), Some(sent.export_id.as_str()));
         assert_eq!(parsed.catalog, sent.catalog);
@@ -473,7 +483,8 @@ mod tests {
         let text = String::from_utf8(body).unwrap();
         let bytes = String::from_utf8(sent.catalog_bytes().unwrap()).unwrap();
         assert!(text.ends_with(&format!("\"catalog\":{bytes}}}")));
-        assert_eq!(sent.sha256().unwrap().len(), 64);
+        assert_eq!(built.catalog_sha256, sha256_hex(bytes.as_bytes()));
+        assert_eq!(built.catalog_sha256.len(), 64);
         assert!(uuid::Uuid::parse_str(&sent.export_id).is_ok());
     }
 

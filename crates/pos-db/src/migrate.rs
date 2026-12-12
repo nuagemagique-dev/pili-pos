@@ -319,6 +319,11 @@ const CATALOG_CHANGES_MIGRATIONS: &[Migration] = &[
         name: "catalog-export-id",
         sql: crate::schema_menu_sync::MIGRATION_098_CATALOG_EXPORT_ID,
     },
+    Migration {
+        version: 99,
+        name: "catalog-sent-exports",
+        sql: crate::schema_menu_sync::MIGRATION_099_CATALOG_SENT_EXPORTS,
+    },
 ];
 
 /// Every migration this build knows, in ascending version order.
@@ -609,7 +614,7 @@ mod tests {
     /// The till discounts are migration 30 and the kitchen notes 31, in
     /// every build, after 28 (presence registration) and before the
     /// invoicing block (40 to 42), the owner block (60 to 63) and 70 (staff
-    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes) and 98 (catalog export id); 29 stays free.
+    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes), 98 (catalog export id) and 99 (catalog sent exports); 29 stays free.
     #[test]
     fn the_till_migrations_are_30_and_31_in_every_build() {
         let till: Vec<(i64, &str)> = TILL_MIGRATIONS
@@ -628,7 +633,8 @@ mod tests {
         assert_eq!(
             from_28,
             vec![
-                28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95, 96, 97, 98
+                28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95, 96, 97, 98,
+                99
             ]
         );
     }
@@ -648,7 +654,8 @@ mod tests {
                 (95, "catalog-changes"),
                 (96, "catalog-pull"),
                 (97, "catalog-error-codes"),
-                (98, "catalog-export-id")
+                (98, "catalog-export-id"),
+                (99, "catalog-sent-exports")
             ]
         );
         let conn = Connection::open_in_memory().unwrap();

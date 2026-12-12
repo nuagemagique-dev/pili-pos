@@ -115,13 +115,16 @@ pub fn health(conn: &Connection, lang: &str) -> Result<CatalogSyncHealth> {
 }
 
 /// The latest `limit` changes settled `superseded` or `invalid`, both
-/// origins, newest first.
+/// origins, newest first. A pulled change that lost holding the value the
+/// POS already had (`superseded`, "same value") is no conflict: left out.
 pub fn refused(conn: &Connection, lang: &str, limit: usize) -> Result<Vec<RefusedChange>> {
     let mut stmt = conn.prepare(
         "SELECT c.origin, c.entity, c.key, c.field, c.value_json, s.state, s.message,
                 s.settled_at
          FROM catalog_changes c JOIN catalog_change_state s ON s.change_id = c.change_id
          WHERE s.state IN ('superseded', 'invalid')
+           AND NOT (c.origin = 'dashboard' AND s.state = 'superseded'
+                    AND s.message IS 'same value')
          ORDER BY s.settled_at DESC, c.id DESC LIMIT ?1",
     )?;
     let rows = stmt

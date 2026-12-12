@@ -166,9 +166,15 @@ enum Verdict {
     /// one), or a losing change holding the local value.
     Known,
     Superseded(String),
+    /// It lost, but holds the value the POS already has: kept
+    /// `superseded` ("same value"), no conflict to show.
+    SameValue,
     Rejected(String),
     Held(String),
 }
+
+/// The message of a losing change that holds the local value.
+pub const SAME_VALUE: &str = "same value";
 
 /// A held change is refused after this many tries.
 pub const MAX_HELD_ATTEMPTS: i64 = 50;
@@ -216,6 +222,7 @@ pub async fn pull(
             tracing::warn!(after, head = ?page.next, "catalog feed reset: pili-api's catalog is merged again");
             lock(db).execute(
                 "UPDATE catalog_sync_cursor SET baseline = 'pending_pull', baseline_at = datetime('now'),
+                        reset_epoch = reset_epoch + 1,
                         last_pull_at = datetime('now'), pull_error = NULL, pull_error_code = NULL
                  WHERE id = 1",
                 [],
@@ -379,6 +386,7 @@ fn settle(
     let (state, message) = match verdict {
         Verdict::Applied | Verdict::Same | Verdict::Known => ("applied", None),
         Verdict::Superseded(m) => ("superseded", Some(m.as_str())),
+        Verdict::SameValue => ("superseded", Some(SAME_VALUE)),
         Verdict::Rejected(m) => ("invalid", Some(m.as_str())),
         Verdict::Held(m) => {
             tx.execute(
@@ -409,7 +417,7 @@ fn settle(
                 clock_applied(tx, entity, change)?;
             }
         }
-        Verdict::Known => report.remote_same += 1,
+        Verdict::Known | Verdict::SameValue => report.remote_same += 1,
         Verdict::Superseded(_) => report.remote_superseded += 1,
         _ => {
             tracing::warn!(change_id = %change.change_id, key = %change.key,
@@ -607,7 +615,7 @@ fn judge(
         if changes::local_snapshot(tx, entity, &change.key)?
             .is_some_and(|local| local.fields.get(&change.field) == Some(&change.value))
         {
-            return Ok(Verdict::Known);
+            return Ok(Verdict::SameValue);
         }
         return Ok(Verdict::Superseded(
             "a later local change of the field won".into(),
@@ -981,9 +989,15 @@ pub fn apply_snapshot(
 ) -> Result<()> {
     let catalog: pos_catalog::Catalog = serde_json::from_value(snapshot.catalog.clone())
         .map_err(|e| ApiError::Catalog(format!("snapshot of pili-api unreadable: {e}")))?;
+    let epoch: i64 = lock(db).query_row(
+        "SELECT reset_epoch FROM catalog_sync_cursor WHERE id = 1",
+        [],
+        |r| r.get(0),
+    )?;
     let merge = Merge {
         applier,
         snapshot,
+        epoch,
         cv: snapshot.changes_version.unwrap_or(0),
         now: changes::now(),
     };
@@ -1013,12 +1027,11 @@ pub fn apply_snapshot(
         "UPDATE catalog_sync_cursor
          SET baseline = 'done', baseline_at = datetime('now'),
              changes_version = COALESCE(?1, 0),
-             sent_catalog = NULL, sent_mark = NULL, sent_at = NULL,
-             sent_export_id = NULL, sent_sha256 = NULL,
              failures = 0, next_attempt_at = NULL, last_error = NULL, last_error_code = NULL
          WHERE id = 1",
         params![snapshot.changes_version],
     )?;
+    crate::catalog_sync::forget_sent(&conn)?;
     report.snapshot_applied = true;
     Ok(())
 }
@@ -1027,6 +1040,10 @@ pub fn apply_snapshot(
 struct Merge<'a> {
     applier: &'a dyn Applier,
     snapshot: &'a CatalogSnapshot,
+    /// The feed resets so far, in the ids of the changes it journals: a
+    /// merge after another reset, at the same `changes_version`, is a new
+    /// merge.
+    epoch: i64,
     /// The snapshot's `changes_version`, in the ids of the changes it journals.
     cv: i64,
     /// The instant of a journalled field the snapshot gives none for.
@@ -1044,7 +1061,12 @@ impl Merge<'_> {
         at: Option<&str>,
     ) -> FeedChange {
         FeedChange {
-            change_id: format!("snapshot:{}:{}:{key}:{field}", self.cv, entity.as_str()),
+            change_id: format!(
+                "snapshot:{}:{}:{}:{key}:{field}",
+                self.epoch,
+                self.cv,
+                entity.as_str()
+            ),
             origin: "dashboard".into(),
             author: SNAPSHOT_AUTHOR.into(),
             entity: entity.as_str().into(),
@@ -1153,8 +1175,9 @@ async fn read_snapshot(
 /// The snapshot step of a pass (`pending_pull`). `Ok(true)` when the
 /// baseline is now done.
 ///
-/// 1. `GET /catalog`: the keys it holds are known to pili-api, so the
-///    push does not send them as `_create`s.
+/// 1. `GET /catalog`: the keys it holds are the ones pili-api knows (the
+///    known keys are rebuilt from it), so the push sends the others, and
+///    only them, as `_create`s.
 /// 2. The POS's pending changes are pushed (each one judged by pili-api,
 ///    last write wins; a lost one brings the winning value back).
 /// 3. `GET /catalog` again when something went out: the truth after the
@@ -1181,11 +1204,12 @@ pub async fn snapshot(
         }
     };
     {
+        // The keys pili-api knows are exactly the snapshot's: after a reset
+        // (pili-api restored from a backup) a local row made after that
+        // backup is unknown there again, and goes as a `_create`.
         let mut conn = lock(db);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        for (entity, key) in crate::catalog::keys_of(&catalog) {
-            changes::mark_known(&tx, entity.as_str(), &key)?;
-        }
+        changes::rebuild_known(&tx, &crate::catalog::keys_of(&catalog))?;
         tx.commit()?;
     }
     let pending = crate::catalog_sync::pending_count(&lock(db))?;

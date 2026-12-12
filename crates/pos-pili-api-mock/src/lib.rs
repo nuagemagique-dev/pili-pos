@@ -38,6 +38,9 @@
 //!   fault: a value pili-api should have refused), answers their versions;
 //! - `GET /mock/catalog/changes`: `{"head", "feed", "received", "losing"}`,
 //!   the applied changes, every change received, the losing ones;
+//! - `POST /mock/catalog/link`: `{"entity", "key"}`, the owner links in
+//!   the dashboard a POS entity the first sync left waiting
+//!   ([`catalog::Inner::link`]);
 //! - `POST /mock/faults` (`{"method", "path", "status", "times"}`),
 //!   `DELETE /mock/faults`.
 //!
@@ -113,6 +116,18 @@ pub struct Inner {
     /// The idempotency keys already done: the order id and the body
     /// they came with, and the answer given.
     done_keys: BTreeMap<String, DoneKey>,
+    /// Run once when the next `PUT /catalog` is received, before it is
+    /// judged (a test makes a local edit while the export is on its way).
+    pub before_put: Option<Hook>,
+}
+
+/// A test's action run by the mock ([`Inner::before_put`]).
+pub struct Hook(pub Box<dyn FnOnce() + Send>);
+
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hook")
+    }
 }
 
 impl Inner {
@@ -129,6 +144,7 @@ impl Inner {
             inventory: Vec::new(),
             catalog: catalog::CatalogSync::default(),
             done_keys: BTreeMap::new(),
+            before_put: None,
         }
     }
 
@@ -229,6 +245,12 @@ async fn handle(
     let body: Option<Value> = serde_json::from_slice(&raw).ok();
     if let Some(rest) = uri.path().strip_prefix("/mock/") {
         return control(&state, &method, rest, body);
+    }
+    if method == Method::PUT && uri.path() == "/catalog" {
+        let hook = lock(&state).before_put.take();
+        if let Some(Hook(run)) = hook {
+            run();
+        }
     }
     let mut inner = lock(&state);
     let response = route(
@@ -764,6 +786,31 @@ impl PiliApiMock {
     pub fn hold_catalog_at(&self, catalog: Value, at: &str) {
         let at = rfc3339(&json!(at)).expect("an RFC 3339 instant");
         self.inner().hold_catalog(catalog, Some(at));
+    }
+
+    /// The owner links in the dashboard a POS entity the first sync left
+    /// waiting for a manual link ([`catalog::Inner::link`]).
+    pub fn link(&self, entity: &str, key: &str) -> Result<(), String> {
+        self.inner().link(entity, key)
+    }
+
+    /// A backup of pili-api's catalog side (merged catalog, feed, clocks,
+    /// stored results): [`Self::restore_catalog`] puts it back, as a
+    /// database restored from a backup.
+    pub fn backup_catalog(&self) -> catalog::CatalogSync {
+        self.inner().catalog.clone()
+    }
+
+    /// Restore a [`Self::backup_catalog`]: the feed's head goes back, so a
+    /// POS whose cursor is beyond it gets `reset: true`.
+    pub fn restore_catalog(&self, backup: catalog::CatalogSync) {
+        self.inner().catalog = backup;
+    }
+
+    /// Run `hook` when the next `PUT /catalog` is received, before it is
+    /// judged.
+    pub fn before_put(&self, hook: impl FnOnce() + Send + 'static) {
+        self.inner().before_put = Some(Hook(Box::new(hook)));
     }
 
     /// The changes pili-api applied, in version order.

@@ -28,7 +28,9 @@
 //! - `catalog_known_keys`: the keys pili-api knows, (entity, key): one
 //!   that was in an acknowledged `PUT /catalog`, or whose `_create` was
 //!   applied (or superseded: it existed already). The first change of an
-//!   unknown key goes as a `_create` of the whole entity. Insert-only.
+//!   unknown key goes as a `_create` of the whole entity. Rebuilt from a
+//!   snapshot of pili-api's catalog when the POS merges one (after a feed
+//!   reset, pili-api restored from a backup), otherwise insert-only.
 //! - `catalog_field_clock`: per (entity, key, field), the last change
 //!   that set it (`changed_at` with its offset, `change_id`, `origin`).
 //!   Step 3's last-write-wins compares a pulled change against it. A cache
@@ -181,4 +183,39 @@ ALTER TABLE catalog_sync_cursor ADD COLUMN pull_error_code TEXT;
 pub(crate) const MIGRATION_098_CATALOG_EXPORT_ID: &str = r"
 ALTER TABLE catalog_sync_cursor ADD COLUMN sent_export_id TEXT;
 ALTER TABLE catalog_sync_cursor ADD COLUMN sent_sha256 TEXT;
+";
+
+/// v99 - every export sent before the first sync is done, the reset epoch
+/// of the feed and the retry of a change waiting for a manual link.
+///
+/// - `catalog_sent_exports`: one row per `PUT /catalog` sent while the
+///   baseline is not done (the catalog as journalled, the mark of its
+///   read, its `export_id` and the SHA-256 of the exact `catalog` bytes
+///   sent). An answer, or `baseline_export_id`, naming any of them is
+///   recognised; emptied once the baseline is done. The export a
+///   pre-98 database remembered (no `export_id`, no SHA-256) is carried
+///   over: its SHA-256 is that of the catalog text it kept, which is what
+///   such a POS sent.
+/// - `catalog_sync_cursor.reset_epoch`: counts the feed resets (pili-api
+///   restored from a backup); the ids of a snapshot merge carry it, so a
+///   second merge at the same `changes_version` is not skipped.
+/// - `catalog_change_state.retry_at`: a pending change pili-api refused
+///   because its key waits for a manual link in the dashboard is sent
+///   again from that instant (30 s doubling, at most 30 min).
+pub(crate) const MIGRATION_099_CATALOG_SENT_EXPORTS: &str = r"
+CREATE TABLE IF NOT EXISTS catalog_sent_exports (
+    id INTEGER PRIMARY KEY,
+    export_id TEXT UNIQUE,
+    sha256 TEXT,
+    catalog TEXT NOT NULL,
+    mark INTEGER NOT NULL,
+    sent_at TEXT NOT NULL
+);
+INSERT INTO catalog_sent_exports (export_id, sha256, catalog, mark, sent_at)
+    SELECT sent_export_id, sent_sha256, sent_catalog, sent_mark, sent_at
+    FROM catalog_sync_cursor
+    WHERE id = 1 AND baseline <> 'done' AND sent_catalog IS NOT NULL
+      AND sent_mark IS NOT NULL AND sent_at IS NOT NULL;
+ALTER TABLE catalog_sync_cursor ADD COLUMN reset_epoch INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE catalog_change_state ADD COLUMN retry_at TEXT;
 ";

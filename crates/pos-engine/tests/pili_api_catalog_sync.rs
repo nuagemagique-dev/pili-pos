@@ -969,22 +969,50 @@ async fn a_refused_batch_is_sent_again_one_change_at_a_time() {
     assert_eq!(states[3..], ["invalid".to_string(), "applied".to_string()]);
 }
 
+/// 413 `too_many_changes` (pili-api's limit smaller than ours): the batch is halved for the
+/// rest of the pass, down to one change; a 413 on a single change holds the queue.
 #[tokio::test]
-async fn a_413_holds_the_queue() {
+async fn a_413_halves_the_batch_then_holds_the_queue() {
     let (app, _dir, mock) = synced().await;
     let (id, _) = seeded_product(&app);
-    set_price(&app, id, 701);
-    set_price(&app, id, 702);
+    for cents in 701..=705 {
+        set_price(&app, id, cents);
+    }
+    mock.inner().catalog.batch_limit = Some(2);
+    let before = mock.requests("POST", "/catalog/changes").len();
+    let report = sync_catalog(&app).await;
+    assert_eq!(
+        (report.retried, report.invalid, report.applied),
+        (0, 0, 5),
+        "{report:?}"
+    );
+    let sizes: Vec<(usize, u16)> = mock.requests("POST", "/catalog/changes")[before..]
+        .iter()
+        .map(|r| {
+            (
+                r.body.as_ref().unwrap()["changes"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                r.status,
+            )
+        })
+        .collect();
+    assert_eq!(sizes, vec![(5, 413), (2, 200), (2, 200), (1, 200)]);
+    assert_eq!(pending(&app), 0);
+    // A 413 on one change: held with the backoff.
+    mock.inner().catalog.batch_limit = None;
+    set_price(&app, id, 706);
     mock.fault("POST", "/catalog/changes", 413, Some(1));
     let report = sync_catalog(&app).await;
-    assert_eq!((report.retried, report.invalid, report.applied), (2, 0, 0));
-    assert_eq!(pending(&app), 2);
+    assert_eq!((report.retried, report.invalid, report.applied), (1, 0, 0));
+    assert_eq!(pending(&app), 1);
     assert!(
         !cursor(&app.state.db.lock().unwrap()).unwrap().due,
         "backoff"
     );
     catalog_sync_due_now(&app);
-    assert_eq!(sync_catalog(&app).await.applied, 2);
+    assert_eq!(sync_catalog(&app).await.applied, 1);
 }
 
 #[tokio::test]

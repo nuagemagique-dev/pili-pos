@@ -4,13 +4,19 @@
 //! `GET /catalog`, `PUT /catalog`, `POST /catalog/changes` and
 //! `GET /catalog/changes`.
 //!
-//! - The first `PUT /catalog` makes the first sync (`mode` `baseline`): its
-//!   answer gives the head of the feed BEFORE the first sync's own changes,
-//!   which the feed then holds (a `_create` per entity it created, origin
-//!   `pos`, parents first and without children; with a dashboard menu held
-//!   before ([`Inner::dashboard_menu`]): the dashboard's presentation of a
-//!   linked entity as changes of origin `dashboard`, the dashboard-only
-//!   entities as `_create`s of `d-` keys). Every later `PUT` is only stored
+//! - The first `PUT /catalog` makes the first sync (`mode` `baseline`),
+//!   stamped when it is received: its answer gives the head of the feed
+//!   BEFORE the first sync's own changes, which the feed then holds (a
+//!   `_create` per entity it created, origin `pos`, parents first and
+//!   without children; with a dashboard menu held before
+//!   ([`CatalogSync::dashboard_menu`]): matched by code, then by name
+//!   inside the parent ([`FirstSync`]), the dashboard's presentation of a
+//!   linked entity (names, item category, category order) as changes of
+//!   origin `dashboard`, the dashboard-only entities as `_create`s of `d-`
+//!   keys, the ambiguous ones waiting for a manual link
+//!   ([`CatalogSync::awaiting`], `pending`; a change of such a key is
+//!   `invalid` "waits for a manual link in the dashboard", not stored, until
+//!   [`Inner::link`]). Every later `PUT` is only stored
 //!   (`mode` `stored`). Both echo `export_id` and answer `catalog_sha256`,
 //!   the SHA-256 of the `catalog` member's bytes as received.
 //! - Last write wins per field by `changed_at`; on a tie the dashboard
@@ -80,8 +86,36 @@ pub struct Clock {
     pub value: Value,
 }
 
-/// The catalog side of the mock's state.
-#[derive(Debug, Default)]
+/// A POS entity the first sync could not match for sure (an ambiguous
+/// name, or a code whose name or kind differs): it waits for the owner to
+/// link it in the dashboard ([`Inner::link`]).
+#[derive(Debug, Clone)]
+pub struct Awaiting {
+    /// Its `_create`, as the export gave it.
+    pub whole: Value,
+    /// The dashboard entity it was paired with, if one.
+    pub dashboard: Option<Value>,
+    /// The instant of the first sync: a link makes the entity as the first
+    /// sync would have, so an edit the POS made since is the later write.
+    pub at: DateTime<FixedOffset>,
+}
+
+/// What a first sync did (the counts of its answer).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Export entities matched with a dashboard entity.
+    pub linked: u64,
+    /// Export entities created.
+    pub created: u64,
+    /// Dashboard-only entities given a `d-` key.
+    pub assigned: u64,
+    /// Export entities waiting for a manual link.
+    pub pending: u64,
+}
+
+/// The catalog side of the mock's state. `Clone`: a test takes a backup
+/// and restores it ([`crate::PiliApiMock::backup_catalog`]).
+#[derive(Debug, Default, Clone)]
 pub struct CatalogSync {
     /// The merged catalog (`None`: the first sync is not done), in the
     /// neutral nested shape with `sort_order` and `active` on every entity.
@@ -106,6 +140,14 @@ pub struct CatalogSync {
     pub known: BTreeSet<(String, String)>,
     /// The last number given to a dashboard change without a `change_id`.
     pub dashboard_seq: u64,
+    /// The POS entities waiting for a manual link, by (entity, key).
+    pub awaiting: BTreeMap<(String, String), Awaiting>,
+    /// A smaller limit of `POST /catalog/changes` than [`MAX_CHANGES`]
+    /// (`None`: that one), answered 413 `too_many_changes` past it.
+    pub batch_limit: Option<usize>,
+    /// The instant the first sync is stamped with (`None`: when the `PUT`
+    /// is received, as pili-api does).
+    pub first_sync_at: Option<DateTime<FixedOffset>>,
 }
 
 /// A time as pili-api writes it: UTC, truncated to microseconds.
@@ -395,6 +437,16 @@ impl Inner {
         let entity = change["entity"].as_str().unwrap_or_default();
         let key = change["key"].as_str().unwrap_or_default();
         let field = change["field"].as_str().unwrap_or_default();
+        if self
+            .catalog
+            .awaiting
+            .contains_key(&(entity.to_string(), key.to_string()))
+        {
+            // Not kept: judged again once the owner made the link.
+            return invalid(format!(
+                "{entity} {key:?} waits for a manual link in the dashboard"
+            ));
+        }
         let known = self.knows(entity, key);
         let result = if field != "_create" && ENTITIES.contains(&entity) && !known {
             // Not kept: the entity is unknown.
@@ -584,7 +636,11 @@ impl Inner {
         let version = self.catalog.head;
         if change.get("change_id").is_none_or(Value::is_null) {
             self.catalog.dashboard_seq += 1;
-            change["change_id"] = json!(format!("d-raw-{}", self.catalog.dashboard_seq));
+            change["change_id"] = json!(format!(
+                "d-raw-{}-{}",
+                self.catalog.dashboard_seq,
+                uuid::Uuid::new_v4()
+            ));
         }
         if change.get("changed_at").is_none_or(Value::is_null) {
             change["changed_at"] = json!(stamp(now()));
@@ -609,7 +665,9 @@ impl Inner {
         self.catalog.dashboard_seq += 1;
         let n = self.catalog.dashboard_seq;
         if change.get("change_id").is_none_or(Value::is_null) {
-            change["change_id"] = json!(format!("d-change-{n}"));
+            // A UUID, as pili-api makes it: a number would come again
+            // after a restored backup.
+            change["change_id"] = json!(format!("d-change-{n}-{}", uuid::Uuid::new_v4()));
         }
         if change.get("author").is_none_or(Value::is_null) {
             change["author"] = json!("Dashboard");
@@ -637,8 +695,9 @@ impl Inner {
         let Some(changes) = body["changes"].as_array() else {
             return Err((400, "changes expected".into()));
         };
-        if changes.len() > MAX_CHANGES {
-            return Err((413, format!("at most {MAX_CHANGES} changes")));
+        let limit = self.catalog.batch_limit.unwrap_or(MAX_CHANGES);
+        if changes.len() > limit {
+            return Err((413, format!("at most {limit} changes")));
         }
         if changes.is_empty() {
             return Err((400, "a batch without changes".into()));
@@ -744,7 +803,8 @@ impl Inner {
             "catalog_sha256": catalog_sha256, "issues": issues,
             "changes_version": before, "mode": "baseline",
             "baseline_export_id": export_id,
-            "linked": counts.0, "created": counts.1, "assigned": counts.2, "pending": 0,
+            "linked": counts.linked, "created": counts.created, "assigned": counts.assigned,
+            "pending": counts.pending,
         });
         if let Some(id) = export_id {
             answer["export_id"] = json!(id);
@@ -753,23 +813,77 @@ impl Inner {
     }
 
     /// The first sync: the export matched with the dashboard menu, each
-    /// step a change of the feed. Returns (linked, created, assigned).
-    fn first_sync(&mut self, export: &Value) -> (u64, u64, u64) {
+    /// step a change of the feed (see [`FirstSync`]). The entities waiting
+    /// for a manual link are kept aside ([`CatalogSync::awaiting`]).
+    fn first_sync(&mut self, export: &Value) -> Counts {
         let dashboard = self
             .catalog
             .dashboard_menu
             .take()
             .unwrap_or_else(|| json!({}));
         self.catalog.current = Some(json!({ "categories": [], "items": [] }));
-        let mut sync = FirstSync::new(now());
-        sync.categories(export, &dashboard);
-        sync.items(export, &dashboard);
-        sync.dashboard_only(&dashboard);
+        let mut sync = FirstSync::new(self.catalog.first_sync_at.unwrap_or_else(now));
+        sync.run(export, &dashboard);
         for change in std::mem::take(&mut sync.feed) {
             let id = change["change_id"].as_str().unwrap_or_default().to_string();
             self.record(&id, &change, sync.at);
         }
-        (sync.linked, sync.created, sync.assigned)
+        self.catalog.awaiting = std::mem::take(&mut sync.awaiting);
+        sync.counts
+    }
+
+    /// The owner links in the dashboard a POS entity the first sync left
+    /// waiting (`entity`, `key`), with the dashboard entity it was paired
+    /// with, if any: the POS entity is created under its key (its children
+    /// that waited with it too), the dashboard's presentation kept. Its
+    /// parent must be known. `Err` says why not.
+    pub fn link(&mut self, entity: &str, key: &str) -> Result<(), String> {
+        let id = (entity.to_string(), key.to_string());
+        let Some(waiting) = self.catalog.awaiting.get(&id).cloned() else {
+            return Err(format!("{entity} {key:?} does not wait for a link"));
+        };
+        if let Some((parent, member)) = parent_of(entity) {
+            let parent_key = waiting.whole[member].as_str().unwrap_or_default();
+            if !self.knows(parent, parent_key) {
+                return Err(format!("its parent {parent} {parent_key:?} is not known"));
+            }
+        }
+        let at = waiting.at;
+        let mut order = vec![id];
+        let mut i = 0;
+        while i < order.len() {
+            let (e, k) = order[i].clone();
+            for ((ce, ck), child) in &self.catalog.awaiting {
+                if parent_of(ce).is_some_and(|(p, m)| p == e && child.whole[m] == json!(k)) {
+                    order.push((ce.clone(), ck.clone()));
+                }
+            }
+            i += 1;
+        }
+        for (e, k) in order {
+            let Some(waiting) = self.catalog.awaiting.remove(&(e.clone(), k.clone())) else {
+                continue;
+            };
+            let mut changes = vec![link_change(&e, &k, "_create", waiting.whole.clone(), "pos")];
+            if let Some(d) = &waiting.dashboard {
+                for (lang, name) in d["names"].as_object().into_iter().flatten() {
+                    if waiting.whole["names"][lang] != *name {
+                        changes.push(link_change(
+                            &e,
+                            &k,
+                            &format!("names.{lang}"),
+                            name.clone(),
+                            "dashboard",
+                        ));
+                    }
+                }
+            }
+            for change in changes {
+                let change_id = change["change_id"].as_str().unwrap_or_default().to_string();
+                self.record(&change_id, &change, at);
+            }
+        }
+        Ok(())
     }
 
     /// The first sync was done before (by another POS database): pili-api
@@ -909,6 +1023,16 @@ pub(crate) fn control(
                 .collect();
             Some((200, json!({ "versions": versions })))
         }
+        ("POST", ["catalog", "link"]) => {
+            let (entity, key) = (
+                body["entity"].as_str().unwrap_or_default(),
+                body["key"].as_str().unwrap_or_default(),
+            );
+            Some(match mock.link(entity, key) {
+                Ok(()) => (200, json!({})),
+                Err(message) => (400, json!({ "error": "not_waiting", "message": message })),
+            })
+        }
         ("GET", ["catalog", "changes"]) => {
             let inner = mock.inner();
             Some((
@@ -1034,17 +1158,52 @@ fn find<'a>(catalog: &'a mut Value, entity: &str, key: &str) -> Option<&'a mut V
     }
 }
 
-/// The feed changes of the first sync being built.
+fn link_change(entity: &str, key: &str, field: &str, value: Value, origin: &str) -> Value {
+    let mut change = json!({ "change_id": uuid::Uuid::new_v4().to_string(),
+        "origin": origin, "author": "manual link", "entity": entity, "key": key,
+        "field": field });
+    change["value"] = value;
+    change
+}
+
+/// The first sync being built, after pili-api's contract ("`mode`
+/// `baseline`"):
+///
+/// - Categories by normalized French name. A name that more than one
+///   category holds on either side is ambiguous: those wait for a manual
+///   link (`pending`; the contract does not say how pili-api judges an
+///   ambiguous category, the mock takes the same rule as for items). A
+///   linked category keeps the dashboard's names and its order (its
+///   `sort_order`, when the dashboard has one).
+/// - Then the dashboard-only categories get a `d-` key, before any item
+///   names them.
+/// - Items: by `code` first, across the whole menu; a code match needs the
+///   same normalized French name and the same `kind`, otherwise the pair
+///   waits for a manual link. Then by normalized French name and kind
+///   inside the parent (the dashboard category linked to the item's
+///   category); more than one candidate on either side is ambiguous and
+///   waits. A linked item keeps the dashboard's names and the dashboard's
+///   category (a `category_key` change when it differs); its `sort_order`
+///   is the export's, else the dashboard's (silent in the contract: the
+///   mock keeps the export's, as for every till field).
+/// - Groups and options come from the export, created under their item
+///   (the contract does not match them); those of a waiting item wait
+///   with it.
+/// - The dashboard-only items get a `d-` key (`on_pos: false`) in their
+///   category; one whose category waits, or that was paired with a
+///   waiting POS item, waits too (not counted: `pending` counts the
+///   export's entities).
 struct FirstSync {
     at: DateTime<FixedOffset>,
     feed: Vec<Value>,
-    /// Dashboard keys matched with a POS entity.
+    /// Dashboard keys matched with a POS entity, or waiting.
     used: BTreeSet<String>,
     /// Dashboard category key to the key it has after the first sync.
     category_of: BTreeMap<String, String>,
-    linked: u64,
-    created: u64,
-    assigned: u64,
+    /// The export's categories that wait.
+    waiting_categories: BTreeSet<String>,
+    awaiting: BTreeMap<(String, String), Awaiting>,
+    counts: Counts,
 }
 
 /// The normalized French name of an entity.
@@ -1052,8 +1211,29 @@ fn french(v: &Value) -> String {
     v["names"]["fr"]
         .as_str()
         .unwrap_or_default()
-        .trim()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
         .to_lowercase()
+}
+
+fn kind(v: &Value) -> String {
+    v["kind"].as_str().unwrap_or("product").to_string()
+}
+
+fn key_of(v: &Value) -> String {
+    v["key"].as_str().unwrap_or_default().to_string()
+}
+
+fn code_of(v: &Value) -> Option<String> {
+    v["code"]
+        .as_str()
+        .map(|c| c.trim().to_lowercase())
+        .filter(|c| !c.is_empty())
+}
+
+fn list(v: &Value) -> Vec<Value> {
+    v.as_array().cloned().unwrap_or_default()
 }
 
 impl FirstSync {
@@ -1063,10 +1243,17 @@ impl FirstSync {
             feed: Vec::new(),
             used: BTreeSet::new(),
             category_of: BTreeMap::new(),
-            linked: 0,
-            created: 0,
-            assigned: 0,
+            waiting_categories: BTreeSet::new(),
+            awaiting: BTreeMap::new(),
+            counts: Counts::default(),
         }
+    }
+
+    fn run(&mut self, export: &Value, dashboard: &Value) {
+        self.categories(export, dashboard);
+        self.dashboard_categories(dashboard);
+        self.items(export, dashboard);
+        self.dashboard_items(dashboard);
     }
 
     fn push(&mut self, entity: &str, key: &str, field: &str, value: Value, origin: &str) {
@@ -1077,98 +1264,103 @@ impl FirstSync {
         self.feed.push(change);
     }
 
-    fn unused<'a>(&self, list: &'a Value, matches: impl Fn(&Value) -> bool) -> Option<&'a Value> {
-        list.as_array()
-            .into_iter()
-            .flatten()
-            .find(|d| matches(d) && !self.used.contains(d["key"].as_str().unwrap_or_default()))
+    /// The entity and its children (an item's groups and options) wait.
+    fn wait(&mut self, entity: &str, whole: Value, dashboard: Option<Value>, source: &Value) {
+        let key = key_of(&whole);
+        let at = self.at;
+        self.awaiting.insert(
+            (entity.to_string(), key.clone()),
+            Awaiting {
+                whole,
+                dashboard,
+                at,
+            },
+        );
+        self.counts.pending += 1;
+        if entity == "item" {
+            for group in list(&source["groups"]) {
+                let gkey = key_of(&group);
+                let mut g = create_shape("group", &group, Some(&key));
+                g["active"] = json!(true);
+                self.awaiting.insert(
+                    ("group".into(), gkey.clone()),
+                    Awaiting {
+                        whole: g,
+                        dashboard: None,
+                        at,
+                    },
+                );
+                self.counts.pending += 1;
+                for option in list(&group["options"]) {
+                    let mut o = create_shape("option", &option, Some(&gkey));
+                    o["active"] = json!(true);
+                    self.awaiting.insert(
+                        ("option".into(), key_of(&option)),
+                        Awaiting {
+                            whole: o,
+                            dashboard: None,
+                            at,
+                        },
+                    );
+                    self.counts.pending += 1;
+                }
+            }
+        }
     }
 
-    /// Categories, matched by French name.
     fn categories(&mut self, export: &Value, dashboard: &Value) {
-        for category in export["categories"].as_array().into_iter().flatten() {
-            let key = category["key"].as_str().unwrap_or_default();
+        let exported = list(&export["categories"]);
+        let theirs = list(&dashboard["categories"]);
+        for category in &exported {
+            let key = key_of(category);
             let mut whole = category.clone();
             if whole["sort_order"].is_null() {
                 whole["sort_order"] = json!(0);
             }
             whole["active"] = json!(true);
-            let matched = self
-                .unused(&dashboard["categories"], |d| french(d) == french(category))
-                .cloned();
-            self.push("category", key, "_create", whole.clone(), "pos");
-            let Some(d) = matched else {
-                self.created += 1;
+            let name = french(category);
+            let ours_alike = exported.iter().filter(|c| french(c) == name).count();
+            let candidates: Vec<&Value> = theirs.iter().filter(|d| french(d) == name).collect();
+            if ours_alike > 1 || candidates.len() > 1 {
+                for d in &candidates {
+                    self.used.insert(key_of(d));
+                }
+                self.waiting_categories.insert(key.clone());
+                self.wait(
+                    "category",
+                    whole,
+                    candidates.first().map(|d| (*d).clone()),
+                    category,
+                );
+                continue;
+            }
+            self.push("category", &key, "_create", whole.clone(), "pos");
+            let Some(d) = candidates.first().map(|d| (*d).clone()) else {
+                self.counts.created += 1;
                 continue;
             };
-            let old = d["key"].as_str().unwrap_or_default().to_string();
-            self.used.insert(old.clone());
-            self.category_of.insert(old, key.to_string());
-            self.linked += 1;
-            // The dashboard's presentation stays: the POS learns it.
+            self.used.insert(key_of(&d));
+            self.category_of.insert(key_of(&d), key.clone());
+            self.counts.linked += 1;
+            // The dashboard's presentation stays: its names and its order.
             let mut kept = whole.clone();
             kept["names"] = d["names"].clone();
-            if !d["sort_order"].is_null() && category["sort_order"].is_null() {
+            if !d["sort_order"].is_null() {
                 kept["sort_order"] = d["sort_order"].clone();
             }
             let sent = fields_of("category", &whole);
             for (f, v) in fields_of("category", &kept) {
                 if sent.iter().all(|(wf, wv)| *wf != f || *wv != v) {
-                    self.push("category", key, &f, v, "dashboard");
+                    self.push("category", &key, &f, v, "dashboard");
                 }
             }
         }
     }
 
-    /// Items by French name and kind, then their groups and options.
-    fn items(&mut self, export: &Value, dashboard: &Value) {
-        for item in export["items"].as_array().into_iter().flatten() {
-            let key = item["key"].as_str().unwrap_or_default();
-            let mut whole = create_shape("item", item, None);
-            whole["active"] = json!(true);
-            if whole["sort_order"].is_null() {
-                whole["sort_order"] = json!(0);
-            }
-            let kind = |v: &Value| v["kind"].as_str().unwrap_or("product").to_string();
-            let matched = self
-                .unused(&dashboard["items"], |d| {
-                    french(d) == french(item) && kind(d) == kind(item)
-                })
-                .cloned();
-            self.push("item", key, "_create", whole.clone(), "pos");
-            if let Some(d) = matched {
-                self.used
-                    .insert(d["key"].as_str().unwrap_or_default().to_string());
-                self.linked += 1;
-                for (f, v) in d["names"].as_object().into_iter().flatten() {
-                    if whole["names"][f] != *v {
-                        self.push("item", key, &format!("names.{f}"), v.clone(), "dashboard");
-                    }
-                }
-            } else {
-                self.created += 1;
-            }
-            for group in item["groups"].as_array().into_iter().flatten() {
-                let gkey = group["key"].as_str().unwrap_or_default();
-                let mut g = create_shape("group", group, Some(key));
-                g["active"] = json!(true);
-                self.push("group", gkey, "_create", g, "pos");
-                self.created += 1;
-                for option in group["options"].as_array().into_iter().flatten() {
-                    let okey = option["key"].as_str().unwrap_or_default();
-                    let mut o = create_shape("option", option, Some(gkey));
-                    o["active"] = json!(true);
-                    self.push("option", okey, "_create", o, "pos");
-                    self.created += 1;
-                }
-            }
-        }
-    }
-
-    /// The dashboard-only entities get a `d-` key (products start off the POS).
-    fn dashboard_only(&mut self, dashboard: &Value) {
-        for d in dashboard["categories"].as_array().into_iter().flatten() {
-            let old = d["key"].as_str().unwrap_or_default().to_string();
+    /// The dashboard-only categories get a `d-` key, parents first.
+    fn dashboard_categories(&mut self, dashboard: &Value) {
+        for d in list(&dashboard["categories"]) {
+            let old = key_of(&d);
             if self.used.contains(&old) {
                 continue;
             }
@@ -1177,24 +1369,150 @@ impl FirstSync {
             let mut whole = d.clone();
             whole["key"] = json!(key);
             self.push("category", &key, "_create", whole, "dashboard");
-            self.assigned += 1;
+            self.counts.assigned += 1;
         }
-        for d in dashboard["items"].as_array().into_iter().flatten() {
-            if self.used.contains(d["key"].as_str().unwrap_or_default()) {
+    }
+
+    fn items(&mut self, export: &Value, dashboard: &Value) {
+        let exported = list(&export["items"]);
+        let theirs = list(&dashboard["items"]);
+        for item in &exported {
+            let key = key_of(item);
+            let mut whole = create_shape("item", item, None);
+            whole["active"] = json!(true);
+            if whole["sort_order"].is_null() {
+                whole["sort_order"] = json!(0);
+            }
+            let category = item["category_key"].as_str().unwrap_or_default();
+            if self.waiting_categories.contains(category) {
+                self.wait("item", whole, None, item);
                 continue;
             }
-            let key = format!("d-{}", uuid::Uuid::new_v4());
-            let mut whole = create_shape("item", d, None);
-            whole["key"] = json!(key);
-            whole["on_pos"] = json!(false);
-            if let Some(c) = d["category_key"]
+            let free = |d: &&Value, used: &BTreeSet<String>| !used.contains(&key_of(d));
+            // By code first, across the whole menu.
+            let by_code: Vec<&Value> = code_of(item).map_or_else(Vec::new, |code| {
+                theirs
+                    .iter()
+                    .filter(|d| free(d, &self.used) && code_of(d).as_deref() == Some(&code))
+                    .collect()
+            });
+            let matched = match by_code.as_slice() {
+                [d] if french(d) == french(item) && kind(d) == kind(item) => Some((*d).clone()),
+                [] => {
+                    // Then by name and kind inside the parent.
+                    let alike = |v: &Value| french(v) == french(item) && kind(v) == kind(item);
+                    let ours_alike = exported
+                        .iter()
+                        .filter(|i| i["category_key"] == item["category_key"] && alike(i))
+                        .count();
+                    let candidates: Vec<&Value> = theirs
+                        .iter()
+                        .filter(|d| {
+                            free(d, &self.used)
+                                && code_of(d).is_none_or(|c| Some(c) == code_of(item))
+                                && alike(d)
+                                && d["category_key"]
+                                    .as_str()
+                                    .and_then(|c| self.category_of.get(c))
+                                    .is_some_and(|c| c == category)
+                        })
+                        .collect();
+                    if ours_alike > 1 || candidates.len() > 1 {
+                        for d in &candidates {
+                            self.used.insert(key_of(d));
+                        }
+                        self.wait(
+                            "item",
+                            whole,
+                            candidates.first().map(|d| (*d).clone()),
+                            item,
+                        );
+                        continue;
+                    }
+                    candidates.first().map(|d| (*d).clone())
+                }
+                // A code held by several, or whose name or kind differs: a
+                // manual link.
+                pairs => {
+                    for d in pairs {
+                        self.used.insert(key_of(d));
+                    }
+                    self.wait("item", whole, pairs.first().map(|d| (*d).clone()), item);
+                    continue;
+                }
+            };
+            self.push("item", &key, "_create", whole.clone(), "pos");
+            if let Some(d) = matched {
+                self.used.insert(key_of(&d));
+                self.counts.linked += 1;
+                for (f, v) in d["names"].as_object().into_iter().flatten() {
+                    if whole["names"][f] != *v {
+                        self.push("item", &key, &format!("names.{f}"), v.clone(), "dashboard");
+                    }
+                }
+                // The dashboard's category stays.
+                if let Some(c) = d["category_key"]
+                    .as_str()
+                    .and_then(|c| self.category_of.get(c))
+                    .cloned()
+                    && c != category
+                {
+                    self.push("item", &key, "category_key", json!(c), "dashboard");
+                }
+                if item["sort_order"].is_null() && !d["sort_order"].is_null() {
+                    self.push(
+                        "item",
+                        &key,
+                        "sort_order",
+                        d["sort_order"].clone(),
+                        "dashboard",
+                    );
+                }
+            } else {
+                self.counts.created += 1;
+            }
+            self.children(item, &key);
+        }
+    }
+
+    /// The groups and options of a created or linked item, from the export.
+    fn children(&mut self, item: &Value, key: &str) {
+        for group in list(&item["groups"]) {
+            let gkey = key_of(&group);
+            let mut g = create_shape("group", &group, Some(key));
+            g["active"] = json!(true);
+            self.push("group", &gkey, "_create", g, "pos");
+            self.counts.created += 1;
+            for option in list(&group["options"]) {
+                let mut o = create_shape("option", &option, Some(&gkey));
+                o["active"] = json!(true);
+                self.push("option", &key_of(&option), "_create", o, "pos");
+                self.counts.created += 1;
+            }
+        }
+    }
+
+    /// The dashboard-only items get a `d-` key (products start off the POS).
+    fn dashboard_items(&mut self, dashboard: &Value) {
+        for d in list(&dashboard["items"]) {
+            if self.used.contains(&key_of(&d)) {
+                continue;
+            }
+            let Some(category) = d["category_key"]
                 .as_str()
                 .and_then(|c| self.category_of.get(c))
-            {
-                whole["category_key"] = json!(c);
-            }
+                .cloned()
+            else {
+                // Its category waits for a link: so does it.
+                continue;
+            };
+            let key = format!("d-{}", uuid::Uuid::new_v4());
+            let mut whole = create_shape("item", &d, None);
+            whole["key"] = json!(key);
+            whole["on_pos"] = json!(false);
+            whole["category_key"] = json!(category);
             self.push("item", &key, "_create", whole, "dashboard");
-            self.assigned += 1;
+            self.counts.assigned += 1;
         }
     }
 }
