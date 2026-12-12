@@ -16,15 +16,13 @@ import dev.nuagemagique.pilipos.ui.components.fillWithKeypad
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.CatalogIssue
 import uniffi.pos_ffi.Channel
-import uniffi.pos_ffi.Issue
-import uniffi.pos_ffi.IssueCode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
@@ -37,11 +35,8 @@ class HubriseSectionTest {
 
     private val callbacks =
         HubriseCallbacks(
-            onConnect = { calls += "connect" },
-            onDisconnect = { calls += "disconnect" },
-            onSync = { calls += "sync" },
-            onToggleAdoption = { calls += "toggle:$it" },
-            onAdopt = { calls += "adopt" },
+            onPull = { calls += "pull" },
+            onExport = { calls += "export" },
             onChannelKind = { c, kind -> calls += "kind:${c.channel}:$kind" },
             onChannelCharge = { c, policy -> calls += "charge:${c.channel}:$policy" },
             onNewChannel = { calls += "new:$it" },
@@ -63,194 +58,145 @@ class HubriseSectionTest {
         compose.waitForIdle()
     }
 
-    // ── Not connected ─────────────────────────────────────────────
+    // ── Not set up ────────────────────────────────────────────────
 
     @Test
-    fun notConnectedItShowsTheHelpAndTheConnectButtonOnly() {
-        show(HubriseUiState(active = true, isManager = true, status = connection(false)))
+    fun withoutAPiliApiSectionItShowsTheInstallerNoteOnly() {
+        show(connectedState(status = onlineStatus(configured = false)))
 
-        compose.onNodeWithTag("hubrise_status").assertTextEquals(text("hubrise_disconnected"))
+        compose.onNodeWithTag("hubrise_status").assertTextEquals(text("online_orders_not_set_up"))
+        compose.onNodeWithTag("hubrise_help").assertIsDisplayed()
         compose.onNodeWithTag("hubrise_pending").assertDoesNotExist()
-        compose.onNodeWithTag("hubrise_disconnect").assertDoesNotExist()
+        compose.onNodeWithTag("hubrise_pull").assertDoesNotExist()
+        compose.onNodeWithTag("catalog_export").assertDoesNotExist()
         compose.onNodeWithTag("hubrise_channels").assertDoesNotExist()
-        compose.onNodeWithTag("hubrise_connect").assertTextContains(text("hubrise_open_authorize_url")).performClick()
-
-        assertEquals(listOf("connect"), calls)
     }
 
     @Test
-    fun theConnectButtonIsOffWhileAStepRuns() {
-        show(HubriseUiState(active = true, status = connection(false), loading = true))
+    fun beforeTheFirstAnswerNothingButTheTitleIsDrawn() {
+        show(HubriseUiState(active = true, isManager = true))
 
-        compose.onNodeWithTag("hubrise_connect").assertIsNotEnabled()
+        compose.onNodeWithTag("hubrise_status").assertTextEquals(text("online_orders_not_set_up"))
+        compose.onNodeWithTag("hubrise_help").assertDoesNotExist()
+        compose.onNodeWithTag("hubrise_pull").assertDoesNotExist()
     }
 
-    @Test
-    fun aRefusalShowsInThePanelWhenNoDialogIsOpen() {
-        show(HubriseUiState(active = true, status = connection(false), error = "HubRise refuse"))
-
-        compose.onNodeWithTag("hubrise_error").assertTextEquals("HubRise refuse")
-    }
+    // ── Set up ────────────────────────────────────────────────────
 
     @Test
-    fun theRefusalIsLeftToTheDialogWhileItIsOpen() {
-        show(HubriseUiState(active = true, status = connection(false), error = "HubRise refuse", authorizeUrl = "https://x"))
-
-        compose.onNodeWithTag("hubrise_error").assertDoesNotExist()
-    }
-
-    // ── Connected ─────────────────────────────────────────────────
-
-    @Test
-    fun connectedItShowsTheAccountTheLocationAndThePendingCount() {
+    fun aHealthyLinkIsGreenWithThePendingCountAndThePullButton() {
         show(connectedState(), pending = 3)
 
-        compose.onNodeWithTag("hubrise_status").assertTextEquals(text("hubrise_connected"))
+        compose.onNodeWithTag("hubrise_status").assertTextEquals(text("online_orders_link_ok"))
         compose.onNodeWithTag("hubrise_pending").assertTextEquals(text("settings_hubrise_pending", mapOf("count" to 3)))
-        compose.onNodeWithText("Account").assertIsDisplayed()
-        compose.onNodeWithText("Location").assertIsDisplayed()
-    }
-
-    @Test
-    fun theDisconnectButtonAsksTheViewModelForAConfirmation() {
-        show(connectedState())
-
-        compose.onNodeWithTag("hubrise_disconnect").performClick()
-
-        assertEquals(listOf("disconnect"), calls)
-    }
-
-    @Test
-    fun theCatalogShowsWhenItWasSyncedInBrusselsTimeAndTheSyncButtonCallsBack() {
-        show(connectedState())
-
-        // 09:05 UTC is 11:05 in Brussels in October.
-        compose.onNodeWithTag("hubrise_synced").assertTextEquals(text("hubrise_catalog_synced", mapOf("time" to "09/10 11:05")))
-        compose.onNodeWithTag("hubrise_sync").performClick()
-
-        assertEquals(listOf("sync"), calls)
-    }
-
-    @Test
-    fun aNeverSyncedCatalogSaysSo() {
-        show(connectedState().copy(health = health(lastCatalogSyncAt = null, catalog = null)))
-
-        compose.onNodeWithTag("hubrise_synced").assertTextEquals(text("hubrise_catalog_never"))
-    }
-
-    @Test
-    fun theSyncButtonIsOffWhileTheCatalogIsBusy() {
-        show(connectedState().copy(catalogBusy = true))
-
-        compose.onNodeWithTag("hubrise_sync").assertIsNotEnabled()
-    }
-
-    @Test
-    fun aRefusedCatalogListsItsIssuesWithTheirKeys() {
-        show(connectedState(refused = true))
-
-        compose.onNodeWithTag("hubrise_refused").assertIsDisplayed()
-        compose.onNodeWithText(text("hubrise_catalog_rejected")).assertIsDisplayed()
-        compose.onNodeWithText(text("catalog_issue_empty_key")).assertIsDisplayed()
-        compose.onNodeWithText(text("catalog_issue_missing_name") + " · sushi-42").assertIsDisplayed()
-    }
-
-    @Test
-    fun aCatalogRefusedForAnAllergenTypoSaysSoAndNamesTheItem() {
-        val refused = connectedState(refused = true)
-        val health = checkNotNull(refused.health)
-        val catalog = checkNotNull(health.catalog)
-        val typo = refused.copy(health = health.copy(catalog = catalog.copy(issues = listOf(Issue(IssueCode.UNKNOWN_ALLERGEN, "MAKI-6")))))
-
-        show(typo)
-
-        compose.onNodeWithTag("hubrise_refused").assertIsDisplayed()
-        compose.onNodeWithText(text("catalog_issue_unknown_allergen") + " · MAKI-6").assertIsDisplayed()
-        assertTrue(text("catalog_issue_unknown_allergen").startsWith("Allergène inconnu"))
-    }
-
-    @Test
-    fun anAppliedCatalogShowsNoRefusal() {
-        show(connectedState())
-
-        compose.onNodeWithTag("hubrise_refused").assertDoesNotExist()
-    }
-
-    @Test
-    fun theManagedMenuBannerShowsWhenTheCatalogManagesTheMenu() {
-        show(connectedState())
-
-        compose.onNodeWithTag("hubrise_managed").assertTextEquals(text("hubrise_menu_managed_banner"))
-    }
-
-    @Test
-    fun theHealthBannersShowOnlyWhatIsWrong() {
-        val bad =
-            health(catalog = syncState(appliedAt = "2026-10-09 09:05:00")).let {
-                it.copy(
-                    health = it.health.copy(authErrorAt = "2026-10-09 09:00:00"),
-                    parkedEvents = 2L,
-                    outbox = it.outbox.copy(pending = 4L, parked = 1L),
-                    outboxError = "timeout",
-                )
-            }
-        show(connectedState().copy(health = bad))
-
-        compose.onNodeWithTag("hubrise_auth_error").assertTextEquals(text("hubrise_health_auth"))
-        compose.onNodeWithTag("hubrise_parked").assertTextEquals(text("hubrise_health_parked", mapOf("count" to 3L)))
-        compose.onNodeWithTag("hubrise_outbox").assertTextEquals(text("hubrise_health_outbox", mapOf("count" to 4L)))
-    }
-
-    @Test
-    fun aHealthyConnectionShowsNoFaultBanner() {
-        show(connectedState())
-
+        compose.onNodeWithTag("hubrise_last_pull").assertIsDisplayed()
+        compose.onNodeWithTag("hubrise_help").assertDoesNotExist()
         compose.onNodeWithTag("hubrise_auth_error").assertDoesNotExist()
-        compose.onNodeWithTag("hubrise_parked").assertDoesNotExist()
+        compose.onNodeWithTag("hubrise_pull").assertTextContains(text("online_orders_pull")).performClick()
+
+        assertEquals(listOf("pull"), calls)
+    }
+
+    @Test
+    fun neverPulledSaysJamais() {
+        show(connectedState(status = onlineStatus(lastOkAt = null, catalogExportedAt = "2026-12-12T09:00:00Z")))
+
+        compose.onNodeWithTag("hubrise_last_pull").assertIsDisplayed()
+        compose.onNodeWithText(text("online_orders_never")).assertIsDisplayed()
+    }
+
+    @Test
+    fun thePullButtonIsOffWhileItRuns() {
+        show(connectedState().copy(pulling = true))
+
+        compose.onNodeWithTag("hubrise_pull").assertIsNotEnabled()
+    }
+
+    @Test
+    fun aRefusedKeyIsRedWithItsBanner() {
+        show(connectedState(status = onlineStatus(authError = true)))
+
+        compose.onNodeWithTag("hubrise_status").assertTextEquals(text("online_orders_link_problem"))
+        compose.onNodeWithTag("hubrise_auth_error").assertTextContains(text("online_orders_auth"))
+        compose.onNodeWithTag("hubrise_pull_error").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailedPullShowsItsReasonAndEachBacklogItsBanner() {
+        show(
+            connectedState(
+                status = onlineStatus(lastError = "timeout", pending = 2L, outboxError = "502", parked = 1L, failedOrders = 4L),
+            ),
+        )
+
+        compose.onNodeWithTag("hubrise_pull_error").assertTextContains("timeout", substring = true)
+        compose.onNodeWithTag("hubrise_outbox").assertTextContains(text("hubrise_health_outbox", mapOf("count" to 2L)))
+        compose.onNodeWithTag("hubrise_parked").assertTextContains(text("hubrise_health_parked", mapOf("count" to 1L)))
+        compose.onNodeWithTag("hubrise_failed").assertTextContains(text("online_orders_failed", mapOf("count" to 4L)))
+    }
+
+    @Test
+    fun pendingUpdatesWithoutAnErrorShowNoBanner() {
+        show(connectedState(status = onlineStatus(pending = 2L)))
+
         compose.onNodeWithTag("hubrise_outbox").assertDoesNotExist()
+        compose.onNodeWithTag("hubrise_status").assertTextEquals(text("online_orders_link_ok"))
     }
 
-    // ── Adoption (manager) ────────────────────────────────────────
+    // ── Catalog export (manager) ──────────────────────────────────
 
     @Test
-    fun aManagerPicksTheProductsThatKeepTheirIdAndAdopts() {
-        show(connectedState(adoptions = listOf(adoption(1L), adoption(2L))))
+    fun aManagerExportsTheCatalogByHand() {
+        show(connectedState())
 
-        compose.onNodeWithTag("hubrise_adoptions").assertIsDisplayed()
-        compose.onNodeWithTag("adoption_1").assertTextContains("Item 1", substring = true)
-        compose.onNodeWithTag("adoption_1").assertTextContains("1,00 €", substring = true)
-        compose.onNodeWithTag("adoption_2").performClick()
-        compose.onNodeWithTag("hubrise_adopt").performClick()
+        compose.onNodeWithTag("catalog_exported_at").assertIsDisplayed()
+        compose.onNodeWithText(text("online_orders_never")).assertIsDisplayed()
+        compose.onNodeWithTag("catalog_export_error").assertDoesNotExist()
+        compose.onNodeWithTag("catalog_export_issues").assertDoesNotExist()
+        compose.onNodeWithTag("catalog_export").assertTextContains(text("catalog_export_action")).performClick()
 
-        assertEquals(listOf("toggle:2", "adopt"), calls)
-    }
-
-    @Test
-    fun aTickedAdoptionIsMarkedAndAnUntickedOneIsNot() {
-        show(connectedState(adoptions = listOf(adoption(1L), adoption(2L))).let { it.copy(adopted = setOf(1L)) })
-
-        // Only the ticked box holds the check mark.
-        compose.onNodeWithTag("adoption_1_check", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("adoption_2_check", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(listOf("export"), calls)
     }
 
     @Test
-    fun withoutMatchesTheAdoptionSaysSoAndStillOffersTheAction() {
-        val state = connectedState().copy(health = health(awaiting = true, catalog = syncState()), adoptions = emptyList())
-        show(state)
+    fun theExportButtonIsOffWhileItRuns() {
+        show(connectedState().copy(exporting = true))
 
-        compose.onNodeWithText(text("hubrise_adoption_none")).assertIsDisplayed()
-        compose.onNodeWithTag("hubrise_adopt").assertIsEnabled()
+        compose.onNodeWithTag("catalog_export").assertIsNotEnabled()
     }
 
     @Test
-    fun aNonManagerSeesNeitherTheAdoptionNorTheChannels() {
-        show(connectedState(manager = false, adoptions = listOf(adoption(1L))))
+    fun aFailedExportShowsItsReason() {
+        show(connectedState(status = onlineStatus(catalogExportedAt = "2026-12-12T09:00:00Z", catalogExportError = "403")))
 
-        compose.onNodeWithTag("hubrise_adoptions").assertDoesNotExist()
-        compose.onNodeWithTag("hubrise_adopt").assertDoesNotExist()
+        compose.onNodeWithTag("catalog_export_error").assertTextContains("403", substring = true)
+    }
+
+    @Test
+    fun theIssuesOfTheLastExportAreListed() {
+        val issues = listOf(CatalogIssue("pos-i12", "price missing"), CatalogIssue(null, "too many options"))
+        show(connectedState().copy(lastExport = exportOutcome(issues)))
+
+        compose.onNodeWithTag("catalog_export_issues").assertIsDisplayed()
+        compose.onNodeWithText(text("catalog_export_issues", mapOf("count" to 2L))).assertIsDisplayed()
+        compose.onNodeWithText("price missing · pos-i12").assertIsDisplayed()
+        compose.onNodeWithText("too many options").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNonManagerHasThePullButNeitherTheExportNorTheChannels() {
+        show(connectedState(manager = false))
+
+        compose.onNodeWithTag("hubrise_pull").assertIsDisplayed()
+        compose.onNodeWithTag("catalog_export").assertDoesNotExist()
         compose.onNodeWithTag("hubrise_channels").assertDoesNotExist()
-        compose.onNodeWithTag("hubrise_sync").assertIsDisplayed()
+    }
+
+    @Test
+    fun theErrorLineShowsTheRefusal() {
+        show(connectedState().copy(error = "Refusé"))
+
+        compose.onNodeWithTag("hubrise_error").assertTextEquals("Refusé")
     }
 
     // ── Channels (manager) ────────────────────────────────────────

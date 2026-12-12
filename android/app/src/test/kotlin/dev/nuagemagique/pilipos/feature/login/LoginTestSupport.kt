@@ -30,13 +30,15 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.setMain
+import uniffi.pos_ffi.Backlog
 import uniffi.pos_ffi.FdmHealth
 import uniffi.pos_ffi.FdmSeverity
-import uniffi.pos_ffi.HubriseConnectionInfo
 import uniffi.pos_ffi.Integrations
 import uniffi.pos_ffi.MailStatus
+import uniffi.pos_ffi.OnlineOrdersStatus
 import uniffi.pos_ffi.OpenShift
 import uniffi.pos_ffi.PaymentTerminalStatus
+import uniffi.pos_ffi.PiliApiHealth
 import uniffi.pos_ffi.PosSettings
 import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
@@ -89,8 +91,17 @@ internal fun fdmHealth(severity: FdmSeverity): FdmHealth =
         nextCheckAt = null,
     )
 
-internal fun hubriseInfo(connected: Boolean): HubriseConnectionInfo =
-    HubriseConnectionInfo(connected, null, null, null, null, null, null, null, null)
+/** The online orders link: [linked] is set up with the last pull fine, else not set up. */
+internal fun hubriseInfo(linked: Boolean): OnlineOrdersStatus =
+    OnlineOrdersStatus(
+        configured = linked,
+        authError = false,
+        sync = PiliApiHealth(0L, null, null, null, null, null, null),
+        outbox = Backlog(0L, 0L),
+        outboxError = null,
+        failedOrders = 0L,
+        staleOrders = 0L,
+    )
 
 internal fun hubriseSwitch(enabled: Boolean): Integrations =
     Integrations(
@@ -136,7 +147,7 @@ internal fun stubReads(
     coEvery { engine.checkKitchenPrinter() } returns null
     coEvery { engine.checkMailStatus() } returns mailStatus(configured = false, reachable = false)
     coEvery { engine.checkPaymentTerminal() } returns terminalStatus(configured = false, connected = false)
-    coEvery { engine.hubriseGetConnectionStatus() } returns hubriseInfo(true)
+    coEvery { engine.onlineOrdersStatus() } returns hubriseInfo(true)
     coEvery { engine.fdmHealth() } returns null
     coEvery { engine.fdmCheckNow() } returns fdmHealth(FdmSeverity.INFO)
     coEvery { engine.getSettings() } returns settings()

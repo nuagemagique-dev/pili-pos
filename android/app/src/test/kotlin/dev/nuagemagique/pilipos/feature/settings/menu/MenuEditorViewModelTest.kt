@@ -92,7 +92,6 @@ class MenuEditorViewModelTest {
             assertEquals(2, r.state.categories.size)
             assertEquals(1L, r.state.selectedCategoryId)
             assertEquals(listOf(10L, 11L), r.state.products.map { it.id })
-            assertFalse(r.state.locked)
             assertNull(r.state.error)
         }
 
@@ -118,26 +117,6 @@ class MenuEditorViewModelTest {
             assertTrue(r.state.loaded)
             assertNull(r.state.menu)
             assertEquals(r.env.text("err_forbidden"), r.state.error)
-        }
-
-    @Test
-    fun aCatalogThatManagesTheMenuLocksTheEditor() =
-        runTest {
-            val r = start()
-            coEvery { r.engine.menuAdminGet() } returns adminMenu(managedBy = "hubrise")
-            r.model.load()
-
-            r.model.selectCategory(1L)
-            r.model.newCategory()
-            r.model.editProduct(10L)
-            r.model.newProduct()
-
-            assertTrue(r.state.locked)
-            assertNull(r.state.form)
-            r.model.save()
-            runCurrent()
-            coVerify(exactly = 0) { r.engine.menuSaveCategory(any()) }
-            coVerify(exactly = 0) { r.engine.menuSaveProduct(any()) }
         }
 
     // ── Choosing and opening forms ────────────────────────────────
@@ -537,21 +516,6 @@ class MenuEditorViewModelTest {
             assertEquals(listOf(10L), r.state.favourites)
             coVerify { r.engine.setFavourite(10L, true) }
             coVerify { r.engine.setFavourite(11L, false) }
-        }
-
-    @Test
-    fun theStarWorksWhileACatalogManagesTheMenu() =
-        runTest {
-            val r = start()
-            coEvery { r.engine.menuAdminGet() } returns adminMenu(managedBy = "hubrise")
-            coEvery { r.engine.setFavourite(10L, true) } returns FavouritesSettings(FavouritesMode.TOP_SOLD, listOf(10))
-            r.model.load()
-
-            r.model.toggleFavourite(10)
-            runCurrent()
-
-            assertTrue(r.state.locked)
-            assertEquals(listOf(10L), r.state.favourites)
         }
 
     @Test

@@ -99,13 +99,13 @@ internal class MenuEditorViewModel(
 
     // ── Choosing ──────────────────────────────────────────────────
 
-    /** A tap on a category row: it becomes the chosen one and opens its form (read-only locked: only chosen). */
+    /** A tap on a category row: it becomes the chosen one and opens its form. */
     fun selectCategory(id: Long) {
         own.update { s ->
             val category = s.categories.firstOrNull { it.id == id }
             s
                 .copy(selectedCategoryId = id, showHistory = false, error = null)
-                .withForm(if (s.locked || category == null) null else formOf(category))
+                .withForm(if (category == null) null else formOf(category))
         }
     }
 
@@ -132,7 +132,6 @@ internal class MenuEditorViewModel(
         own.update { s ->
             val form = build(s)
             when {
-                s.locked -> s
                 form == null -> s.copy(showHistory = false, error = null)
                 else -> s.copy(showHistory = false, error = null).withForm(form)
             }
@@ -202,14 +201,14 @@ internal class MenuEditorViewModel(
 
     /** The kitchen course of the open category (0 to 3). */
     fun setCourse(course: Int) =
-        own.update { s -> if (s.locked || course !in COURSES || s.form?.kind != FormKind.Category) s else s.copy(courseDraft = course) }
+        own.update { s -> if (course !in COURSES || s.form?.kind != FormKind.Category) s else s.copy(courseDraft = course) }
 
     /** A tap on an allergen chip: none, contains, traces, none. */
-    fun cycleAllergen(code: String) = own.update { s -> if (s.locked) s else s.copy(allergenDraft = s.allergenDraft.cycled(code)) }
+    fun cycleAllergen(code: String) = own.update { s -> s.copy(allergenDraft = s.allergenDraft.cycled(code)) }
 
     /** The "Liste déclarée" switch: a declared list, or back to "no information". */
     fun toggleAllergensDeclared() =
-        own.update { s -> if (s.locked) s else s.copy(allergenDraft = s.allergenDraft.copy(declared = !s.allergenDraft.declared)) }
+        own.update { s -> s.copy(allergenDraft = s.allergenDraft.copy(declared = !s.allergenDraft.declared)) }
 
     /** The minimum never passes the maximum, and the maximum is at least 1 (`stepSelect`). */
     fun stepMin(delta: Int) =
@@ -230,7 +229,7 @@ internal class MenuEditorViewModel(
     fun save() {
         val s = own.value
         val form = s.form ?: return
-        if (s.busy || s.locked || !entry.session().isManager.value) return
+        if (s.busy || !entry.session().isManager.value) return
         own.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             attempt { send(form).let { saved -> saved.copy(menu = sendKitchenAndAllergens(form, saved, s)) } }.fold(

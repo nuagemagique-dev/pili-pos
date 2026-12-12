@@ -174,7 +174,7 @@ internal fun SettingsRoute(
     LaunchedEffect(hubriseModel) {
         hubriseModel.effects.collect {
             when (it) {
-                is HubriseEffect.ChannelSaved -> entry.webshop().fetchOrders()
+                is HubriseEffect.ChannelSaved, is HubriseEffect.Pulled -> entry.webshop().fetchOrders()
             }
         }
     }
@@ -189,8 +189,6 @@ internal fun SettingsRoute(
     val vouchersCallbacks = vouchersCallbacksOf(vouchersModel)
     val quickNotesCallbacks = quickNotesCallbacksOf(quickNotesModel)
     val favouritesCallbacks = FavouritesCallbacks(onMode = favouritesModel::setMode, onRemove = favouritesModel::remove)
-    val connectActions = HubriseConnectActions(onSubmit = hubriseModel::submitCode, onCancel = hubriseModel::cancelConnect)
-    val qr = remember(entry) { entry.qrMatrices() }
     LaunchedEffect(model) { entry.delivery().refreshMailStatus() }
     // The panel is read every 30 s while the screen is shown, and no longer once it is left.
     DisposableEffect(peppolModel, peppol.isManager) {
@@ -208,13 +206,6 @@ internal fun SettingsRoute(
                 deactivate = DeactivateActions(onConfirm = model::deactivate, onCancel = model::cancelDeactivate),
                 badge = badgeActions,
                 takeawayFirst = callbacks.takeawayFirst,
-            )
-            HubriseDialogs(
-                state = hubrise,
-                matrices = qr,
-                connect = connectActions,
-                onConfirmDisconnect = hubriseModel::confirmDisconnect,
-                onCancelDisconnect = hubriseModel::cancelDisconnect,
             )
             alerts.entry?.let { number ->
                 NumberEntryDialog(number, alertsActionsOf(alertsModel))
@@ -366,14 +357,11 @@ private fun alertsActionsOf(model: OwnerAlertsViewModel): NumberEntryActions =
         onCancel = model::cancelEntry,
     )
 
-/** What the HubRise panel calls on [model]. */
+/** What the online orders panel calls on [model]. */
 private fun hubriseCallbacksOf(model: HubriseViewModel): HubriseCallbacks =
     HubriseCallbacks(
-        onConnect = model::connect,
-        onDisconnect = model::requestDisconnect,
-        onSync = model::syncCatalog,
-        onToggleAdoption = model::toggleAdoption,
-        onAdopt = model::adoptCatalog,
+        onPull = model::pullNow,
+        onExport = model::exportCatalog,
         onChannelKind = model::setChannelKind,
         onChannelCharge = model::setChannelChargePolicy,
         onNewChannel = model::setNewChannel,
@@ -889,7 +877,7 @@ private fun IntegrationPanel(
         PanelTitle(vueText("integrations_title"))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             GapRow(Modifier.weight(1f)) {
-                Text("HubRise", style = PiliTheme.typography.title.copy(fontSize = PiliTheme.typography.sizeLg), color = colors.textPrimary)
+                Text(vueText("online_orders_title"), style = PiliTheme.typography.title.copy(fontSize = PiliTheme.typography.sizeLg), color = colors.textPrimary)
                 StatusPill(
                     vueText(if (hubrise.enabled) "integrations_on" else "integrations_off"),
                     if (hubrise.enabled) colors.accentSuccess else colors.textSecondary,

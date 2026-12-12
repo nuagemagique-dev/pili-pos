@@ -36,9 +36,9 @@ import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.CreateOrderInput
 import uniffi.pos_ffi.FdmHealth
 import uniffi.pos_ffi.FdmSeverity
-import uniffi.pos_ffi.HubriseStatus
 import uniffi.pos_ffi.Integrations
 import uniffi.pos_ffi.LockOutcome
+import uniffi.pos_ffi.OnlineOrdersStatus
 import uniffi.pos_ffi.Order
 import uniffi.pos_ffi.OrderStatus
 import uniffi.pos_ffi.OrderType
@@ -307,22 +307,23 @@ internal suspend fun TestScope.startScaffold(
 internal fun noTerminal(): PaymentTerminalStatus =
     PaymentTerminalStatus(configured = false, kind = null, connected = false, busy = false, detail = null)
 
-/** A hubrise status with everything quiet; a test copies it to change one field. */
-internal fun quietHubrise(): HubriseStatus =
-    HubriseStatus(
-        health =
-            uniffi.pos_ffi.ConnectionHealth(
-                connected = true,
-                lastPollAt = null,
-                authErrorAt = null,
+/** An online orders link with everything quiet; a test copies it to change one field. */
+internal fun quietHubrise(): OnlineOrdersStatus =
+    OnlineOrdersStatus(
+        configured = true,
+        authError = false,
+        sync =
+            uniffi.pos_ffi.PiliApiHealth(
+                orderSeq = 0L,
+                lastOkAt = null,
                 lastError = null,
-                callbackRegisteredAt = null,
-                lastCatalogSyncAt = null,
+                authErrorAt = null,
+                catalogExportedAt = null,
+                catalogVersion = null,
+                catalogExportError = null,
             ),
         outbox = uniffi.pos_ffi.Backlog(pending = 0L, parked = 0L),
         outboxError = null,
-        parkedEvents = 0L,
+        failedOrders = 0L,
         staleOrders = 0L,
-        catalog = null,
-        catalogAwaitingAdoption = false,
     )

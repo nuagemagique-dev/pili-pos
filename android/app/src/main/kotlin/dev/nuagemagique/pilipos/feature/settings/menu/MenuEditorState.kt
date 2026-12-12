@@ -132,9 +132,6 @@ internal data class MenuEditorUiState(
     /** The products starred as favourites, in the order they were added (UX audit C12). */
     val favourites: List<Long> = emptyList(),
 ) {
-    /** True while a catalog manages the menu: the editor is read-only. */
-    val locked: Boolean get() = menu?.managedBy != null
-
     /** The language codes a name can be given in; the first is the establishment's and is required. */
     val languages: List<String> get() = menu?.languages?.takeIf { it.isNotEmpty() } ?: listOf("fr")
 

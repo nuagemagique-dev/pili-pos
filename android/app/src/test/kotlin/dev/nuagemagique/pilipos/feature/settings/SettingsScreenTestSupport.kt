@@ -7,11 +7,9 @@ import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.nav.SettingsEntry
 import dev.nuagemagique.pilipos.ui.badge.badgeView
 import uniffi.pos_ffi.ActiveBadge
-import uniffi.pos_ffi.Adoption
 import uniffi.pos_ffi.BadgeLogEntry
 import uniffi.pos_ffi.BadgeOverview
-import uniffi.pos_ffi.Issue
-import uniffi.pos_ffi.IssueCode
+import uniffi.pos_ffi.OnlineOrdersStatus
 import uniffi.pos_ffi.SwitchChange
 
 /** An [AppNavigator] that records what it was asked. */
@@ -75,31 +73,15 @@ internal fun hubriseOn(
     log: List<SwitchChange> = emptyList(),
 ): HubriseSwitchState = HubriseSwitchState(enabled = true, visible = true, onlineOrdersOpen = open, log = log)
 
-/** A connected HubRise panel for a manager, with one channel and a catalog synced at 09:05 UTC. */
+/** A set-up online orders panel for a manager, with two channels, a pull at 10:00 UTC and no export yet. */
 internal fun connectedState(
     manager: Boolean = true,
-    adoptions: List<Adoption> = emptyList(),
-    refused: Boolean = false,
+    status: OnlineOrdersStatus = onlineStatus(),
 ): HubriseUiState =
     HubriseUiState(
         active = true,
         isManager = manager,
-        status = connection(true),
-        health =
-            health(
-                awaiting = adoptions.isNotEmpty(),
-                lastCatalogSyncAt = "2026-10-09 09:05:00",
-                catalog =
-                    if (refused) {
-                        syncState(rejectedAt = "2026-10-09 09:10:00").copy(
-                            issues = listOf(Issue(IssueCode.EMPTY_KEY, ""), Issue(IssueCode.MISSING_NAME, "sushi-42")),
-                        )
-                    } else {
-                        syncState(appliedAt = "2026-10-09 09:05:00")
-                    },
-            ),
-        adoptions = adoptions,
-        adopted = adoptions.map { it.menuItemId }.toSet(),
+        status = status,
         channels = listOf(channel("Deliveroo"), channel("Webshop", ChannelKind.WEBSHOP, ChannelPayment.ONLINE, ChargePolicy.INCLUDE)),
     )
 

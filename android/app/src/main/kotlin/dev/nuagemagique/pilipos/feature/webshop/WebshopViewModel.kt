@@ -267,13 +267,14 @@ internal class WebshopViewModel(
     }
 
     /**
-     * The refusal is confirmed. Nothing is sent before a reason is picked. The reason itself stays on the till:
-     * HubRise has no reject reason field.
+     * The refusal is confirmed. Nothing is sent before a reason is picked; the reason goes to pili-api as its code
+     * ("other" sends none).
      */
     fun confirmReject() {
         val open = own.value.dialog as? WebshopDialog.RejectConfirm
-        val order = if (open?.reason != null) takeDialogOrder<WebshopDialog.RejectConfirm>() else null
-        if (order != null) guarded(order.id) { store.rejectOrder(order) }
+        val reason = open?.reason
+        val order = if (reason != null) takeDialogOrder<WebshopDialog.RejectConfirm>() else null
+        if (order != null) guarded(order.id) { store.rejectOrder(order, reason?.code) }
     }
 
     /**

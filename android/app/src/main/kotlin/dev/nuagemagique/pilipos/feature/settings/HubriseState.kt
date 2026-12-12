@@ -1,9 +1,8 @@
 package dev.nuagemagique.pilipos.feature.settings
 
-import uniffi.pos_ffi.Adoption
+import uniffi.pos_ffi.CatalogExportOutcome
 import uniffi.pos_ffi.Channel
-import uniffi.pos_ffi.HubriseConnectionInfo
-import uniffi.pos_ffi.HubriseStatus
+import uniffi.pos_ffi.OnlineOrdersStatus
 
 /** The kind of a HubRise channel: a delivery platform (paid `APP`) or the restaurant's own webshop (paid `ONLINE`). */
 internal object ChannelKind {
@@ -33,61 +32,58 @@ internal fun Channel.withPaymentType(paymentType: String): Channel = copy(paymen
 /** The same channel with another charge policy. */
 internal fun Channel.withChargePolicy(policy: String): Channel = copy(chargePolicy = policy)
 
-/** Everything the HubRise panel of the settings screen draws. */
+/** The state of the online orders link, as the header light (`linkState` of `HubriseSettings.vue`). */
+internal enum class LinkState { OFF, OK, WARN, ERR }
+
+/**
+ * Everything the online orders panel of the settings screen draws. The orders come through pili-api (`pos.json`
+ * section `pili_api`, set up by the installer): the POS never talks to HubRise itself. The menu stays the POS's own;
+ * a manager sends it with the export button.
+ */
 internal data class HubriseUiState(
     /** True while the integration is switched on; the panel is inert otherwise. */
     val active: Boolean = false,
-    /** True for a manager: only a manager sees the adoption and the channels. */
+    /** True for a manager: only a manager sees the catalog export and the channels. */
     val isManager: Boolean = false,
-    /** The connection (`hubrise_get_connection_status`); null until the first answer. */
-    val status: HubriseConnectionInfo? = null,
-    /** The health (`hubrise_status`): catalog sync state, backlog, auth error; null until the first answer. */
-    val health: HubriseStatus? = null,
-    /** The refusal shown in the panel (`hubriseError`). */
+    /** The link (`online_orders_status`); null until the first answer. */
+    val status: OnlineOrdersStatus? = null,
+    /** The refusal shown in the panel. */
     val error: String? = null,
-    /** True while a connection step runs (`hubriseLoading`). */
-    val loading: Boolean = false,
-    /** The HubRise login link; non null while the connect dialog is open. The screen draws its QR from `qrMatrix` (PD218). */
-    val authorizeUrl: String? = null,
-    /** True while the disconnect confirmation is shown. */
-    val confirmDisconnect: Boolean = false,
-    /** True while a catalog sync or adoption runs (`catalogBusy`). */
-    val catalogBusy: Boolean = false,
-    /** The products whose id a first catalog could take over. */
-    val adoptions: List<Adoption> = emptyList(),
-    /** The ids (`menuItemId`) kept ticked; every match is ticked until the manager unticks it. */
-    val adopted: Set<Long> = emptySet(),
+    /** True while "Actualiser les commandes" runs. */
+    val pulling: Boolean = false,
+    /** True while the catalog export runs. */
+    val exporting: Boolean = false,
+    /** The answer of the last export pressed on this screen, for its issues. */
+    val lastExport: CatalogExportOutcome? = null,
     val channels: List<Channel> = emptyList(),
     /** The text of the new channel field. */
     val newChannel: String = "",
 ) {
-    /** True when the account is connected. */
-    val connected: Boolean get() = status?.connected == true
+    /** True when the installation has a `pili_api` section. */
+    val configured: Boolean get() = status?.configured == true
 
-    /** True when HubRise refused the last catalog and it was not applied since (`catalogRefused`). */
-    val catalogRefused: Boolean
+    /** Red, amber or green, as the header light. */
+    val linkState: LinkState
         get() {
-            val catalog = health?.catalog ?: return false
-            val rejected = catalog.rejectedAt ?: return false
-            val applied = catalog.appliedAt
-            return applied == null || rejected >= applied
+            val s = status ?: return LinkState.OFF
+            return when {
+                !s.configured -> LinkState.OFF
+                s.authError || s.outbox.parked > 0 || s.failedOrders > 0 -> LinkState.ERR
+                s.sync.lastError != null || (s.outbox.pending > 0 && s.outboxError != null) -> LinkState.WARN
+                else -> LinkState.OK
+            }
         }
-
-    /** When the catalog was last synced, as an engine string (the screen formats it in Brussels), or null for never. */
-    val catalogSyncedAt: String?
-        get() = health?.health?.lastCatalogSyncAt ?: health?.catalog?.appliedAt
-
-    /** True when the manager has to decide which products keep their id. */
-    val awaitingAdoption: Boolean get() = health?.catalogAwaitingAdoption == true && isManager
-
-    /** The adoptions the manager keeps ticked. */
-    val adoptedList: List<Adoption> get() = adoptions.filter { it.menuItemId in adopted }
 }
 
-/** One-shot effects of the HubRise panel. */
+/** One-shot effects of the online orders panel. */
 internal sealed interface HubriseEffect {
     /** A channel was saved and [released] held orders were released: the online orders board reloads. */
     data class ChannelSaved(
         val released: Long,
+    ) : HubriseEffect
+
+    /** "Actualiser les commandes" read [read] orders: the online orders board reloads. */
+    data class Pulled(
+        val read: Long,
     ) : HubriseEffect
 }

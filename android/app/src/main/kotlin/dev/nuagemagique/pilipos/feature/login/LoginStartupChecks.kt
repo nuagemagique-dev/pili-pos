@@ -100,7 +100,11 @@ internal class LoginStartupChecks(
     }
 
     private suspend fun hubriseCheck(): StartupCheck {
-        val connected = quiet { gateway.call { engine -> engine.hubriseGetConnectionStatus() } }?.connected
+        // As `probeHubrise` of LoginView.vue: linked = set up, token taken, last pull fine.
+        val connected =
+            quiet { gateway.call { engine -> engine.onlineOrdersStatus() } }?.let {
+                it.configured && !it.authError && it.sync.lastError == null
+            }
         return when (connected) {
             null -> StartupCheck(CheckId.Hubrise, CheckState.None, "check_not_connected")
             true -> StartupCheck(CheckId.Hubrise, CheckState.Ok, "check_connected")

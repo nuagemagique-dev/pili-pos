@@ -116,16 +116,6 @@ class MenuEditorContentTest {
     }
 
     @Test
-    fun aCatalogThatManagesTheMenuShowsTheNoticeAndNoAddButtons() {
-        show(base.copy(menu = adminMenu(managedBy = "hubrise")))
-
-        compose.onNodeWithTag("menu_ed_locked").assertTextContains("La carte est gérée par HubRise", substring = true)
-        compose.onNodeWithTag("menu_ed_add_category").assertDoesNotExist()
-        compose.onNodeWithTag("menu_ed_add_product").assertDoesNotExist()
-        compose.onNodeWithTag("menu_ed_product_10").assertIsDisplayed()
-    }
-
-    @Test
     fun theProductFormShowsEveryFieldAndTheChosenValues() {
         show(base.copy(form = formOf(makiProduct)))
 
@@ -293,14 +283,5 @@ class MenuEditorContentTest {
         compose.onNodeWithTag("menu_ed_star_11").performClick()
 
         assertEquals(listOf("star:10", "star:11"), calls)
-    }
-
-    @Test
-    fun theStarStaysUsableWhileACatalogLocksTheEditor() {
-        show(base.copy(menu = adminMenu(managedBy = "hubrise")))
-
-        compose.onNodeWithTag("menu_ed_star_10").performClick()
-
-        assertEquals(listOf("star:10"), calls)
     }
 }

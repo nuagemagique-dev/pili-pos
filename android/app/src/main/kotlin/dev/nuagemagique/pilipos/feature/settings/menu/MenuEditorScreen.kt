@@ -173,9 +173,9 @@ internal fun MenuEditorRoute(
 }
 
 /**
- * The stateless editor: a bar (Retour, title, Historique), the lock notice, and three columns: the categories, the
+ * The stateless editor: a bar (Retour, title, Historique) and three columns: the categories, the
  * products of the chosen one, the form or the history. Test tags: `menu_editor`, `menu_ed_back`, `menu_ed_history`,
- * `menu_ed_locked`, `menu_ed_category_<id>`, `menu_ed_add_category`, `menu_ed_product_<id>`, `menu_ed_add_product`,
+ * `menu_ed_category_<id>`, `menu_ed_add_category`, `menu_ed_product_<id>`, `menu_ed_add_product`,
  * `menu_ed_form`, `menu_ed_form_title`, `menu_ed_name_<lang>`, `menu_ed_price`, `menu_ed_code`, `menu_ed_vat_<code>`,
  * `menu_ed_vat_takeaway_<code|same>`, `menu_ed_kitchen`, `menu_ed_open_price`, `menu_ed_active`, `menu_ed_pos_minus`,
  * `menu_ed_pos_plus`, `menu_ed_min_*`, `menu_ed_max_*`, `menu_ed_group_<id>`, `menu_ed_option_<id>`,
@@ -228,20 +228,6 @@ private fun EditorColumns(
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         TopBar(state, callbacks)
-        if (state.locked) {
-            val source = state.menu?.managedBy.orEmpty().let { if (it == "hubrise") "HubRise" else it }
-            Text(
-                vueText("menu_editor_locked", "source" to source),
-                style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
-                color = PiliTheme.colors.textOnAccent,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(PiliTheme.colors.accentWarning, RoundedCornerShape(PiliTheme.dimens.radiusMd))
-                        .padding(PiliTheme.dimens.spaceMd)
-                        .testTag("menu_ed_locked"),
-            )
-        }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
             CategoriesColumn(state, callbacks, Modifier.width(CategoriesWidth).fillMaxHeight())
             ProductsColumn(state, callbacks, Modifier.width(ProductsWidth).fillMaxHeight())
@@ -339,13 +325,11 @@ private fun CategoriesColumn(
         ) {
             state.categories.forEach { c -> CategoryRow(c, state, callbacks) }
         }
-        if (!state.locked) {
-            ActionButton(
-                "+ " + vueText("menu_ed_add_category"),
-                callbacks.onNewCategory,
-                Modifier.fillMaxWidth().testTag("menu_ed_add_category"),
-            )
-        }
+        ActionButton(
+            "+ " + vueText("menu_ed_add_category"),
+            callbacks.onNewCategory,
+            Modifier.fillMaxWidth().testTag("menu_ed_add_category"),
+        )
     }
 }
 
@@ -402,14 +386,12 @@ private fun ProductsColumn(
         ) {
             state.products.forEach { p -> ProductRow(p, state, callbacks) }
         }
-        if (!state.locked) {
-            ActionButton(
-                "+ " + vueText("menu_ed_add_product"),
-                callbacks.onNewProduct,
-                Modifier.fillMaxWidth().testTag("menu_ed_add_product"),
-                enabled = state.selectedCategoryId != null,
-            )
-        }
+        ActionButton(
+            "+ " + vueText("menu_ed_add_product"),
+            callbacks.onNewProduct,
+            Modifier.fillMaxWidth().testTag("menu_ed_add_product"),
+            enabled = state.selectedCategoryId != null,
+        )
     }
 }
 
@@ -543,7 +525,7 @@ private fun ColumnScope.FormBody(
             vueText("menu_ed_save"),
             callbacks.onSave,
             Modifier.weight(1f).testTag("menu_ed_save"),
-            enabled = !state.busy && !state.locked,
+            enabled = !state.busy,
             variant = PiliButtonVariant.Primary,
         )
     }
@@ -686,7 +668,7 @@ private fun PriceField(
             .fillMaxWidth()
             .height(ChipHeight)
             .background(PiliTheme.colors.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusMd))
-            .clickable(enabled = !state.locked) { openPad() }
+            .clickable { openPad() }
             .padding(horizontal = PiliTheme.dimens.spaceMd)
             .testTag("menu_ed_price"),
         contentAlignment = Alignment.CenterStart,

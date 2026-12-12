@@ -32,7 +32,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import uniffi.pos_ffi.AcceptRequest
 import uniffi.pos_ffi.AcceptResult
-import uniffi.pos_ffi.ApplyOutcome
 import uniffi.pos_ffi.CheckoutResult
 import uniffi.pos_ffi.HandoverRequest
 import uniffi.pos_ffi.PatchStatusRequest
@@ -392,11 +391,11 @@ class WebshopOrdersStoreTest {
         runTest {
             val o = order(12)
             val r = rig(listOf(o))
-            coEvery { r.f.engine.webshopRejectOrder(12L) } returns Unit
+            coEvery { r.f.engine.webshopRejectOrder(12L, any()) } returns Unit
 
             assertTrue(r.store.rejectOrder(o))
 
-            coVerify(exactly = 1) { r.f.engine.webshopRejectOrder(12L) }
+            coVerify(exactly = 1) { r.f.engine.webshopRejectOrder(12L, null) }
             coVerify(exactly = 2) { r.f.engine.hubriseListWebshopOrders() }
         }
 
@@ -663,7 +662,7 @@ class WebshopOrdersStoreTest {
         runTest {
             val o = order(30)
             val r = rig(listOf(o))
-            coEvery { r.f.engine.webshopRejectOrder(30L) } throws PosException.Coded("order_no_lines", emptyMap())
+            coEvery { r.f.engine.webshopRejectOrder(30L, any()) } throws PosException.Coded("order_no_lines", emptyMap())
 
             assertFalse(r.store.rejectOrder(o))
 
@@ -707,7 +706,7 @@ class WebshopOrdersStoreTest {
             val o = order(40)
             val r = rig(listOf(o))
             val gate = CompletableDeferred<Unit>()
-            coEvery { r.f.engine.webshopRejectOrder(40L) } coAnswers { gate.await() }
+            coEvery { r.f.engine.webshopRejectOrder(40L, any()) } coAnswers { gate.await() }
 
             val first = async { r.store.rejectOrder(o) }
             runCurrent()
@@ -754,27 +753,26 @@ class WebshopOrdersStoreTest {
         }
 
     @Test
-    fun resyncFetchesTheCatalogThenTheOrders() =
+    fun resyncPullsFromPiliApiThenFetchesTheOrders() =
         runTest {
             val r = rig(listOf(order(60)))
-            coEvery { r.f.engine.hubriseSyncCatalog() } returns ApplyOutcome.Applied("hash", 3L, 0L)
+            coEvery { r.f.engine.pullOnlineOrders() } returns 1L
 
             assertTrue(r.store.resync())
 
-            coVerify(exactly = 1) { r.f.engine.hubriseSyncCatalog() }
+            coVerify(exactly = 1) { r.f.engine.pullOnlineOrders() }
             coVerify(exactly = 2) { r.f.engine.hubriseListWebshopOrders() }
             assertTrue(r.toasts.toasts.value.isEmpty())
         }
 
     @Test
-    fun aRefusedCatalogIsReported() =
+    fun aFailedPullIsReported() =
         runTest {
             val r = rig(listOf(order(61)))
-            coEvery { r.f.engine.hubriseSyncCatalog() } returns ApplyOutcome.Rejected(emptyList())
+            coEvery { r.f.engine.pullOnlineOrders() } throws PosException.Coded("hubrise_unreachable", emptyMap())
 
-            assertTrue(r.store.resync())
+            assertFalse(r.store.resync())
 
             assertEquals(ToastVariant.Error, r.lastToast().variant)
-            assertEquals("Catalog refused: the previous menu stays.", r.lastToast().message)
         }
 }
