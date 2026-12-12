@@ -67,7 +67,7 @@
     <string name="online_orders_pull">Actualiser les commandes</string>
     <string name="online_orders_pulled">{count} commande(s) reçue(s)</string>
     <string name="catalog_export_title">Catalogue</string>
-    <string name="catalog_export_help">La carte se modifie sur la caisse. Pour la mettre à jour sur les plateformes, envoyez-la ici : rien n\'est envoyé tout seul.</string>
+    <string name="catalog_export_help">La carte se modifie sur la caisse et dans le tableau de bord Pili. Les deux se synchronisent seuls toutes les 30 secondes ; ce bouton lance une synchronisation tout de suite.</string>
     <string name="catalog_export_last">Dernier envoi</string>
     <string name="catalog_export_action">Exporter le catalogue</string>
     <string name="catalog_export_done">Catalogue envoyé : {products} produit(s), {categories} catégorie(s)</string>

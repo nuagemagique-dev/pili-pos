@@ -469,7 +469,7 @@ des commandes en ligne non terminées) sont celles du moteur
 | "Informations" | tous | lecture seule : POS ID, Terminal, Restaurant, FDM, Imprimante |
 | "Tickets par email" | tous | état des envois (`MANUEL_UTILISATEUR_FR.md` §12.5) |
 | "Intégrations" | interrupteur : Gérant | "Activer" ou "Désactiver" les commandes en ligne, "Historique" (`MANUEL_UTILISATEUR_FR.md` §12.7) |
-| "Commandes en ligne" | tous ; catalogue et canaux : Gérant ; commandes en ligne activées | état de la liaison avec le serveur Pili, "Dernière réception", "Actualiser les commandes", "Exporter le catalogue" (lance la synchronisation de la carte), "Canaux" (§4.5) |
+| "Commandes en ligne" | tous ; catalogue et canaux : Gérant ; commandes en ligne activées | état de la liaison avec le serveur Pili, "Dernière réception", "Actualiser les commandes", "Exporter le catalogue" (lance le même passage que "Synchroniser le menu", première synchronisation comprise : la carte entière ne part que si le serveur Pili n'en a pas), "Canaux" (§4.5) |
 | "Synchronisation du menu" | Gérant ; section `pili_api` configurée | état de la synchronisation, "Dernière synchronisation", "Synchroniser le menu", "Modifications non prises" (§4.5) ; panneau À effectuer sur la caisse portable (`MANUEL_UTILISATEUR_FR.md` §12.7 bis) |
 | "Autres réglages" | selon la ligne | "À propos" (tous), "Export pour le SPF", "Mise à jour" (Gérant), "Export nocturne" |
 

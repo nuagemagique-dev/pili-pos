@@ -195,88 +195,36 @@ fn shown_issues(
         .collect()
 }
 
-/// Send the whole menu to pili-api (`PUT /catalog`) when a manager presses
-/// "Exporter le catalogue". Rows made on the POS get their stable key on
-/// their first export. The result (or the failure) is kept for the status
-/// panel.
+/// "Exporter le catalogue": one menu sync pass, the same as
+/// `sync_catalog_now` (contract v1.1, section 5). Kept for the clients
+/// that still call it. Rows made on the POS get their stable key at their
+/// first save or export. The result (or the failure) is kept for the
+/// status panel.
 ///
-/// Like the change sync (contract v1.1, section 5), it needs only the
-/// `pili_api` section, online orders switched on or not: the menu is
-/// synced for itself, and the switch governs orders, statuses and
-/// sold-out only (sold-out products are `available: false` only while it
-/// is on). It shares the sync's PUT lock, so its answer and the worker's
-/// baseline are recorded in the order they were sent, and it makes the
-/// first sync when pili-api has no catalog yet (`mode` `baseline`).
+/// It needs only the `pili_api` section, online orders switched on or
+/// not: the menu is synced for itself, and the switch governs orders,
+/// statuses and sold-out only (sold-out products are `available: false`
+/// only while it is on).
 ///
-/// Once pili-api holds the merged catalog (the baseline done, or
-/// `pending_pull`; contract v1.1, section 5), the button runs a sync pass
-/// instead (the pending changes pushed, then the dashboard's pulled): a
-/// `PUT /catalog` there is only stored (`mode` `stored`), never merged,
-/// and the pull keeps the cursor.
+/// Before the first sync the pass reads `GET /catalog` first: the whole
+/// menu goes (`PUT /catalog`) only when pili-api has none (`no_catalog`),
+/// else pili-api's catalog is merged. A `PUT /catalog` never lands on a
+/// pili-api that already holds a catalog. After the first sync the pass
+/// pushes the pending changes, then pulls the dashboard's.
 pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome, String> {
     access::operator(state, Access::Admin)?;
-    let client = match (client_source(state))() {
-        Ok(Some(c)) => c,
+    match (client_source(state))() {
+        Ok(Some(_)) => {}
         Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
         Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
-    };
-    let baseline = {
-        let db = state.db.lock().map_err(errors::internal)?;
-        pos_pili_api::catalog_sync::cursor(&db)
-            .map_err(errors::internal)?
-            .baseline
-    };
-    // pili-api holds the merged catalog once the first sync is done, or
-    // when it already had one (`pending_pull`): a `PUT` would only be
-    // stored there, never merged, so the button runs a sync pass.
-    if baseline != pos_pili_api::catalog_sync::Baseline::None {
-        return export_by_sync(state).await;
     }
-    let _put = state.catalog_put.lock().await;
-    let export = pos_pili_api::catalog_sync::put_whole(
-        &state.db,
-        &client,
-        state.identity.as_str(),
-        pos_pili_api::catalog::SoldOut::of(&state.hubrise_switch),
-    )
-    .await
-    .map_err(errors::internal)?;
-    let db = state.db.lock().map_err(errors::internal)?;
-    match export.answer {
-        Ok(accepted) => {
-            pos_pili_api::sync_state::record_export(&db, accepted.catalog_version.as_deref(), None)
-                .map_err(errors::internal)?;
-            // The token works again; the order pull's own error stays
-            // until its next pass.
-            pos_pili_api::sync_state::clear_auth_error(&db).map_err(errors::internal)?;
-            let issue_count = accepted.issues.len();
-            Ok(CatalogExportOutcome {
-                catalog_version: accepted.catalog_version,
-                categories: export.categories,
-                products: export.products,
-                issues: shown_issues(accepted.issues),
-                issue_count,
-            })
-        }
-        Err(e) => {
-            if let Err(db_err) =
-                pos_pili_api::sync_state::record_export(&db, None, Some(&e.to_string()))
-            {
-                tracing::warn!(%db_err, "catalog export failure not recorded");
-            }
-            if matches!(e, pos_pili_api::ApiError::Unauthorized)
-                && let Err(db_err) = pos_pili_api::sync_state::set_auth_error(&db)
-            {
-                tracing::warn!(%db_err, "refused token not recorded");
-            }
-            Err(api_error(e))
-        }
-    }
+    export_by_sync(state).await
 }
 
-/// The manual export once the baseline is done: one sync pass, the
-/// push's backoff ended first. The outcome counts the menu as it now
-/// stands; its issues are the POS changes pili-api refused in this pass.
+/// The manual export: one sync pass, the push's backoff ended first. The
+/// outcome counts the menu as it now stands; its issues are those of the
+/// whole menu sent in this pass, then the POS changes pili-api refused in
+/// it.
 async fn export_by_sync(state: &AppState) -> Result<CatalogExportOutcome, String> {
     let started: String = {
         let db = state.db.lock().map_err(errors::internal)?;
@@ -303,22 +251,28 @@ async fn export_by_sync(state: &AppState) -> Result<CatalogExportOutcome, String
     let state_now = pos_pili_api::catalog_sync::cursor(&db).map_err(errors::internal)?;
     let pull = pos_pili_api::catalog_pull::health(&db).map_err(errors::internal)?;
     let held = report.retried > 0 || !state_now.due;
-    if held || report.pull_failed {
-        let detail = if held {
-            state_now.last_error
+    // The first sync not completed (pili-api's catalog not merged yet):
+    // nothing was exported.
+    let unsynced = state_now.baseline != pos_pili_api::catalog_sync::Baseline::Done;
+    if held || report.pull_failed || unsynced {
+        let (kind, detail) = if held || !report.pull_failed {
+            (state_now.last_error_code, state_now.last_error)
         } else {
-            pull.pull_error
-        }
-        .unwrap_or_else(|| "catalog sync incomplete".into());
+            (pull.pull_error_code, pull.pull_error)
+        };
+        let detail = detail.unwrap_or_else(|| "catalog sync incomplete".into());
         failure(detail.clone());
         return Err(errors::coded(
-            errors::hubrise::UNREACHABLE,
+            crate::commands::menu_sync::error_code(kind.as_deref()),
             &[("detail", &detail)],
         ));
     }
     let catalog = pos_pili_api::catalog::read(&db, pos_pili_api::catalog::SoldOut::Left)
         .map_err(errors::internal)?;
-    let issues: Vec<pos_pili_api::types::CatalogIssue> = {
+    // The issues of the whole menu sent in this pass (the first sync),
+    // then the POS changes pili-api refused in it.
+    let mut issues: Vec<pos_pili_api::types::CatalogIssue> = report.baseline_issues.clone();
+    issues.extend({
         let mut stmt = db
             .prepare(
                 "SELECT c.key, COALESCE(s.message, 'invalid') FROM catalog_changes c
@@ -334,9 +288,9 @@ async fn export_by_sync(state: &AppState) -> Result<CatalogExportOutcome, String
             })
         })
         .map_err(errors::internal)?
-        .collect::<rusqlite::Result<_>>()
+        .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(errors::internal)?
-    };
+    });
     let version: Option<String> = db
         .query_row(
             "SELECT catalog_version FROM pili_api_sync WHERE id = 1",

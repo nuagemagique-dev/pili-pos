@@ -5,11 +5,10 @@
 //! synced for itself, online orders switched on or not (the switch
 //! governs orders, statuses and sold-out only).
 //!
-//! `export_catalog` stays for the clients that still call it: before the
-//! baseline it sends the whole menu (`PUT /catalog`), after it it is the
-//! same sync pass as [`do_sync_catalog_now`]. The UIs call this one,
-//! which also runs the baseline (with the `GET /catalog` check first)
-//! when it is not done.
+//! `export_catalog` stays for the clients that still call it: it is the
+//! same sync pass as [`do_sync_catalog_now`], the first sync included
+//! (`GET /catalog` first, then the whole menu only when pili-api has
+//! none, else pili-api's catalog merged). The UIs call this one.
 
 use serde::Serialize;
 
@@ -149,7 +148,7 @@ pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome,
 /// The screens' code of a stored failure kind
 /// ([`pos_pili_api::catalog_sync::ErrorKind`]); an unknown one (written
 /// before the kinds were kept) is `catalog_sync_failed`.
-fn error_code(kind: Option<&str>) -> &'static str {
+pub(crate) fn error_code(kind: Option<&str>) -> &'static str {
     use pos_pili_api::catalog_sync::ErrorKind;
     match ErrorKind::parse(kind) {
         ErrorKind::Unreachable => errors::hubrise::UNREACHABLE,

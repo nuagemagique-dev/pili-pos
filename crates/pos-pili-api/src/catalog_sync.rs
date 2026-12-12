@@ -195,7 +195,7 @@ pub fn pending_count(conn: &Connection) -> Result<i64> {
 }
 
 /// What one pass did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent facts of one pass, read by the tests and the logs"
@@ -239,6 +239,9 @@ pub struct SyncReport {
     pub snapshot_kept_local: usize,
     /// Local rows the snapshot did not hold, pushed as `_create`s.
     pub snapshot_pushed_creates: usize,
+    /// The issues pili-api gave in its answer to the baseline sent in this
+    /// pass (the manual export shows them).
+    pub baseline_issues: Vec<crate::types::CatalogIssue>,
 }
 
 /// What a whole-catalog export did.
@@ -726,6 +729,7 @@ async fn baseline(
                     sync_state::record_export(&db, accepted.catalog_version.as_deref(), None)?;
                     succeeded(&db)?;
                     report.baseline_sent = true;
+                    report.baseline_issues = accepted.issues;
                     let now = cursor(&db)?.baseline;
                     report.baseline_pending_pull = now == Baseline::PendingPull;
                     Ok(now == Baseline::Done)

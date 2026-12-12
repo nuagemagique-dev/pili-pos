@@ -179,9 +179,9 @@ export const webshopMessages: Messages = {
   },
   catalog_export_title: { fr: 'Catalogue', en: 'Catalog', zh: '菜单' },
   catalog_export_help: {
-    fr: "La carte se modifie sur la caisse. Pour la mettre à jour sur les plateformes, envoyez-la ici : rien n'est envoyé tout seul.",
-    en: 'The menu is edited on the till. To update it on the platforms, send it here: nothing is sent by itself.',
-    zh: '菜单在收银机上修改。要更新到外卖平台，请在这里发送：系统不会自动发送。',
+    fr: 'La carte se modifie sur la caisse et dans le tableau de bord Pili. Les deux se synchronisent seuls toutes les 30 secondes ; ce bouton lance une synchronisation tout de suite.',
+    en: 'The menu is edited on the till and in the Pili dashboard. Both sync by themselves every 30 seconds; this button runs a sync now.',
+    zh: '菜单可在收银机和 Pili 后台修改。两边每 30 秒自动同步一次；此按钮立即同步。',
   },
   catalog_export_last: { fr: 'Dernier envoi', en: 'Last sent', zh: '最近发送' },
   catalog_export_action: {

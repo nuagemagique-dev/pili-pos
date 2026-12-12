@@ -61,7 +61,7 @@ Catégories de menu (ex. "Sushi", "Boissons").
 | Champ | Type | Description |
 |---|---|---|
 | `id` | INTEGER | Clé primaire |
-| `external_id` | TEXT (unique) | Clé stable de la catégorie dans le catalogue exporté vers pili-api (clé d'un ancien catalogue importé, ou `pos-c<id>` donnée au premier export) ; NULL pour une catégorie créée à la caisse et jamais exportée |
+| `external_id` | TEXT (unique) | Clé stable de la catégorie dans le catalogue de pili-api : `pos-c<id>`, donnée au premier enregistrement dans l'éditeur ou au premier export ; `d-<uuid>` pour une catégorie créée dans le tableau de bord pili-api ; ou clé d'un ancien catalogue importé. NULL pour une catégorie jamais enregistrée dans l'éditeur ni exportée |
 | `sort_order` | INTEGER | Ordre d'affichage |
 | `color` | TEXT | Couleur hexadécimale optionnelle |
 | `active` | INTEGER | Drapeau actif (0/1) |
@@ -75,7 +75,7 @@ catégorie et porte UN code TVA SCE 2.0 (A/B/C/D/X).
 | Champ | Type | Description |
 |---|---|---|
 | `id` | INTEGER | Clé primaire |
-| `external_id` | TEXT (unique) | Clé stable de l'article dans le catalogue exporté vers pili-api (`pos-i<id>`, `charge:pos-i<id>` pour un frais, ou clé d'un ancien catalogue importé) ; les commandes en ligne la renvoient ; NULL pour un article créé à la caisse et jamais exporté |
+| `external_id` | TEXT (unique) | Clé stable de l'article dans le catalogue de pili-api : `pos-i<id>` (`charge:pos-i<id>` pour un frais), donnée au premier enregistrement dans l'éditeur ou au premier export ; `d-<uuid>` pour un article créé dans le tableau de bord pili-api ; ou clé d'un ancien catalogue importé. Les commandes en ligne la renvoient. NULL pour un article jamais enregistré dans l'éditeur ni exporté |
 | `category_id` | INTEGER (FK → `categories.id`) | Catégorie parente |
 | `price_cents` | INTEGER | Prix unitaire TVA incluse en centimes d'euro |
 | `vat_code` | TEXT | Code TVA SCE en salle : `A`, `B`, `C`, `D`, `X` |
@@ -96,7 +96,7 @@ sushi).
 | Champ | Type | Description |
 |---|---|---|
 | `id` | INTEGER | Clé primaire |
-| `external_id` | TEXT (unique) | Clé stable dans le catalogue exporté (`pos-g<id>` au premier export) ; NULL pour un groupe créé à la caisse et jamais exporté |
+| `external_id` | TEXT (unique) | Clé stable dans le catalogue de pili-api : `pos-g<id>`, donnée au premier enregistrement dans l'éditeur ou au premier export ; `d-<uuid>` pour un groupe créé dans le tableau de bord. NULL pour un groupe jamais enregistré dans l'éditeur ni exporté |
 | `min_select` | INTEGER | Nombre minimum de modificateurs à sélectionner (défaut 0) |
 | `max_select` | INTEGER | Nombre maximum (défaut 1) |
 | `menu_item_id` | INTEGER (FK → `menu_items.id`) | Article parent |
@@ -110,7 +110,7 @@ Options individuelles d'un groupe (ex. "Sauce soja").
 | Champ | Type | Description |
 |---|---|---|
 | `id` | INTEGER | Clé primaire |
-| `external_id` | TEXT (unique) | Clé stable dans le catalogue exporté (`pos-g<groupe>\|pos-o<id>` au premier export) ; NULL pour une option créée à la caisse et jamais exportée |
+| `external_id` | TEXT (unique) | Clé stable dans le catalogue de pili-api : `pos-g<groupe>\|pos-o<id>`, donnée au premier enregistrement dans l'éditeur ou au premier export ; `d-<uuid>` pour une option créée dans le tableau de bord. NULL pour une option jamais enregistrée dans l'éditeur ni exportée |
 | `group_id` | INTEGER (FK → `modifier_groups.id`) | Groupe parent |
 | `price_cents` | INTEGER | Supplément de prix (peut être 0) |
 | `sort_order` | INTEGER | Ordre dans le groupe |
@@ -361,7 +361,7 @@ du §1 ; rien n'y est supprimé (le champ `active` masque un élément).
 | `action` | TEXT | `create` ou `update` (contraint) |
 | `before_json` | TEXT (nullable) | La ligne avant la modification (noms par langue compris) ; NULL à la création |
 | `after_json` | TEXT | La ligne après la modification |
-| `changed_by` | TEXT | INSZ du gérant |
+| `changed_by` | TEXT | INSZ du gérant ; `pili-api:<auteur>`, `pili-api:pili-api` ou `pili-api:pili-api snapshot` pour une écriture de la synchronisation (§5.7) |
 | `changed_at` | TEXT | Date / heure |
 
 Index : `idx_menu_change_log_entity(entity_type, entity_id)`.
@@ -1057,10 +1057,16 @@ La migration 21 ajoute aussi `categories.hidden`, `menu_items.kind`,
 ### 5.7 Synchronisation de la carte (migrations `095` à `099`)
 
 `crates/pos-db/src/schema_menu_sync.rs`, présentes sur toute installation
-(pas de fonctionnalité de compilation), écrites seulement avec la section
-`pili_api` de `pos.json` (*COMMANDES_EN_LIGNE_FR.md* §8). Données de carte
-locales, jamais fiscales : aucune n'est lue par la signature, un ticket ou
-un rapport.
+(pas de fonctionnalité de compilation). `catalog_changes` (`origin = 'pos'`),
+`catalog_change_state` et `catalog_field_clock` sont écrites à chaque
+enregistrement de l'éditeur de carte et à chaque saisie d'allergènes, sur
+toute installation, avec ou sans la section `pili_api` ; elles ne sont
+**envoyées** à pili-api qu'avec cette section (*COMMANDES_EN_LIGNE_FR.md*
+§8). Les changements reçus (`origin = 'dashboard'`), `catalog_known_keys`,
+`catalog_sync_cursor` et `catalog_sent_exports` ne sont écrits que par la
+synchronisation, donc avec la section `pili_api`. Données de carte locales,
+jamais fiscales : aucune n'est lue par la signature, un ticket ou un
+rapport.
 
 **`catalog_changes`** Attention : APPEND-ONLY. Journal des changements de
 la carte, un champ d'un élément par ligne : ceux faits à la caisse
@@ -1072,7 +1078,7 @@ reçus du tableau de bord (`origin = 'dashboard'`).
 | `id` | INTEGER PK | Identifiant |
 | `change_id` | TEXT NOT NULL UNIQUE | Identifiant du changement (UUID), clé d'idempotence envoyée à pili-api |
 | `origin` | TEXT NOT NULL | `pos` ou `dashboard` (contrainte) |
-| `author` | TEXT NOT NULL | Auteur : nom du Gérant (caisse) ou auteur donné par le tableau de bord |
+| `author` | TEXT NOT NULL | Auteur : nom (`users.name`) du Gérant qui a enregistré la modification à la caisse, sur toute installation ; ou auteur donné par le tableau de bord (texte libre de pili-api) |
 | `entity` | TEXT NOT NULL | `category`, `item`, `group`, `option` (contrainte) |
 | `key` | TEXT NOT NULL | Clé stable de l'élément (`pos-i<id>`, identifiant externe, `d-<uuid>`) |
 | `field` | TEXT NOT NULL | Champ (`price_cents`, `vat_eat_in`, `names.fr`, `allergens`...), ou `_create` pour un élément neuf |
@@ -1146,8 +1152,20 @@ synchronisation faite.
 
 Une modification reçue du tableau de bord est écrite dans `categories`,
 `menu_items`, `modifier_groups`, `modifiers` et `translations` par les
-requêtes de l'éditeur, avec sa ligne dans `menu_change_log` (§2.8,
-`changed_by` = `pili-api:<auteur>`) ou `allergen_change_log` (§2.9.3). Aucune
+requêtes de l'éditeur, avec sa ligne dans `menu_change_log` (§2.8) ou
+`allergen_change_log` (§2.9.3, source `catalog`). Le `changed_by` de ces
+lignes est l'un de :
+
+- `pili-api:<auteur>` : une modification du tableau de bord, `<auteur>`
+  étant le texte libre donné par pili-api (60 caractères gardés) ;
+- `pili-api:pili-api` : la valeur gagnante qu'une réponse de pili-api à
+  un envoi de la caisse rapporte ;
+- `pili-api:pili-api snapshot` : la fusion de la carte que pili-api
+  détenait déjà (première synchronisation, ou remise à zéro de son flux).
+
+Aucun contrôle de droits de la caisse ne s'applique à ces écritures :
+elles sont autorisées par le compte du restaurant sur le tableau de bord
+pili-api (*EDITEUR_CARTE_FR.md* §4 bis). Aucune
 de ces tables n'est référencée par `order_lines`, `order_entries` ou
 `fiscal_events`, qui gardent leur propre instantané.
 

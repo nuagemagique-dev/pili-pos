@@ -1,7 +1,8 @@
-//! The manual catalog export: a manager sends the POS's own menu to
-//! pili-api (`PUT /catalog`), online orders switched on or not. Nothing
-//! comes back into the menu here (the per-field sync of v1.1 is
-//! `pili_api_catalog_sync.rs`).
+//! The manual catalog export: a manager runs one menu sync pass, online
+//! orders switched on or not. Before the first sync the pass reads
+//! `GET /catalog` first and sends the whole menu (`PUT /catalog`) only
+//! when pili-api has none; nothing comes back into the menu here (the
+//! per-field sync of v1.1 is `pili_api_catalog_sync.rs`).
 
 #![cfg(feature = "hubrise")]
 #![expect(
@@ -201,8 +202,9 @@ async fn a_failed_export_says_why_and_is_shown_until_one_succeeds() {
     let (app, dir, mock) = app().await;
     mock.fault("PUT", "/catalog", 503, Some(1));
     let err = do_export_catalog(&app.state).await.unwrap_err();
+    // The same code as "Synchroniser le menu": a 5xx is not the network.
     assert!(
-        err.starts_with(&format!("{}|", errors::hubrise::UNREACHABLE)),
+        err.starts_with(&format!("{}|", errors::hubrise::CATALOG_SYNC_FAILED)),
         "{err}"
     );
     let sync = do_online_orders_status(&app.state).unwrap().sync;
@@ -235,7 +237,7 @@ async fn a_catalog_pili_api_refuses_is_not_an_unreachable_server() {
     mock.fault("PUT", "/catalog", 422, Some(1));
     let err = do_export_catalog(&app.state).await.unwrap_err();
     assert!(
-        err.starts_with(&format!("{}|", errors::hubrise::REFUSED)),
+        err.starts_with(&format!("{}|", errors::hubrise::CATALOG_SYNC_REFUSED)),
         "{err}"
     );
     assert!(err.contains("422"), "{err}");

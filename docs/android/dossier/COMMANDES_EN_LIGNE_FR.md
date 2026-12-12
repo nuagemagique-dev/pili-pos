@@ -209,26 +209,34 @@ pili-api. Les deux côtés se synchronisent, intégration activée ou non
 
 | Étape | Comportement |
 |---|---|
-| Journal local | Chaque enregistrement de l'éditeur et chaque changement d'allergènes inscrit un changement par champ modifié dans `catalog_changes` (ajout seul), dans la transaction de la modification. Un élément neuf est un seul changement `_create`. |
+| Journal local | Sur toute installation, avec ou sans la section `pili_api` : chaque enregistrement de l'éditeur et chaque changement d'allergènes inscrit un changement par champ modifié dans `catalog_changes` (ajout seul), dans la transaction de la modification. Un élément neuf est un seul changement `_create`. Rien n'est envoyé sans la section `pili_api`. |
 | Première synchronisation | La caisse lit `GET /catalog`. pili-api n'a pas de carte : la caisse envoie la sienne (`PUT /catalog`, avec un `export_id`), et chaque article garde son identifiant externe ou reçoit une clé stable (`pos-i<id>`). pili-api en a une : la caisse la fusionne d'abord, champ par champ, avant d'envoyer quoi que ce soit. Une réponse perdue est reconnue par son `export_id` ou l'empreinte SHA-256 de la carte envoyée (migrations 98 et 99). |
 | Envoi | Toutes les 30 secondes, et dès un enregistrement : les changements en attente, du plus ancien au plus récent (`POST /catalog/changes`). Hors ligne ou serveur en panne, ils attendent (nouvelle tentative de 30 s, doublée jusqu'à 30 min). |
 | Réception | Au même passage : `GET /catalog/changes`. Chaque changement du tableau de bord est jugé, inscrit dans `catalog_changes` (`origin = 'dashboard'`) puis, s'il gagne, appliqué. |
 | Règle de conflit | Par champ, la dernière modification l'emporte (`catalog_field_clock`) ; à égalité, le tableau de bord. La perdante est inscrite `superseded` et n'est pas appliquée. |
-| Écriture locale | Par le chemin de l'éditeur : mêmes contrôles (nom dans la langue fiscale, prix de 0 à 999 999 centimes, code de TVA parmi A, B, C, D, X, code de produit unique, groupe et option jamais déplacés), mêmes requêtes, une ligne de `menu_change_log` par écriture avec l'auteur `pili-api:<auteur>`. Un changement refusé est inscrit `invalid` avec son motif, sans bloquer les suivants ; un élément dont le parent manque attend. |
+| Écriture locale | Avec les contrôles de l'éditeur (nom dans la langue fiscale, prix de 0 à 999 999 centimes, code de TVA parmi A, B, C, D, X, code de produit unique, jamais prix libre et vente au poids ensemble, groupe et option jamais déplacés) et ses requêtes, une ligne de `menu_change_log` par écriture avec l'auteur `pili-api:<auteur>` (allergènes : `allergen_change_log`). Un changement refusé est inscrit `invalid` avec son motif, sans bloquer les suivants ; un élément dont le parent manque attend. Champs modifiables : *EDITEUR_CARTE_FR.md* §4 bis (dont prix, codes de TVA, noms, présence à la caisse, envoi en cuisine, prix libre, vente au poids). |
+| Autorisation | Un changement reçu ne passe par aucun contrôle de droits de la caisse : il est autorisé par le compte du restaurant sur le tableau de bord pili-api, pas par un rôle de la caisse. Son auteur est un texte libre donné par pili-api. |
+| Après l'écriture | Un passage qui a écrit au moins un changement reprend les commandes en ligne encore « à vérifier » (`webshop_orders`, jamais une commande signée) contre la nouvelle carte, comme après un enregistrement à la caisse (§3). |
 | Lignes système | Le produit « Bon cadeau » et sa catégorie (`pili:`) ne sont jamais envoyés ; tout changement reçu à leur sujet est refusé. L'état « épuisé » reste sur `PUT /inventory` (intégration activée seulement). |
 
-Garantie fiscale : un changement reçu du tableau de bord est, pour la
-caisse, identique à la même modification faite par un Gérant dans
-l'éditeur. Il est journalisé en ajout seul et ne touche aucune ligne de
+Garantie fiscale : un changement reçu du tableau de bord a, sur les
+données de la caisse, les mêmes effets que la même modification faite
+par un Gérant dans l'éditeur (il n'est pas autorisé de la même façon,
+voir ci-dessus). Il est journalisé en ajout seul et ne touche aucune ligne de
 commande, aucun événement signé, aucun ticket : une ligne de commande
 garde l'instantané de son nom, de son prix, de son étiquette de TVA et de
 son département (AM du 29 avril 2024, art. 44 ; *EDITEUR_CARTE_FR.md* §4).
-Le prix et le code de TVA d'un produit peuvent donc changer depuis le
-tableau de bord ; seules les lignes ajoutées ensuite les utilisent.
+Le prix, les codes de TVA, le prix libre et la vente au poids d'un
+produit peuvent donc changer depuis le tableau de bord ; seules les
+lignes ajoutées ensuite les utilisent. Une vente au poids est signée
+`KILOGRAM` ; une ligne déjà dans une commande ouverte reste signée à la
+pièce (*EDITEUR_CARTE_FR.md* §4 bis).
 
-Le bouton « Exporter le catalogue » (`export_catalog`) reste : avant la
-première synchronisation il envoie toute la carte, ensuite il lance le
-même passage. Le panneau « Synchronisation du menu » (Gérant) montre
+Le bouton « Exporter le catalogue » (`export_catalog`) reste ; il lance
+le même passage que « Synchroniser le menu », première synchronisation
+comprise (`GET /catalog` d'abord : toute la carte n'est envoyée que si
+pili-api n'en a pas, sinon la sienne est fusionnée). Un `PUT /catalog`
+n'atteint donc jamais un pili-api qui détient déjà une carte. Le panneau « Synchronisation du menu » (Gérant) montre
 l'état et lance un passage (`sync_catalog_now`,
 `MANUEL_UTILISATEUR_FR.md` §12.7 bis). Une commande en ligne se rapproche
 de la carte de la caisse (§3).
@@ -270,9 +278,9 @@ simulé dans le processus (`cargo test -p pos-engine --no-default-features --fea
 | `crates/pos-engine/tests/hubrise_cancellations.rs` | Annulation avant acceptation, remboursement par un Gérant avec `fdmRef`, clôture d'un P par corrections et N à 0,00 EUR, annulation faite caisse éteinte trouvée à la réception suivante |
 | `crates/pos-engine/tests/hubrise_discounts.rs` | Remises en `priceChanges` sur le N, le P et le remboursement |
 | `crates/pos-engine/tests/hubrise_switch.rs` | Intégration coupée : aucun appel, aucune acceptation ; une commande signée reste soldable ; changements par un Gérant seulement, journalisés ; coupure refusée tant qu'une commande n'est pas soldée |
-| `crates/pos-engine/tests/pili_api_catalog_export.rs` | Export manuel de la carte : réservé au Gérant, clés stables, points refusés affichés |
-| `crates/pos-engine/tests/pili_api_catalog_sync.rs` | Journal et envoi des modifications de la caisse : première synchronisation, hors ligne, ordre, nouvel envoi après une panne, intégration coupée, « Bon cadeau » jamais envoyé, commande ouverte et événement signé inchangés |
-| `crates/pos-engine/tests/pili_api_catalog_pull.rs` | Application des modifications du tableau de bord : contrôles de l'éditeur, lettre de TVA refusée, dernière modification gagnante, journal `pili-api:<auteur>`, lignes système refusées, commande ouverte et événement signé inchangés |
+| `crates/pos-engine/tests/pili_api_catalog_export.rs` | Export manuel de la carte, un passage de synchronisation : réservé au Gérant, commandes en ligne activées ou non, carte entière envoyée quand pili-api n'en a pas, clés stables, codes d'erreur de la synchronisation, points refusés affichés et bornés |
+| `crates/pos-engine/tests/pili_api_catalog_sync.rs` | Journal et envoi des modifications de la caisse : première synchronisation (l'export manuel sur une carte existante la fusionne sans `PUT`), hors ligne, ordre, nouvel envoi après une panne, intégration coupée, « Bon cadeau » jamais envoyé, commande ouverte et événement signé inchangés |
+| `crates/pos-engine/tests/pili_api_catalog_pull.rs` | Application des modifications du tableau de bord : contrôles de l'éditeur, lettre de TVA refusée, dernière modification gagnante, journal `pili-api:<auteur>`, lignes système refusées, commande ouverte et événement signé inchangés, ligne ouverte restée à la pièce après un passage à la vente au poids ou au prix libre |
 | `crates/pos-engine/tests/pili_api_menu_sync.rs` | Panneau et bouton : réservés au Gérant, codes d'erreur, hors ligne, intégration coupée |
 | `crates/pos-engine/tests/pili_api_adoption.rs` | Commande à payer dont le P a été signé sous son identifiant HubRise, reprise par pili-api sous un autre identifiant : le N de la remise porte le même `costCenter` que le P ; le statut part sous l'identifiant pili-api |
 | `crates/pos-engine/tests/pili_api_transport.rs` | Réception et statuts par pili-api : jeton refusé, serveur injoignable, refus définitifs mis de côté |

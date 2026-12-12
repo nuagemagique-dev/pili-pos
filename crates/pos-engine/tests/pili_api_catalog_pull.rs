@@ -26,6 +26,7 @@ use pos_engine::commands::menu_admin::{
 };
 use pos_engine::commands::order::{
     AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order,
+    do_update_order_line_quantity,
 };
 use pos_pili_api::catalog_sync::{Baseline, cursor};
 use serde_json::{Value, json};
@@ -983,6 +984,85 @@ async fn a_remote_edit_never_changes_an_open_order_or_what_is_signed() {
         assert_eq!(a.event_data_json, b.event_data_json);
         assert_eq!(a.fdm_response_json, b.fdm_response_json);
     }
+}
+
+/// A dashboard switch of a product in an open cart to "sold by weight" or "free price" leaves its
+/// line as it is: the sale signs it by the piece at the line's price. Only a new line follows the
+/// new setting (a weighed product needs the scale, a free price needs its price).
+#[tokio::test]
+async fn a_remote_weight_or_free_price_switch_leaves_an_open_line_by_the_piece() {
+    let (app, _dir, mock) = synced().await;
+    app.use_admission_mock().await;
+    let products = seeded_products(&app, 2);
+    let (weighed, weighed_key) = products[0].clone();
+    let (free, free_key) = products[1].clone();
+    let order = do_create_order(
+        &app.state,
+        CreateOrderInput {
+            order_type: OrderType::DineIn,
+            table_number: Some(8),
+            user_insz: MANAGER.into(),
+        },
+    )
+    .unwrap()
+    .id;
+    let add = |item: i64, price: Option<i64>| {
+        do_add_order_line(
+            &app.state,
+            AddOrderLineInput {
+                order_id: order,
+                menu_item_id: item,
+                quantity: 2,
+                modifiers_json: None,
+                unit_price_cents: price,
+            },
+        )
+    };
+    let weighed_line = add(weighed, None).unwrap();
+    let free_line = add(free, None).unwrap();
+    mock.dashboard_change(json!({ "entity": "item", "key": weighed_key,
+        "field": "sold_by_weight", "value": true }));
+    mock.dashboard_change(json!({ "entity": "item", "key": free_key,
+        "field": "open_price", "value": true }));
+    let report = sync_catalog(&app).await;
+    assert_eq!(report.remote_applied, 2, "{report:?}");
+
+    // A new line follows the new setting.
+    assert_eq!(add(weighed, None).unwrap_err(), errors::LINE_NEEDS_SCALE);
+    assert!(add(free, None).is_err(), "a free price needs its price");
+    // The open lines stay by the piece; their quantity still changes.
+    do_update_order_line_quantity(&app.state, weighed_line.id, 3).unwrap();
+    let lines = {
+        let db = app.state.db.lock().unwrap();
+        pos_db::queries::orders::get_order_lines(&db, order).unwrap()
+    };
+    assert_eq!(lines.len(), 2);
+    assert!(lines.iter().all(|l| l.weight_grams.is_none()));
+
+    let result = do_checkout(&app.state, order, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(result.success, "{:?}", result.error);
+    let events = app.fiscal_events();
+    let sale = events.iter().find(|e| e.event_type == "N").unwrap();
+    let sent: Value = serde_json::from_str(sale.event_data_json.as_deref().unwrap()).unwrap();
+    let lines_sent = sent["transaction"]["transactionLines"].as_array().unwrap();
+    // The quantity added later is an entry of its own: still by the piece, at the line's price.
+    let mut quantities = std::collections::BTreeMap::new();
+    for sent in lines_sent {
+        let main = &sent["mainProduct"];
+        assert_eq!(main["quantityType"], "PIECE", "{main}");
+        let line = if main["productId"] == json!(weighed.to_string()) {
+            &weighed_line
+        } else {
+            &free_line
+        };
+        let unit = f64::from(i32::try_from(line.unit_price_cents).unwrap()) / 100.0;
+        assert_eq!(main["unitPrice"].as_f64(), Some(unit));
+        *quantities.entry(line.id).or_insert(0.0) += main["quantity"].as_f64().unwrap();
+    }
+    assert_eq!(quantities[&weighed_line.id], 3.0);
+    assert_eq!(quantities[&free_line.id], 2.0);
 }
 
 #[tokio::test]

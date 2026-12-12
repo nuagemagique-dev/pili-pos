@@ -624,12 +624,14 @@ Aucun événement fiscal, aucune donnée de client.
 
 **Circulation des données.**
 
-1. Modification à la caisse (éditeur, allergènes) : dans la même
+1. Modification à la caisse (éditeur, allergènes), sur toute
+   installation, avec ou sans la section `pili_api` : dans la même
    transaction que l'écriture de la carte et de `menu_change_log`, une
    ligne par champ changé dans `catalog_changes` (`origin = 'pos'`,
    auteur : le nom du Gérant) et son état `pending` dans
    `catalog_change_state` ; `catalog_field_clock` retient la dernière
-   modification du champ.
+   modification du champ. Les étapes suivantes n'ont lieu qu'avec la
+   section `pili_api`.
 2. Première synchronisation (`catalog_sync_cursor.baseline`) :
    `GET /catalog` ; sans carte chez pili-api, `PUT /catalog` de toute la
    carte avec un `export_id` (gardé dans `catalog_sent_exports` avec
@@ -641,16 +643,24 @@ Aucun événement fiscal, aucune donnée de client.
 4. Réception : `GET /catalog/changes?after=<curseur>`. Chaque changement
    est inscrit dans `catalog_changes` (`origin = 'dashboard'`) et jugé
    contre `catalog_field_clock` ; s'il gagne, il est écrit dans la carte
-   par les contrôles et les requêtes de l'éditeur, avec une ligne
+   avec les contrôles et les requêtes de l'éditeur, mais sans contrôle
+   de droits de la caisse (le changement est autorisé par le compte du
+   restaurant sur le tableau de bord pili-api), avec une ligne
    `menu_change_log` (`changed_by` = `pili-api:<auteur>`) ou
    `allergen_change_log`. Le curseur (`catalog_sync_cursor.changes_version`)
    n'avance qu'une fois la page inscrite.
-5. Si un changement a été écrit, l'événement `menu-changed` fait relire la
-   carte à l'écran.
+5. Si un changement a été écrit, les commandes en ligne encore « à
+   vérifier » sont rapprochées à nouveau de la nouvelle carte
+   (`pos_hubrise::webshop::re_resolve_pending`, écriture de
+   `webshop_orders`, jamais une commande signée), comme après un
+   enregistrement à la caisse ; puis l'événement `menu-changed` fait
+   relire la carte à l'écran.
 
-Rien n'est lu ni écrit dans `orders`, `order_lines`, `order_entries`,
-`fiscal_events` ni `pending_signs` : une commande ouverte, un événement
-signé et un ticket ne changent pas (AM du 29 avril 2024, art. 44).
+Rien n'est écrit dans `orders`, `order_lines`, `order_entries`,
+`fiscal_events` ni `pending_signs` (le rapprochement de l'étape 5 lit
+seulement le contenu reçu d'une commande en ligne non signée,
+`orders.raw_hubrise_json`) : une commande ouverte, un événement signé et
+un ticket ne changent pas (AM du 29 avril 2024, art. 44).
 
 ## 10. Récapitulatif de persistance
 
@@ -676,7 +686,7 @@ signé et un ticket ne changent pas (AM du 29 avril 2024, art. 44).
 | Temps d'une ligne, « Envoyer la suite » | `order_line_courses`, `order_course_releases` (insert), `kitchen_slip_entries` (append après impression) ; aucun `fiscal_events` propre au temps |
 | Saisie des allergènes d'un produit | `menu_item_allergens` ou `modifier_allergens`, `allergen_declarations`, `allergen_change_log` (append) ; `catalog_changes` (append) et `catalog_change_state` (insert `pending`), `catalog_field_clock` |
 | Modification de la carte (éditeur) | `categories`, `menu_items`, `modifier_groups`, `modifiers`, `translations` (insert/update), `menu_change_log` (append) ; `catalog_changes` (append), `catalog_change_state` (insert `pending`), `catalog_field_clock` |
-| Synchronisation de la carte (tâche de fond, §9 quinquies) | `catalog_change_state` (état final), `catalog_sync_cursor`, `catalog_known_keys`, `catalog_sent_exports` ; modification reçue : `catalog_changes` (append), la carte et `menu_change_log` (append) comme une modification de l'éditeur ; jamais `orders`, `order_lines` ni `fiscal_events` |
+| Synchronisation de la carte (tâche de fond, §9 quinquies) | `catalog_change_state` (état final), `catalog_sync_cursor`, `catalog_known_keys`, `catalog_sent_exports` ; modification reçue : `catalog_changes` (append), la carte et `menu_change_log` (append) comme une modification de l'éditeur (allergènes : `allergen_change_log`) ; après un passage qui a écrit, `webshop_orders` (commandes « à vérifier » rapprochées à nouveau, jamais une commande signée) ; jamais `orders`, `order_lines` ni `fiscal_events` |
 | Ouverture tiroir (F-WAR) | `fiscal_events` (append F) |
 | Mouvement caisse | `fiscal_events` (append F) ; aucune ligne `payments` n'est écrite |
 | Ticket signé avec support numérique | `ticket_deliveries` (append, même tx que `fiscal_events`) |

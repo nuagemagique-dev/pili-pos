@@ -202,7 +202,9 @@ Aucune solution d'accès à distance, ni permanente ni à la demande, n'existe s
 - **Mises à jour du système Android.** Elles sont distinctes de celles de l'application et ne changent jamais l'APK déclaré. Comme construit, le propriétaire de l'appareil applique une fenêtre hors des heures de service (de 03:00 à 05:00) ; politique relevée sur le profil émulé avec services Google le 15.10.2026 (EV-13, `evidence/gms/EV13_2026-10-23.md`).
 
 
-Cette absence de solution d'accès à distance permanente est délibérée : pour un terminal de caisse fiscale, ouvrir un canal d'administration distante augmente la surface d'attaque sans bénéfice opérationnel (le producteur n'a pas accès à la caisse du client en service).
+Cette absence de solution d'accès à distance permanente est délibérée : pour un terminal de caisse fiscale, ouvrir un canal d'administration distante augmente la surface d'attaque sans bénéfice opérationnel.
+
+**Liaison avec pili-api.** pili-api est le serveur de l'éditeur. Quand l'installateur configure la section `pili_api` de `pos.json`, la caisse l'interroge elle-même en HTTPS sortant ; aucun port n'écoute sur le terminal. Le compte du tableau de bord pili-api appartient au restaurant. Par ce compte, des modifications de la carte parviennent à la caisse : prix, codes de TVA sur place et à emporter, noms, catégorie, ordre, visibilité, présence à la caisse, envoi en cuisine, prix libre, vente au poids, code de produit, allergènes, groupes et options (*EDITEUR_CARTE_FR.md* §4 bis). Elles passent par les contrôles de l'éditeur de carte et sont journalisées en ajout seul (`menu_change_log`, `allergen_change_log`, `catalog_changes`), mais ne passent par aucun contrôle de droits de la caisse. Ce n'est pas une prise de main : une modification de la carte ne déclenche ni vente, ni événement signé, ni rapport, et ne change aucun réglage de la caisse en dehors de la carte. Les commandes en ligne, reçues par la même liaison, ne sont signées qu'à leur acceptation à la caisse (*COMMANDES_EN_LIGNE_FR.md*). Les personnes de l'éditeur qui peuvent utiliser le tableau de bord d'un restaurant, et sous quel contrôle : à confirmer.
 
 ## §II.F Matériel
 
@@ -691,17 +693,26 @@ Détail : *COMMANDES_EN_LIGNE_FR.md* §3 bis ; RGPD : *PROFIL_ENTREPRISE_FR.md* 
 **Modifications de la carte à distance :** avec la section `pili_api`,
 la carte se modifie aussi dans le tableau de bord Pili, y compris les
 prix et les codes de TVA ; les deux côtés se synchronisent, champ par
-champ, la dernière modification l'emportant. Une modification reçue est,
-pour la caisse, identique à celle qu'un Gérant fait dans l'éditeur de
-carte : mêmes contrôles (code de TVA parmi A, B, C, D, X ; prix de 0 à
-999 999 centimes ; nom dans la langue fiscale), journalisée en ajout seul
-(`menu_change_log`, auteur `pili-api:<auteur>`, et `catalog_changes`), et
-sans effet sur une ligne de commande, un événement signé ou un ticket :
+champ, la dernière modification l'emportant. Une modification reçue passe
+par les contrôles de l'éditeur de carte (code de TVA parmi A, B, C, D, X ;
+prix de 0 à 999 999 centimes ; nom dans la langue fiscale ; jamais prix
+libre et vente au poids ensemble), mais elle n'est pas autorisée par un
+rôle de la caisse : elle l'est par le compte du restaurant sur le tableau
+de bord pili-api, et son auteur est un texte libre donné par pili-api.
+Elle peut fixer le prix, les codes de TVA, les noms, la présence à la
+caisse, l'envoi en cuisine, le prix libre et la vente au poids d'un
+produit (la liste complète : *EDITEUR_CARTE_FR.md* §4 bis) ; la vente au
+poids change la signature des ventes suivantes du produit (`quantityType`
+`KILOGRAM`). Elle est journalisée en ajout seul (`menu_change_log`,
+auteur `pili-api:<auteur>`, `allergen_change_log` pour les allergènes, et
+`catalog_changes`), et sans effet sur une ligne de commande, un événement
+signé ou un ticket :
 une ligne garde l'instantané de son nom, de son prix, de son étiquette de
 TVA et de son département (AM du 29 avril 2024, art. 44). Ce n'est donc
 ni une modification d'un enregistrement fiscal ni une commande à distance
-de la caisse : aucune vente, aucun événement et aucun réglage fiscal ne
-peut être déclenché depuis le tableau de bord. Le produit système « Bon
+de la caisse : aucune vente et aucun événement signé ne peut être
+déclenché depuis le tableau de bord ; seules les données de la carte
+listées ci-dessus changent, pour les lignes ajoutées ensuite. Le produit système « Bon
 cadeau » n'est jamais synchronisé. Détail : *EDITEUR_CARTE_FR.md* §4 bis,
 *COMMANDES_EN_LIGNE_FR.md* §8.
 

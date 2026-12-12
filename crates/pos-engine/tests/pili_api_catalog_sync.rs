@@ -230,6 +230,31 @@ async fn when_pili_api_has_a_catalog_it_is_merged_before_anything_is_pushed() {
     assert_eq!(created["value"]["price_cents"], 999);
 }
 
+/// The manual export before the first sync is the same pass: `GET /catalog`
+/// first, and a pili-api that already holds a catalog gets it merged, never
+/// a whole `PUT /catalog` over it.
+#[tokio::test]
+async fn a_manual_export_onto_an_existing_catalog_merges_it_and_never_puts() {
+    let (app, _dir, mock) = app().await;
+    mock.hold_catalog(json!({ "categories": [], "items": [] }));
+    let (id, key) = seeded_product(&app);
+    set_price(&app, id, 999);
+
+    do_export_catalog(&app.state).await.unwrap();
+    assert!(mock.requests("PUT", "/catalog").is_empty(), "no whole PUT");
+    assert_eq!(mock.inner().catalogs.len(), 0);
+    assert!(!mock.requests("GET", "/catalog").is_empty());
+    let state = cursor(&app.state.db.lock().unwrap()).unwrap();
+    assert_eq!(state.baseline, Baseline::Done);
+    let created = mock
+        .catalog_feed()
+        .into_iter()
+        .find(|c| c["key"] == json!(key))
+        .unwrap();
+    assert_eq!(created["field"], "_create");
+    assert_eq!(created["value"]["price_cents"], 999);
+}
+
 #[tokio::test]
 async fn an_edit_made_offline_is_queued_and_pushed_later() {
     let (app, _dir, mock) = synced().await;

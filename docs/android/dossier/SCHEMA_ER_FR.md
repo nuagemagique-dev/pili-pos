@@ -831,7 +831,7 @@ Les tables ci-dessous sont protégées **au niveau de la base** par des triggers
 | `z_reports` | `z_reports_no_delete`, `z_reports_no_rewrite` | Ni DELETE, ni UPDATE |
 | `scale_weighings` | `scale_weighings_no_delete`, `scale_weighings_no_update` | Ni DELETE, ni UPDATE |
 | `scale_check_log` | `scale_check_log_no_delete`, `scale_check_log_no_update` | Ni DELETE, ni UPDATE |
-| `order_entries` | `order_entries_no_delete`, `order_entries_no_rewrite`, `order_entries_till_op_fixed` | Pas de DELETE ; UPDATE interdit sauf `sent_event_id` ; la marque `till_op` (migration 30) ne change jamais |
+| `order_entries` | `order_entries_no_delete`, `order_entries_no_rewrite`, `order_entries_till_op_fixed`, `order_entries_weight_fixed` | Pas de DELETE ; UPDATE interdit sauf `sent_event_id` ; la marque `till_op` (migration 30) et le poids d'une pesée, `weight_grams` et `weighed_amount_cents` (migration 80), ne changent jamais |
 | `booking_periods` | `booking_periods_no_reopen`, `booking_periods_no_delete` | Une période close ne change plus ; pas de DELETE |
 | `ticket_deliveries` | `ticket_deliveries_no_delete`, `ticket_deliveries_no_rewrite` | Pas de DELETE ; `fiscal_event_id`, `ticket_text`, `medium` immuables (les autres colonnes suivent le cycle de vie de l'envoi : append-only **partiel**) |
 | `original_prints` | `original_prints_no_delete`, `original_prints_no_update` | Ni DELETE, ni UPDATE, aucune exception |
@@ -858,7 +858,7 @@ Les tables ci-dessous sont protégées **au niveau de la base** par des triggers
 | `catalog_changes` | `catalog_changes_no_replace`, `catalog_changes_no_update`, `catalog_changes_no_delete` | Ni DELETE, ni UPDATE, ni INSERT sur une ligne existante (donc pas de `INSERT OR REPLACE`) |
 | `catalog_change_state` | `catalog_change_state_starts_pending`, `catalog_change_state_final`, `catalog_change_state_no_delete` | Une ligne naît `pending`, une fois ; un état final ne change plus ; pas de DELETE |
 
-Soit 66 triggers.
+Soit 71 triggers, tous ceux que crée `crates/pos-db` (`CREATE TRIGGER`), sur 30 tables.
 
 Pour les autres tables (catalogue, commandes en cours, paiements, utilisateurs, `staff_shifts`, tables des commandes en ligne hors journal) les opérations UPDATE/DELETE sont autorisées via la couche commandes. Les `orders` sont marquées `status='closed'` ou `status='voided'` plutôt que supprimées. L'éditeur de carte met à jour ses lignes en place ; l'historique fiscal ne dépend pas de ces lignes (nom et prix sont figés dans `order_lines` / `order_entries`).
 
@@ -951,8 +951,12 @@ Aucune de ces données n'entre dans une requête au FDM. Détail :
 ## 6 quater. Synchronisation de la carte (migrations 95 à 99)
 
 Tables locales de la synchronisation avec le tableau de bord pili-api
-(§2.7 ter, `SCHEMA_BD_FR.md` §5.7), écrites seulement avec la section
-`pili_api`, commandes en ligne activées ou non. `catalog_change_state.change_id`
+(§2.7 ter, `SCHEMA_BD_FR.md` §5.7). `catalog_changes`, `catalog_change_state`
+et `catalog_field_clock` sont écrites à chaque enregistrement de l'éditeur
+et à chaque saisie d'allergènes, sur toute installation ; elles ne sont
+envoyées qu'avec la section `pili_api`, commandes en ligne activées ou non.
+Les changements reçus, `catalog_known_keys`, `catalog_sync_cursor` et
+`catalog_sent_exports` ne sont écrits que par la synchronisation. `catalog_change_state.change_id`
 → `catalog_changes.change_id` (1 → 1) ; les autres tables n'ont pas de clé
 étrangère. Aucune de ces données n'entre dans une requête au FDM, un
 ticket ou un rapport.

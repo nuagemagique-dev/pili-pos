@@ -41,7 +41,7 @@ anglais et chinois.
 
 | Règle | Comportement |
 |---|---|
-| Droits | Toutes les écritures sont réservées au gérant (profil administrateur). Lire la carte d'édition et l'historique est aussi réservé au gérant. |
+| Droits | À la caisse, toutes les écritures sont réservées au gérant (profil administrateur). Lire la carte d'édition et l'historique est aussi réservé au gérant. Une modification reçue du tableau de bord pili-api passe par les contrôles de l'éditeur mais par aucun contrôle de droits de la caisse : elle est autorisée par le compte du restaurant sur le tableau de bord, pas par un rôle de la caisse (§4 bis). |
 | Pas de verrou | La carte reste modifiable à la caisse, même hors ligne. Avec la section `pili_api`, chaque modification part vers pili-api et celles du tableau de bord sont appliquées à la caisse, champ par champ, la dernière modification l'emportant (§4 bis). |
 | Fiche modifiée entre-temps | L'enregistrement envoie l'élément tel que le formulaire l'a chargé (`base`) : seuls les champs changés dans le formulaire sont écrits. Un champ changé aussi entre-temps (par le tableau de bord) est refusé, `menu_changed_meanwhile`, rien n'est écrit et la fiche est rechargée. Une modification reçue pendant l'édition ne recharge pas la fiche : un bandeau le signale, avec un bouton « Recharger la fiche ». |
 | Parent fixe | Un groupe d'options reste sur son produit et une option dans son groupe : `menu_parent_fixed`. |
@@ -57,7 +57,7 @@ anglais et chinois.
 Chaque création et chaque modification est ajoutée à la table `menu_change_log` : type
 d'élément (`category`, `product`, `modifier_group`, `modifier`), identifiant, action
 (`create` ou `update`), la ligne avant et après en JSON (noms par langue compris), l'auteur
-(numéro INSZ) et la date. La table est en ajout seulement : des déclencheurs
+(numéro INSZ du Gérant, ou `pili-api:...` pour une modification reçue, §4 bis) et la date. La table est en ajout seulement : des déclencheurs
 (`menu_change_log_no_update`, `menu_change_log_no_delete`) refusent toute modification et toute
 suppression.
 
@@ -93,28 +93,71 @@ une catégorie après le rapport Z, jamais en cours de période.
 
 ## 4 bis. Modifications reçues du tableau de bord pili-api
 
-Avec la section `pili_api` de `pos.json`, que les commandes en ligne soient activées ou non :
+Toute installation inscrit chaque modification faite à la caisse (éditeur, allergènes), un champ
+par ligne, dans le journal `catalog_changes` (ajout seul), avec `catalog_change_state` et
+`catalog_field_clock`, dans la transaction de la modification, avec ou sans la section
+`pili_api` de `pos.json`. L'auteur inscrit est le nom du Gérant (`users.name`).
 
-- chaque modification faite à la caisse est inscrite, un champ par ligne, dans le journal
-  `catalog_changes` (ajout seul), dans la transaction de la modification, puis envoyée à pili-api
-  toutes les 30 secondes ; hors ligne, elle attend ;
-- les modifications faites dans le tableau de bord (noms, prix, codes de TVA sur place et à
-  emporter, catégorie, ordre, visibilité, code, allergènes, options) sont lues au même rythme et
-  appliquées **par le même chemin que l'éditeur** : mêmes contrôles (langue fiscale obligatoire,
-  prix de 0 à 999 999 centimes, code de TVA parmi **A, B, C, D, X**, code de produit unique,
-  parent fixe), mêmes requêtes d'écriture, et une ligne de `menu_change_log` par écriture, dont
-  l'auteur est `pili-api:<auteur>` (le nom donné par le tableau de bord). Une modification
-  refusée par ces contrôles n'est pas appliquée : elle est inscrite `invalid` avec son motif ;
+Avec la section `pili_api`, que les commandes en ligne soient activées ou non :
+
+- ces modifications sont envoyées à pili-api toutes les 30 secondes ; hors ligne, elles
+  attendent ;
+- les modifications faites dans le tableau de bord sont lues au même rythme et appliquées
+  **avec les contrôles de l'éditeur** : langue fiscale obligatoire, 60 caractères par nom,
+  prix de 0 à 999 999 centimes, code de TVA parmi **A, B, C, D, X**, code de produit unique
+  parmi les produits actifs, jamais à la fois prix libre et vente au poids, parent fixe ;
+  mêmes requêtes d'écriture. Une modification refusée par ces contrôles n'est pas appliquée :
+  elle est inscrite `invalid` avec son motif ;
 - pour chaque champ, la dernière modification l'emporte (horloge par champ,
   `catalog_field_clock`) ; la perdante est inscrite `superseded` et n'est pas appliquée ;
 - les lignes système (`pili:`, produit « Bon cadeau ») ne sont jamais envoyées et toute
   modification reçue à leur sujet est refusée ; l'état « épuisé » n'est pas synchronisé ainsi.
 
-Une modification reçue est donc, pour la caisse, identique à la modification du même champ par un
-Gérant dans l'éditeur : journalisée, en ajout seul, sans aucun effet sur une ligne de commande, un
-événement signé ou un ticket (§4, article 44). Le prix et le code de TVA d'un produit peuvent
-changer depuis le tableau de bord ; seules les lignes ajoutées ensuite utilisent les nouvelles
-valeurs.
+**Autorisation.** Une modification reçue ne passe par aucun contrôle de droits de la caisse :
+aucun rôle de la caisse (Gérant, caissier, serveur) ne l'autorise. Elle est autorisée par le
+compte du restaurant sur le tableau de bord pili-api, qui l'envoie avec le jeton de la caisse.
+Son auteur est un texte libre donné par pili-api (60 caractères gardés), pas un utilisateur de
+la caisse.
+
+Champs qu'une modification reçue peut fixer (`crates/pos-engine/src/commands/menu_remote.rs`) :
+
+| Élément | Champs |
+|---|---|
+| Catégorie | noms par langue (`names.<langue>`), ordre (`sort_order`), visibilité (`active`) ; création |
+| Produit | noms par langue, prix (`price_cents`), code de TVA sur place (`vat_eat_in`) et à emporter (`vat_takeaway`), catégorie (`category_key`), ordre, visibilité (`active`), présence à la caisse (`on_pos`), envoi en cuisine (`kitchen`), prix libre (`open_price`), vente au poids (`sold_by_weight`), code de produit (`code`), allergènes ; création (produit ou frais, avec ses groupes et options) |
+| Groupe d'options | noms par langue, minimum (`min`), maximum (`max`, au moins 1), ordre, visibilité ; création. Le produit du groupe ne change pas (`item_key` refusé) |
+| Option | noms par langue, supplément (`price_cents`), ordre, visibilité, allergènes ; création. Le groupe de l'option ne change pas (`group_key` refusé) |
+
+Effets à connaître :
+
+- **Code de TVA sur place et étiquette à emporter.** Si le code de TVA sur place change sur un
+  produit qui n'a pas de code à emporter propre, l'ancien code est inscrit comme code à emporter
+  (`vat_code_takeaway`) : le code qui s'applique à emporter reste celui que pili-api détient
+  (un champ séparé chez lui). La même écriture change donc deux colonnes, dans une seule ligne
+  de `menu_change_log`.
+- **Vente au poids.** `sold_by_weight` change la façon dont les ventes **suivantes** du produit
+  sont signées : la ligne vient de la balance et est signée avec `quantityType` `KILOGRAM` (sans
+  section `scale` dans `pos.json`, le produit n'est plus vendable). Retirer la vente au poids
+  efface la tare. Une ligne déjà dans une commande ouverte reste à la pièce : la vente la signe
+  `PIECE`, à son prix, quantité modifiable ; un nouvel ajout du produit est refusé
+  (`line_needs_scale`). Test : `a_remote_weight_or_free_price_switch_leaves_an_open_line_by_the_piece`.
+- **Prix libre.** `open_price` impose la saisie d'un prix aux lignes ajoutées ensuite ; une ligne
+  déjà saisie garde son prix (même test).
+
+Journal des modifications reçues :
+
+- carte : une ligne de `menu_change_log` par écriture, auteur `pili-api:<auteur>` ;
+- allergènes : `allergen_change_log` (source `catalog`), même auteur, pas `menu_change_log` ;
+- deux auteurs sont donnés par la caisse elle-même : `pili-api:pili-api` (la valeur gagnante
+  qu'une réponse de pili-api à un envoi rapporte) et `pili-api:pili-api snapshot` (la fusion de
+  la carte que pili-api détenait déjà, à la première synchronisation ou après une remise à zéro
+  de son flux).
+
+Pour la caisse, une modification reçue a les mêmes effets sur les données qu'une modification
+du même champ dans l'éditeur : journalisée, en ajout seul, sans aucun effet sur une ligne de
+commande, un événement signé ou un ticket (§4, article 44). Le prix, les codes de TVA et les
+champs ci-dessus peuvent changer depuis le tableau de bord ; seules les lignes ajoutées ensuite
+utilisent les nouvelles valeurs.
 
 Requête de contrôle des modifications reçues :
 
@@ -128,7 +171,7 @@ FROM menu_change_log WHERE changed_by LIKE 'pili-api:%' ORDER BY id;
 | Test | Ce qu'il démontre |
 |---|---|
 | `crates/pos-engine/tests/menu_editor.rs` | Création et modification des quatre éléments, codes de refus avec le champ, langue fiscale obligatoire, éléments inconnus, journal avant/après et immuable, indicateur `has_modifiers`, options vendues au nouveau prix, droits, article 44. |
-| `crates/pos-engine/tests/pili_api_catalog_pull.rs` | Modifications du tableau de bord : mêmes contrôles que l'éditeur (lettre de TVA inconnue refusée), journal `pili-api:<auteur>`, dernière modification gagnante, lignes système refusées, commande ouverte et événement signé inchangés ; fiche restée ouverte : seuls ses champs changés sont écrits, un champ changé des deux côtés est refusé. |
+| `crates/pos-engine/tests/pili_api_catalog_pull.rs` | Modifications du tableau de bord : mêmes contrôles que l'éditeur (lettre de TVA inconnue refusée), journal `pili-api:<auteur>`, dernière modification gagnante, lignes système refusées, commande ouverte et événement signé inchangés, ligne ouverte restée à la pièce après un passage à la vente au poids ou au prix libre ; fiche restée ouverte : seuls ses champs changés sont écrits, un champ changé des deux côtés est refusé. |
 | `crates/pos-engine/tests/pili_api_catalog_sync.rs` | Journal des modifications de la caisse et envoi à pili-api (hors ligne compris, commandes en ligne coupées comprises), produit « Bon cadeau » jamais envoyé, commande ouverte et événement signé inchangés. |
 | `crates/pos-engine/tests/access_control.rs` | Les six commandes sont réservées au gérant. |
 | `crates/pos-engine/tests/error_codes.rs` | Les codes `menu_invalid` et `menu_not_found` sont listés et bien formés. |

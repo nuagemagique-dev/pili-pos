@@ -67,7 +67,7 @@
     <string name="online_orders_pull">刷新订单</string>
     <string name="online_orders_pulled">收到 {count} 个订单</string>
     <string name="catalog_export_title">菜单</string>
-    <string name="catalog_export_help">菜单在收银机上修改。要更新到外卖平台，请在这里发送：系统不会自动发送。</string>
+    <string name="catalog_export_help">菜单可在收银机和 Pili 后台修改。两边每 30 秒自动同步一次；此按钮立即同步。</string>
     <string name="catalog_export_last">最近发送</string>
     <string name="catalog_export_action">导出菜单</string>
     <string name="catalog_export_done">菜单已发送：{products} 个商品，{categories} 个分类</string>

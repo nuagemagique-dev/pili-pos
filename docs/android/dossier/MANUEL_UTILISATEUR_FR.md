@@ -1261,19 +1261,19 @@ Commandes en ligne à reprendre.)
   la caisse réessaie toute seule." ; "<n> envoi(s) vers le serveur Pili
   en attente" ; "<n> envoi(s) refusé(s) par le serveur Pili" ; "<n>
   commande(s) illisible(s) mise(s) de côté : prévenez le support."
-- **Catalogue** (Gérant) : "La carte se modifie sur la caisse. Pour la
-  mettre à jour sur les plateformes, envoyez-la ici : rien n'est envoyé
-  tout seul." "Dernier envoi" donne la date du dernier envoi réussi ;
-  "Exporter le catalogue" envoie la carte ("Catalogue envoyé : <n>
+- **Catalogue** (Gérant) : "La carte se modifie sur la caisse et dans
+  le tableau de bord Pili. Les deux se synchronisent seuls toutes les 30
+  secondes ; ce bouton lance une synchronisation tout de suite."
+  "Dernier envoi" donne la date du dernier envoi réussi ; "Exporter le
+  catalogue" lance le même passage de synchronisation que "Synchroniser
+  le menu" (§12.7 bis), première synchronisation comprise : la carte
+  entière n'est envoyée que si le serveur Pili n'en a pas encore, sinon
+  la sienne est d'abord reprise à la caisse ("Catalogue envoyé : <n>
   produit(s), <n> catégorie(s)"). Les points que le serveur refuse sont
   listés ("<n> point(s) refusé(s) par le serveur, le reste est
   passé :") ; un envoi manqué affiche "Le dernier envoi du catalogue a
-  échoué.". Le texte d'aide "rien n'est envoyé tout seul" n'est plus
-  exact : la carte se synchronise seule avec le tableau de bord Pili
-  (§12.7 bis) ; le remplacement de cette section par le panneau
-  "Synchronisation du menu" est À effectuer sur la caisse portable.
-  En attendant, "Exporter le catalogue" lance le même passage de
-  synchronisation que "Synchroniser le menu".
+  échoué.". Le panneau "Synchronisation du menu" est À effectuer sur la
+  caisse portable.
 - **Canaux** (Gérant) : un canal par plateforme ou par webshop
   ("Plateforme" ou "Webshop", "Frais inclus" ou "Frais exclus"), avec
   "Ajouter un canal". Une commande d'un canal inconnu reste bloquée
@@ -1324,13 +1324,18 @@ sont ceux, déjà traduits, qu'il affichera. (Capture A197 à faire : panneau
   valeur, l'origine ("Caisse" ou "Tableau de bord") et la raison : "Une
   modification plus récente a gagné" ou "Refusée", avec le motif.
 
-Une modification reçue du tableau de bord est, pour la caisse, la même
-qu'une modification du Gérant dans l'éditeur : elle est inscrite dans
-"Historique" de l'éditeur (auteur "pili-api:<nom>"), ne change ni une
-commande ouverte, ni une vente signée, ni un ticket, et ne s'applique
-qu'aux lignes ajoutées ensuite. Les prix et les codes de TVA peuvent
-ainsi changer depuis le tableau de bord. Le produit "Bon cadeau" n'est
-jamais synchronisé.
+Une modification reçue du tableau de bord passe par les mêmes contrôles
+qu'une modification du Gérant dans l'éditeur, mais elle est autorisée par
+le compte du restaurant sur le tableau de bord, pas par un rôle de la
+caisse. Une modification de la carte est inscrite dans "Historique" de
+l'éditeur (auteur "pili-api:<nom>") ; une modification des allergènes est
+inscrite dans le journal des allergènes (`allergen_change_log`), pas dans
+"Historique". Elle ne change ni une commande ouverte, ni une vente
+signée, ni un ticket, et ne s'applique qu'aux lignes ajoutées ensuite.
+Les prix, les codes de TVA, le prix libre et la vente au poids peuvent
+ainsi changer depuis le tableau de bord (liste complète :
+*EDITEUR_CARTE_FR.md* §4 bis). Le produit "Bon cadeau" n'est jamais
+synchronisé.
 
 ### 12.8 Commandes en ligne
 

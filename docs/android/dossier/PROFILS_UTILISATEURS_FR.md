@@ -60,13 +60,17 @@ Accès complet. Concrètement, peut :
 - Clôturer une vente sans paiement (client parti sans payer, événement
   N sans paiement), en confirmant avec son PIN.
 - Activer ou couper les commandes en ligne (reçues par pili-api, le
-  serveur Pili), exporter la carte vers pili-api (« Exporter le
-  catalogue ») et régler les canaux ; rembourser une commande en ligne
+  serveur Pili), synchroniser la carte avec pili-api (« Exporter le
+  catalogue », « Synchroniser le menu ») et régler les canaux ; rembourser une commande en ligne
   annulée. Chaque changement de l'interrupteur est journalisé.
 - Éditer la carte à l'écran (catégories, produits, groupes d'options,
   options ; rien ne se supprime ; chaque modification est journalisée en
   ajout seul), tirer le rapport de ventes non fiscal, consulter le
-  panneau Peppol et relancer un envoi bloqué.
+  panneau Peppol et relancer un envoi bloqué. Avec la section `pili_api`,
+  la carte change aussi par le tableau de bord pili-api : ces
+  modifications passent par les contrôles de l'éditeur, mais aucun rôle
+  de la caisse ne les autorise ; elles le sont par le compte du
+  restaurant sur le tableau de bord (*EDITEUR_CARTE_FR.md* §4 bis).
 - Accéder à l'écran de paramètres par le bouton "Config" de l'en-tête (les
   boutons "Rapports" et "Config" ne sont présentés qu'au Gérant) et à la vue
   "Rapports". Le panneau "Autres réglages" de cet écran liste les entrées de

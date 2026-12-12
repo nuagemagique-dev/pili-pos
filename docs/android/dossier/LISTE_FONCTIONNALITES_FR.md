@@ -414,7 +414,7 @@ la certification SCE 2.0.
 
 ## 7. Interface Android
 
-L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affiche et transmet, le moteur décide (`DOCUMENT_PROCESSUS_TECHNIQUE_FR.md` §1). Sur les 148 commandes de la build de certification, **10 ne sont appelées par aucun écran**, avec leurs raisons (§7.2) ; deux sont en attente de leur écran : `catalog_sync_status` et `sync_catalog_now`, le panneau « Synchronisation du menu » (À effectuer, `docs/android/phases/CATALOG_SYNC_KOTLIN.md`), la synchronisation elle-même tournant déjà en tâche de fond. Les commandes de facture, de produit épuisé, d'édition de la carte et de rapport de ventes sont appelées par des écrans.
+L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affiche et transmet, le moteur décide (`DOCUMENT_PROCESSUS_TECHNIQUE_FR.md` §1). Le moteur a 161 commandes, chacune avec son enveloppe, sa fonction du moteur et sa méthode FFI (`scripts/android/check_command_parity.py` : 161/161). Sur les 158 commandes de l'interface Vue (`scripts/android/check_ui_parity.py`), **147 sont appelées par un écran Compose**, **9 ne le sont par aucun**, avec leurs raisons (§7.2), et **2 sont en attente de leur écran** : `catalog_sync_status` et `sync_catalog_now`, le panneau « Synchronisation du menu » (À effectuer, `docs/android/phases/CATALOG_SYNC_KOTLIN.md`), la synchronisation elle-même tournant déjà en tâche de fond. Les liaisons Kotlin sont en attente de régénération (À effectuer) : `catalogSyncStatus`, `syncCatalogNow`, `onlineOrdersStatus` et `pullOnlineOrders` ne figurent pas encore dans `android/pos-core/api/pos-core.api`, si bien que `check_ui_parity.py` échoue aujourd'hui sur ces quatre méthodes (« not-in-ffi »). Les commandes de facture, de produit épuisé, d'édition de la carte et de rapport de ventes sont appelées par des écrans.
 
 ### 7.1 Écrans offerts
 
@@ -427,7 +427,7 @@ L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affic
 - Facturation B2B (choix des ventes, client, aperçu, liste des factures, panneau Peppol) : §2.7. Produit épuisé : §2.1. Édition de la carte : §2.6. Rapport de ventes : §2.3.
 - Allergènes : §2.8. Service en plusieurs temps : §2.9. Bons cadeaux (bouton de commande, méthode d'encaissement, onglet de rapports) : §2.10. Alertes du propriétaire (réglages) : §2.11.
 
-### 7.2 Commandes sans écran (10)
+### 7.2 Commandes sans écran (9)
 
 | Commandes | Raison |
 |---|---|
@@ -436,7 +436,7 @@ L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affic
 | `list_fiscal_events` | Sans appelant dans l'interface |
 | `sign_table_order` | Sans appelant dans l'interface ; `leave_order` enregistre l'événement P |
 | `reprint_course_slip` | Aucun écran dans la version 1.0 : la réimpression en DUPLICATA d'un bon de service en plusieurs temps reste une commande du moteur seul (`SERVICES_CUISINE_FR.md`) |
-| `work_in`, `work_out` | Sans appelant dans l'interface ; la connexion fait entrer et `end_shift` fait sortir ; le Gérant pointe un autre employé avec `clock_in_employee` et `clock_out_employee` |
+| `work_in` | Sans appelant dans l'interface ; la connexion fait entrer ; le Gérant pointe un autre employé avec `clock_in_employee` |
 
 ### 7.3 Assistance à distance absente
 
