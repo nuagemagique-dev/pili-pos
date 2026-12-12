@@ -101,6 +101,10 @@ pub struct SaveCategoryInput {
     /// `#RRGGBB` or none.
     pub color: Option<String>,
     pub active: bool,
+    /// The category as the form loaded it (`menu_admin_get`); see [`merge_on_base`]. Absent
+    /// (an older client): the input is written whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminCategory>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,6 +132,9 @@ pub struct SaveProductInput {
     pub scale_tare_grams: Option<i64>,
     pub sort_order: i32,
     pub active: bool,
+    /// The product as the form loaded it; see [`merge_on_base`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminProduct>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,6 +146,9 @@ pub struct SaveModifierGroupInput {
     pub max_select: i32,
     pub sort_order: i32,
     pub active: bool,
+    /// The group as the form loaded it; see [`merge_on_base`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminGroup>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,6 +159,9 @@ pub struct SaveModifierInput {
     pub price_cents: i64,
     pub sort_order: i32,
     pub active: bool,
+    /// The option as the form loaded it; see [`merge_on_base`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminOption>,
 }
 
 pub(crate) fn invalid(field: &str) -> String {
@@ -158,6 +171,93 @@ pub(crate) fn invalid(field: &str) -> String {
 /// A group or option may not change parent: its sync key belongs to it.
 pub(crate) fn parent_fixed(entity: &str) -> String {
     errors::coded(errors::MENU_PARENT_FIXED, &[("entity", &entity)])
+}
+
+/// The entry changed since the form loaded it, on a field the form changes too.
+fn changed_meanwhile(entity: &str, field: &str) -> String {
+    errors::coded(
+        errors::MENU_CHANGED_MEANWHILE,
+        &[("entity", &entity), ("field", &field)],
+    )
+}
+
+/// Three-way merge of one JSON field: `base` (what the form loaded), `mine` (what the form
+/// sends), `theirs` (the row now). `Err` names the field both changed differently.
+fn merge_value(
+    path: &str,
+    base: &serde_json::Value,
+    mine: &serde_json::Value,
+    theirs: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    use serde_json::Value;
+    if let (Value::Object(b), Value::Object(m), Value::Object(t)) = (base, mine, theirs) {
+        // Names: language by language.
+        let keys: BTreeSet<&String> = b.keys().chain(m.keys()).chain(t.keys()).collect();
+        let mut out = serde_json::Map::new();
+        for key in keys {
+            let pick = merge_value(
+                &format!("{path}.{key}"),
+                b.get(key).unwrap_or(&Value::Null),
+                m.get(key).unwrap_or(&Value::Null),
+                t.get(key).unwrap_or(&Value::Null),
+            )?;
+            if !pick.is_null() {
+                out.insert(key.clone(), pick);
+            }
+        }
+        return Ok(Value::Object(out));
+    }
+    if mine == base {
+        // The form left it: the row's value stands (a newer dashboard edit included).
+        Ok(theirs.clone())
+    } else if theirs == base || theirs == mine {
+        Ok(mine.clone())
+    } else {
+        Err(path.to_string())
+    }
+}
+
+/// The row to write for an update: `before` (the row now) with only the fields the form changed
+/// from `base` (what it loaded). A field the form changed that also changed in the row since
+/// (a dashboard edit pulled meanwhile) is refused, `menu_changed_meanwhile`. Without a base (an
+/// older client) the form's row is written whole, as before.
+pub(crate) fn merge_on_base<T>(
+    entity: &str,
+    base: Option<&T>,
+    after: &T,
+    before: &T,
+) -> Result<T, String>
+where
+    T: Serialize + serde::de::DeserializeOwned,
+{
+    let Some(base) = base else {
+        return serde_json::from_value(serde_json::to_value(after).map_err(errors::internal)?)
+            .map_err(errors::internal);
+    };
+    let as_object = |v: &T| -> Result<serde_json::Map<String, serde_json::Value>, String> {
+        match serde_json::to_value(v).map_err(errors::internal)? {
+            serde_json::Value::Object(map) => Ok(map),
+            _ => Err(errors::internal("an entry that is not an object")),
+        }
+    };
+    let (b, m, t) = (as_object(base)?, as_object(after)?, as_object(before)?);
+    let mut out = serde_json::Map::new();
+    for (field, theirs) in &t {
+        if field == "id" {
+            out.insert(field.clone(), theirs.clone());
+            continue;
+        }
+        let null = serde_json::Value::Null;
+        let value = merge_value(
+            field,
+            b.get(field).unwrap_or(&null),
+            m.get(field).unwrap_or(&null),
+            theirs,
+        )
+        .map_err(|f| changed_meanwhile(entity, &f))?;
+        out.insert(field.clone(), value);
+    }
+    serde_json::from_value(serde_json::Value::Object(out)).map_err(errors::internal)
 }
 
 fn not_found(entity: &str, id: i64) -> String {
@@ -443,6 +543,10 @@ pub fn do_menu_save_category(
             ),
             None => None,
         };
+        let after = match &before {
+            Some(b) => merge_on_base(q::CATEGORY, input.base.as_ref(), &after, b)?,
+            None => after,
+        };
         commit(
             &db,
             q::CATEGORY,
@@ -509,6 +613,26 @@ pub fn do_menu_save_product(
             ),
             None => None,
         };
+        let after = match &before {
+            Some(b) => {
+                let mut merged = merge_on_base(q::PRODUCT, input.base.as_ref(), &after, b)?;
+                // The merged row keeps the rules the form's row was checked against.
+                if merged.open_price && merged.sold_by_weight {
+                    return Err(invalid("sold_by_weight"));
+                }
+                if !merged.sold_by_weight {
+                    merged.scale_tare_grams = None;
+                }
+                if q::get_category(&db, merged.category_id)
+                    .map_err(errors::internal)?
+                    .is_none()
+                {
+                    return Err(not_found("category", merged.category_id));
+                }
+                merged
+            }
+            None => after,
+        };
         commit(
             &db,
             q::PRODUCT,
@@ -572,6 +696,16 @@ pub fn do_menu_save_modifier_group(
         {
             return Err(parent_fixed("modifier_group"));
         }
+        let after = match &before {
+            Some(b) => {
+                let merged = merge_on_base(q::GROUP, input.base.as_ref(), &after, b)?;
+                if merged.min_select > merged.max_select {
+                    return Err(invalid("min_select"));
+                }
+                merged
+            }
+            None => after,
+        };
         commit(
             &db,
             q::GROUP,
@@ -625,6 +759,10 @@ pub fn do_menu_save_modifier(
         {
             return Err(parent_fixed("modifier"));
         }
+        let after = match &before {
+            Some(b) => merge_on_base(q::OPTION, input.base.as_ref(), &after, b)?,
+            None => after,
+        };
         commit(
             &db,
             q::OPTION,

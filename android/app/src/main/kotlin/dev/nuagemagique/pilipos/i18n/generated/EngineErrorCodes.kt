@@ -160,6 +160,7 @@ object EngineErrorCodes {
             "menu_invalid",
             "menu_not_found",
             "menu_parent_fixed",
+            "menu_changed_meanwhile",
             "line_not_found",
             "order_no_lines",
             "order_total_negative",

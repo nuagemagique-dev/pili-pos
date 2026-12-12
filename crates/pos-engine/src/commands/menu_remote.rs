@@ -139,6 +139,20 @@ fn boolean(field: &str, value: &Value) -> Result<bool, String> {
     value.as_bool().ok_or_else(|| invalid(field))
 }
 
+/// An optional flag of a creation: absent or null takes `default`; anything but a boolean is
+/// refused (never read as false).
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the default of a JSON flag is a boolean"
+)]
+fn flag(field: &str, value: &Value, default: bool) -> Result<bool, String> {
+    if value.is_null() {
+        Ok(default)
+    } else {
+        boolean(field, value)
+    }
+}
+
 fn letter<'v>(field: &str, value: &'v Value) -> Result<&'v str, String> {
     value.as_str().ok_or_else(|| invalid(field))
 }
@@ -182,11 +196,9 @@ fn allergens_of(value: &Value) -> Result<Option<AllergenSet>, String> {
     Ok(Some(set))
 }
 
-/// `max: null` is no maximum (-1, as the catalog import stores it).
+/// A group's maximum: at least 1, as the menu editor takes it. `null` (no maximum) is refused:
+/// the editor has no such value, so a group stored without one could not be saved there again.
 fn group_max(value: &Value) -> Result<i32, String> {
-    if value.is_null() {
-        return Ok(-1);
-    }
     let max = int32("max_select", value)?;
     if max < 1 {
         return Err(invalid("max_select"));
@@ -377,7 +389,13 @@ impl Writer<'_> {
         if !after.sold_by_weight {
             after.scale_tare_grams = None;
         }
-        if after.code != before.code && self.code_taken(after.code.as_deref(), id)? {
+        // A code is unique among the active products: checked when it changes and when the
+        // product comes back.
+        let reactivated = after.active && !before.active;
+        if (after.code != before.code || reactivated)
+            && after.active
+            && self.code_taken(after.code.as_deref(), id)?
+        {
             return Ok(Applied::Reject(format!(
                 "code {} already used by another product",
                 after.code.as_deref().unwrap_or_default()
@@ -509,7 +527,7 @@ impl Writer<'_> {
             value,
             names: check!(names_of(&value["names"]).and_then(|n| clean_names(&n, self.fiscal))),
             sort_order,
-            active: value["active"].as_bool().unwrap_or(true),
+            active: check!(flag("active", &value["active"], true)),
         };
         match entity {
             Entity::Category => self.create_category(new),
@@ -556,14 +574,16 @@ impl Writer<'_> {
             color: None,
             active: new.active,
         };
+        let hidden = !check!(flag("visible", &new.value["visible"], true));
         let id = q::write_category(self.tx, &after)?;
-        let hidden = new.value["visible"].as_bool() == Some(false);
         self.tx.execute(
             "UPDATE categories SET external_id = ?2, hidden = ?3 WHERE id = ?1",
             params![id, new.key, hidden],
         )?;
-        let logged = AdminCategory { id, ..after };
-        self.log(q::CATEGORY, id, None, &to_json(&logged)?)?;
+        let mut logged = serde_json::to_value(AdminCategory { id, ..after }).map_err(json_err)?;
+        logged["key"] = new.key.into();
+        logged["hidden"] = hidden.into();
+        self.log(q::CATEGORY, id, None, &logged.to_string())?;
         Ok(Applied::Done)
     }
 
@@ -593,8 +613,9 @@ impl Writer<'_> {
             "UPDATE modifier_groups SET external_id = ?2 WHERE id = ?1",
             params![id, new.key],
         )?;
-        let logged = AdminGroup { id, ..after };
-        self.log(q::GROUP, id, None, &to_json(&logged)?)?;
+        let mut logged = serde_json::to_value(AdminGroup { id, ..after }).map_err(json_err)?;
+        logged["key"] = new.key.into();
+        self.log(q::GROUP, id, None, &logged.to_string())?;
         for option in value["options"].as_array().into_iter().flatten() {
             let option_key = option["key"].as_str().unwrap_or_default();
             let outcome = self.create(Entity::Option, option_key, option, Some(id))?;
@@ -642,8 +663,10 @@ impl Writer<'_> {
                 Some(self.by),
             )?;
         }
-        let logged = AdminOption { id, ..after };
-        self.log(q::OPTION, id, None, &to_json(&logged)?)?;
+        let mut logged = serde_json::to_value(AdminOption { id, ..after }).map_err(json_err)?;
+        logged["key"] = new.key.into();
+        logged["allergens"] = serde_json::to_value(&allergens).map_err(json_err)?;
+        self.log(q::OPTION, id, None, &logged.to_string())?;
         Ok(Applied::Done)
     }
 
@@ -676,12 +699,13 @@ impl Writer<'_> {
             Value::String(s) => check!(clean_code(Some(s))),
             _ => return Ok(Applied::Reject(invalid("code"))),
         };
-        let open_price = value["open_price"].as_bool().unwrap_or(false);
-        let sold_by_weight = value["sold_by_weight"].as_bool().unwrap_or(false);
+        let open_price = check!(flag("open_price", &value["open_price"], false));
+        let sold_by_weight = check!(flag("sold_by_weight", &value["sold_by_weight"], false));
+        let kitchen = check!(flag("kitchen_printer", &value["kitchen"], true));
         if open_price && sold_by_weight {
             return Ok(Applied::Reject(invalid("sold_by_weight")));
         }
-        if self.code_taken(code.as_deref(), 0)? {
+        if active && self.code_taken(code.as_deref(), 0)? {
             return Ok(Applied::Reject(format!(
                 "code {} already used by another product",
                 code.as_deref().unwrap_or_default()
@@ -689,11 +713,11 @@ impl Writer<'_> {
         }
         let allergens = check!(allergens_of(&value["allergens"]));
         // A dashboard creation is sold online only until someone puts it on the till.
-        let on_pos = value["on_pos"].as_bool().unwrap_or(false);
-        let kind = if value["kind"].as_str() == Some("charge") {
-            "charge"
-        } else {
-            "product"
+        let on_pos = check!(flag("on_pos", &value["on_pos"], false));
+        let kind = match &value["kind"] {
+            Value::Null => "product",
+            Value::String(k) if k == "product" || k == "charge" => k.as_str(),
+            _ => return Ok(Applied::Reject(invalid("kind"))),
         };
         let after = AdminProduct {
             id: 0,
@@ -702,7 +726,7 @@ impl Writer<'_> {
             price_cents: price,
             vat_code: vat,
             vat_code_takeaway: vat_takeaway,
-            kitchen_printer: value["kitchen"].as_bool().unwrap_or(true),
+            kitchen_printer: kitchen,
             code,
             open_price,
             sold_by_weight,
@@ -726,7 +750,12 @@ impl Writer<'_> {
             )?;
         }
         let logged = AdminProduct { id, ..after };
-        self.log(q::PRODUCT, id, None, &product_log((&logged, on_pos))?)?;
+        let mut logged: Value =
+            serde_json::from_str(&product_log((&logged, on_pos))?).map_err(json_err)?;
+        logged["key"] = key.into();
+        logged["kind"] = kind.into();
+        logged["allergens"] = serde_json::to_value(&allergens).map_err(json_err)?;
+        self.log(q::PRODUCT, id, None, &logged.to_string())?;
         for group in value["groups"].as_array().into_iter().flatten() {
             let group_key = group["key"].as_str().unwrap_or_default();
             let outcome = self.create(Entity::Group, group_key, group, Some(id))?;

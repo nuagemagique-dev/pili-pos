@@ -162,6 +162,7 @@ internal object VueStringIds {
         this["err_menu_invalid"] = R.string.err_menu_invalid
         this["err_menu_not_found"] = R.string.err_menu_not_found
         this["err_menu_parent_fixed"] = R.string.err_menu_parent_fixed
+        this["err_menu_changed_meanwhile"] = R.string.err_menu_changed_meanwhile
         this["err_line_not_found"] = R.string.err_line_not_found
         this["err_table_transfer_same_table"] = R.string.err_table_transfer_same_table
         this["err_table_transfer_target_busy"] = R.string.err_table_transfer_target_busy
@@ -265,10 +266,10 @@ internal object VueStringIds {
         this["err_invoice_training_mode"] = R.string.err_invoice_training_mode
         this["err_invoice_peppol_required"] = R.string.err_invoice_peppol_required
         this["err_customer_vat_invalid"] = R.string.err_customer_vat_invalid
-        this["err_customer_incomplete"] = R.string.err_customer_incomplete
     }
 
     private fun MutableMap<String, Int>.part1() {
+        this["err_customer_incomplete"] = R.string.err_customer_incomplete
         this["err_customer_not_found"] = R.string.err_customer_not_found
         this["err_peppol_not_configured"] = R.string.err_peppol_not_configured
         this["err_peppol_delivery_not_found"] = R.string.err_peppol_delivery_not_found
@@ -518,10 +519,10 @@ internal object VueStringIds {
         this["shift_ended"] = R.string.shift_ended
         this["by_nuage_magique"] = R.string.by_nuage_magique
         this["check_title"] = R.string.check_title
-        this["check_ticket_printer"] = R.string.check_ticket_printer
     }
 
     private fun MutableMap<String, Int>.part2() {
+        this["check_ticket_printer"] = R.string.check_ticket_printer
         this["check_kitchen_printer"] = R.string.check_kitchen_printer
         this["check_payment_terminal"] = R.string.check_payment_terminal
         this["check_payment_busy"] = R.string.check_payment_busy
@@ -771,10 +772,10 @@ internal object VueStringIds {
         this["reports_pc_method_meal_voucher"] = R.string.reports_pc_method_meal_voucher
         this["reports_pc_summary"] = R.string.reports_pc_summary
         this["reports_pc_confirm"] = R.string.reports_pc_confirm
-        this["reports_pc_pin_hint"] = R.string.reports_pc_pin_hint
     }
 
     private fun MutableMap<String, Int>.part3() {
+        this["reports_pc_pin_hint"] = R.string.reports_pc_pin_hint
         this["reports_pc_done"] = R.string.reports_pc_done
         this["reports_pc_corrected"] = R.string.reports_pc_corrected
         this["reports_pc_not_possible"] = R.string.reports_pc_not_possible
@@ -1024,10 +1025,10 @@ internal object VueStringIds {
         this["menu_ed_history_empty"] = R.string.menu_ed_history_empty
         this["menu_ed_history_by"] = R.string.menu_ed_history_by
         this["menu_ed_action_create"] = R.string.menu_ed_action_create
-        this["menu_ed_action_update"] = R.string.menu_ed_action_update
     }
 
     private fun MutableMap<String, Int>.part4() {
+        this["menu_ed_action_update"] = R.string.menu_ed_action_update
         this["menu_ed_entity_category"] = R.string.menu_ed_entity_category
         this["menu_ed_entity_product"] = R.string.menu_ed_entity_product
         this["menu_ed_entity_modifier_group"] = R.string.menu_ed_entity_modifier_group

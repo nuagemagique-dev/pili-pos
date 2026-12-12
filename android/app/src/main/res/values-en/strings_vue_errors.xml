@@ -51,6 +51,7 @@
     <string name="err_menu_invalid">Invalid value in the menu: {field}.</string>
     <string name="err_menu_not_found">This menu entry no longer exists.</string>
     <string name="err_menu_parent_fixed">An option group stays on its product and an option in its group: create a new one instead.</string>
+    <string name="err_menu_changed_meanwhile">This entry was changed meanwhile (dashboard): the form is reloaded, make your change again.</string>
     <string name="err_line_not_found">This line no longer exists.</string>
     <string name="err_table_transfer_same_table">The order is already at this table.</string>
     <string name="err_table_transfer_target_busy">This table already has an open order: pick a free table.</string>

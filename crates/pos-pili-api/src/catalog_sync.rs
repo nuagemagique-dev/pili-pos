@@ -40,7 +40,7 @@ use std::sync::{Arc, Mutex};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::catalog::{Marked, SoldOut, keys_of};
-use crate::catalog_pull::SharedApplier;
+use crate::catalog_pull::{Applier, Mode, SharedApplier};
 use crate::changes;
 use crate::client::Client;
 use crate::errors::{ApiError, Result};
@@ -48,6 +48,7 @@ use crate::poller::lock;
 use crate::sync_state;
 use crate::types::{
     CatalogAccepted, CatalogChange, CatalogChanges, CatalogChangesAnswer, CatalogSnapshot,
+    CurrentValue, FeedChange,
 };
 
 /// Serialises the whole-catalog `PUT`s (the worker's pass and a manual
@@ -142,7 +143,11 @@ pub struct SyncReport {
     /// The pull (step 3): pages read, and the local verdicts on the
     /// pulled changes.
     pub pulled_pages: usize,
+    /// Pulled changes written.
     pub remote_applied: usize,
+    /// Pulled changes that won but found the value already there (nothing
+    /// written, no event).
+    pub remote_same: usize,
     pub remote_superseded: usize,
     pub remote_rejected: usize,
     pub remote_held: usize,
@@ -254,16 +259,19 @@ pub fn record_put(conn: &Connection, accepted: &CatalogAccepted, sent: &Marked) 
         return Ok(());
     };
     let tx = conn.unchecked_transaction()?;
-    tx.execute(
-        "UPDATE catalog_sync_cursor
-         SET changes_version = max(COALESCE(changes_version, 0), ?1) WHERE id = 1",
-        params![version],
-    )?;
     for (entity, key) in keys_of(&sent.catalog) {
         changes::mark_known(&tx, entity.as_str(), &key)?;
     }
     let baseline = cursor(&tx)?.baseline;
     if baseline != Baseline::Done {
+        // Once the baseline is done the cursor belongs to the pull: the
+        // changes this PUT made are read from the feed like any other, so a
+        // dashboard change before them is never skipped.
+        tx.execute(
+            "UPDATE catalog_sync_cursor
+             SET changes_version = max(COALESCE(changes_version, 0), ?1) WHERE id = 1",
+            params![version],
+        )?;
         // Counts only come when pili-api already had a catalog and turned
         // this one into changes: then the POS has to read it first, unless
         // the result is exactly this catalog.
@@ -311,9 +319,10 @@ fn finish(conn: &Connection, sent: &Marked, changes_version: Option<i64>) -> Res
     Ok(())
 }
 
-/// One pass: the baseline if needed, then the pending changes. Holds
-/// `put_lock` throughout; sold-out goes with a baseline only with
-/// [`SoldOut::Sent`].
+/// One pass: the baseline if needed, then the pending changes, then the
+/// dashboard's. Holds `put_lock` throughout; sold-out goes with a baseline
+/// only with [`SoldOut::Sent`]. When pulled changes were written (even in
+/// a pass that then failed), the applier is told once, at the end.
 pub async fn sync(
     db: &Arc<Mutex<Connection>>,
     client: &Client,
@@ -324,13 +333,30 @@ pub async fn sync(
 ) -> Result<SyncReport> {
     let _put = put_lock.lock().await;
     let mut report = SyncReport::default();
+    let outcome = pass(db, client, pos_sw_version, sold_out, applier, &mut report).await;
+    if report.remote_applied > 0
+        && let Some(applier) = applier
+    {
+        applier.menu_changed(&lock(db), report.remote_applied);
+    }
+    outcome.map(|()| report)
+}
+
+async fn pass(
+    db: &Arc<Mutex<Connection>>,
+    client: &Client,
+    pos_sw_version: &str,
+    sold_out: SoldOut,
+    applier: Option<&SharedApplier>,
+    report: &mut SyncReport,
+) -> Result<()> {
     let state = cursor(&lock(db))?;
     if state.baseline != Baseline::Done && !state.due {
-        return Ok(report);
+        return Ok(());
     }
     let mut baseline_state = state.baseline;
     if baseline_state == Baseline::None {
-        if baseline(db, client, pos_sw_version, sold_out, &mut report).await? {
+        if baseline(db, client, pos_sw_version, sold_out, report).await? {
             baseline_state = Baseline::Done;
         } else {
             baseline_state = cursor(&lock(db))?.baseline;
@@ -340,31 +366,36 @@ pub async fn sync(
         // pili-api already had a catalog: merge it first (step 3).
         report.baseline_pending_pull = true;
         let Some(applier) = applier else {
-            return Ok(report);
+            return Ok(());
         };
-        if !crate::catalog_pull::snapshot(db, client, applier, &mut report).await? {
-            return Ok(report);
+        if !crate::catalog_pull::snapshot(db, client, applier, report).await? {
+            return Ok(());
         }
         report.baseline_pending_pull = false;
         baseline_state = Baseline::Done;
     }
     if baseline_state != Baseline::Done {
-        return Ok(report);
+        return Ok(());
     }
     if cursor(&lock(db))?.due {
-        push(db, client, &mut report).await?;
+        push(db, client, applier, report).await?;
     }
     // Then the dashboard's changes, whatever the push's backoff.
     if !report.unauthorized
         && let Some(applier) = applier
     {
-        crate::catalog_pull::pull(db, client, applier, &mut report).await?;
+        crate::catalog_pull::pull(db, client, applier, report).await?;
     }
-    Ok(report)
+    Ok(())
 }
 
 /// The pending changes, oldest first, in batches.
-async fn push(db: &Arc<Mutex<Connection>>, client: &Client, report: &mut SyncReport) -> Result<()> {
+pub(crate) async fn push(
+    db: &Arc<Mutex<Connection>>,
+    client: &Client,
+    applier: Option<&SharedApplier>,
+    report: &mut SyncReport,
+) -> Result<()> {
     for _ in 0..MAX_BATCHES {
         let batch = {
             let db = lock(db);
@@ -374,13 +405,16 @@ async fn push(db: &Arc<Mutex<Connection>>, client: &Client, report: &mut SyncRep
         if batch.is_empty() {
             break;
         }
-        match post(db, client, batch, report).await? {
+        match post(db, client, batch, applier, report).await? {
             Step::Go => {}
             Step::Stop => break,
             Step::OneByOne(changes) => {
                 let mut stop = false;
                 for change in changes {
-                    if matches!(post(db, client, vec![change], report).await?, Step::Stop) {
+                    if matches!(
+                        post(db, client, vec![change], applier, report).await?,
+                        Step::Stop
+                    ) {
                         stop = true;
                         break;
                     }
@@ -408,6 +442,7 @@ async fn post(
     db: &Arc<Mutex<Connection>>,
     client: &Client,
     changes: Vec<CatalogChange>,
+    applier: Option<&SharedApplier>,
     report: &mut SyncReport,
 ) -> Result<Step> {
     let body = CatalogChanges { changes };
@@ -421,6 +456,7 @@ async fn post(
                 &lock(db),
                 &body.changes,
                 &answer.unwrap_or_default(),
+                applier.map(AsRef::as_ref),
                 report,
             )?;
             if settled == 0 {
@@ -585,6 +621,7 @@ fn settle(
     conn: &Connection,
     sent: &[CatalogChange],
     answer: &CatalogChangesAnswer,
+    applier: Option<&dyn Applier>,
     report: &mut SyncReport,
 ) -> Result<usize> {
     let tx = conn.unchecked_transaction()?;
@@ -617,6 +654,11 @@ fn settle(
                     }
                 }
                 settled += 1;
+                if outcome != "applied"
+                    && let (Some(current), Some(applier)) = (&result.current, applier)
+                {
+                    take_current(&tx, applier, change, outcome, current, report)?;
+                }
                 match outcome {
                     "applied" => report.applied += 1,
                     "superseded" => report.superseded += 1,
@@ -645,6 +687,55 @@ fn settle(
     tx.commit()?;
     Ok(settled)
 }
+
+/// A POS change pili-api did not take (`superseded`, or `invalid`) came
+/// back with the field's winning value (proposal A): the POS applies it
+/// like a pulled change, last write wins against its clock, under the id
+/// `current:<change_id>` (so a result read twice applies once). An
+/// `invalid` change never counted on pili-api: while the field's clock is
+/// still that change, the clock takes the winner's instant first, so the
+/// refused value does not stand against it.
+fn take_current(
+    tx: &Connection,
+    applier: &dyn Applier,
+    change: &CatalogChange,
+    outcome: &str,
+    current: &CurrentValue,
+    report: &mut SyncReport,
+) -> Result<()> {
+    if change.field == changes::CREATE {
+        return Ok(());
+    }
+    if outcome == "invalid" {
+        tx.execute(
+            "UPDATE catalog_field_clock SET changed_at = ?2, origin = 'dashboard'
+             WHERE change_id = ?1 AND entity = ?3 AND key = ?4 AND field = ?5",
+            params![
+                change.change_id,
+                current.changed_at,
+                change.entity,
+                change.key,
+                change.field
+            ],
+        )?;
+    }
+    let winner = FeedChange {
+        change_id: format!("current:{}", change.change_id),
+        origin: "dashboard".into(),
+        author: CURRENT_AUTHOR.into(),
+        entity: change.entity.clone(),
+        key: change.key.clone(),
+        field: change.field.clone(),
+        value: current.value.clone(),
+        changed_at: current.changed_at.clone(),
+        origin_changed_at: None,
+        version: None,
+    };
+    crate::catalog_pull::ingest(tx, applier, &winner, Mode::Feed, report)
+}
+
+/// Author of the winning values a push result brings back.
+pub const CURRENT_AUTHOR: &str = "pili-api";
 
 fn settle_one(
     conn: &Connection,
@@ -790,7 +881,7 @@ mod tests {
         assert_eq!(state_of(&c, "b"), "pending", "after the read");
         assert!(changes::is_known(&c, "category", "k").unwrap());
         assert!(!changes::is_known(&c, "category", "gone").unwrap());
-        // A later export never moves the cursor back.
+        // Once the baseline is done a later export never moves the cursor.
         let later = CatalogAccepted {
             changes_version: Some(2),
             applied: Some(0),

@@ -9,7 +9,11 @@
 // allergen list (set_allergens); both are written by the same Enregistrer, after the entry.
 // A star on each product row adds it to, or removes it from, the "Favoris" selection (set_favourite,
 // UX audit C12): local data, written at once and allowed while a catalog manages the menu.
-import { computed, onMounted, reactive, ref } from 'vue'
+// The menu is also edited in pili-api's dashboard (catalog sync): a save sends the entry as the
+// form loaded it (`base`), so only the fields changed here are written; a field changed both here
+// and in the dashboard meanwhile is refused (menu_changed_meanwhile) and the form reloads. A
+// dashboard change ("menu-changed") reloads the editor when the open form is not dirty.
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as ipc from '../api/ipc'
 import AppHeader from '../components/AppHeader.vue'
@@ -17,8 +21,9 @@ import NumPad from '../components/NumPad.vue'
 import UiIcon from '../components/UiIcon.vue'
 import TextKeyboard from '../components/TextKeyboard.vue'
 import { useI18n } from '../i18n'
+import { useMenuStore } from '../stores/menu'
 import { useToastStore } from '../stores/toast'
-import { describeError } from '../utils/errorMessages'
+import { describeError, errorCode } from '../utils/errorMessages'
 import { formatDayTime, formatTimestamp } from '../utils/datetime'
 import { formatPrice } from '../utils/format'
 
@@ -30,6 +35,7 @@ type Form =
 
 const router = useRouter()
 const toast = useToastStore()
+const menuStore = useMenuStore()
 const { t } = useI18n()
 
 const menu = ref<ipc.MenuAdmin | null>(null)
@@ -54,6 +60,10 @@ interface AllergenDraft {
   may_contain: string[]
 }
 const allergenDraft = ref<AllergenDraft>({ declared: false, contains: [], may_contain: [] })
+// What the open form loaded: the entry (null for a new one), its allergens and its course.
+const formBase = ref<string | null>(null)
+const allergenBase = ref<AllergenDraft>({ declared: false, contains: [], may_contain: [] })
+const courseBase = ref(0)
 
 const VAT_CODES = ['A', 'B', 'C', 'D', 'X'] as const
 const PALETTE = ['#E94560', '#FFB020', '#22C55E', '#00D4FF', '#9B59B6', '#D7FF3A', '#F2F4F2']
@@ -180,9 +190,11 @@ function sameAllergens(a: AllergenDraft, b: AllergenDraft): boolean {
   return same(a.contains, b.contains) && same(a.may_contain, b.may_contain)
 }
 
-/** Writes the draft list of the saved entry when it changed; true when it wrote. */
-async function saveAllergens(type: AllergenTarget, id: number): Promise<boolean> {
+/** Writes the draft list of the saved entry when the form changed it; true when it wrote. A list
+ * the form left as loaded is not written, so a dashboard change made meanwhile stands. */
+async function saveAllergens(type: AllergenTarget, id: number, isNew: boolean): Promise<boolean> {
   const draft = allergenDraft.value
+  if (!isNew && sameAllergens(draft, allergenBase.value)) return false
   if (sameAllergens(draft, storedAllergens(type, id))) return false
   await ipc.setAllergens({
     entity_type: type,
@@ -240,10 +252,17 @@ function newNames(): ipc.MenuNames {
   return {}
 }
 
+/** A copy of what the form loaded, sent back as the save's base. */
+function snapshot(entry: object | undefined): string | null {
+  return entry ? JSON.stringify(entry) : null
+}
+
 function editCategory(c?: ipc.AdminCategory) {
   error.value = null
   focus.value = null
+  formBase.value = snapshot(c)
   courseDraft.value = courseOf(c?.id ?? null)
+  courseBase.value = courseDraft.value
   form.value = {
     kind: 'category',
     data: c
@@ -262,7 +281,9 @@ function editProduct(p?: ipc.AdminProduct) {
   if (!p && selectedCategory.value === null) return
   error.value = null
   focus.value = null
+  formBase.value = snapshot(p)
   allergenDraft.value = storedAllergens('menu_item', p?.id ?? null)
+  allergenBase.value = storedAllergens('menu_item', p?.id ?? null)
   form.value = {
     kind: 'product',
     data: p
@@ -289,6 +310,7 @@ function editProduct(p?: ipc.AdminProduct) {
 function editGroup(productId: number, g?: ipc.AdminGroup) {
   error.value = null
   focus.value = null
+  formBase.value = snapshot(g)
   form.value = {
     kind: 'group',
     data: g
@@ -308,7 +330,9 @@ function editGroup(productId: number, g?: ipc.AdminGroup) {
 function editOption(groupId: number, o?: ipc.AdminOption) {
   error.value = null
   focus.value = null
+  formBase.value = snapshot(o)
   allergenDraft.value = storedAllergens('modifier', o?.id ?? null)
+  allergenBase.value = storedAllergens('modifier', o?.id ?? null)
   form.value = {
     kind: 'option',
     data: o
@@ -446,21 +470,69 @@ function trimmed(n: ipc.MenuNames): ipc.MenuNames {
   return out
 }
 
+/** Whether the open form holds a change not saved yet (a new entry always does). */
+const dirty = computed(() => {
+  const f = form.value
+  if (!f) return false
+  if (formBase.value === null) return true
+  const base = JSON.parse(formBase.value) as Record<string, unknown>
+  const data = f.data as unknown as Record<string, unknown>
+  const changed = Object.keys(base).some((k) => JSON.stringify(data[k]) !== JSON.stringify(base[k]))
+  if (changed) return true
+  if (f.kind === 'category') return courseDraft.value !== courseBase.value
+  if (f.kind === 'product' || f.kind === 'option') {
+    return !sameAllergens(allergenDraft.value, allergenBase.value)
+  }
+  return false
+})
+
+/** Reopen the open form on the entry as the menu now holds it (after a reload). */
+function reopen() {
+  const f = form.value
+  const m = menu.value
+  if (!f || !m || f.data.id === null) return
+  const { id } = f.data
+  if (f.kind === 'category') editCategory(m.categories.find((c) => c.id === id))
+  else if (f.kind === 'product') editProduct(m.products.find((p) => p.id === id))
+  else if (f.kind === 'group')
+    editGroup(
+      f.data.menu_item_id,
+      m.groups.find((g) => g.id === id),
+    )
+  else
+    editOption(
+      f.data.group_id,
+      m.options.find((o) => o.id === id),
+    )
+}
+
+// A change pulled from the dashboard: read the menu again, unless the open form holds an edit.
+watch(
+  () => menuStore.remoteChanges,
+  async () => {
+    if (dirty.value || busy.value) return
+    await load()
+    reopen()
+  },
+)
+
 async function save() {
   const f = form.value
   if (!f || busy.value) return
   busy.value = true
   error.value = null
+  const base = formBase.value === null ? null : JSON.parse(formBase.value)
+  const isNew = f.data.id === null
   try {
     let saved: ipc.MenuSaved
     if (f.kind === 'category') {
-      saved = await ipc.menuSaveCategory({ ...f.data, names: trimmed(f.data.names) })
+      saved = await ipc.menuSaveCategory({ ...f.data, names: trimmed(f.data.names), base })
     } else if (f.kind === 'product') {
-      saved = await ipc.menuSaveProduct({ ...f.data, names: trimmed(f.data.names) })
+      saved = await ipc.menuSaveProduct({ ...f.data, names: trimmed(f.data.names), base })
     } else if (f.kind === 'group') {
-      saved = await ipc.menuSaveModifierGroup({ ...f.data, names: trimmed(f.data.names) })
+      saved = await ipc.menuSaveModifierGroup({ ...f.data, names: trimmed(f.data.names), base })
     } else {
-      saved = await ipc.menuSaveModifier({ ...f.data, names: trimmed(f.data.names) })
+      saved = await ipc.menuSaveModifier({ ...f.data, names: trimmed(f.data.names), base })
     }
     menu.value = saved.menu
     // The course of a category and the allergens of a product or an option, once the entry has its id.
@@ -468,7 +540,7 @@ async function save() {
       await saveCourse(saved.id)
     } else if (f.kind === 'product' || f.kind === 'option') {
       const type: AllergenTarget = f.kind === 'product' ? 'menu_item' : 'modifier'
-      if (await saveAllergens(type, saved.id)) menu.value = await ipc.menuAdminGet()
+      if (await saveAllergens(type, saved.id, isNew)) menu.value = await ipc.menuAdminGet()
     }
     toast.show(t('menu_ed_saved'), 'success', 2500)
     const now = menu.value
@@ -491,6 +563,11 @@ async function save() {
       )
     }
   } catch (e) {
+    if (errorCode(e) === 'menu_changed_meanwhile') {
+      // Changed in the dashboard meanwhile: the form shows the entry as it is now.
+      await load()
+      reopen()
+    }
     error.value = describeError(e)
   } finally {
     busy.value = false

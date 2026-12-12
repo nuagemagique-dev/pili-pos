@@ -17,6 +17,10 @@
 //!   whose parent (an item's category, a group's item, an option's group)
 //!   it does not know. An applied `_create` stamps the clock of every field
 //!   of the entity it carries, and its nested groups and options are known.
+//! - A `superseded` or `invalid` result of a field pili-api holds carries
+//!   `current`: the field's winning value and the instant of its change
+//!   (proposal A). `GET /catalog` carries `clocks`, the instant of each
+//!   field's last change keyed `<entity>:<key>:<field>` (proposal D).
 //! - `catalog_version` is the content hash of the catalog
 //!   (`pos_catalog::hash` of its neutral shape), as the POS computes it.
 //! - No catalog yet: `GET /catalog` answers 404 `{"error": "no_catalog"}`.
@@ -46,6 +50,8 @@ pub struct Clock {
     pub changed_at: DateTime<FixedOffset>,
     pub origin: String,
     pub change_id: String,
+    /// The value that change set.
+    pub value: Value,
 }
 
 /// The catalog side of the mock's state.
@@ -176,8 +182,12 @@ impl Inner {
         }
         let result = match check(change).and_then(|()| self.check_known(change)) {
             Err(message) => {
-                json!({ "change_id": change_id, "version": null, "outcome": "invalid",
-                        "message": message })
+                let mut result = json!({ "change_id": change_id, "version": null,
+                                         "outcome": "invalid", "message": message });
+                if let Some(current) = self.current_of(change) {
+                    result["current"] = current;
+                }
+                result
             }
             Ok(()) => self.apply_change(change_id, change),
         };
@@ -185,6 +195,21 @@ impl Inner {
             .results
             .insert(change_id.to_string(), result.clone());
         result
+    }
+
+    /// The winning value of the field `change` names, with its instant, when
+    /// pili-api holds one (never for a `_create`).
+    fn current_of(&self, change: &Value) -> Option<Value> {
+        if change["field"] == "_create" {
+            return None;
+        }
+        let field_id = (
+            change["entity"].as_str()?.to_string(),
+            change["key"].as_str()?.to_string(),
+            change["field"].as_str()?.to_string(),
+        );
+        let clock = self.catalog.clocks.get(&field_id)?;
+        Some(json!({ "value": clock.value, "changed_at": clock.changed_at.to_rfc3339() }))
     }
 
     /// A change names a key pili-api knows; a `_create`, a parent it knows.
@@ -229,8 +254,13 @@ impl Inner {
         });
         if !wins {
             self.catalog.losing.push(change.clone());
-            return json!({ "change_id": change_id, "version": null, "outcome": "superseded",
-                           "message": "a later change of the same field already won" });
+            let mut result = json!({ "change_id": change_id, "version": null,
+                                     "outcome": "superseded",
+                                     "message": "a later change of the same field already won" });
+            if let Some(current) = self.current_of(change) {
+                result["current"] = current;
+            }
+            return result;
         }
         self.catalog.head += 1;
         let version = self.catalog.head;
@@ -238,11 +268,12 @@ impl Inner {
             changed_at,
             origin,
             change_id: change_id.to_string(),
+            value: change["value"].clone(),
         };
         if change["field"] == "_create" {
             // Every field of the entity it carries starts at its instant.
             let entity = change["entity"].as_str().unwrap_or_default();
-            for (field, _) in create_fields(entity, &change["value"]) {
+            for (field, value) in create_fields(entity, &change["value"]) {
                 self.catalog
                     .known
                     .insert((field.0.clone(), field.1.clone()));
@@ -252,7 +283,13 @@ impl Inner {
                     .get(&field)
                     .is_none_or(|old| old.changed_at < changed_at);
                 if newer {
-                    self.catalog.clocks.insert(field, clock.clone());
+                    self.catalog.clocks.insert(
+                        field,
+                        Clock {
+                            value,
+                            ..clock.clone()
+                        },
+                    );
                 }
             }
             self.catalog
@@ -336,10 +373,23 @@ impl Inner {
     /// `GET /catalog`: `None` when pili-api has none.
     pub(crate) fn get_catalog(&self) -> Option<Value> {
         let catalog = self.catalog.current.as_ref()?;
+        let clocks: serde_json::Map<String, Value> = self
+            .catalog
+            .clocks
+            .iter()
+            .filter(|((_, _, field), _)| field != "_create")
+            .map(|((entity, key, field), clock)| {
+                (
+                    format!("{entity}:{key}:{field}"),
+                    json!(clock.changed_at.to_rfc3339()),
+                )
+            })
+            .collect();
         Some(json!({
             "catalog_version": content_version(catalog, self.catalogs.len()),
             "changes_version": self.catalog.head,
             "catalog": catalog,
+            "clocks": clocks,
         }))
     }
 
@@ -356,13 +406,14 @@ impl Inner {
             let version = content_version(&catalog, self.catalogs.len());
             self.catalog.known.extend(entities(&catalog).into_keys());
             let stamp = rfc3339(&json!(exported_at)).unwrap_or_else(now);
-            for (field_id, _) in flatten(&catalog) {
+            for (field_id, value) in flatten(&catalog) {
                 self.catalog.clocks.insert(
                     field_id,
                     Clock {
                         changed_at: stamp,
                         origin: "pos".into(),
                         change_id: "baseline".into(),
+                        value,
                     },
                 );
             }
@@ -394,6 +445,28 @@ impl Inner {
     }
 }
 
+impl Inner {
+    /// pili-api already holds `catalog` (made in the dashboard), every field
+    /// last changed at `at` (`None`: no instant, as before proposal D).
+    pub fn hold_catalog(&mut self, catalog: Value, at: Option<DateTime<FixedOffset>>) {
+        self.catalog.known.extend(entities(&catalog).into_keys());
+        if let Some(at) = at {
+            for (field_id, value) in flatten(&catalog) {
+                self.catalog.clocks.insert(
+                    field_id,
+                    Clock {
+                        changed_at: at,
+                        origin: "dashboard".into(),
+                        change_id: "held".into(),
+                        value,
+                    },
+                );
+            }
+        }
+        self.catalog.current = Some(catalog);
+    }
+}
+
 /// The `/mock/catalog...` control routes of v1.1 (`segments` after
 /// `/mock/`); `None` when the route is not one of them.
 pub(crate) fn control(
@@ -406,8 +479,7 @@ pub(crate) fn control(
         ("PUT", ["catalog"]) => {
             // pili-api already holds a catalog (made in the dashboard).
             let mut inner = mock.inner();
-            inner.catalog.known.extend(entities(&body).into_keys());
-            inner.catalog.current = Some(body);
+            inner.hold_catalog(body, None);
             Some((200, json!({ "changes_version": inner.catalog.head })))
         }
         ("POST", ["catalog", "changes"]) => {
@@ -826,5 +898,35 @@ mod tests {
             "2026-12-12T16:00:00Z",
         );
         assert_eq!(inner.submit_change(&older)["outcome"], "superseded");
+    }
+
+    #[test]
+    fn a_lost_change_carries_the_winning_value_and_the_catalog_its_clocks() {
+        let mut inner = knowing();
+        inner.catalog.current = Some(json!({ "categories": [], "items": [
+            { "key": "pos-i1", "names": { "fr": "Maki" }, "price_cents": 1 }] }));
+        let t = "2026-12-12T18:00:00+01:00";
+        inner.submit_change(&change("d", "dashboard", "price_cents", &json!(5), t));
+        let lost = inner.submit_change(&change(
+            "p",
+            "pos",
+            "price_cents",
+            &json!(4),
+            "2026-12-12T16:00:00Z",
+        ));
+        assert_eq!(lost["outcome"], "superseded");
+        assert_eq!(lost["current"]["value"], 5);
+        assert_eq!(rfc3339(&lost["current"]["changed_at"]), rfc3339(&json!(t)));
+        // A refused value of a field pili-api holds carries it too.
+        let bad = inner.submit_change(&change("b", "pos", "price_cents", &json!(-1), t));
+        assert_eq!(
+            (bad["outcome"].as_str(), &bad["current"]["value"]),
+            (Some("invalid"), &json!(5))
+        );
+        let catalog = inner.get_catalog().unwrap();
+        assert_eq!(
+            rfc3339(&catalog["clocks"]["item:pos-i1:price_cents"]),
+            rfc3339(&json!(t))
+        );
     }
 }

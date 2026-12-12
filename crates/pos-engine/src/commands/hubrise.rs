@@ -210,6 +210,11 @@ fn shown_issues(
 /// is on). It shares the sync's PUT lock, so its answer and the worker's
 /// baseline are recorded in the order they were sent, and it completes the
 /// baseline when pili-api had no catalog, or now holds exactly this one.
+///
+/// Once the baseline is done (contract v1.1, section 5), the button runs a
+/// sync pass instead (the pending changes pushed, then the dashboard's
+/// pulled): a whole `PUT /catalog` would move nothing the change journal
+/// does not already carry, and the pull keeps the cursor.
 pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome, String> {
     access::operator(state, Access::Admin)?;
     let client = match (client_source(state))() {
@@ -217,6 +222,15 @@ pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome,
         Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
         Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
     };
+    let baseline = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        pos_pili_api::catalog_sync::cursor(&db)
+            .map_err(errors::internal)?
+            .baseline
+    };
+    if baseline == pos_pili_api::catalog_sync::Baseline::Done {
+        return export_by_sync(state).await;
+    }
     let _put = state.catalog_put.lock().await;
     let export = pos_pili_api::catalog_sync::put_whole(
         &state.db,
@@ -257,6 +271,93 @@ pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome,
             Err(api_error(e))
         }
     }
+}
+
+/// The manual export once the baseline is done: one sync pass, the
+/// push's backoff ended first. The outcome counts the menu as it now
+/// stands; its issues are the POS changes pili-api refused in this pass.
+async fn export_by_sync(state: &AppState) -> Result<CatalogExportOutcome, String> {
+    let started: String = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        db.execute(
+            "UPDATE catalog_sync_cursor SET next_attempt_at = NULL WHERE id = 1",
+            [],
+        )
+        .map_err(errors::internal)?;
+        db.query_row("SELECT datetime('now')", [], |r| r.get(0))
+            .map_err(errors::internal)?
+    };
+    let report = pos_pili_api::outbox::process_catalog(&outbox_ctx(state))
+        .await
+        .map_err(api_error)?;
+    let db = state.db.lock().map_err(errors::internal)?;
+    let failure = |e: String| {
+        if let Err(db_err) = pos_pili_api::sync_state::record_export(&db, None, Some(&e)) {
+            tracing::warn!(%db_err, "catalog export failure not recorded");
+        }
+    };
+    if report.unauthorized {
+        failure("pili-api refused the token".into());
+        return Err(errors::hubrise::NOT_CONNECTED.to_string());
+    }
+    let state_now = pos_pili_api::catalog_sync::cursor(&db).map_err(errors::internal)?;
+    let pull = pos_pili_api::catalog_pull::health(&db).map_err(errors::internal)?;
+    let held = report.retried > 0 || !state_now.due;
+    if held || report.pull_failed {
+        let detail = if held {
+            state_now.last_error
+        } else {
+            pull.pull_error
+        }
+        .unwrap_or_else(|| "catalog sync incomplete".into());
+        failure(detail.clone());
+        return Err(errors::coded(
+            errors::hubrise::UNREACHABLE,
+            &[("detail", &detail)],
+        ));
+    }
+    let catalog = pos_pili_api::catalog::read(&db, pos_pili_api::catalog::SoldOut::Left)
+        .map_err(errors::internal)?;
+    let issues: Vec<pos_pili_api::types::CatalogIssue> = {
+        let mut stmt = db
+            .prepare(
+                "SELECT c.key, COALESCE(s.message, 'invalid') FROM catalog_changes c
+                 JOIN catalog_change_state s ON s.change_id = c.change_id
+                 WHERE c.origin = 'pos' AND s.state = 'invalid' AND s.settled_at >= ?1
+                 ORDER BY c.id",
+            )
+            .map_err(errors::internal)?;
+        stmt.query_map([&started], |r| {
+            Ok(pos_pili_api::types::CatalogIssue {
+                key: r.get(0)?,
+                message: r.get(1)?,
+            })
+        })
+        .map_err(errors::internal)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(errors::internal)?
+    };
+    let version: Option<String> = db
+        .query_row(
+            "SELECT catalog_version FROM pili_api_sync WHERE id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(errors::internal)?
+        .flatten();
+    pos_pili_api::sync_state::record_export(&db, version.as_deref(), None)
+        .map_err(errors::internal)?;
+    pos_pili_api::sync_state::clear_auth_error(&db).map_err(errors::internal)?;
+    tracing::info!(?report, "catalog export as a sync pass");
+    let issue_count = issues.len();
+    Ok(CatalogExportOutcome {
+        catalog_version: version,
+        categories: catalog.categories.len(),
+        products: catalog.items.len(),
+        issues: shown_issues(issues),
+        issue_count,
+    })
 }
 
 /// A single line inside a webshop order, flattened for the UI.

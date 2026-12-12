@@ -270,7 +270,7 @@ follows them):
 - `_create` value: the neutral shape plus `sort_order`, `active`, and the
   parent's key (`item_key` of a group, `group_key` of an option).
   Category fields: `names.<lang>`, `sort_order`, `active`; group:
-  `names.<lang>`, `min`, `max` (null: no maximum), `sort_order`,
+  `names.<lang>`, `min`, `max` (null: no maximum, which the POS refuses, see below), `sort_order`,
   `active`; option: `names.<lang>`, `price_cents`, `sort_order`,
   `active`, `allergens`. `names.<lang>: null` removes that language.
   `allergens` is null ("no information") or `{contains, may_contain}`.
@@ -344,8 +344,7 @@ Precisions (POS step 3, the pull, 2026-12-12; the mock follows them):
   establishment's language, 60 characters; prices 0 to 999 999 cents; VAT
   `A`/`B`/`C`/`D`/`X`; `sort_order` 0 to 99 999; a code of 12 characters
   no other active product holds; never `open_price` with
-  `sold_by_weight`; a group `max` of null or at least 1, `min` not above
-  it). What it refuses (a bad value, an unknown key, an unknown field,
+  `sold_by_weight`; a group `max` of at least 1, `min` not above it). What it refuses (a bad value, an unknown key, an unknown field,
   the POS's own `pili:` rows, a group or option moved to another parent)
   is kept as `invalid` with the reason, never applied, and never stops
   the feed: pili-api and the POS then differ on that field until one of
@@ -359,21 +358,63 @@ Precisions (POS step 3, the pull, 2026-12-12; the mock follows them):
   of its own, the POS keeps the old label as its takeaway label, so
   `vat_takeaway` stays the value pili-api holds.
 - The snapshot (`pending_pull`: pili-api already had a catalog at the
-  first sync). `GET /catalog` carries no instant per field, so its fields
-  count as older than every change journalled on the POS: an entity both
-  hold (same key) keeps, field by field, the POS's value where the POS
-  changed it (it has a clock; that value is pushed, a change being
-  journalled now if none waits) and takes pili-api's elsewhere (a
-  language the snapshot does not name is left alone); an entity only
-  pili-api holds is created on the POS; an active POS row pili-api does
-  not hold is pushed as a `_create`, parents first. Then the cursor is
-  the snapshot's `changes_version`, the baseline is done and the queued
-  POS changes go. A whole `PUT /catalog` never goes onto a catalog
-  pili-api already holds. Open: when a field changed on both sides
-  before that first sync and the dashboard's edit is the later one, the
-  POS's push of it answers `superseded` and the POS keeps its value; a
-  per-field instant in `GET /catalog`, or the winning value in a
-  `superseded` result, would close it.
+  first sync). The POS reads `GET /catalog` (its keys are then known to
+  pili-api), pushes its pending changes first (pili-api judges each one,
+  last write wins), reads `GET /catalog` again when something went out,
+  and merges it: field by field pili-api's value is the truth, unless the
+  POS changed the field itself (a clock of origin `pos`; a clock a pulled
+  change set does not count) later than pili-api's instant for it
+  (`clocks`, proposal D below; a tie goes to pili-api), or, without an
+  instant, with a change that has not gone out yet. A local value that
+  wins is pushed at the instant of the local edit (its clock), never
+  "now". A language the snapshot does not name is left alone; an entity
+  only pili-api holds is created on the POS; an active POS row pili-api
+  does not hold is pushed as a `_create`, parents first. One short
+  transaction per entity, the baseline flip last; the merge's changes
+  have ids made of the snapshot's `changes_version`, entity, key and
+  field, so a merge resumed after a crash does nothing twice. Then the
+  cursor is the snapshot's `changes_version` and the baseline is done. A
+  whole `PUT /catalog` never goes onto a catalog pili-api already holds.
+- Held changes: a held change is settled `invalid` when the `_create` of
+  the parent it waits for was journalled `invalid` (it can never come),
+  or after 50 tries. The status panel reads `held`, `rejected` and
+  `pull_error` (`catalog_pull::health`).
+- The menu editor sends the entry as its form loaded it (`base`); the
+  engine writes and journals only the fields the form changed from it,
+  and refuses `menu_changed_meanwhile` when a field the form changed also
+  changed since (a dashboard edit pulled meanwhile). Without `base` (an
+  older client) the form is written whole.
+- Events: the UIs get `menu-changed` once per pass, only when a pulled
+  change wrote something (a change that finds its value already there
+  counts apart), also when the pass then fails.
+
+Proposed to pili-api (POS step 3 review, 2026-12-12; the mock follows
+them):
+
+- A. A `superseded` or `invalid` result of a field pili-api holds carries
+  `"current": {"value", "changed_at"}`: the field's winning value and the
+  instant of its change. The POS applies it like a pulled change (last
+  write wins against its clock, id `current:<change_id>`); for an
+  `invalid` one, whose value never counted, the field's clock takes the
+  winner's instant first while it is still that change's.
+- B. When the feed brings back one of the POS's own changes, the POS
+  replaces the instant of every clock that change still holds
+  (`catalog_field_clock.change_id`) with the feed's effective, clamped
+  `changed_at`, so a dashboard edit made after a clamped POS change wins
+  on both sides.
+- C. Once the baseline is done, the manual export ("Exporter le
+  catalogue") runs a sync pass (push, then pull) instead of `PUT
+  /catalog`, and an answer to a `PUT` never moves the cursor once the
+  baseline is done: the pull owns it, so no dashboard change is skipped.
+- D. `GET /catalog` carries `"clocks": {"<entity>:<key>:<field>":
+  changed_at}`, the instant of each field's last change; the snapshot
+  merge compares real instants when it is there.
+- Applying, the POS also refuses a `_create` flag that is present but
+  not a boolean (`active`, `visible`, `on_pos`, `kitchen`, `open_price`,
+  `sold_by_weight`), a `kind` other than `product` or `charge`, a group
+  `max` of null (the menu editor has no "no maximum": a group needs a
+  maximum of at least 1), and a product put back on sale whose code an
+  active product already holds.
 
 On the POS: every applied remote change is written in the append-only
 `menu_change_log` (`changed_by` = `pili-api:<author>`), like a manager's

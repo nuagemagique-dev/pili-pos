@@ -96,6 +96,10 @@ pub const MENU_NOT_FOUND: &str = "menu_not_found";
 /// catalog sync keys them by their parent (contract v1.1, section 5), so a
 /// move is refused. `entity`: `modifier_group` or `modifier`.
 pub const MENU_PARENT_FIXED: &str = "menu_parent_fixed";
+/// A menu editor save changes a field that changed since the form was loaded (a dashboard
+/// edit pulled from pili-api meanwhile): nothing is written, the form reloads. `entity`,
+/// `field`: the entry type and the field (`names.fr`, `price_cents`, ...).
+pub const MENU_CHANGED_MEANWHILE: &str = "menu_changed_meanwhile";
 pub const LINE_NOT_FOUND: &str = "line_not_found";
 pub const ORDER_NO_LINES: &str = "order_no_lines";
 pub const ORDER_TOTAL_NEGATIVE: &str = "order_total_negative";
@@ -629,6 +633,7 @@ pub const ALL: &[&str] = &[
     MENU_INVALID,
     MENU_NOT_FOUND,
     MENU_PARENT_FIXED,
+    MENU_CHANGED_MEANWHILE,
     LINE_NOT_FOUND,
     ORDER_NO_LINES,
     ORDER_TOTAL_NEGATIVE,

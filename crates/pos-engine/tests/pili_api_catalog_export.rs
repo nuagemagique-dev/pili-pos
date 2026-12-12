@@ -96,20 +96,35 @@ async fn a_row_made_on_the_pos_gets_a_key_once_and_keeps_it() {
             color: None,
             sort_order: 50,
             active: true,
+            base: None,
         },
     )
     .unwrap()
     .id;
-    do_export_catalog(&app.state).await.unwrap();
-    do_export_catalog(&app.state).await.unwrap();
+    let first = do_export_catalog(&app.state).await.unwrap();
+    // The first export was the baseline: the second one is a sync pass, no second PUT.
+    let second = do_export_catalog(&app.state).await.unwrap();
     let catalogs = mock.inner().catalogs.clone();
+    assert_eq!(catalogs.len(), 1, "after the baseline the export syncs");
     let key = format!("pos-c{cat}");
     assert!(keys(&catalogs[0], "categories").contains(&key));
+    let kept: String = app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT external_id FROM categories WHERE id = ?1",
+            [cat],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, key);
     assert_eq!(
-        keys(&catalogs[0], "categories"),
-        keys(&catalogs[1], "categories")
+        (first.categories, first.products),
+        (second.categories, second.products)
     );
-    assert_eq!(keys(&catalogs[0], "items"), keys(&catalogs[1], "items"));
+    assert!(!mock.requests("GET", "/catalog/changes").is_empty());
 }
 
 #[tokio::test]
@@ -144,10 +159,28 @@ async fn only_a_manager_exports_with_the_link_set_up_online_orders_on_or_off() {
             .all(|i| i["available"] == serde_json::json!(true)),
         "no sold-out while online orders are off"
     );
-    // On: the sold-out product goes as unavailable.
+    // That export was the baseline: switched on, the button syncs, no whole catalog again.
     do_set_hubrise_enabled(&app.state, true).unwrap();
     do_export_catalog(&app.state).await.unwrap();
-    let unavailable = mock.inner().catalogs[1]["catalog"]["items"]
+    assert_eq!(mock.inner().catalogs.len(), 1);
+
+    // On, on a till whose baseline is not done: the sold-out product goes as unavailable.
+    let (other, _other_dir, other_mock) = self::app().await;
+    let sold: i64 = other
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT id FROM menu_items WHERE active = 1 AND external_id NOT LIKE 'pili:%'
+             AND kind = 'product' ORDER BY id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    pos_engine::commands::sold_out::do_set_sold_out(&other.state, sold, false, None).unwrap();
+    do_export_catalog(&other.state).await.unwrap();
+    let unavailable = other_mock.inner().catalogs[0]["catalog"]["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -160,7 +193,7 @@ async fn only_a_manager_exports_with_the_link_set_up_online_orders_on_or_off() {
         do_export_catalog(&app.state).await.unwrap_err(),
         errors::hubrise::NOT_CONFIGURED
     );
-    assert_eq!(mock.inner().catalogs.len(), 2, "nothing more was sent");
+    assert_eq!(mock.inner().catalogs.len(), 1, "nothing more was sent");
 }
 
 #[tokio::test]

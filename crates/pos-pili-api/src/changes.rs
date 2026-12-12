@@ -292,7 +292,9 @@ pub fn promote_unknown(conn: &Connection) -> Result<usize> {
 
 /// Journal one POS change of `field` with its local `value`, unless one is
 /// already pending (the snapshot of pili-api lost to it: it has to be
-/// pushed). Returns whether a change was written.
+/// pushed). The change keeps `changed_at`, the instant of the local edit
+/// (the field's clock), never now: pili-api judges it by when it was made.
+/// Returns whether a change was written.
 pub fn ensure_pushed(
     conn: &Connection,
     entity: Entity,
@@ -300,6 +302,7 @@ pub fn ensure_pushed(
     field: &str,
     value: &Value,
     author: &str,
+    changed_at: &str,
 ) -> Result<bool> {
     let pending: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM catalog_changes c
@@ -312,9 +315,8 @@ pub fn ensure_pushed(
     if pending {
         return Ok(false);
     }
-    let changed_at = stamp(conn, entity, key, [field])?;
-    let change_id = append(conn, entity, key, field, value, author, &changed_at)?;
-    clock(conn, entity, key, field, &changed_at, &change_id)?;
+    let change_id = append(conn, entity, key, field, value, author, changed_at)?;
+    clock(conn, entity, key, field, changed_at, &change_id)?;
     Ok(true)
 }
 

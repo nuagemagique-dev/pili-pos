@@ -87,6 +87,7 @@ fn product_input(app: &TestApp, id: i64) -> SaveProductInput {
         scale_tare_grams: p.scale_tare_grams,
         sort_order: p.sort_order,
         active: p.active,
+        base: None,
     }
 }
 
@@ -458,6 +459,7 @@ async fn a_create_is_sent_with_its_key() {
             sort_order: 9,
             color: None,
             active: true,
+            base: None,
         },
     )
     .unwrap()
@@ -479,6 +481,7 @@ async fn a_create_is_sent_with_its_key() {
             max_select: 1,
             sort_order: 0,
             active: true,
+            base: None,
         },
     )
     .unwrap()
@@ -492,6 +495,7 @@ async fn a_create_is_sent_with_its_key() {
             price_cents: 50,
             sort_order: 0,
             active: false,
+            base: None,
         },
     )
     .unwrap()
@@ -527,17 +531,15 @@ async fn a_create_is_sent_with_its_key() {
         "an inactive creation is recorded"
     );
     // The keys are on the rows already, before any export.
-    let stored: String = app
-        .state
-        .db
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT external_id FROM modifiers WHERE id = ?1",
-            [option],
-            |r| r.get(0),
-        )
-        .unwrap();
+    let sql = "SELECT external_id FROM modifiers WHERE id = ?1";
+    let stored: String = {
+        app.state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(sql, [option], |r| r.get(0))
+    }
+    .unwrap();
     assert_eq!(stored, format!("pos-g{group}|pos-o{option}"));
 
     assert_eq!(sync_catalog(&app).await.applied, 4);
@@ -584,18 +586,21 @@ async fn keys_are_stable_across_export_and_changes() {
     do_export_catalog(&app.state).await.unwrap();
     do_export_catalog(&app.state).await.unwrap();
     let catalogs = mock.inner().catalogs.clone();
-    let keys = |body: &Value| -> Vec<String> {
-        body["catalog"]["items"]
+    let keys = |catalog: &Value| -> Vec<String> {
+        catalog["items"]
             .as_array()
             .unwrap()
             .iter()
             .map(|i| i["key"].as_str().unwrap().to_string())
             .collect()
     };
-    assert!(keys(&catalogs[0]).contains(&expected));
+    // After the baseline the second export is a sync, not a second PUT.
+    assert_eq!(catalogs.len(), 1);
+    assert!(keys(&catalogs[0]["catalog"]).contains(&expected));
+    let current = mock.inner().catalog.current.clone().unwrap();
     assert_eq!(
-        keys(&catalogs[0]),
-        keys(&catalogs[1]),
+        keys(&catalogs[0]["catalog"]),
+        keys(&current),
         "exports do not move"
     );
     // The manual export onto an empty pili-api is the baseline, and stores
@@ -788,6 +793,7 @@ async fn an_option_of_an_inactive_group_brings_its_group_first() {
             price_cents: 30,
             sort_order: 0,
             active: true,
+            base: None,
         },
     )
     .unwrap();

@@ -2406,6 +2406,12 @@
       "zh": "称重结果不能修改：请删除该行并重新称重。",
       "area": "errors"
     },
+    "err_menu_changed_meanwhile": {
+      "fr": "Cet élément a été modifié entre-temps (tableau de bord) : la fiche est rechargée, refaites votre changement.",
+      "en": "This entry was changed meanwhile (dashboard): the form is reloaded, make your change again.",
+      "zh": "该菜单项已被他处修改（后台）：已重新加载，请重新修改。",
+      "area": "errors"
+    },
     "err_menu_invalid": {
       "fr": "Valeur invalide dans la carte : {field}.",
       "en": "Invalid value in the menu: {field}.",
@@ -7617,6 +7623,7 @@
     "menu_invalid",
     "menu_not_found",
     "menu_parent_fixed",
+    "menu_changed_meanwhile",
     "line_not_found",
     "order_no_lines",
     "order_total_negative",

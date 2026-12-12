@@ -477,6 +477,11 @@ const coreMessages: Messages = {
     en: 'An option group stays on its product and an option in its group: create a new one instead.',
     zh: '选项组不能移到其他商品，选项也不能移到其他组：请改为新建。',
   },
+  err_menu_changed_meanwhile: {
+    fr: 'Cet élément a été modifié entre-temps (tableau de bord) : la fiche est rechargée, refaites votre changement.',
+    en: 'This entry was changed meanwhile (dashboard): the form is reloaded, make your change again.',
+    zh: '该菜单项已被他处修改（后台）：已重新加载，请重新修改。',
+  },
   err_line_not_found: {
     fr: "Cette ligne n'existe plus.",
     en: 'This line no longer exists.',

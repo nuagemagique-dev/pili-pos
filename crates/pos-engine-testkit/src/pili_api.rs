@@ -111,3 +111,49 @@ pub fn catalog_sync_due_now(app: &TestApp) {
         .execute("UPDATE catalog_sync_cursor SET next_attempt_at = NULL", [])
         .expect("catalog sync due");
 }
+
+/// An event sink that keeps what the engine emits, for the tests of the
+/// events the UIs listen to.
+#[derive(Debug, Default)]
+pub struct RecordingSink {
+    events: std::sync::Mutex<Vec<pos_engine::events::EngineEvent>>,
+}
+
+impl RecordingSink {
+    /// The topics emitted so far, in order.
+    pub fn topics(&self) -> Vec<&'static str> {
+        self.events
+            .lock()
+            .expect("events")
+            .iter()
+            .map(pos_engine::events::EngineEvent::topic)
+            .collect()
+    }
+
+    /// The `applied` counts of the `menu-changed` events so far.
+    pub fn menu_changes(&self) -> Vec<usize> {
+        self.events
+            .lock()
+            .expect("events")
+            .iter()
+            .filter_map(|e| match e {
+                pos_engine::events::EngineEvent::MenuChanged(m) => Some(m.applied),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+impl pos_engine::events::EventSink for RecordingSink {
+    fn emit(&self, event: pos_engine::events::EngineEvent) {
+        self.events.lock().expect("events").push(event);
+    }
+}
+
+/// Plug a [`RecordingSink`] into `app` (the catalog pass reads the sink
+/// from the state each time it runs).
+pub fn record_events(app: &mut TestApp) -> std::sync::Arc<RecordingSink> {
+    let sink = std::sync::Arc::new(RecordingSink::default());
+    app.state.events = std::sync::Arc::<RecordingSink>::clone(&sink);
+    sink
+}

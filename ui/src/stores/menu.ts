@@ -113,6 +113,8 @@ export const useMenuStore = defineStore('menu', () => {
   }
 
   let changesListened = false
+  /** Counts the "menu-changed" events: the menu editor reloads on it when no form is dirty. */
+  const remoteChanges = ref(0)
 
   /** Follow the menu changes made outside the editor ("menu-changed": the changes pulled from
    * pili-api's dashboard): the grid is read again when it was loaded. Call once at start-up. */
@@ -120,6 +122,7 @@ export const useMenuStore = defineStore('menu', () => {
     if (changesListened) return
     changesListened = true
     await listen('menu-changed', () => {
+      remoteChanges.value += 1
       if (categories.value.length > 0) void reloadWithLanguage().catch(() => {})
     })
   }
@@ -129,6 +132,7 @@ export const useMenuStore = defineStore('menu', () => {
   }
 
   return {
+    remoteChanges,
     categories,
     items,
     favourites,

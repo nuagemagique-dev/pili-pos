@@ -74,6 +74,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             sort_order: 1,
             color: Some("#E94560".into()),
             active: true,
+            base: None,
         },
     )
     .unwrap();
@@ -93,6 +94,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             scale_tare_grams: None,
             sort_order: 1,
             active: true,
+            base: None,
         },
     )
     .unwrap();
@@ -106,6 +108,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             max_select: 2,
             sort_order: 1,
             active: true,
+            base: None,
         },
     )
     .unwrap();
@@ -118,6 +121,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             price_cents: 50,
             sort_order: 1,
             active: false,
+            base: None,
         },
     )
     .unwrap();
@@ -150,6 +154,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             scale_tare_grams: None,
             sort_order: 2,
             active: true,
+            base: None,
         },
     )
     .unwrap();

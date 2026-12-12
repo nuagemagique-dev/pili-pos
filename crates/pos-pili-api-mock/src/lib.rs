@@ -749,12 +749,14 @@ impl PiliApiMock {
     /// pili-api already holds `catalog` (made in the dashboard): the
     /// `PUT /mock/catalog` control route.
     pub fn hold_catalog(&self, catalog: Value) {
-        let mut inner = self.inner();
-        inner
-            .catalog
-            .known
-            .extend(catalog::entities(&catalog).into_keys());
-        inner.catalog.current = Some(catalog);
+        self.inner().hold_catalog(catalog, None);
+    }
+
+    /// [`Self::hold_catalog`] with every field last changed at `at`: its
+    /// `GET /catalog` then carries `clocks` (proposal D).
+    pub fn hold_catalog_at(&self, catalog: Value, at: &str) {
+        let at = rfc3339(&json!(at)).expect("an RFC 3339 instant");
+        self.inner().hold_catalog(catalog, Some(at));
     }
 
     /// The changes pili-api applied, in version order.

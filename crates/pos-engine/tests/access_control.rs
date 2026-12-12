@@ -1412,6 +1412,7 @@ async fn menu_editor_commands_follow_the_roles() {
         sort_order: 1,
         color: None,
         active: true,
+        base: None,
     };
     let product = |category_id| SaveProductInput {
         id: None,
@@ -1427,6 +1428,7 @@ async fn menu_editor_commands_follow_the_roles() {
         scale_tare_grams: None,
         sort_order: 1,
         active: true,
+        base: None,
     };
     let group = || SaveModifierGroupInput {
         id: None,
@@ -1436,6 +1438,7 @@ async fn menu_editor_commands_follow_the_roles() {
         max_select: 1,
         sort_order: 1,
         active: true,
+        base: None,
     };
     let option = || SaveModifierInput {
         id: None,
@@ -1444,6 +1447,7 @@ async fn menu_editor_commands_follow_the_roles() {
         price_cents: 0,
         sort_order: 1,
         active: true,
+        base: None,
     };
 
     app.logout();

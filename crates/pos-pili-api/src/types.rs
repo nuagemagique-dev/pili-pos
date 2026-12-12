@@ -283,6 +283,20 @@ pub struct CatalogSnapshot {
     pub changes_version: Option<i64>,
     #[serde(default)]
     pub catalog: serde_json::Value,
+    /// v1.1 (proposed, D): the instant of each field's last change, keyed
+    /// `<entity>:<key>:<field>`. Absent from an older server: the snapshot's
+    /// fields then have no instant.
+    #[serde(default)]
+    pub clocks: std::collections::BTreeMap<String, String>,
+}
+
+impl CatalogSnapshot {
+    /// The instant pili-api gives for one field, if any.
+    pub fn clock(&self, entity: &str, key: &str, field: &str) -> Option<&str> {
+        self.clocks
+            .get(&format!("{entity}:{key}:{field}"))
+            .map(String::as_str)
+    }
 }
 
 /// One change of `POST /catalog/changes` (v1.1, section 5).
@@ -314,6 +328,18 @@ pub struct CatalogChangeResult {
     pub outcome: String,
     #[serde(default)]
     pub message: Option<String>,
+    /// v1.1 (proposed, A): with `superseded` or `invalid`, the value the field
+    /// holds on pili-api and the instant of its winning change.
+    #[serde(default)]
+    pub current: Option<CurrentValue>,
+}
+
+/// The winning value of a field on pili-api ([`CatalogChangeResult::current`]).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CurrentValue {
+    #[serde(default)]
+    pub value: serde_json::Value,
+    pub changed_at: String,
 }
 
 /// Answer of `POST /catalog/changes`.

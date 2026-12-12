@@ -1427,10 +1427,25 @@ export interface MenuChange {
   changed_at: string
 }
 
-export type SaveCategoryInput = Omit<AdminCategory, 'id'> & { id: number | null }
-export type SaveProductInput = Omit<AdminProduct, 'id'> & { id: number | null }
-export type SaveModifierGroupInput = Omit<AdminGroup, 'id'> & { id: number | null }
-export type SaveModifierInput = Omit<AdminOption, 'id'> & { id: number | null }
+/** `base`: the entry as the form loaded it. The engine writes only the fields the form changed
+ * from it, and refuses (`menu_changed_meanwhile`) a field that also changed since (a dashboard
+ * edit pulled meanwhile). Absent for a new entry. */
+export type SaveCategoryInput = Omit<AdminCategory, 'id'> & {
+  id: number | null
+  base?: AdminCategory | null
+}
+export type SaveProductInput = Omit<AdminProduct, 'id'> & {
+  id: number | null
+  base?: AdminProduct | null
+}
+export type SaveModifierGroupInput = Omit<AdminGroup, 'id'> & {
+  id: number | null
+  base?: AdminGroup | null
+}
+export type SaveModifierInput = Omit<AdminOption, 'id'> & {
+  id: number | null
+  base?: AdminOption | null
+}
 
 /** The whole menu with its names per language, hidden entries included. */
 export function menuAdminGet(): Promise<MenuAdmin> {

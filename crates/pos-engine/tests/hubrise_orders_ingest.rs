@@ -265,6 +265,7 @@ async fn a_menu_save_releases_an_order_waiting_for_a_product() {
             sort_order: cat.sort_order + 1,
             color: cat.color.clone(),
             active: cat.active,
+            base: None,
         },
     )
     .unwrap();

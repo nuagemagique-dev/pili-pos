@@ -49,6 +49,7 @@ fn category(id: Option<i64>, fr: &str) -> SaveCategoryInput {
         sort_order: 1,
         color: Some("#c0392b".into()),
         active: true,
+        base: None,
     }
 }
 
@@ -67,6 +68,7 @@ fn product(id: Option<i64>, category_id: i64, fr: &str, price: i64) -> SaveProdu
         scale_tare_grams: None,
         sort_order: 1,
         active: true,
+        base: None,
     }
 }
 
@@ -79,6 +81,7 @@ fn group(id: Option<i64>, product: i64, fr: &str) -> SaveModifierGroupInput {
         max_select: 2,
         sort_order: 1,
         active: true,
+        base: None,
     }
 }
 
@@ -90,6 +93,7 @@ fn option(id: Option<i64>, group: i64, fr: &str, price: i64) -> SaveModifierInpu
         price_cents: price,
         sort_order: 1,
         active: true,
+        base: None,
     }
 }
 
