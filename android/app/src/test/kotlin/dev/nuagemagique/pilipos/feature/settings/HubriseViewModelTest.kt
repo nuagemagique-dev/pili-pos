@@ -169,6 +169,7 @@ class HubriseViewModelTest {
         assertEquals(LinkState.OK, state(onlineStatus()))
         assertEquals(LinkState.OK, state(onlineStatus(pending = 3L)))
         assertEquals(LinkState.WARN, state(onlineStatus(lastError = "timeout")))
+        assertEquals(LinkState.WARN, state(onlineStatus(staleOrders = 2L)))
         assertEquals(LinkState.WARN, state(onlineStatus(pending = 3L, outboxError = "502")))
         assertEquals(LinkState.ERR, state(onlineStatus(authError = true)))
         assertEquals(LinkState.ERR, state(onlineStatus(parked = 1L)))

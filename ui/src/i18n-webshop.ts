@@ -5,9 +5,9 @@ export const webshopMessages: Messages = {
   // Settings, the integration switch.
   integrations_title: { fr: 'Intégrations', en: 'Integrations', zh: '集成' },
   integrations_hubrise_text: {
-    fr: 'Commandes en ligne (Deliveroo, Uber Eats, webshop) signées par la caisse, menu repris du catalogue.',
-    en: 'Online orders (Deliveroo, Uber Eats, webshop) signed by the till, menu taken from the catalog.',
-    zh: '线上订单（Deliveroo、Uber Eats、网店）由收银机签署，菜单取自目录。',
+    fr: 'Commandes en ligne (Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par la caisse ; la carte reste celle de la caisse.',
+    en: 'Online orders (Deliveroo, Uber Eats, webshop) received through the Pili server and signed by the till; the menu stays the till’s own.',
+    zh: '线上订单（Deliveroo、Uber Eats、网店）经 Pili 服务器接收并由收银机签署；菜单仍以收银机为准。',
   },
   integrations_on: { fr: 'Activé', en: 'On', zh: '已开启' },
   integrations_off: { fr: 'Désactivé', en: 'Off', zh: '已关闭' },
@@ -138,7 +138,6 @@ export const webshopMessages: Messages = {
   status_orders: { fr: 'Commandes', en: 'Orders', zh: '订单' },
   // SettingsView - online orders section (through pili-api)
   online_orders_title: { fr: 'Commandes en ligne', en: 'Online orders', zh: '线上订单' },
-  online_orders_link: { fr: 'Commandes en ligne', en: 'Online orders', zh: '线上订单' },
   online_orders_not_set_up: { fr: 'Non configuré', en: 'Not set up', zh: '未设置' },
   online_orders_link_ok: { fr: 'Liaison OK', en: 'Link OK', zh: '连接正常' },
   online_orders_link_problem: { fr: 'Problème de liaison', en: 'Link problem', zh: '连接有问题' },
@@ -414,9 +413,9 @@ export const webshopMessages: Messages = {
     zh: '「{group}」：请选 {min} 至 {max} 项。',
   },
   err_hubrise_disabled: {
-    fr: 'HubRise est désactivé sur cette caisse.',
-    en: 'HubRise is switched off on this till.',
-    zh: '此收银机已关闭 HubRise。',
+    fr: 'Les commandes en ligne sont désactivées sur cette caisse.',
+    en: 'Online orders are switched off on this till.',
+    zh: '此收银机已关闭线上订单。',
   },
   err_hubrise_not_configured: {
     fr: 'Les commandes en ligne ne sont pas configurées sur cette caisse : ajoutez la section « pili_api » de pos.json.',

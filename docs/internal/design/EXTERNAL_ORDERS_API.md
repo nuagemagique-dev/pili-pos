@@ -76,8 +76,11 @@ Leaves the POS (moves to pili-api):
   confirmed time alone after acceptance).
 - `status`: `received`, `accepted`, `rejected`, `in_preparation`,
   `awaiting_collection`, `in_delivery`, `completed`.
-- `reason` with `rejected` (free text, at most 200 characters, only
-  when staff typed one).
+- `reason` with `rejected`: the code of the reason staff picked,
+  `out_of_stock`, `too_busy` or `closed` (stable codes, never shown as
+  such: pili-api maps each one to the platform's own reason or text),
+  or null when staff picked "other". At most 200 characters, so a code
+  added later still fits.
 - `idempotency_key` is `pili-pos-<outbox row id>`, the same on every
   retry: pili-api does it once.
 - 200: done. 409: cancelled upstream, the POS parks the change and pulls

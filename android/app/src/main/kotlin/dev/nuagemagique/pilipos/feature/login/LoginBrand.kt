@@ -180,7 +180,7 @@ private fun CheckRow(
 private fun checkLabel(id: CheckId): String =
     when (id) {
         CheckId.Fdm -> uiText(R.string.ui_login_check_fdm)
-        CheckId.Hubrise -> uiText(R.string.ui_login_check_hubrise)
+        CheckId.Hubrise -> vueText("online_orders_title")
         else -> vueText(requireNotNull(id.labelKey))
     }
 

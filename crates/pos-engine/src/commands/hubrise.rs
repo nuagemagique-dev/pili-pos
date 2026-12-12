@@ -77,13 +77,20 @@ fn pili_api_configured(state: &AppState) -> Result<bool, String> {
 
 /// Pull the online orders now (the "Actualiser" button), without
 /// waiting for the next 30 s pass. Returns how many orders the pass
-/// read. Staff only.
+/// read plus how many waiting orders it released. Staff only.
 pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
     crate::commands::integrations::require_hubrise(state)?;
     access::operator(state, Access::Staff)?;
     if !pili_api_configured(state)? {
         return Err(errors::hubrise::NOT_CONFIGURED.to_string());
     }
+    // The button first resolves again the orders waiting for review (a
+    // product put back in the menu, a channel set): local work, done even
+    // when pili-api is out of reach. A failure there is logged only.
+    let released = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        crate::commands::menu_admin::release_waiting_orders(state, &db)
+    };
     let mut ctx = poller_ctx(state);
     let sink = Arc::clone(&state.events);
     ctx.on_orders = Some(Arc::new(move |report| {
@@ -95,21 +102,7 @@ pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
     if report.unauthorized {
         return Err(errors::hubrise::NOT_CONNECTED.to_string());
     }
-    // The button also resolves again the orders waiting for review (a
-    // product put back in the menu, a channel set).
-    let released = {
-        let db = state.db.lock().map_err(errors::internal)?;
-        pos_hubrise::webshop::re_resolve_pending(&db).map_err(errors::internal)?
-    };
-    if released > 0 {
-        state
-            .events
-            .emit(crate::events::event_for_pull(pos_pili_api::poller::PollReport {
-                orders: released,
-                ..Default::default()
-            }));
-    }
-    Ok(report.orders)
+    Ok(report.orders + released)
 }
 
 /// A pili-api failure as the code the screens translate: a setting to

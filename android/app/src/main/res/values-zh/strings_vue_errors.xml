@@ -221,7 +221,7 @@
     <string name="err_hubrise_channel_invalid">渠道设置无效。</string>
     <string name="err_modifier_unknown">该产品没有此选项。</string>
     <string name="err_modifier_count">「{group}」：请选 {min} 至 {max} 项。</string>
-    <string name="err_hubrise_disabled">此收银机已关闭 HubRise。</string>
+    <string name="err_hubrise_disabled">此收银机已关闭线上订单。</string>
     <string name="err_hubrise_not_configured">此收银机未配置线上订单：请在 pos.json 中添加 “pili_api” 部分。</string>
     <string name="err_hubrise_unreachable">线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}</string>
     <string name="err_hubrise_refused">线上订单服务器拒绝了发送的内容。详情：{detail}</string>

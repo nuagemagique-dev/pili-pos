@@ -34,7 +34,13 @@ const linkState = computed(() => {
   const s = status.value
   if (!s || !s.configured) return 'off'
   if (s.auth_error || s.outbox.parked > 0 || s.failed_orders > 0) return 'err'
-  if (s.sync.last_error !== null || (s.outbox.pending > 0 && s.outbox_error !== null)) return 'warn'
+  if (
+    s.sync.last_error !== null ||
+    s.stale_orders > 0 ||
+    (s.outbox.pending > 0 && s.outbox_error !== null)
+  ) {
+    return 'warn'
+  }
   return 'ok'
 })
 

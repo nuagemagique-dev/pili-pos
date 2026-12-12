@@ -69,7 +69,7 @@ internal data class HubriseUiState(
             return when {
                 !s.configured -> LinkState.OFF
                 s.authError || s.outbox.parked > 0 || s.failedOrders > 0 -> LinkState.ERR
-                s.sync.lastError != null || (s.outbox.pending > 0 && s.outboxError != null) -> LinkState.WARN
+                s.sync.lastError != null || s.staleOrders > 0 || (s.outbox.pending > 0 && s.outboxError != null) -> LinkState.WARN
                 else -> LinkState.OK
             }
         }

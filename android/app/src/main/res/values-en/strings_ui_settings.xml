@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Settings screen: the texts that have no Vue key (the rows section, two confirmations, the QR description). -->
+    <!-- Settings screen: the texts that have no Vue key (the rows section, one confirmation). -->
     <string name="ui_settings_rows_title">More settings</string>
     <string name="ui_settings_deactivate_message">Deactivate {name}? This employee will no longer be able to log in.</string>
     <!-- Badge reader (lane 5): the texts that exist only on Android (built-in NFC). -->

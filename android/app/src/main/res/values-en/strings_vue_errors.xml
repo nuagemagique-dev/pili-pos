@@ -221,7 +221,7 @@
     <string name="err_hubrise_channel_invalid">Invalid channel setting.</string>
     <string name="err_modifier_unknown">Unknown option for this product.</string>
     <string name="err_modifier_count">\"{group}\": pick between {min} and {max}.</string>
-    <string name="err_hubrise_disabled">HubRise is switched off on this till.</string>
+    <string name="err_hubrise_disabled">Online orders are switched off on this till.</string>
     <string name="err_hubrise_not_configured">Online orders are not set up on this till: add the \"pili_api\" section of pos.json.</string>
     <string name="err_hubrise_unreachable">The online orders server does not answer: the till carries on without it, try again later. Detail: {detail}</string>
     <string name="err_hubrise_refused">The online orders server refused what was sent. Detail: {detail}</string>

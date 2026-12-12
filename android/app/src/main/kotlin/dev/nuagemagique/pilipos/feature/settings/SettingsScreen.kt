@@ -877,7 +877,11 @@ private fun IntegrationPanel(
         PanelTitle(vueText("integrations_title"))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             GapRow(Modifier.weight(1f)) {
-                Text(vueText("online_orders_title"), style = PiliTheme.typography.title.copy(fontSize = PiliTheme.typography.sizeLg), color = colors.textPrimary)
+                Text(
+                    vueText("online_orders_title"),
+                    style = PiliTheme.typography.title.copy(fontSize = PiliTheme.typography.sizeLg),
+                    color = colors.textPrimary,
+                )
                 StatusPill(
                     vueText(if (hubrise.enabled) "integrations_on" else "integrations_off"),
                     if (hubrise.enabled) colors.accentSuccess else colors.textSecondary,

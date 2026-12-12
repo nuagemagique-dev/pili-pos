@@ -121,11 +121,15 @@ private fun HealthBanners(status: OnlineOrdersStatus) {
     } else {
         status.sync.lastError?.let { Banner(vueText("online_orders_pull_failed") + " · " + it, error = false, tag = "hubrise_pull_error") }
     }
-    if (status.outbox.parked > 0L) Banner(vueText("hubrise_health_parked", "count" to status.outbox.parked), error = true, tag = "hubrise_parked")
+    if (status.outbox.parked > 0L) {
+        Banner(vueText("hubrise_health_parked", "count" to status.outbox.parked), error = true, tag = "hubrise_parked")
+    }
     if (status.outbox.pending > 0L && status.outboxError != null) {
         Banner(vueText("hubrise_health_outbox", "count" to status.outbox.pending), error = false, tag = "hubrise_outbox")
     }
-    if (status.failedOrders > 0L) Banner(vueText("online_orders_failed", "count" to status.failedOrders), error = true, tag = "hubrise_failed")
+    if (status.failedOrders > 0L) {
+        Banner(vueText("online_orders_failed", "count" to status.failedOrders), error = true, tag = "hubrise_failed")
+    }
 }
 
 /** A note on the Ardoise fill; in red text when it reports a fault. */
@@ -177,7 +181,11 @@ private fun CatalogExportBlock(
                 .padding(PiliTheme.dimens.spaceSm)
                 .testTag("catalog_export_issues"),
         ) {
-            Text(vueText("catalog_export_issues", "count" to last.issueCount), style = PiliTheme.typography.body, color = PiliTheme.colors.textPrimary)
+            Text(
+                vueText("catalog_export_issues", "count" to last.issueCount),
+                style = PiliTheme.typography.body,
+                color = PiliTheme.colors.textPrimary,
+            )
             last.issues.forEach { issue ->
                 Text(
                     issue.message + (issue.key?.let { " · $it" } ?: ""),

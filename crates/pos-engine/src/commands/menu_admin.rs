@@ -366,20 +366,24 @@ fn saved(state: &AppState, id: i64) -> Result<MenuSaved, String> {
 /// An online order waiting for review (a product missing from the menu)
 /// is resolved again after each save: the manager adds the product here
 /// and the order can be accepted at once. A failure leaves the orders
-/// waiting, the save stands.
-fn release_waiting_orders(state: &AppState, db: &rusqlite::Connection) {
+/// waiting, the save stands. Returns how many orders were released.
+pub(crate) fn release_waiting_orders(state: &AppState, db: &rusqlite::Connection) -> usize {
     match pos_hubrise::webshop::re_resolve_pending(db) {
-        Ok(0) => {}
+        Ok(0) => 0,
         Ok(released) => {
-            tracing::info!(released, "online orders resolved after a menu change");
+            tracing::info!(released, "online orders resolved again");
             state.events.emit(crate::events::event_for_pull(
                 pos_pili_api::poller::PollReport {
                     orders: released,
                     ..Default::default()
                 },
             ));
+            released
         }
-        Err(e) => tracing::warn!(error = %e, "online orders not resolved again"),
+        Err(e) => {
+            tracing::warn!(error = %e, "online orders not resolved again");
+            0
+        }
     }
 }
 

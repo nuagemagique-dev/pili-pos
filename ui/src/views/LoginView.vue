@@ -205,7 +205,7 @@ async function probeHubrise(): Promise<Check | null> {
   const state: Light = hub === null ? 'none' : linked ? 'ok' : 'warn'
   return row({
     key: 'hubrise',
-    name: t('online_orders_link'),
+    name: t('online_orders_title'),
     state,
     text: linked ? t('check_connected') : t('check_not_connected'),
     reason: plainReason(state, 'status_reason_hubrise_warn'),

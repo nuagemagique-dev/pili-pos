@@ -411,7 +411,7 @@ internal fun StatusLights(
         scale?.let {
             StatusLight("scale", vueText("status_scale"), it.state, onOpenDevice, description = vueText(it.descriptionKey))
         }
-        if (hubriseVisible) StatusLight("hubrise", uiText(R.string.ui_common_light_hubrise), hubrise, onOpenDevice)
+        if (hubriseVisible) StatusLight("hubrise", vueText("online_orders_title"), hubrise, onOpenDevice)
     }
 }
 

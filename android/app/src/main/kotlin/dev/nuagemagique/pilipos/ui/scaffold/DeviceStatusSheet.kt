@@ -204,5 +204,5 @@ private fun hubriseStatus(
     checkedAt: Instant?,
 ): DeviceStatus {
     val reason = if (state == LightState.WARN) vueText("status_reason_hubrise_warn") else plainReason(state, "status_reason_hubrise_err")
-    return DeviceStatus("hubrise", uiText(R.string.ui_common_light_hubrise), state, reason, checkedAt)
+    return DeviceStatus("hubrise", vueText("online_orders_title"), state, reason, checkedAt)
 }

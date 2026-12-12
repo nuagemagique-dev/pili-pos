@@ -4,6 +4,5 @@
     <string name="ui_login_brand">pili</string>
     <string name="ui_login_brand_hanzi">霹雳</string>
     <string name="ui_login_check_fdm">FDM</string>
-    <string name="ui_login_check_hubrise">Online orders</string>
     <string name="ui_login_insz">INSZ</string>
 </resources>
