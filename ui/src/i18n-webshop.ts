@@ -483,6 +483,11 @@ export const webshopMessages: Messages = {
     en: 'HubRise refused this code or did not answer: check the code and the connection, then try again. Detail: {detail}',
     zh: 'HubRise 拒绝了此代码或没有响应：请检查代码和网络后重试。详情：{detail}',
   },
+  err_hubrise_unreachable: {
+    fr: "Le serveur des commandes en ligne ne répond pas : la caisse continue sans lui, réessayez plus tard. Détail : {detail}",
+    en: 'The online orders server does not answer: the till carries on without it, try again later. Detail: {detail}',
+    zh: '线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}',
+  },
   err_hubrise_online_orders_open: {
     fr: "Terminez d'abord les {count} commande(s) en ligne en cours.",
     en: 'First settle the {count} online order(s) in progress.',

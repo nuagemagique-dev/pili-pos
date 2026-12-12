@@ -732,6 +732,9 @@ pub mod hubrise {
     /// `HubRise` refused the code of the connection, or did not answer
     /// (`detail`: what it said, for the installer).
     pub const OAUTH_FAILED: &str = "hubrise_oauth_failed";
+    /// pili-api did not answer a pull asked by staff (`detail`: what
+    /// failed, for the installer). The POS keeps working offline.
+    pub const UNREACHABLE: &str = "hubrise_unreachable";
 
     pub const ALL: &[&str] = &[
         NOT_CONNECTED,
@@ -757,6 +760,7 @@ pub mod hubrise {
         NOT_CONFIGURED,
         SECRET_UNREADABLE,
         OAUTH_FAILED,
+        UNREACHABLE,
     ];
 }
 

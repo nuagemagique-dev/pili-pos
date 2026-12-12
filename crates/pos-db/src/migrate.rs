@@ -1755,4 +1755,43 @@ mod tests {
             prev = m.version;
         }
     }
+
+    /// Migration 94 hands the menu back to the POS and drops the old
+    /// `HubRise` token, on an installation that had both.
+    #[cfg(feature = "hubrise")]
+    #[test]
+    fn migration_94_releases_the_hubrise_menu_and_forgets_the_token() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO hubrise_connection (id, access_token, account_id, account_name,
+                 location_id, location_name, catalog_id, scope, base_url)
+             VALUES (1, 'secret', 'a', 'A', 'l', 'L', 'c', 's', 'https://x');
+             INSERT INTO catalog_sync_state (source, manages_menu, hash, catalog_json)
+             VALUES ('hubrise', 1, 'h', '{}'), ('other', 1, 'h2', '{}');",
+        )
+        .unwrap();
+        conn.execute_batch(crate::schema_hubrise::MIGRATION_094_PILI_API)
+            .unwrap();
+        let tokens: i64 = conn
+            .query_row("SELECT COUNT(*) FROM hubrise_connection", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tokens, 0);
+        let (managed, hash): (i64, Option<String>) = conn
+            .query_row(
+                "SELECT manages_menu, hash FROM catalog_sync_state WHERE source = 'hubrise'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((managed, hash), (0, None));
+        let other: i64 = conn
+            .query_row(
+                "SELECT manages_menu FROM catalog_sync_state WHERE source = 'other'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(other, 1, "another source is left alone");
+    }
 }

@@ -48,6 +48,9 @@ pub struct PollerCtx {
     /// Off: no request is made.
     pub enabled: pos_hubrise::switch::Switch,
     pub on_orders: Option<OrdersHook>,
+    /// Held for a whole pass: two passes never interleave (the cursor
+    /// only moves forward, one page after the other).
+    pub pass: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl std::fmt::Debug for PollerCtx {
@@ -100,13 +103,14 @@ pub async fn poll_once(ctx: &PollerCtx) -> Result<PollReport> {
     if !ctx.enabled.is_on() {
         return Ok(report);
     }
+    let _pass = ctx.pass.lock().await;
     let client = match (ctx.client)() {
         Ok(Some(c)) => c,
         Ok(None) => return Ok(report),
         Err(problem) => {
             let db = lock(&ctx.db);
             sync_state::set_error(&db, &problem)?;
-            return Ok(report);
+            return Err(ApiError::Config(problem));
         }
     };
     for _ in 0..MAX_PAGES {

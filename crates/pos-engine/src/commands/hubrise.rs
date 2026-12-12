@@ -50,6 +50,7 @@ pub fn poller_ctx(state: &AppState) -> PollerCtx {
         outbox_wake: Some(Arc::clone(&state.hubrise_outbox_wake)),
         enabled: state.hubrise_switch.clone(),
         on_orders: None,
+        pass: Arc::clone(&state.pili_api_pull),
     }
 }
 
@@ -90,7 +91,15 @@ pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
     }));
     let report = pos_pili_api::poller::poll_once(&ctx)
         .await
-        .map_err(errors::internal)?;
+        .map_err(|e| match e {
+            pos_pili_api::ApiError::Config(problem) => {
+                errors::coded(errors::CONFIG_PILI_API, &[("detail", &problem)])
+            }
+            pos_pili_api::ApiError::Db(_)
+            | pos_pili_api::ApiError::Json(_)
+            | pos_pili_api::ApiError::Orders(_) => errors::internal(e),
+            other => errors::coded(errors::hubrise::UNREACHABLE, &[("detail", &other)]),
+        })?;
     if report.unauthorized {
         return Err(errors::hubrise::NOT_CONNECTED.to_string());
     }

@@ -161,6 +161,7 @@ impl TestApp {
             hubrise_poll_now: Arc::new(tokio::sync::Notify::new()),
             hubrise_outbox_wake: Arc::new(tokio::sync::Notify::new()),
             hubrise_switch: pos_hubrise::switch::Switch::default(),
+            pili_api_pull: Arc::new(tokio::sync::Mutex::new(())),
             shutdown_token: CancellationToken::new(),
             events: Arc::new(pos_engine::events::NullSink),
             timers: pos_engine::engine::EngineTimers::default(),

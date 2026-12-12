@@ -48,6 +48,9 @@ pub struct AppState {
     /// Whether the `HubRise` integration runs (`commands::integrations`).
     #[cfg(feature = "hubrise")]
     pub hubrise_switch: pos_hubrise::switch::Switch,
+    /// One pili-api order pull at a time (the loop and "pull now").
+    #[cfg(feature = "hubrise")]
+    pub pili_api_pull: Arc<tokio::sync::Mutex<()>>,
     pub shutdown_token: CancellationToken,
     /// Where the engine sends its events (`crate::events`).
     pub events: std::sync::Arc<dyn crate::events::EventSink>,

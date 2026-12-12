@@ -277,3 +277,52 @@ async fn pulling_now_needs_staff_and_reads_the_waiting_orders() {
     assert_eq!(status.sync.order_seq, 2);
     assert!(status.sync.last_ok_at.is_some());
 }
+
+#[tokio::test]
+async fn pulling_now_tells_an_unreachable_server_from_a_bad_setting() {
+    let (app, _db, mock) = app().await;
+    mock.fault("GET", "/orders", 503, Some(1));
+    let err = do_pull_online_orders(&app.state).await.unwrap_err();
+    assert!(
+        err.starts_with(&format!("{}|", errors::hubrise::UNREACHABLE)),
+        "{err}"
+    );
+    assert!(err.contains("503"), "{err}");
+
+    // An unreadable token file is a setting to fix, not a network fault.
+    let token = app
+        .state
+        .config
+        .lock()
+        .unwrap()
+        .pili_api
+        .as_ref()
+        .unwrap()
+        .token_file
+        .clone();
+    std::fs::remove_file(&token).unwrap();
+    let err = do_pull_online_orders(&app.state).await.unwrap_err();
+    assert!(
+        err.starts_with(&format!("{}|", errors::CONFIG_PILI_API)),
+        "{err}"
+    );
+    assert!(
+        do_online_orders_status(&app.state)
+            .unwrap()
+            .sync
+            .last_error
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn two_pulls_at_once_read_each_order_once() {
+    let (app, _db, mock) = app().await;
+    mock.inject("deliveroo_prepaid");
+    mock.inject("ubereats_prepaid");
+    let (a, b) = tokio::join!(
+        do_pull_online_orders(&app.state),
+        do_pull_online_orders(&app.state)
+    );
+    assert_eq!(a.unwrap() + b.unwrap(), 2);
+}

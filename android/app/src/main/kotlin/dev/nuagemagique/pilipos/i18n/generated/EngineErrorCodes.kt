@@ -237,5 +237,6 @@ object EngineErrorCodes {
             "hubrise_not_configured",
             "hubrise_secret_unreadable",
             "hubrise_oauth_failed",
+            "hubrise_unreachable",
         )
 }

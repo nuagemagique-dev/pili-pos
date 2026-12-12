@@ -178,7 +178,8 @@ END;
 /// every charge the POS receives is the restaurant's: the channels
 /// include them (and `other` is a known platform channel). What the old `HubRise` connection still had queued is
 /// parked, never sent: till sales are no longer echoed, and a `HubRise`
-/// order id means nothing to pili-api.
+/// order id means nothing to pili-api. The menu is released from the
+/// `HubRise` catalog and the old `HubRise` token is deleted.
 pub(crate) const MIGRATION_094_PILI_API: &str = r"
 CREATE TABLE IF NOT EXISTS pili_api_sync (
     id INTEGER PRIMARY KEY CHECK(id = 1),
@@ -210,4 +211,11 @@ CREATE TABLE IF NOT EXISTS pili_api_failed_orders (
 UPDATE hubrise_outbox
 SET parked_at = datetime('now'), error_msg = 'HubRise link removed (migration 94)'
 WHERE sent_at IS NULL AND parked_at IS NULL;
+
+-- The menu is the POS's own again: a menu HubRise managed is released
+-- (it stays as last synced, editable), a catalog waiting for adoption
+-- is dropped, and the old location token leaves the database.
+UPDATE catalog_sync_state SET manages_menu = 0, hash = NULL, catalog_json = NULL
+WHERE source = 'hubrise';
+DELETE FROM hubrise_connection;
 ";

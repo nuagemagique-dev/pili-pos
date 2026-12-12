@@ -536,11 +536,12 @@ pub async fn do_handover_webshop_order(
 /// Longest reason sent with a rejection (contract v1).
 const REJECT_REASON_MAX: usize = 200;
 
-/// The reason staff gave, trimmed and cut to [`REJECT_REASON_MAX`]
-/// characters; `None` when blank.
+/// The reason staff gave, control characters dropped, trimmed and cut
+/// to [`REJECT_REASON_MAX`] characters; `None` when blank.
 fn reject_reason(reason: Option<&str>) -> Option<String> {
-    let reason = reason?.trim();
-    (!reason.is_empty()).then(|| reason.chars().take(REJECT_REASON_MAX).collect())
+    let clean: String = reason?.chars().filter(|c| !c.is_control()).collect();
+    let clean = clean.trim();
+    (!clean.is_empty()).then(|| clean.chars().take(REJECT_REASON_MAX).collect())
 }
 
 /// Refuse an order not yet accepted: voided here, `rejected` (with the

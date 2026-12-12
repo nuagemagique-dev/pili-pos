@@ -412,6 +412,8 @@ impl Engine {
                 hubrise_outbox_wake: Arc::new(tokio::sync::Notify::new()),
                 #[cfg(feature = "hubrise")]
                 hubrise_switch: pos_hubrise::switch::Switch::new(hubrise_on),
+                #[cfg(feature = "hubrise")]
+                pili_api_pull: Arc::new(tokio::sync::Mutex::new(())),
                 shutdown_token: CancellationToken::new(),
                 events,
                 timers,

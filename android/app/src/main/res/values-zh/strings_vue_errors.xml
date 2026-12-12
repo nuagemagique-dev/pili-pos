@@ -228,6 +228,7 @@
     <string name="err_hubrise_not_configured">此收银机未配置 HubRise：请在 pos.json 中添加 “hubrise” 部分。</string>
     <string name="err_hubrise_secret_unreadable">无法读取 HubRise 密钥：请检查 pos.json 中的 hubrise.client_secret_file。</string>
     <string name="err_hubrise_oauth_failed">HubRise 拒绝了此代码或没有响应：请检查代码和网络后重试。详情：{detail}</string>
+    <string name="err_hubrise_unreachable">线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}</string>
     <string name="err_hubrise_online_orders_open">请先处理 {count} 个进行中的线上订单。</string>
     <string name="err_refund_discounted_line">此行有折扣：请退整单。</string>
     <string name="err_modifier_open_price">自定价产品没有选项。</string>

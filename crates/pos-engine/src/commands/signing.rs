@@ -1266,3 +1266,35 @@ mod work_context_tests {
         assert!(matches!(back, PendingContext::Work { by: Some(b), .. } if b == "94060242576"));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sale stored before the pili-api move carried `hubrise_echo`
+    /// (the till sale sent to HubRise): its late answer must still be
+    /// applied, the field ignored.
+    #[test]
+    fn a_sale_stored_with_the_old_hubrise_echo_still_reads() {
+        let sale = PendingContext::Sale {
+            order_id: 7,
+            training: false,
+            payments: Vec::new(),
+            cash: true,
+            delivery: StoredDelivery {
+                medium: TicketMedium::Paper,
+                email: None,
+            },
+            ticket: TicketDraft::new(&PosConfig::default(), Vec::new(), Vec::new(), 0.0, "Op"),
+            bar_slip: None,
+            webshop_order_id: None,
+            eft_payment_ids: Vec::new(),
+            gift_vouchers_issued: Vec::new(),
+            gift_voucher_redemptions: Vec::new(),
+        };
+        let mut stored = serde_json::to_value(&sale).expect("serialize");
+        stored["hubrise_echo"] = serde_json::json!({"order_id": 7, "lines": []});
+        let read: PendingContext = serde_json::from_value(stored).expect("old sale reads");
+        assert!(matches!(read, PendingContext::Sale { order_id: 7, .. }));
+    }
+}

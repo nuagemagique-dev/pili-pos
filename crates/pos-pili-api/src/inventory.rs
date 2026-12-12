@@ -13,7 +13,7 @@
 //!
 //! Same error policy as the status push: 429, 5xx and network errors are
 //! retried with backoff (30 s doubling, at most 30 min), a refusal (400,
-//! 403, 404, 413, 422) parks the row with its reason, a 401 stops the
+//! 403, 404, 409, 413, 422) parks the row with its reason, a 401 stops the
 //! pass and marks the token.
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -136,7 +136,7 @@ pub async fn process_pending(ctx: &OutboxCtx, client: &Client) -> Result<PassRep
                 return Ok(report);
             }
             Err(ApiError::Api { status, body })
-                if matches!(status, 400 | 403 | 404 | 413 | 422) =>
+                if matches!(status, 400 | 403 | 404 | 409 | 413 | 422) =>
             {
                 let err = format!("pili-api {status}: {body}");
                 db.execute(
@@ -159,6 +159,7 @@ pub async fn process_pending(ctx: &OutboxCtx, client: &Client) -> Result<PassRep
                      WHERE menu_item_id = ?3",
                     params![format!("+{delay} seconds"), err, row.menu_item_id],
                 )?;
+                sync_state::set_error(&db, &format!("inventory: {err}"))?;
                 tracing::warn!(key = %row.key, attempt = row.attempts + 1, %err, "inventory: will retry");
                 report.retried += 1;
             }

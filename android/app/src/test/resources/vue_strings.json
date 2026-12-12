@@ -2394,6 +2394,12 @@
       "zh": "时间无效。",
       "area": "errors"
     },
+    "err_hubrise_unreachable": {
+      "fr": "Le serveur des commandes en ligne ne répond pas : la caisse continue sans lui, réessayez plus tard. Détail : {detail}",
+      "en": "The online orders server does not answer: the till carries on without it, try again later. Detail: {detail}",
+      "zh": "线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}",
+      "area": "errors"
+    },
     "err_insz_invalid": {
       "fr": "INSZ invalide",
       "en": "Invalid INSZ",
@@ -7822,6 +7828,7 @@
     "hubrise_online_orders_open",
     "hubrise_not_configured",
     "hubrise_secret_unreadable",
-    "hubrise_oauth_failed"
+    "hubrise_oauth_failed",
+    "hubrise_unreachable"
   ]
 }

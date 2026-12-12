@@ -228,6 +228,7 @@
     <string name="err_hubrise_not_configured">HubRise n\'est pas configuré sur cette caisse : ajoutez la section « hubrise » de pos.json.</string>
     <string name="err_hubrise_secret_unreadable">Le secret HubRise est illisible : vérifiez hubrise.client_secret_file dans pos.json.</string>
     <string name="err_hubrise_oauth_failed">HubRise a refusé ce code ou ne répond pas : vérifiez le code et la connexion, puis réessayez. Détail : {detail}</string>
+    <string name="err_hubrise_unreachable">Le serveur des commandes en ligne ne répond pas : la caisse continue sans lui, réessayez plus tard. Détail : {detail}</string>
     <string name="err_hubrise_online_orders_open">Terminez d\'abord les {count} commande(s) en ligne en cours.</string>
     <string name="err_refund_discounted_line">Ligne vendue avec une remise : remboursez la commande entière.</string>
     <string name="err_modifier_open_price">Un produit à prix libre n\'a pas d\'options.</string>

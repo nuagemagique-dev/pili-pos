@@ -1285,6 +1285,7 @@ internal object VueStringIds {
         this["err_hubrise_not_configured"] = R.string.err_hubrise_not_configured
         this["err_hubrise_secret_unreadable"] = R.string.err_hubrise_secret_unreadable
         this["err_hubrise_oauth_failed"] = R.string.err_hubrise_oauth_failed
+        this["err_hubrise_unreachable"] = R.string.err_hubrise_unreachable
         this["err_hubrise_online_orders_open"] = R.string.err_hubrise_online_orders_open
         this["err_refund_discounted_line"] = R.string.err_refund_discounted_line
         this["err_modifier_open_price"] = R.string.err_modifier_open_price
