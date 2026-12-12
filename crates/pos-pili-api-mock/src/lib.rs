@@ -26,6 +26,17 @@
 //!   the bodies of `PUT /catalog` and `PUT /inventory`;
 //! - `POST /mock/faults` (`{"method", "path", "status", "times"}`),
 //!   `DELETE /mock/faults`.
+//!
+//! The contract side follows pili-api's precisions: `after=0` or a
+//! cursor beyond the head answers every open order in one page; a
+//! `PATCH` without `status` and `confirmed_time`, with an unknown status
+//! or a reason over 200 characters is 400 `invalid_request`; an
+//! idempotency key reused for another order or body is 422
+//! `idempotency_conflict`; a status after `completed` or `rejected`, or
+//! `in_delivery` on an order that is not a delivery, is 422
+//! `invalid_transition`; a repeated `rejected` keeps the first reason;
+//! `PUT /inventory` refuses an `until` with `available: true` or more
+//! than 5 minutes in the past (400).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -80,8 +91,9 @@ pub struct Inner {
     pub catalog_issues: Vec<Value>,
     /// The bodies of `PUT /inventory`, in order.
     pub inventory: Vec<Value>,
-    /// The idempotency keys already done, with the answer given.
-    done_keys: BTreeMap<String, Value>,
+    /// The idempotency keys already done: the order id and the body
+    /// they came with, and the answer given.
+    done_keys: BTreeMap<String, DoneKey>,
 }
 
 impl Inner {
@@ -117,6 +129,36 @@ impl Inner {
     }
 }
 
+/// A `PATCH` done under an idempotency key.
+#[derive(Debug, Clone)]
+struct DoneKey {
+    order_id: String,
+    body: Value,
+    answer: Value,
+}
+
+/// The statuses the POS may push (contract v1, section 2).
+pub const PUSH_STATUSES: [&str; 7] = [
+    "received",
+    "accepted",
+    "rejected",
+    "in_preparation",
+    "awaiting_collection",
+    "in_delivery",
+    "completed",
+];
+
+/// The longest `reason` pili-api takes.
+pub const MAX_REASON_CHARS: usize = 200;
+
+/// How far in the past an inventory `until` may be.
+const UNTIL_PAST_TOLERANCE_SECS: i64 = 5 * 60;
+
+/// The statuses that close an order on pili-api's side.
+fn is_closed(status: &str) -> bool {
+    matches!(status, "completed" | "rejected" | "cancelled")
+}
+
 pub type Shared = Arc<Mutex<Inner>>;
 
 fn lock(state: &Shared) -> MutexGuard<'_, Inner> {
@@ -129,6 +171,28 @@ fn answer(status: StatusCode, body: &Value) -> Response {
 
 fn api_error(status: StatusCode, error: &str) -> Response {
     answer(status, &json!({ "error": error, "message": error }))
+}
+
+fn invalid(message: &str) -> Response {
+    answer(
+        StatusCode::BAD_REQUEST,
+        &json!({ "error": "invalid_request", "message": message }),
+    )
+}
+
+/// Whether a string of `v`, at any depth, holds a NUL character.
+fn has_nul(v: &Value) -> bool {
+    match v {
+        Value::String(s) => s.contains('\0'),
+        Value::Array(a) => a.iter().any(has_nul),
+        Value::Object(o) => o.iter().any(|(k, v)| k.contains('\0') || has_nul(v)),
+        _ => false,
+    }
+}
+
+fn rfc3339(v: &Value) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    v.as_str()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
 }
 
 async fn handle(
@@ -190,7 +254,11 @@ fn route(
             )
         }
         ("PUT", "/inventory") => {
-            inner.inventory.push(body.unwrap_or(Value::Null));
+            let body = body.unwrap_or(Value::Null);
+            if let Err(message) = check_inventory(&body) {
+                return invalid(&message);
+            }
+            inner.inventory.push(body);
             answer(StatusCode::OK, &json!({}))
         }
         _ => api_error(StatusCode::NOT_FOUND, "not_found"),
@@ -207,26 +275,113 @@ fn query_param(query: &str, key: &str) -> Option<i64> {
 fn list_orders(inner: &Inner, query: &str) -> Response {
     let after = query_param(query, "after").unwrap_or(0);
     let limit = usize::try_from(query_param(query, "limit").unwrap_or(50)).unwrap_or(50);
+    let seq_of = |o: &Value| o["seq"].as_i64().unwrap_or(0);
+    // `after=0`, or a cursor beyond the head (a restored database): every
+    // open order in one page, `limit` ignored, `next` = the head.
+    if after <= 0 || after > inner.seq {
+        let mut open: Vec<Value> = inner
+            .orders
+            .values()
+            .filter(|o| !is_closed(o["status"].as_str().unwrap_or_default()))
+            .cloned()
+            .collect();
+        open.sort_by_key(seq_of);
+        return answer(
+            StatusCode::OK,
+            &json!({ "orders": open, "next": inner.seq, "more": false, "server_time": now() }),
+        );
+    }
     let mut changed: Vec<&Value> = inner
         .orders
         .values()
-        .filter(|o| o["seq"].as_i64().unwrap_or(0) > after)
+        .filter(|o| seq_of(o) > after)
         .collect();
-    changed.sort_by_key(|o| o["seq"].as_i64().unwrap_or(0));
+    changed.sort_by_key(|o| seq_of(o));
     let more = changed.len() > limit;
     let page: Vec<Value> = changed.into_iter().take(limit).cloned().collect();
-    let next = page.last().and_then(|o| o["seq"].as_i64()).unwrap_or(after);
+    let next = page.last().map_or(after, seq_of);
     answer(
         StatusCode::OK,
         &json!({ "orders": page, "next": next, "more": more, "server_time": now() }),
     )
 }
 
+/// The 400 checks of a `PATCH /orders/{id}` body (pili-api's precisions).
+fn check_patch(body: &Value) -> Result<(), String> {
+    if !body.is_object() {
+        return Err("a JSON object expected".into());
+    }
+    if has_nul(body) {
+        return Err("a NUL character".into());
+    }
+    let status = &body["status"];
+    let time = &body["confirmed_time"];
+    if status.is_null() && time.is_null() {
+        return Err("status or confirmed_time expected".into());
+    }
+    if !status.is_null() && !status.as_str().is_some_and(|s| PUSH_STATUSES.contains(&s)) {
+        return Err(format!("unknown status {status}"));
+    }
+    if !time.is_null() && rfc3339(time).is_none() {
+        return Err(format!("confirmed_time is not RFC 3339: {time}"));
+    }
+    match &body["reason"] {
+        Value::Null => {}
+        Value::String(r) if r.chars().count() <= MAX_REASON_CHARS => {}
+        Value::String(_) => return Err(format!("reason over {MAX_REASON_CHARS} characters")),
+        other => return Err(format!("reason is not a string: {other}")),
+    }
+    if !matches!(body["idempotency_key"], Value::Null | Value::String(_)) {
+        return Err("idempotency_key is not a string".into());
+    }
+    Ok(())
+}
+
+/// The 400 checks of a `PUT /inventory` body.
+fn check_inventory(body: &Value) -> Result<(), String> {
+    if has_nul(body) {
+        return Err("a NUL character".into());
+    }
+    let Some(items) = body["items"].as_array() else {
+        return Err("items expected".into());
+    };
+    for item in items {
+        if item["key"].as_str().is_none_or(str::is_empty) {
+            return Err(format!("an item without a key: {item}"));
+        }
+        let Some(available) = item["available"].as_bool() else {
+            return Err(format!("an item without available: {item}"));
+        };
+        let until = &item["until"];
+        if until.is_null() {
+            continue;
+        }
+        if available {
+            return Err("until with available: true".into());
+        }
+        let Some(until) = rfc3339(until) else {
+            return Err(format!("until is not RFC 3339: {until}"));
+        };
+        let floor = chrono::Utc::now() - chrono::Duration::seconds(UNTIL_PAST_TOLERANCE_SECS);
+        if until < floor {
+            return Err("until more than 5 minutes in the past".into());
+        }
+    }
+    Ok(())
+}
+
 fn patch_order(inner: &mut Inner, id: &str, body: &Value) -> Response {
-    if let Some(key) = body["idempotency_key"].as_str()
-        && let Some(done) = inner.done_keys.get(key)
-    {
-        return answer(StatusCode::OK, &done.clone());
+    if let Err(message) = check_patch(body) {
+        return invalid(&message);
+    }
+    let key = body["idempotency_key"].as_str().map(str::to_string);
+    if let Some(done) = key.as_ref().and_then(|k| inner.done_keys.get(k)) {
+        // The same request again: pili-api does it once. The key reused
+        // for another order or body: refused for good.
+        if done.order_id == id && done.body == *body {
+            return answer(StatusCode::OK, &done.answer.clone());
+        }
+        return api_error(StatusCode::UNPROCESSABLE_ENTITY, "idempotency_conflict");
     }
     let Some(order) = inner.orders.get_mut(id) else {
         return api_error(StatusCode::NOT_FOUND, "not_found");
@@ -238,21 +393,35 @@ fn patch_order(inner: &mut Inner, id: &str, body: &Value) -> Response {
     let status = body["status"].as_str();
     if matches!(current.as_str(), "completed" | "rejected") && status.is_some_and(|s| s != current)
     {
-        return api_error(StatusCode::UNPROCESSABLE_ENTITY, "final");
+        return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_transition");
     }
-    if let Some(status) = status {
-        order["status"] = json!(status);
+    if status == Some("in_delivery") && order["service_type"].as_str() != Some("delivery") {
+        return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_transition");
     }
-    if let Some(time) = body["confirmed_time"].as_str() {
-        order["confirmed_time"] = json!(time);
-    }
-    if let Some(reason) = body["reason"].as_str() {
-        order["reject_reason"] = json!(reason);
+    // A repeated `rejected` (with another reason or none) is a no-op.
+    let repeated_reject = current == "rejected" && status == Some("rejected");
+    if !repeated_reject {
+        if let Some(status) = status {
+            order["status"] = json!(status);
+        }
+        if let Some(time) = body["confirmed_time"].as_str() {
+            order["confirmed_time"] = json!(time);
+        }
+        if status == Some("rejected") {
+            order["reject_reason"] = body["reason"].clone();
+        }
     }
     // The POS's own change is not sent back in the feed: no new seq.
     let done = order.clone();
-    if let Some(key) = body["idempotency_key"].as_str() {
-        inner.done_keys.insert(key.to_string(), done.clone());
+    if let Some(key) = key {
+        inner.done_keys.insert(
+            key,
+            DoneKey {
+                order_id: id.to_string(),
+                body: body.clone(),
+                answer: done.clone(),
+            },
+        );
     }
     answer(StatusCode::OK, &done)
 }

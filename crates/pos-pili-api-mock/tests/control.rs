@@ -1,33 +1,10 @@
 //! The stand-alone server: the bearer token and the control API.
-#![expect(clippy::unwrap_used, reason = "test: a failure is the test's failure")]
 
-use serde_json::{Value, json};
+use serde_json::json;
 
-async fn server(token: &str) -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let token = token.to_string();
-    tokio::spawn(async move { pos_pili_api_mock::serve(listener, &token).await });
-    url
-}
+mod common;
 
-async fn call(
-    method: reqwest::Method,
-    url: &str,
-    token: Option<&str>,
-    body: Option<Value>,
-) -> (u16, Value) {
-    let mut req = reqwest::Client::new().request(method, url);
-    if let Some(token) = token {
-        req = req.bearer_auth(token);
-    }
-    if let Some(body) = body {
-        req = req.json(&body);
-    }
-    let res = req.send().await.unwrap();
-    let status = res.status().as_u16();
-    (status, res.json().await.unwrap_or(Value::Null))
-}
+use common::{call, server};
 
 #[tokio::test]
 async fn the_token_is_checked() {

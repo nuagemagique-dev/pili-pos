@@ -169,6 +169,16 @@ async function pull() {
   await go('/webshop-orders')
 }
 
+/** The manager's session: logs in with the PIN when the login screen shows. */
+async function loggedIn() {
+  // The login route is "#/" (or no hash at all at launch).
+  const onLogin = async () => /#\/?$|^[^#]*$/u.test(await cmd('GET', '/url'))
+  if (!(await onLogin()) && !(await find('.user-btn', MANAGER.name))) return
+  await tap('.user-btn', MANAGER.name)
+  for (const digit of MANAGER.pin) await tap('.pin-overlay .nk', digit)
+  await waitFor('the tables route', async () => /#\/tables/u.test(await cmd('GET', '/url')))
+}
+
 before(async () => {
   if (skip) return
   const created = await wd('POST', '/session', {
@@ -184,9 +194,8 @@ after(async () => {
 // ── The run ─────────────────────────────────────────────────────
 
 test('the manager logs in with the PIN', { skip }, async () => {
-  await tap('.user-btn', MANAGER.name)
-  for (const digit of MANAGER.pin) await tap('.pin-overlay .nk', digit)
-  await waitFor('the tables route', async () => /#\/tables/u.test(await cmd('GET', '/url')))
+  await waitFind('.user-btn', MANAGER.name)
+  await loggedIn()
 })
 
 test('a prepaid platform order is pulled, accepted and signed N', { skip }, async () => {
@@ -225,16 +234,25 @@ test(
     assert.deepEqual(costCenter(order), { type: 'WEBSHOP', reference: id })
     await waitFor('PATCH accepted', async () => (await seen(id)).statuses.includes('accepted'))
 
-    // Through the kitchen to the counter, one tap a stage.
-    const cash = await waitFor('the cash button', async () => {
-      const ready = await cardOf('ready', '14,90')
-      const done = ready && (await inCard(ready, '.btn-primary', 'Encaisser espèces'))
-      if (done) return done
-      const kitchen = await cardOf('kitchen', '14,90')
-      const next = kitchen && (await inCard(kitchen, '.btn-primary'))
-      if (next) await click(next)
-      return null
-    })
+    // Through the kitchen to the counter: one tap a stage, each tap
+    // seen on the card before the next one.
+    const primary = (column, label) =>
+      waitFor(`"${label}" on the card in ${column}`, async () => {
+        const found = await cardOf(column, '14,90')
+        return found && (await inCard(found, '.btn-primary:not([disabled])', label))
+      })
+    await click(await primary('kitchen', 'Préparer'))
+    // In preparation: still in the kitchen column, the next action shows.
+    await click(await primary('kitchen', 'Prête'))
+    await waitFor('the card to leave the kitchen', async () => !(await cardOf('kitchen', '14,90')))
+    const cash = await primary('ready', 'Encaisser espèces')
+    await waitFor('PATCH awaiting_collection', async () =>
+      (await seen(id)).statuses.includes('awaiting_collection'),
+    )
+    const stages = (await seen(id)).statuses.filter((s) =>
+      ['accepted', 'in_preparation', 'awaiting_collection'].includes(s),
+    )
+    assert.deepEqual(stages, ['accepted', 'in_preparation', 'awaiting_collection'])
     await click(cash)
     // The checkout opens on cash, for the exact amount.
     await waitFind('.cash-btn.active')
@@ -250,13 +268,22 @@ test(
     assert.deepEqual(costCenter(sold), costCenter(order))
     assert.deepEqual(paymentTypes(sold), ['CASH'])
     await waitFor('PATCH completed', async () => (await seen(id)).statuses.includes('completed'))
+    // The acknowledgement of the pull, then one push a stage, in order.
+    assert.deepEqual((await seen(id)).statuses, [
+      'received',
+      'accepted',
+      'in_preparation',
+      'awaiting_collection',
+      'completed',
+    ])
   },
 )
 
 test('a rejected order carries its reason and is never signed', { skip }, async () => {
+  // On its own: the session is opened here when no earlier step did.
+  await loggedIn()
   const id = await inject('ubereats_prepaid')
   const signedBefore = await lastSign()
-  assert.notEqual(signedBefore, 'null', 'the earlier steps signed')
   await pull()
   const card = await waitFind('.column-new .card', '16,90')
   await click(await inCard(card, '[data-testid="reject-button"]'))
@@ -266,6 +293,14 @@ test('a rejected order carries its reason and is never signed', { skip }, async 
     (await seen(id)).patches.find((p) => p.status === 'rejected'),
   )
   assert.equal(patch.reason, 'too_busy')
+  // The acknowledgement the pull queued, then the rejection: never an
+  // acceptance.
+  assert.deepEqual((await seen(id)).statuses, ['received', 'rejected'])
+  const rows = sql(
+    `SELECT p_event_id, n_event_id, refund_event_id FROM webshop_orders
+      WHERE hubrise_order_id = '${id}'`,
+  )
+  assert.deepEqual(rows, [{ p_event_id: null, n_event_id: null, refund_event_id: null }])
   assert.deepEqual(eventsOf(id), [])
   assert.equal(await lastSign(), signedBefore, 'no FDM signature for a rejected order')
 })
@@ -284,18 +319,26 @@ test('the manager exports the menu: PUT /catalog', { skip }, async () => {
 })
 
 test('a product marked sold out reaches PUT /inventory', { skip }, async () => {
+  await loggedIn()
   await go('/tables')
   await tap('.new-takeaway-btn', 'À emporter')
   await tap('[data-testid="soldout-mode"]')
   const item = await waitFind('.item-btn', 'Coca-Cola')
+  const sentBefore = (await mock('GET', '/inventory')).count
   await click(item)
   await tap('[data-testid="soldout-choice-day"]')
   // From the Favourites tab (the best sellers) a sold-out product leaves
   // the tab, so the count of the sold-out list is what shows it.
   await waitFind('[data-testid="soldout-list-button"]', 'Produits épuisés (1)')
-  const inventory = await waitFor('PUT /inventory', async () => {
+  // A new PUT, sent after the tap.
+  const inventory = await waitFor('a new PUT /inventory', async () => {
     const all = await mock('GET', '/inventory')
-    return all.count > 0 && all.last
+    return all.count > sentBefore && all.last
   })
-  assert.ok(JSON.stringify(inventory).includes('COCA-33'), JSON.stringify(inventory))
+  assert.equal(inventory.items.length, 1, JSON.stringify(inventory))
+  const [entry] = inventory.items
+  assert.equal(entry.key, 'COCA-33')
+  assert.equal(entry.available, false)
+  // Sold out for the business day: until the end of the day.
+  assert.ok(entry.until && Date.parse(entry.until) > Date.now(), JSON.stringify(entry))
 })

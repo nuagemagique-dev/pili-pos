@@ -106,13 +106,18 @@ async fn an_update_refreshes_the_stored_order() {
 #[tokio::test]
 async fn one_pass_reads_every_page() {
     let (app, _db, mock) = connected_app().await;
+    // The first pass (`after=0`) gets every open order in one page
+    // (contract v1, pili-api's precisions): start the cursor past it.
+    mock.inject("deliveroo_prepaid");
+    let first = poll_once(&poller(&app)).await.unwrap();
+    assert_eq!((first.pages, first.orders), (1, 1));
     for _ in 0..60 {
         mock.inject("deliveroo_prepaid");
     }
     let report = poll_once(&poller(&app)).await.unwrap();
     assert_eq!((report.pages, report.orders), (2, 60));
-    assert_eq!(local_orders(&app).len(), 60);
-    assert_eq!(status(&app).sync.order_seq, 60);
+    assert_eq!(local_orders(&app).len(), 61);
+    assert_eq!(status(&app).sync.order_seq, 61);
     let pulls: Vec<String> = mock
         .requests("GET", "/orders")
         .into_iter()
@@ -120,8 +125,24 @@ async fn one_pass_reads_every_page() {
         .collect();
     assert_eq!(
         pulls,
-        vec!["/orders?after=0&limit=50", "/orders?after=50&limit=50"]
+        vec![
+            "/orders?after=0&limit=50",
+            "/orders?after=1&limit=50",
+            "/orders?after=51&limit=50"
+        ]
     );
+}
+
+#[tokio::test]
+async fn the_first_pass_reads_the_open_orders_in_one_page() {
+    let (app, _db, mock) = connected_app().await;
+    for _ in 0..60 {
+        mock.inject("deliveroo_prepaid");
+    }
+    let report = poll_once(&poller(&app)).await.unwrap();
+    assert_eq!((report.pages, report.orders), (1, 60));
+    assert_eq!(local_orders(&app).len(), 60);
+    assert_eq!(status(&app).sync.order_seq, 60);
 }
 
 #[tokio::test]

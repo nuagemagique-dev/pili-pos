@@ -23,6 +23,13 @@ mkdir -p "$LOGS"
 (cd "$ROOT/ui" && npm run build >/dev/null)
 
 if [[ "${1:-}" == "--native" ]]; then
+    # The build may rewrite the generated schemas of src-tauri/gen, which
+    # this mode then restores from git: refuse rather than drop edits there.
+    if [[ -n "$(git -C "$ROOT" status --porcelain -- src-tauri/gen)" ]]; then
+        echo "x src-tauri/gen has uncommitted changes; commit or stash them first:" >&2
+        git -C "$ROOT" status --short -- src-tauri/gen >&2
+        exit 1
+    fi
     # A debug build: the cert feature embeds the bundle all the same.
     (cd "$ROOT" && CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build -q \
         -p pili-pos --no-default-features --features cert)
