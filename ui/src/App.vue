@@ -110,6 +110,7 @@ onMounted(() => {
   void badge.load()
   void fdm.listenSignMessages()
   void fdm.listenStatus()
+  void menu.listenChanges()
   void auth.listenPresenceFailed()
   void auth.listenIdleLockWarning()
   for (const evt of ACTIVITY_EVENTS)

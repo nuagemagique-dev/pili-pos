@@ -298,11 +298,18 @@ const PIN_REUSE_MIGRATIONS: &[Migration] = &[Migration {
 
 /// The two-way catalog sync with pili-api (every build): the journal of the
 /// menu changes, their push state, the per-field clock and the sync cursor.
-const CATALOG_CHANGES_MIGRATIONS: &[Migration] = &[Migration {
-    version: 95,
-    name: "catalog-changes",
-    sql: crate::schema_menu_sync::MIGRATION_095_CATALOG_CHANGES,
-}];
+const CATALOG_CHANGES_MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 95,
+        name: "catalog-changes",
+        sql: crate::schema_menu_sync::MIGRATION_095_CATALOG_CHANGES,
+    },
+    Migration {
+        version: 96,
+        name: "catalog-pull",
+        sql: crate::schema_menu_sync::MIGRATION_096_CATALOG_PULL,
+    },
+];
 
 /// Every migration this build knows, in ascending version order.
 fn registry() -> Vec<Migration> {
@@ -592,7 +599,7 @@ mod tests {
     /// The till discounts are migration 30 and the kitchen notes 31, in
     /// every build, after 28 (presence registration) and before the
     /// invoicing block (40 to 42), the owner block (60 to 63) and 70 (staff
-    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link) and 95 (catalog changes); 29 stays free.
+    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes) and 96 (catalog pull); 29 stays free.
     #[test]
     fn the_till_migrations_are_30_and_31_in_every_build() {
         let till: Vec<(i64, &str)> = TILL_MIGRATIONS
@@ -611,7 +618,7 @@ mod tests {
         assert_eq!(
             from_28,
             vec![
-                28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95
+                28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95, 96
             ]
         );
     }
@@ -625,7 +632,7 @@ mod tests {
             .iter()
             .map(|m| (m.version, m.name))
             .collect();
-        assert_eq!(names, vec![(95, "catalog-changes")]);
+        assert_eq!(names, vec![(95, "catalog-changes"), (96, "catalog-pull")]);
         let conn = Connection::open_in_memory().unwrap();
         run_migrations(&conn).unwrap();
         let (version, baseline): (Option<i64>, String) = conn

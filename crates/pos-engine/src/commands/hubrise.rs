@@ -64,6 +64,15 @@ pub fn outbox_ctx(state: &AppState) -> pos_pili_api::outbox::OutboxCtx {
         enabled: state.hubrise_switch.clone(),
         pos_sw_version: state.identity.as_str().to_string(),
         catalog_put: Arc::clone(&state.catalog_put),
+        catalog_applier: Some(Arc::new(crate::commands::menu_remote::MenuApplier::new(
+            state
+                .config
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .language
+                .clone(),
+            Arc::clone(&state.events),
+        ))),
     }
 }
 
@@ -80,12 +89,23 @@ fn pili_api_configured(state: &AppState) -> Result<bool, String> {
 /// Pull the online orders now (the "Actualiser" button), without
 /// waiting for the next 30 s pass. Returns how many orders the pass
 /// read plus how many waiting orders it released. Staff only.
+///
+/// The menu is synced first (push, then the dashboard's changes), with
+/// the push's backoff ended: like the worker, whenever `pili_api` is
+/// configured, online orders switched on or not. The order part stays
+/// refused while they are off (`hubrise_disabled`), after that sync.
 pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
-    crate::commands::integrations::require_hubrise(state)?;
+    let orders_on = crate::commands::integrations::require_hubrise(state);
+    let configured = pili_api_configured(state)?;
+    if orders_on.is_err() && !configured {
+        return orders_on.map(|()| 0);
+    }
     access::operator(state, Access::Staff)?;
-    if !pili_api_configured(state)? {
+    if !configured {
         return Err(errors::hubrise::NOT_CONFIGURED.to_string());
     }
+    sync_menu_now(state).await;
+    orders_on?;
     // The button first resolves again the orders waiting for review (a
     // product put back in the menu, a channel set): local work, done even
     // when pili-api is out of reach. A failure there is logged only.
@@ -105,6 +125,24 @@ pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
         return Err(errors::hubrise::NOT_CONNECTED.to_string());
     }
     Ok(report.orders + released)
+}
+
+/// One catalog sync pass now (the manual "Actualiser"): the push's
+/// backoff is ended first. A failure is logged only: the order pull that
+/// follows reports the link's state.
+async fn sync_menu_now(state: &AppState) {
+    if let Ok(db) = state.db.lock()
+        && let Err(e) = db.execute(
+            "UPDATE catalog_sync_cursor SET next_attempt_at = NULL WHERE id = 1",
+            [],
+        )
+    {
+        tracing::warn!(error = %e, "catalog sync backoff not ended");
+    }
+    match pos_pili_api::outbox::process_catalog(&outbox_ctx(state)).await {
+        Ok(report) => tracing::info!(?report, "catalog sync on request"),
+        Err(e) => tracing::warn!(error = %e, "catalog sync on request"),
+    }
 }
 
 /// A pili-api failure as the code the screens translate: a setting to

@@ -147,7 +147,10 @@ async fn the_first_sync_sends_the_whole_menu_and_carries_the_earlier_edits() {
     let report = sync_catalog(&app).await;
     assert!(report.baseline_sent && !report.baseline_pending_pull);
     assert_eq!(
-        mock.requests("GET", "/catalog").len(),
+        mock.requests("GET", "/catalog")
+            .iter()
+            .filter(|r| r.path == "/catalog")
+            .count(),
         1,
         "pili-api asked first"
     );
@@ -171,23 +174,31 @@ async fn the_first_sync_sends_the_whole_menu_and_carries_the_earlier_edits() {
 }
 
 #[tokio::test]
-async fn the_baseline_waits_for_the_pull_when_pili_api_has_a_catalog() {
+async fn when_pili_api_has_a_catalog_it_is_merged_before_anything_is_pushed() {
     let (app, _dir, mock) = app().await;
-    mock.inner().catalog.current = Some(json!({ "categories": [], "items": [] }));
-    let (id, _) = seeded_product(&app);
+    mock.hold_catalog(json!({ "categories": [], "items": [] }));
+    let (id, key) = seeded_product(&app);
     set_price(&app, id, 999);
 
     let report = sync_catalog(&app).await;
-    assert!(report.baseline_pending_pull && !report.baseline_sent);
-    assert_eq!(
-        cursor(&app.state.db.lock().unwrap()).unwrap().baseline,
-        Baseline::PendingPull
+    assert!(
+        report.snapshot_applied && !report.baseline_pending_pull && !report.baseline_sent,
+        "{report:?}"
     );
-    // Nothing is overwritten and nothing pushed until step 3 reads it.
-    sync_catalog(&app).await;
+    let state = cursor(&app.state.db.lock().unwrap()).unwrap();
+    assert_eq!(state.baseline, Baseline::Done);
+    // Never overwritten by a whole catalog: the local rows pili-api does
+    // not hold go as `_create`s, the edit carried by its product's.
     assert_eq!(mock.inner().catalogs.len(), 0);
-    assert_eq!(posts(&mock).len(), 0);
-    assert_eq!(pending(&app), 1);
+    assert!(report.snapshot_pushed_creates > 0, "{report:?}");
+    assert_eq!(pending(&app), 0);
+    let created = mock
+        .catalog_feed()
+        .into_iter()
+        .find(|c| c["key"] == json!(key))
+        .unwrap();
+    assert_eq!(created["field"], "_create");
+    assert_eq!(created["value"]["price_cents"], 999);
 }
 
 #[tokio::test]
@@ -834,7 +845,7 @@ async fn a_lost_baseline_answer_is_recognised_by_its_hash() {
 }
 
 #[tokio::test]
-async fn a_lost_answer_then_a_dashboard_edit_waits_until_a_manual_export_settles_it() {
+async fn a_lost_answer_then_a_dashboard_edit_merges_the_dashboard_catalog() {
     let (app, _dir, mock) = app().await;
     mock.fault("PUT", "/catalog", 503, Some(1));
     sync_catalog(&app).await;
@@ -844,25 +855,24 @@ async fn a_lost_answer_then_a_dashboard_edit_waits_until_a_manual_export_settles
         inner.catalogs.push(body.clone());
         inner.put_catalog(&body);
     }
-    let (_, key) = seeded_product(&app);
+    let (id, key) = seeded_product(&app);
     mock.dashboard_change(
         json!({ "entity": "item", "key": key, "field": "price_cents",
                                   "value": 9999 }),
     );
     catalog_sync_due_now(&app);
+    // Not our catalog any more: pili-api's is merged, the dashboard's
+    // price on a field the POS never changed is taken.
     let report = sync_catalog(&app).await;
-    assert!(report.baseline_pending_pull, "not our catalog any more");
-    // The manual export, later than the dashboard edit, wins every field:
-    // pili-api now holds exactly this catalog, the baseline is done.
-    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    do_export_catalog(&app.state).await.unwrap();
+    assert!(report.snapshot_applied, "{report:?}");
     assert_eq!(
         cursor(&app.state.db.lock().unwrap()).unwrap().baseline,
         Baseline::Done
     );
-    let (id, _) = seeded_product(&app);
+    assert_eq!(product_input(&app, id).price_cents, 9999);
     set_price(&app, id, 1414);
     assert_eq!(sync_catalog(&app).await.applied, 1);
+    assert_eq!(mock.catalog_feed().last().unwrap()["value"], 1414);
 }
 
 #[tokio::test]

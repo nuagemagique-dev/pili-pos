@@ -142,3 +142,17 @@ CREATE TABLE IF NOT EXISTS catalog_known_keys (
     PRIMARY KEY (entity, key)
 );
 ";
+
+/// v96 - the pull of the dashboard's changes (step 3). The pulled changes
+/// go into the same journal (`origin` as the feed gives it) with their
+/// local verdict in `catalog_change_state`: `applied`, `superseded` (a
+/// later local change of the field won), `invalid` (refused locally, with
+/// the reason) or `pending` (held: its parent is not here yet, retried on
+/// each pass). A pulled change is never pushed (the push sends only
+/// `origin = 'pos'`). The cursor row gets the pull's own health: the last
+/// good pull and the last pull error (the push keeps its own backoff).
+pub(crate) const MIGRATION_096_CATALOG_PULL: &str = r"
+ALTER TABLE catalog_sync_cursor ADD COLUMN last_pull_at TEXT;
+ALTER TABLE catalog_sync_cursor ADD COLUMN pull_error TEXT;
+CREATE INDEX IF NOT EXISTS idx_catalog_changes_origin ON catalog_changes(origin);
+";

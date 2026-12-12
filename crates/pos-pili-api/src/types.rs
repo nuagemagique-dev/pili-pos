@@ -329,3 +329,37 @@ pub struct CatalogIssue {
     pub key: Option<String>,
     pub message: String,
 }
+
+/// One change of the feed (`GET /catalog/changes`, v1.1): a change as sent
+/// by its origin, with pili-api's `version` and the effective `changed_at`
+/// (clamped when it was too far in the future; the original is
+/// `origin_changed_at`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FeedChange {
+    pub change_id: String,
+    #[serde(default)]
+    pub origin: String,
+    #[serde(default)]
+    pub author: String,
+    pub entity: String,
+    pub key: String,
+    pub field: String,
+    #[serde(default)]
+    pub value: serde_json::Value,
+    pub changed_at: String,
+    #[serde(default)]
+    pub origin_changed_at: Option<String>,
+    #[serde(default)]
+    pub version: Option<i64>,
+}
+
+/// Answer of `GET /catalog/changes`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct FeedPage {
+    #[serde(default)]
+    pub changes: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub next: Option<i64>,
+    #[serde(default)]
+    pub more: bool,
+}

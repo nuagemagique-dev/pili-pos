@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Category, MenuItem, SoldOutItem } from '../types'
@@ -111,6 +112,18 @@ export const useMenuStore = defineStore('menu', () => {
     return true
   }
 
+  let changesListened = false
+
+  /** Follow the menu changes made outside the editor ("menu-changed": the changes pulled from
+   * pili-api's dashboard): the grid is read again when it was loaded. Call once at start-up. */
+  async function listenChanges() {
+    if (changesListened) return
+    changesListened = true
+    await listen('menu-changed', () => {
+      if (categories.value.length > 0) void reloadWithLanguage().catch(() => {})
+    })
+  }
+
   function getCategoryName(categoryId: number): string {
     return categoryNames.value.get(categoryId) ?? ''
   }
@@ -130,6 +143,7 @@ export const useMenuStore = defineStore('menu', () => {
     loadItems,
     selectCategory,
     reloadWithLanguage,
+    listenChanges,
     getCategoryName,
   }
 })

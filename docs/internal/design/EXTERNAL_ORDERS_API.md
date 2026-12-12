@@ -327,6 +327,54 @@ follows them):
   governs only the orders, their statuses and the sold-out
   (`PUT /inventory`).
 
+Precisions (POS step 3, the pull, 2026-12-12; the mock follows them):
+
+- The POS pulls in the same catalog pass as the push, after it, every
+  30 s and on "Actualiser" (also with online orders switched off: only
+  the order part is then refused). Pages of 200 until `more` is false;
+  `next` is stored once the whole page is in, each change being journalled
+  with its local verdict in its own transaction, so a page read again
+  (after a crash) changes nothing: a `change_id` already in the journal
+  (the POS's own, or pulled before) is skipped. A feed failure is
+  recorded and retried at the next pass, without holding the push.
+- A change applies only if its `changed_at` is not older than the
+  field's last change on the POS; on a tie the dashboard wins. A losing
+  change is kept (`superseded`), not applied.
+- The POS applies through its menu editor's rules (names with the
+  establishment's language, 60 characters; prices 0 to 999 999 cents; VAT
+  `A`/`B`/`C`/`D`/`X`; `sort_order` 0 to 99 999; a code of 12 characters
+  no other active product holds; never `open_price` with
+  `sold_by_weight`; a group `max` of null or at least 1, `min` not above
+  it). What it refuses (a bad value, an unknown key, an unknown field,
+  the POS's own `pili:` rows, a group or option moved to another parent)
+  is kept as `invalid` with the reason, never applied, and never stops
+  the feed: pili-api and the POS then differ on that field until one of
+  them changes it again.
+- A `_create` whose parent the POS does not have yet, and a change of an
+  entity whose `_create` waits, are held and tried again on every pass.
+  A `_create` of a key the POS already has is `superseded` (nothing
+  written). A product created in the dashboard is sold online only on
+  the POS (`on_pos: false` unless the value says otherwise).
+- When the dine-in label changes on a product without a takeaway label
+  of its own, the POS keeps the old label as its takeaway label, so
+  `vat_takeaway` stays the value pili-api holds.
+- The snapshot (`pending_pull`: pili-api already had a catalog at the
+  first sync). `GET /catalog` carries no instant per field, so its fields
+  count as older than every change journalled on the POS: an entity both
+  hold (same key) keeps, field by field, the POS's value where the POS
+  changed it (it has a clock; that value is pushed, a change being
+  journalled now if none waits) and takes pili-api's elsewhere (a
+  language the snapshot does not name is left alone); an entity only
+  pili-api holds is created on the POS; an active POS row pili-api does
+  not hold is pushed as a `_create`, parents first. Then the cursor is
+  the snapshot's `changes_version`, the baseline is done and the queued
+  POS changes go. A whole `PUT /catalog` never goes onto a catalog
+  pili-api already holds. Open: when a field changed on both sides
+  before that first sync and the dashboard's edit is the later one, the
+  POS's push of it answers `superseded` and the POS keeps its value; a
+  per-field instant in `GET /catalog`, or the winning value in a
+  `superseded` result, would close it.
+
 On the POS: every applied remote change is written in the append-only
 `menu_change_log` (`changed_by` = `pili-api:<author>`), like a manager's
 edit in the menu editor. Order lines keep their own name, price and VAT,

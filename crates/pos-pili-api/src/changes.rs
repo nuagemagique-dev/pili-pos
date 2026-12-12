@@ -290,6 +290,107 @@ pub fn promote_unknown(conn: &Connection) -> Result<usize> {
     Ok(written)
 }
 
+/// Journal one POS change of `field` with its local `value`, unless one is
+/// already pending (the snapshot of pili-api lost to it: it has to be
+/// pushed). Returns whether a change was written.
+pub fn ensure_pushed(
+    conn: &Connection,
+    entity: Entity,
+    key: &str,
+    field: &str,
+    value: &Value,
+    author: &str,
+) -> Result<bool> {
+    let pending: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM catalog_changes c
+                JOIN catalog_change_state s ON s.change_id = c.change_id
+                WHERE s.state = 'pending' AND c.origin = 'pos'
+                  AND c.entity = ?1 AND c.key = ?2 AND c.field = ?3)",
+        params![entity.as_str(), key, field],
+        |r| r.get(0),
+    )?;
+    if pending {
+        return Ok(false);
+    }
+    let changed_at = stamp(conn, entity, key, [field])?;
+    let change_id = append(conn, entity, key, field, value, author, &changed_at)?;
+    clock(conn, entity, key, field, &changed_at, &change_id)?;
+    Ok(true)
+}
+
+/// Journal a `_create` for each of `keys` pili-api does not know yet (and
+/// has no pending `_create` for), parents first: the local rows a
+/// snapshot of pili-api did not hold. Older pending changes of those keys
+/// are carried by the `_create`. Returns how many `_create`s were written.
+pub fn promote_keys(conn: &Connection, keys: &[(Entity, String)], author: &str) -> Result<usize> {
+    let mut ready = std::collections::HashSet::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT c.entity, c.key, c.value_json FROM catalog_changes c
+             JOIN catalog_change_state s ON s.change_id = c.change_id
+             WHERE s.state = 'pending' AND c.origin = 'pos' AND c.field = '_create'",
+        )?;
+        let rows: Vec<(String, String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (entity, key, value) in rows {
+            let value: Value = serde_json::from_str(&value)?;
+            ready.extend(created_keys(&entity, &key, &value));
+        }
+    }
+    let mut promoter = Promoter {
+        conn,
+        ready,
+        written: 0,
+    };
+    let mut sorted: Vec<&(Entity, String)> = keys.iter().collect();
+    sorted.sort_by_key(|(e, _)| *e);
+    for (entity, key) in sorted {
+        if !promoter.ready(entity.as_str(), key)? {
+            promoter.promote(entity.as_str(), key, author)?;
+        }
+    }
+    Ok(promoter.written)
+}
+
+/// Set the clock of `field` to a pulled change, unless the clock is
+/// already later.
+pub(crate) fn clock_remote(
+    conn: &Connection,
+    entity: Entity,
+    key: &str,
+    field: &str,
+    changed_at: &str,
+    change_id: &str,
+    origin: &str,
+) -> Result<()> {
+    let at = chrono::DateTime::parse_from_rfc3339(changed_at).ok();
+    let last: Option<String> = conn
+        .query_row(
+            "SELECT changed_at FROM catalog_field_clock WHERE entity = ?1 AND key = ?2 AND field = ?3",
+            params![entity.as_str(), key, field],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let (Some(at), Some(last)) = (
+        at,
+        last.and_then(|l| chrono::DateTime::parse_from_rfc3339(&l).ok()),
+    ) && last > at
+    {
+        return Ok(());
+    }
+    let origin = if origin == "pos" { "pos" } else { "dashboard" };
+    conn.execute(
+        "INSERT INTO catalog_field_clock (entity, key, field, changed_at, change_id, origin)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(entity, key, field) DO UPDATE SET
+            changed_at = excluded.changed_at, change_id = excluded.change_id,
+            origin = excluded.origin",
+        params![entity.as_str(), key, field, changed_at, change_id, origin],
+    )?;
+    Ok(())
+}
+
 struct Promoter<'a> {
     conn: &'a Connection,
     /// Keys pili-api will know when the changes before go through: a

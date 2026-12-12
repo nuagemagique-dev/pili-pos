@@ -78,6 +78,9 @@ fn convert_event(event: EngineEvent) -> Result<PosEvent, PosError> {
         EngineEvent::ScaleProgress(p) => PosEvent::ScaleProgress {
             progress: convert::out(&p)?,
         },
+        // No event of its own on the FFI (its surface stays as it is): the
+        // menu screen re-fetches on `Resync`.
+        EngineEvent::MenuChanged(_) => PosEvent::Resync { missed: 0 },
         EngineEvent::WebshopOrderReceived(e) => PosEvent::WebshopOrderReceived {
             event: CallbackEvent::from_engine(&e)?,
         },

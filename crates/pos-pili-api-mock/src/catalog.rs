@@ -271,6 +271,34 @@ impl Inner {
         json!({ "change_id": change_id, "version": version, "outcome": "applied" })
     }
 
+    /// Put `change` into the feed as it is, without the checks or the
+    /// conflict rule (a faulty or hostile feed: a value pili-api should
+    /// have refused, an unknown entity). Gets the next `version`;
+    /// `changed_at` (now) and `change_id` are filled in when missing.
+    /// Returns its version.
+    pub fn push_raw_feed(&mut self, mut change: Value) -> i64 {
+        self.catalog.head += 1;
+        let version = self.catalog.head;
+        if change.get("change_id").is_none_or(Value::is_null) {
+            self.catalog.dashboard_seq += 1;
+            change["change_id"] = json!(format!("d-raw-{}", self.catalog.dashboard_seq));
+        }
+        if change.get("changed_at").is_none_or(Value::is_null) {
+            change["changed_at"] = json!(now().to_rfc3339());
+        }
+        for (field, value) in [
+            ("origin", json!("dashboard")),
+            ("author", json!("Dashboard")),
+        ] {
+            if change.get(field).is_none_or(Value::is_null) {
+                change[field] = value;
+            }
+        }
+        change["version"] = json!(version);
+        self.catalog.feed.push(change);
+        version
+    }
+
     /// `POST /catalog/changes`.
     pub(crate) fn post_changes(&mut self, body: &Value) -> Result<Value, (u16, String)> {
         let Some(changes) = body["changes"].as_array() else {
@@ -400,6 +428,23 @@ pub(crate) fn control(
                 .collect();
             Some((200, json!({ "results": results })))
         }
+        ("POST", ["catalog", "feed"]) => {
+            // Raw feed entries, past every check (fault injection).
+            let list = match (&body["change"], &body["changes"]) {
+                (Value::Object(_), _) => vec![body["change"].clone()],
+                (_, Value::Array(list)) => list.clone(),
+                _ => {
+                    return Some((
+                        400,
+                        json!({ "error": "change or changes expected",
+                                "message": "change or changes expected" }),
+                    ));
+                }
+            };
+            let mut inner = mock.inner();
+            let versions: Vec<i64> = list.into_iter().map(|c| inner.push_raw_feed(c)).collect();
+            Some((200, json!({ "versions": versions })))
+        }
         ("GET", ["catalog", "changes"]) => {
             let inner = mock.inner();
             Some((
@@ -482,7 +527,7 @@ fn flatten(catalog: &Value) -> BTreeMap<(String, String, String), Value> {
 }
 
 /// Every entity of a catalog by (entity, key), with its parent's key.
-fn entities(catalog: &Value) -> BTreeMap<(String, String), Value> {
+pub(crate) fn entities(catalog: &Value) -> BTreeMap<(String, String), Value> {
     let mut out = BTreeMap::new();
     let key = |v: &Value| v["key"].as_str().unwrap_or_default().to_string();
     for category in catalog["categories"].as_array().into_iter().flatten() {

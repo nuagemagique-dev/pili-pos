@@ -8,8 +8,9 @@
 //!   `baseline`). pili-api has one: when it is the catalog this POS sent
 //!   last (its `catalog_version`, the content hash, is the hash of the
 //!   catalog remembered before the `PUT`: the answer got lost), the
-//!   baseline is done; otherwise the POS has to read it first (step 3),
-//!   the state stays `pending_pull` and nothing is pushed. A manual export
+//!   baseline is done; otherwise the state is `pending_pull` and the POS
+//!   merges pili-api's catalog first ([`crate::catalog_pull::snapshot`]),
+//!   nothing being pushed before. A manual export
 //!   completes the baseline the same way.
 //! - The worker's baseline and a manual export never overlap (the PUT
 //!   lock, held for the whole pass), so their answers are recorded in the
@@ -28,6 +29,9 @@
 //!   refusal of a request that carried it alone) makes it invalid. 401
 //!   marks the token. Offline, the changes simply wait.
 //!
+//! - Last, the dashboard's changes are pulled and applied
+//!   ([`crate::catalog_pull::pull`]), whatever the push's backoff.
+//!
 //! Runs whenever the `pili_api` section is configured, online orders
 //! switched on or not: the menu is synced for itself.
 
@@ -36,6 +40,7 @@ use std::sync::{Arc, Mutex};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::catalog::{Marked, SoldOut, keys_of};
+use crate::catalog_pull::SharedApplier;
 use crate::changes;
 use crate::client::Client;
 use crate::errors::{ApiError, Result};
@@ -62,7 +67,7 @@ pub enum Baseline {
     /// Not done: the next pass reads `GET /catalog`.
     None,
     Done,
-    /// pili-api already had a catalog: step 3 reads and applies it first.
+    /// pili-api already had a catalog: the POS merges it first.
     PendingPull,
 }
 
@@ -108,7 +113,9 @@ pub fn cursor(conn: &Connection) -> Result<Cursor> {
 /// How many changes wait to be sent.
 pub fn pending_count(conn: &Connection) -> Result<i64> {
     Ok(conn.query_row(
-        "SELECT COUNT(*) FROM catalog_change_state WHERE state = 'pending'",
+        "SELECT COUNT(*) FROM catalog_changes c
+         JOIN catalog_change_state s ON s.change_id = c.change_id
+         WHERE s.state = 'pending' AND c.origin = 'pos'",
         [],
         |r| r.get(0),
     )?)
@@ -116,10 +123,14 @@ pub fn pending_count(conn: &Connection) -> Result<i64> {
 
 /// What one pass did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts of one pass, read by the tests and the logs"
+)]
 pub struct SyncReport {
     /// The whole catalog was sent as the baseline.
     pub baseline_sent: bool,
-    /// pili-api has a catalog the POS has to read first (step 3).
+    /// pili-api has a catalog the POS has to merge first, not done yet.
     pub baseline_pending_pull: bool,
     pub batches: usize,
     pub applied: usize,
@@ -128,6 +139,23 @@ pub struct SyncReport {
     /// Changes left pending for a retry.
     pub retried: usize,
     pub unauthorized: bool,
+    /// The pull (step 3): pages read, and the local verdicts on the
+    /// pulled changes.
+    pub pulled_pages: usize,
+    pub remote_applied: usize,
+    pub remote_superseded: usize,
+    pub remote_rejected: usize,
+    pub remote_held: usize,
+    /// Already in the journal (the POS's own, or pulled before).
+    pub remote_skipped: usize,
+    /// The feed could not be read.
+    pub pull_failed: bool,
+    /// The snapshot of pili-api was merged (baseline `pending_pull` done).
+    pub snapshot_applied: bool,
+    /// Snapshot fields where the local value won (it is pushed).
+    pub snapshot_kept_local: usize,
+    /// Local rows the snapshot did not hold, pushed as `_create`s.
+    pub snapshot_pushed_creates: usize,
 }
 
 /// What a whole-catalog export did.
@@ -292,25 +320,51 @@ pub async fn sync(
     pos_sw_version: &str,
     sold_out: SoldOut,
     put_lock: &PutLock,
+    applier: Option<&SharedApplier>,
 ) -> Result<SyncReport> {
     let _put = put_lock.lock().await;
     let mut report = SyncReport::default();
     let state = cursor(&lock(db))?;
-    if !state.due {
+    if state.baseline != Baseline::Done && !state.due {
         return Ok(report);
     }
-    match state.baseline {
-        Baseline::PendingPull => {
-            report.baseline_pending_pull = true;
+    let mut baseline_state = state.baseline;
+    if baseline_state == Baseline::None {
+        if baseline(db, client, pos_sw_version, sold_out, &mut report).await? {
+            baseline_state = Baseline::Done;
+        } else {
+            baseline_state = cursor(&lock(db))?.baseline;
+        }
+    }
+    if baseline_state == Baseline::PendingPull {
+        // pili-api already had a catalog: merge it first (step 3).
+        report.baseline_pending_pull = true;
+        let Some(applier) = applier else {
+            return Ok(report);
+        };
+        if !crate::catalog_pull::snapshot(db, client, applier, &mut report).await? {
             return Ok(report);
         }
-        Baseline::None => {
-            if !baseline(db, client, pos_sw_version, sold_out, &mut report).await? {
-                return Ok(report);
-            }
-        }
-        Baseline::Done => {}
+        report.baseline_pending_pull = false;
+        baseline_state = Baseline::Done;
     }
+    if baseline_state != Baseline::Done {
+        return Ok(report);
+    }
+    if cursor(&lock(db))?.due {
+        push(db, client, &mut report).await?;
+    }
+    // Then the dashboard's changes, whatever the push's backoff.
+    if !report.unauthorized
+        && let Some(applier) = applier
+    {
+        crate::catalog_pull::pull(db, client, applier, &mut report).await?;
+    }
+    Ok(report)
+}
+
+/// The pending changes, oldest first, in batches.
+async fn push(db: &Arc<Mutex<Connection>>, client: &Client, report: &mut SyncReport) -> Result<()> {
     for _ in 0..MAX_BATCHES {
         let batch = {
             let db = lock(db);
@@ -320,16 +374,13 @@ pub async fn sync(
         if batch.is_empty() {
             break;
         }
-        match post(db, client, batch, &mut report).await? {
+        match post(db, client, batch, report).await? {
             Step::Go => {}
             Step::Stop => break,
             Step::OneByOne(changes) => {
                 let mut stop = false;
                 for change in changes {
-                    if matches!(
-                        post(db, client, vec![change], &mut report).await?,
-                        Step::Stop
-                    ) {
+                    if matches!(post(db, client, vec![change], report).await?, Step::Stop) {
                         stop = true;
                         break;
                     }
@@ -340,7 +391,7 @@ pub async fn sync(
             }
         }
     }
-    Ok(report)
+    Ok(())
 }
 
 /// What to do after one request.
@@ -633,6 +684,11 @@ fn succeeded(conn: &Connection) -> Result<()> {
         [],
     )?;
     Ok(())
+}
+
+/// Hold the catalog pass (push and snapshot) with the backoff.
+pub(crate) fn hold(conn: &Connection, error: &str) -> Result<()> {
+    failure(conn, error)
 }
 
 /// Hold the queue: the backoff doubles with each failure in a row.

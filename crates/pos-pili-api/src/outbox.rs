@@ -12,8 +12,8 @@
 //! else is retried with backoff (30 s doubling, at most 30 min).
 //! `create_order` rows (the former echo of till sales) are never sent.
 //!
-//! The same worker sends the catalog changes ([`crate::catalog_sync`]),
-//! whether online orders are switched on or not.
+//! The same worker sends the catalog changes and pulls the dashboard's
+//! ([`crate::catalog_sync`]), whether online orders are switched on or not.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -47,6 +47,9 @@ pub struct OutboxCtx {
     pub pos_sw_version: String,
     /// Shared with the manual export: one whole-catalog `PUT` at a time.
     pub catalog_put: crate::catalog_sync::PutLock,
+    /// The engine's validated write of the dashboard's changes; without
+    /// it nothing is pulled.
+    pub catalog_applier: Option<crate::catalog_pull::SharedApplier>,
 }
 
 impl std::fmt::Debug for OutboxCtx {
@@ -91,6 +94,7 @@ pub async fn process_catalog(ctx: &OutboxCtx) -> Result<crate::catalog_sync::Syn
         &ctx.pos_sw_version,
         crate::catalog::SoldOut::of(&ctx.enabled),
         &ctx.catalog_put,
+        ctx.catalog_applier.as_ref(),
     )
     .await
 }

@@ -30,6 +30,9 @@
 //!   dashboard), so `GET /catalog` answers it;
 //! - `POST /mock/catalog/changes`: `{"change": {...}}` or `{"changes": [...]}`,
 //!   edits made in the dashboard (v1.1), answers their results;
+//! - `POST /mock/catalog/feed`: `{"change": {...}}` or `{"changes": [...]}`,
+//!   raw feed entries past every check and the conflict rule (a feed
+//!   fault: a value pili-api should have refused), answers their versions;
 //! - `GET /mock/catalog/changes`: `{"head", "feed", "received", "losing"}`,
 //!   the applied changes, every change received, the losing ones;
 //! - `POST /mock/faults` (`{"method", "path", "status", "times"}`),
@@ -736,6 +739,22 @@ impl PiliApiMock {
             }
         }
         inner.submit_change(&change)
+    }
+
+    /// A raw feed entry past every check ([`Inner::push_raw_feed`]).
+    pub fn inject_feed(&self, change: Value) -> i64 {
+        self.inner().push_raw_feed(change)
+    }
+
+    /// pili-api already holds `catalog` (made in the dashboard): the
+    /// `PUT /mock/catalog` control route.
+    pub fn hold_catalog(&self, catalog: Value) {
+        let mut inner = self.inner();
+        inner
+            .catalog
+            .known
+            .extend(catalog::entities(&catalog).into_keys());
+        inner.catalog.current = Some(catalog);
     }
 
     /// The changes pili-api applied, in version order.

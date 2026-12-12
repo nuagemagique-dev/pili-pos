@@ -29,6 +29,9 @@ pub enum EngineEvent {
     PresenceFailed(crate::commands::social::PresenceFailed),
     /// Where the weighing in progress stands (`commands::scale`).
     ScaleProgress(crate::commands::scale::ScaleProgress),
+    /// The menu changed outside the menu editor (changes pulled from
+    /// pili-api's dashboard): the UIs reload it.
+    MenuChanged(MenuChanged),
     /// An online order arrived.
     #[cfg(feature = "hubrise")]
     WebshopOrderReceived(CallbackEvent),
@@ -47,12 +50,20 @@ impl EngineEvent {
             EngineEvent::IdleLockWarning(_) => "idle-lock-warning",
             EngineEvent::PresenceFailed(_) => "presence-failed",
             EngineEvent::ScaleProgress(_) => "scale-progress",
+            EngineEvent::MenuChanged(_) => "menu-changed",
             #[cfg(feature = "hubrise")]
             EngineEvent::WebshopOrderReceived(_) => "webshop-order-received",
             #[cfg(feature = "hubrise")]
             EngineEvent::WebshopOrderUpdated(_) => "webshop-order-updated",
         }
     }
+}
+
+/// Payload of [`EngineEvent::MenuChanged`]: how many changes were
+/// applied, nothing else (the UI reloads the menu).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct MenuChanged {
+    pub applied: usize,
 }
 
 /// The event a pili-api order pull stands for: a new order (one got

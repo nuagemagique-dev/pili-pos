@@ -27,6 +27,8 @@ pub mod menu;
 #[cfg(feature = "hubrise")]
 pub mod menu_admin;
 #[cfg(feature = "hubrise")]
+pub(crate) mod menu_remote;
+#[cfg(feature = "hubrise")]
 pub mod modifiers;
 pub mod order;
 pub mod owner_settings;

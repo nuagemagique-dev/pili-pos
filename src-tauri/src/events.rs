@@ -52,6 +52,7 @@ impl EventSink for TauriEventSink {
             EngineEvent::IdleLockWarning(e) => handle.emit(topic, e),
             EngineEvent::PresenceFailed(e) => handle.emit(topic, e),
             EngineEvent::ScaleProgress(e) => handle.emit(topic, e),
+            EngineEvent::MenuChanged(e) => handle.emit(topic, e),
             EngineEvent::WebshopOrderReceived(e) | EngineEvent::WebshopOrderUpdated(e) => {
                 handle.emit(topic, e)
             }

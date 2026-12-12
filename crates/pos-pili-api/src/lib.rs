@@ -11,13 +11,16 @@
 //!   products ([`inventory`]);
 //! - exports the local catalog when staff ask for it ([`catalog`]);
 //! - journals every local menu edit per field ([`changes`], stable keys
-//!   in [`keys`]) and pushes the journal ([`catalog_sync`], v1.1).
+//!   in [`keys`]) and pushes the journal ([`catalog_sync`], v1.1);
+//! - pulls the dashboard's changes and merges them into the local menu,
+//!   last write wins per field ([`catalog_pull`]).
 //!
 //! The POS is the client only, and works the same without it: the
 //! menu is local, and an order that cannot arrive is simply not there.
 //! Nothing here signs; the fiscal rules stay in `pos-engine`.
 
 pub mod catalog;
+pub mod catalog_pull;
 pub mod catalog_sync;
 pub mod changes;
 pub mod client;

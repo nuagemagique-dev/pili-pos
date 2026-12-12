@@ -151,12 +151,12 @@ pub struct SaveModifierInput {
     pub active: bool,
 }
 
-fn invalid(field: &str) -> String {
+pub(crate) fn invalid(field: &str) -> String {
     errors::coded(errors::MENU_INVALID, &[("field", &field)])
 }
 
 /// A group or option may not change parent: its sync key belongs to it.
-fn parent_fixed(entity: &str) -> String {
+pub(crate) fn parent_fixed(entity: &str) -> String {
     errors::coded(errors::MENU_PARENT_FIXED, &[("entity", &entity)])
 }
 
@@ -193,7 +193,7 @@ fn languages_of(fiscal: &str) -> Vec<String> {
 /// import or from a German till) is stored, so the editor sends it back unchanged on every save;
 /// it is accepted as long as the code is a language of the `languages` table, and only an
 /// unknown code is refused.
-fn clean_names(input: &Names, fiscal: &str) -> Result<Names, String> {
+pub(crate) fn clean_names(input: &Names, fiscal: &str) -> Result<Names, String> {
     let allowed: BTreeSet<String> = languages_of(fiscal).into_iter().collect();
     let mut out = Names::new();
     for (lang, value) in input {
@@ -215,7 +215,7 @@ fn clean_names(input: &Names, fiscal: &str) -> Result<Names, String> {
     Ok(out)
 }
 
-fn clean_sort(sort_order: i32) -> Result<i32, String> {
+pub(crate) fn clean_sort(sort_order: i32) -> Result<i32, String> {
     if (0..=SORT_MAX).contains(&sort_order) {
         Ok(sort_order)
     } else {
@@ -232,7 +232,7 @@ fn clean_tare(tare_grams: Option<i64>) -> Result<Option<i64>, String> {
     }
 }
 
-fn clean_price(field: &str, cents: i64) -> Result<i64, String> {
+pub(crate) fn clean_price(field: &str, cents: i64) -> Result<i64, String> {
     if (0..=PRICE_MAX).contains(&cents) {
         Ok(cents)
     } else {
@@ -240,7 +240,7 @@ fn clean_price(field: &str, cents: i64) -> Result<i64, String> {
     }
 }
 
-fn clean_vat(field: &str, code: &str) -> Result<String, String> {
+pub(crate) fn clean_vat(field: &str, code: &str) -> Result<String, String> {
     match code {
         "A" | "B" | "C" | "D" | "X" => Ok(code.to_string()),
         _ => Err(invalid(field)),
@@ -261,7 +261,7 @@ fn clean_color(color: Option<&str>) -> Result<Option<String>, String> {
     }
 }
 
-fn clean_code(code: Option<&str>) -> Result<Option<String>, String> {
+pub(crate) fn clean_code(code: Option<&str>) -> Result<Option<String>, String> {
     let Some(code) = code.map(str::trim).filter(|c| !c.is_empty()) else {
         return Ok(None);
     };
