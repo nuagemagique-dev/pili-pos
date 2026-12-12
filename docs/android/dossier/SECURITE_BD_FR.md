@@ -228,6 +228,27 @@ Le jeton du robot des alertes n'est ni dans la base ni dans un journal : c'est u
 au même régime de permissions que les autres fichiers secrets de la configuration (§3.1). Un test automatique
 cherche ce jeton dans les journaux, les erreurs renvoyées à l'écran et les lignes de `owner_alert_log`.
 
+### 2.7 Synchronisation de la carte (migrations 95 à 99)
+
+Le journal des changements de la carte est en ajout seul, par déclencheurs SQLite :
+
+| Table | Déclencheurs | Garde |
+|---|---|---|
+| `catalog_changes` | `catalog_changes_no_replace`, `catalog_changes_no_update`, `catalog_changes_no_delete` | chaque changement d'un champ de la carte, fait à la caisse ou reçu du tableau de bord pili-api (origine, auteur, champ, valeur, date) ; une insertion sur un identifiant existant est refusée, donc `INSERT OR REPLACE` aussi |
+| `catalog_change_state` | `catalog_change_state_starts_pending`, `catalog_change_state_final`, `catalog_change_state_no_delete` | l'état d'un changement naît `pending`, une seule fois ; un état final (`applied`, `superseded`, `invalid`, `baseline`, `carried`) ne change plus ; aucune suppression |
+
+Contraintes `CHECK` : `origin` parmi `pos` et `dashboard`, `entity` parmi `category`, `item`, `group` et `option`,
+`state` parmi les six états, `catalog_sync_cursor.baseline` parmi `none`, `done` et `pending_pull`, une seule ligne
+de curseur (`id = 1`).
+
+Un changement reçu du tableau de bord n'a aucun accès propre à la base : il est écrit par le code de l'éditeur de
+carte (`crates/pos-engine/src/commands/menu_remote.rs`), avec ses contrôles (nom dans la langue fiscale, prix de 0 à
+999 999 centimes, code de TVA parmi A, B, C, D et X, code de produit unique, groupe et option jamais déplacés) et
+sa ligne dans `menu_change_log` (ajout seul, auteur `pili-api:<auteur>`). Les lignes système (`pili:`, produit
+« Bon cadeau ») sont refusées. Il n'écrit ni `orders`, ni `order_lines`, ni `order_entries`, ni `fiscal_events` :
+une commande ouverte, un événement signé et un ticket restent tels quels (AM du 29 avril 2024, art. 44). Le jeton
+d'accès est celui de pili-api (§6), jamais dans la base.
+
 ## 3. Mécanismes au niveau système
 
 ### 3.1 Stockage privé de l'application
@@ -485,8 +506,13 @@ faisait pas sans elles :
   de ces colonnes n'existe : elles suivent la conservation de la base.
 - **Ce que le POS envoie à pili-api.** Les changements de statut des
   commandes en ligne (`hubrise_outbox`), l'état « épuisé » des produits
-  et, à la demande d'un Gérant, la carte. Les ventes de la caisse ne
-  sont pas envoyées ; aucune donnée de client ne part de la caisse.
+  et la carte : la première carte entière, puis chaque changement d'un
+  champ (`catalog_changes`), dès que la section `pili_api` est
+  configurée, commandes en ligne activées ou non. Un changement porte le
+  nom du Gérant qui l'a fait ; un changement reçu du tableau de bord
+  porte le nom de son auteur, conservé dans `catalog_changes.author` et
+  `menu_change_log.changed_by`. Les ventes de la caisse ne sont pas
+  envoyées ; aucune donnée de client ne part de la caisse.
 - **Ticket numérique par e-mail.** L'adresse saisie est conservée en
   clair dans `ticket_deliveries.recipient` le temps de l'envoi, puis
   effacée (envoi réussi, repli papier, ou au plus tard 72 h après) ; une

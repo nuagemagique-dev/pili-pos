@@ -140,14 +140,23 @@ l'historique fiscal.
 
 ### 4.5 Carte éditée à la caisse
 
-C'est la **seule voie d'évolution du catalogue d'une caisse en
-service** : un Gérant modifie la carte dans "Config", panneau "Carte"
+Sur une caisse en service, la carte évolue par deux voies seulement,
+jamais par SQL : un Gérant la modifie dans "Config", panneau "Carte"
 (`EDITEUR_CARTE_FR.md`, `MANUEL_UTILISATEUR_FR.md` §12 bis), même hors
-ligne. La carte est celle de la caisse : rien venant de l'extérieur ne
-l'écrase ni ne la verrouille. Avec les commandes en ligne activées, un
-Gérant l'envoie au serveur Pili (pili-api) par "Exporter le catalogue"
-(panneau "Commandes en ligne", `MANUEL_UTILISATEUR_FR.md` §12.7) ;
-rien n'est envoyé automatiquement (`COMMANDES_EN_LIGNE_FR.md` §8).
+ligne ; et, si la section `pili_api` de `pos.json` est configurée, les
+modifications faites dans le tableau de bord pili-api sont reçues
+toutes les 30 secondes, commandes en ligne activées ou non
+(`COMMANDES_EN_LIGNE_FR.md` §8, `MANUEL_UTILISATEUR_FR.md` §12.7 bis).
+Les deux voies passent par le même code : mêmes contrôles (code de TVA
+parmi A, B, C, D, X, prix de 0 à 999 999 centimes, nom dans la langue
+fiscale), même journal `menu_change_log` (auteur `pili-api:<auteur>`
+pour une modification reçue). Pour un même champ, la modification la
+plus récente l'emporte. Le prix et le code de TVA peuvent donc changer
+depuis le tableau de bord ; comme au §4.3, les `order_lines` existantes,
+les événements signés et les tickets ne changent pas (AM du 29 avril
+2024, art. 44). Le produit système « Bon cadeau » n'est jamais
+synchronisé. Rien n'est verrouillé : la caisse reste modifiable hors
+ligne et ses modifications partent au retour de la connexion.
 
 ## 5. Gestion des modificateurs
 
@@ -460,7 +469,8 @@ des commandes en ligne non terminées) sont celles du moteur
 | "Informations" | tous | lecture seule : POS ID, Terminal, Restaurant, FDM, Imprimante |
 | "Tickets par email" | tous | état des envois (`MANUEL_UTILISATEUR_FR.md` §12.5) |
 | "Intégrations" | interrupteur : Gérant | "Activer" ou "Désactiver" les commandes en ligne, "Historique" (`MANUEL_UTILISATEUR_FR.md` §12.7) |
-| "Commandes en ligne" | tous ; catalogue et canaux : Gérant ; commandes en ligne activées | état de la liaison avec le serveur Pili, "Dernière réception", "Actualiser les commandes", "Exporter le catalogue", "Canaux" (§4.5) |
+| "Commandes en ligne" | tous ; catalogue et canaux : Gérant ; commandes en ligne activées | état de la liaison avec le serveur Pili, "Dernière réception", "Actualiser les commandes", "Exporter le catalogue" (lance la synchronisation de la carte), "Canaux" (§4.5) |
+| "Synchronisation du menu" | Gérant ; section `pili_api` configurée | état de la synchronisation, "Dernière synchronisation", "Synchroniser le menu", "Modifications non prises" (§4.5) ; panneau À effectuer sur la caisse portable (`MANUEL_UTILISATEUR_FR.md` §12.7 bis) |
 | "Autres réglages" | selon la ligne | "À propos" (tous), "Export pour le SPF", "Mise à jour" (Gérant), "Export nocturne" |
 
 Tout le reste (identité fiscale, FDM, imprimantes, `language`,

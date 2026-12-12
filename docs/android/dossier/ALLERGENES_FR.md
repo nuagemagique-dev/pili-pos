@@ -73,9 +73,11 @@ option est réservé au Gérant (éditeur de carte).
 ## 7. Ce qui ne change pas
 
 - Aucun allergène n'entre dans une demande signée au module fiscal (test).
-- Aucune donnée personnelle ne quitte la caisse. Les listes accompagnent la carte quand un gérant
-  l'exporte à la main vers pili-api (« Exporter le catalogue », *COMMANDES_EN_LIGNE_FR.md* §8) ;
-  rien d'autre ne les envoie.
+- Aucune donnée personnelle ne quitte la caisse. Avec la section `pili_api`, les listes font partie
+  de la carte synchronisée avec le tableau de bord pili-api (*COMMANDES_EN_LIGNE_FR.md* §8) : un
+  changement de liste à la caisse part comme un changement du champ `allergens`, et un changement
+  reçu passe par la même saisie (`allergen_change_log`, auteur `pili-api:<auteur>`) ; rien d'autre
+  ne les envoie.
 - Aucune donnée personnelle n'est concernée.
 
 ## 8. Tests

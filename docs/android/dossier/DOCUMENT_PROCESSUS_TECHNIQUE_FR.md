@@ -282,14 +282,17 @@ SQLite qui archive l'événement signé, de sorte que :
   parle ni à HubRise ni aux plateformes (contrat
   `docs/internal/design/EXTERNAL_ORDERS_API.md`).
 - Crates : `crates/pos-pili-api` (client de pili-api : réception toutes
-  les 30 s, file d'envoi des statuts et des produits épuisés, export
-  manuel de la carte), `crates/pos-hubrise` (local, sans réseau :
+  les 30 s, file d'envoi des statuts et des produits épuisés,
+  synchronisation de la carte dans les deux sens avec le tableau de
+  bord, `COMMANDES_EN_LIGNE_FR.md` §8), `crates/pos-hubrise` (local, sans réseau :
   rapprochement d'une commande avec la carte, files locales,
   interrupteur ; nom historique), `crates/pos-catalog` (forme neutre de
   la carte exportée), commandes du moteur
-  `crates/pos-engine/src/commands/webshop.rs` et `hubrise.rs` (façade
-  Android : méthodes `webshop_*`, `hubrise_*`, `online_orders_status`,
-  `pull_online_orders` et `export_catalog` de `pos-ffi`).
+  `crates/pos-engine/src/commands/webshop.rs`, `hubrise.rs`,
+  `menu_sync.rs` et `menu_remote.rs` (façade Android : méthodes
+  `webshop_*`, `hubrise_*`, `online_orders_status`, `pull_online_orders`,
+  `export_catalog`, `catalog_sync_status` et `sync_catalog_now` de
+  `pos-ffi`).
 - Interrupteur par installation : `online_orders_enabled` (ancien nom
   `hubrise_enabled`) dans `pos.json`, puis un Gérant dans Réglages ;
   journal en ajout seul `integration_switch_log` (migration 25) ;

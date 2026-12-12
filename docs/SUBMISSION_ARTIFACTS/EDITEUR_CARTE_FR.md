@@ -2,7 +2,9 @@
 
 Annexe du dossier de certification de la version 1.0.0. Elle décrit l'éditeur de carte : un
 gérant crée et modifie les catégories, les produits, les groupes d'options et les options
-directement à la caisse, sans passer par un catalogue externe. Elle complète les §3 à §5 de
+directement à la caisse, même hors ligne. Quand la section `pili_api` est configurée, la même
+carte se modifie aussi dans le tableau de bord pili-api, et les deux côtés se synchronisent
+(§4 bis). Elle complète les §3 à §5 de
 *MANUEL_PROGRAMMATION_FR.md*. La fonction n'a **aucun effet fiscal** : elle ne
 produit aucun événement, ne touche à aucun compteur et ne modifie ni un ticket, ni un rapport,
 ni une commande en cours (voir le §4).
@@ -40,7 +42,9 @@ anglais et chinois.
 | Règle | Comportement |
 |---|---|
 | Droits | Toutes les écritures sont réservées au gérant (profil administrateur). Lire la carte d'édition et l'historique est aussi réservé au gérant. |
-| Pas de verrou | La carte est toujours celle de la caisse : rien venant de l'extérieur ne l'écrase et elle reste modifiable, même hors ligne. Un Gérant l'envoie à pili-api par « Exporter le catalogue » (*COMMANDES_EN_LIGNE_FR.md* §8). |
+| Pas de verrou | La carte reste modifiable à la caisse, même hors ligne. Avec la section `pili_api`, chaque modification part vers pili-api et celles du tableau de bord sont appliquées à la caisse, champ par champ, la dernière modification l'emportant (§4 bis). |
+| Fiche modifiée entre-temps | L'enregistrement envoie l'élément tel que le formulaire l'a chargé (`base`) : seuls les champs changés dans le formulaire sont écrits. Un champ changé aussi entre-temps (par le tableau de bord) est refusé, `menu_changed_meanwhile`, rien n'est écrit et la fiche est rechargée. Une modification reçue pendant l'édition ne recharge pas la fiche : un bandeau le signale, avec un bouton « Recharger la fiche ». |
+| Parent fixe | Un groupe d'options reste sur son produit et une option dans son groupe : `menu_parent_fixed`. |
 | Validation | Le nom dans la langue fiscale de l'établissement est obligatoire (les autres sont facultatifs) ; code de TVA parmi A, B, C, D, X ; prix de 0 à 999 999 centimes ; supplément d'option positif ou nul ; minimum et maximum cohérents. Refus : `menu_invalid` avec le champ en cause (`field=`) ; élément ou parent inconnu : `menu_not_found`. |
 | Aucune suppression | Un élément n'est jamais supprimé : il est masqué (`active = 0`). Les commandes et les ventes déjà enregistrées continuent de le référencer. |
 | Atomicité | Une modification écrit la ligne, ses traductions et la ligne du journal dans une seule transaction. Une modification qui ne change rien n'écrit rien. |
@@ -87,11 +91,45 @@ et le nouveau nom) dans les rapports X et Z de la période. Les montants et les 
 changent pas : seule la ventilation par nom est scindée. Recommandation d'exploitation : renommer
 une catégorie après le rapport Z, jamais en cours de période.
 
+## 4 bis. Modifications reçues du tableau de bord pili-api
+
+Avec la section `pili_api` de `pos.json`, que les commandes en ligne soient activées ou non :
+
+- chaque modification faite à la caisse est inscrite, un champ par ligne, dans le journal
+  `catalog_changes` (ajout seul), dans la transaction de la modification, puis envoyée à pili-api
+  toutes les 30 secondes ; hors ligne, elle attend ;
+- les modifications faites dans le tableau de bord (noms, prix, codes de TVA sur place et à
+  emporter, catégorie, ordre, visibilité, code, allergènes, options) sont lues au même rythme et
+  appliquées **par le même chemin que l'éditeur** : mêmes contrôles (langue fiscale obligatoire,
+  prix de 0 à 999 999 centimes, code de TVA parmi **A, B, C, D, X**, code de produit unique,
+  parent fixe), mêmes requêtes d'écriture, et une ligne de `menu_change_log` par écriture, dont
+  l'auteur est `pili-api:<auteur>` (le nom donné par le tableau de bord). Une modification
+  refusée par ces contrôles n'est pas appliquée : elle est inscrite `invalid` avec son motif ;
+- pour chaque champ, la dernière modification l'emporte (horloge par champ,
+  `catalog_field_clock`) ; la perdante est inscrite `superseded` et n'est pas appliquée ;
+- les lignes système (`pili:`, produit « Bon cadeau ») ne sont jamais envoyées et toute
+  modification reçue à leur sujet est refusée ; l'état « épuisé » n'est pas synchronisé ainsi.
+
+Une modification reçue est donc, pour la caisse, identique à la modification du même champ par un
+Gérant dans l'éditeur : journalisée, en ajout seul, sans aucun effet sur une ligne de commande, un
+événement signé ou un ticket (§4, article 44). Le prix et le code de TVA d'un produit peuvent
+changer depuis le tableau de bord ; seules les lignes ajoutées ensuite utilisent les nouvelles
+valeurs.
+
+Requête de contrôle des modifications reçues :
+
+```sql
+SELECT changed_at, changed_by, entity_type, entity_id, action, before_json, after_json
+FROM menu_change_log WHERE changed_by LIKE 'pili-api:%' ORDER BY id;
+```
+
 ## 5. Tests
 
 | Test | Ce qu'il démontre |
 |---|---|
 | `crates/pos-engine/tests/menu_editor.rs` | Création et modification des quatre éléments, codes de refus avec le champ, langue fiscale obligatoire, éléments inconnus, journal avant/après et immuable, indicateur `has_modifiers`, options vendues au nouveau prix, droits, article 44. |
+| `crates/pos-engine/tests/pili_api_catalog_pull.rs` | Modifications du tableau de bord : mêmes contrôles que l'éditeur (lettre de TVA inconnue refusée), journal `pili-api:<auteur>`, dernière modification gagnante, lignes système refusées, commande ouverte et événement signé inchangés ; fiche restée ouverte : seuls ses champs changés sont écrits, un champ changé des deux côtés est refusé. |
+| `crates/pos-engine/tests/pili_api_catalog_sync.rs` | Journal des modifications de la caisse et envoi à pili-api (hors ligne compris, commandes en ligne coupées comprises), produit « Bon cadeau » jamais envoyé, commande ouverte et événement signé inchangés. |
 | `crates/pos-engine/tests/access_control.rs` | Les six commandes sont réservées au gérant. |
 | `crates/pos-engine/tests/error_codes.rs` | Les codes `menu_invalid` et `menu_not_found` sont listés et bien formés. |
 | `crates/pos-db` (`migrate`) | La migration 42 est ajoutée ; le journal refuse update et delete. |

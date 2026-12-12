@@ -296,7 +296,10 @@ journaux au-delà de 90 fichiers, exports locaux au-delà de `keep_days`).
   une commande illisible telle quelle ; le ticket client non fiscal les
   imprime. Les ventes de la caisse ne sont pas envoyées ; seuls partent
   vers pili-api les statuts des commandes en ligne, les produits épuisés
-  et, à la demande d'un Gérant, la carte (sans données de client).
+  et les changements de la carte (sans données de client ; chacun porte
+  le nom du Gérant qui l'a fait), la carte se synchronisant dès que la
+  section `pili_api` est configurée, commandes en ligne activées ou non
+  (tables `catalog_changes` et suivantes, `SCHEMA_BD_FR.md` §5.7).
   Aucune purge automatique. Le jeton de pili-api est un fichier
   (`pili_api.token_file`), jamais dans `pos.db` : il n'est ni dans les
   sauvegardes ni dans la copie de `pos.db` de l'export SPF ; la

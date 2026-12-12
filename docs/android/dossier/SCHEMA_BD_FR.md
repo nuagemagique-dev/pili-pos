@@ -1033,7 +1033,9 @@ les lignes d'une ancienne version y restent telles quelles.
 ### 5.6 `catalog_sync_state` (migration `021`)
 
 Une ligne par source d'un ancien import de catalogue. Le menu est
-celui de la caisse : rien ne l'importe ni ne le verrouille plus. La
+celui de la caisse : aucun catalogue externe ne le remplace ni ne le
+verrouille plus (les changements du tableau de bord pili-api passent
+champ par champ, §5.7). La
 migration 94 remet `manages_menu` à 0 et vide `hash` et `catalog_json`
 pour la source `hubrise` ; le menu reste tel qu'à la dernière
 synchronisation, modifiable à la caisse.
@@ -1051,6 +1053,103 @@ La migration 21 ajoute aussi `categories.hidden`, `menu_items.kind`,
 `menu_items.on_pos`, `modifier_groups.active` / `sort_order` et
 `modifiers.active` (§1.3 à 1.6). L'historique fiscal est figé dans
 `order_lines` et `order_entries`.
+
+### 5.7 Synchronisation de la carte (migrations `095` à `099`)
+
+`crates/pos-db/src/schema_menu_sync.rs`, présentes sur toute installation
+(pas de fonctionnalité de compilation), écrites seulement avec la section
+`pili_api` de `pos.json` (*COMMANDES_EN_LIGNE_FR.md* §8). Données de carte
+locales, jamais fiscales : aucune n'est lue par la signature, un ticket ou
+un rapport.
+
+**`catalog_changes`** Attention : APPEND-ONLY. Journal des changements de
+la carte, un champ d'un élément par ligne : ceux faits à la caisse
+(`origin = 'pos'`, écrits dans la transaction de la modification) et ceux
+reçus du tableau de bord (`origin = 'dashboard'`).
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Identifiant |
+| `change_id` | TEXT NOT NULL UNIQUE | Identifiant du changement (UUID), clé d'idempotence envoyée à pili-api |
+| `origin` | TEXT NOT NULL | `pos` ou `dashboard` (contrainte) |
+| `author` | TEXT NOT NULL | Auteur : nom du Gérant (caisse) ou auteur donné par le tableau de bord |
+| `entity` | TEXT NOT NULL | `category`, `item`, `group`, `option` (contrainte) |
+| `key` | TEXT NOT NULL | Clé stable de l'élément (`pos-i<id>`, identifiant externe, `d-<uuid>`) |
+| `field` | TEXT NOT NULL | Champ (`price_cents`, `vat_eat_in`, `names.fr`, `allergens`...), ou `_create` pour un élément neuf |
+| `value_json` | TEXT NOT NULL | Nouvelle valeur en JSON |
+| `changed_at` | TEXT NOT NULL | Date de la modification, avec son décalage horaire |
+| `recorded_at` | TEXT (défaut l'instant, UTC) | Date d'inscription dans la base |
+
+Index : `idx_catalog_changes_field(entity, key, field)`,
+`idx_catalog_changes_origin(origin)` (migration 96). Déclencheurs :
+`catalog_changes_no_replace` (refuse une insertion sur un `change_id` ou un
+`id` existant, donc aussi `INSERT OR REPLACE`), `catalog_changes_no_update`,
+`catalog_changes_no_delete`.
+
+**`catalog_change_state`** : l'état d'un changement, une ligne par
+`change_id`.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `change_id` | TEXT PK (FK → `catalog_changes.change_id`) | Changement |
+| `state` | TEXT (défaut `pending`) | `pending`, `applied`, `superseded`, `invalid`, `baseline` (porté par la première carte envoyée), `carried` (porté par un `_create` ultérieur) ; contrainte |
+| `remote_version` | INTEGER (nullable) | Version donnée par pili-api |
+| `message` | TEXT (nullable) | Motif d'un refus |
+| `attempts` / `last_attempt_at` | INTEGER / TEXT | Tentatives d'envoi |
+| `settled_at` | TEXT (nullable) | Date de l'état final |
+| `retry_at` | TEXT (nullable, migration 99) | Prochain envoi d'un changement en attente d'une liaison manuelle dans le tableau de bord |
+
+Index : `idx_catalog_change_state_state(state)`. Déclencheurs :
+`catalog_change_state_starts_pending` (une ligne naît `pending`, une seule
+fois), `catalog_change_state_final` (un état final ne change plus),
+`catalog_change_state_no_delete`.
+
+**`catalog_field_clock`** : par champ, la dernière modification qui l'a
+fixé (`entity`, `key`, `field` en clé primaire ; `changed_at`,
+`change_id`, `origin`). Sert à la règle « la dernière modification
+l'emporte ». Cache du journal, réécrit sur place.
+
+**`catalog_known_keys`** : les clés que pili-api connaît (`entity`, `key`
+en clé primaire ; `known_at`). Le premier changement d'une clé inconnue
+part comme `_create` de l'élément entier.
+
+**`catalog_sync_cursor`** (une seule ligne, `id` = 1) : état de la
+synchronisation.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Toujours 1 (contrainte) |
+| `changes_version` | INTEGER (nullable) | Curseur du flux du tableau de bord ; NULL avant la première synchronisation |
+| `baseline` | TEXT (défaut `none`) | Première synchronisation : `none`, `done`, `pending_pull` (carte de pili-api à fusionner d'abord) ; contrainte |
+| `baseline_at` | TEXT (nullable) | Date de la première synchronisation |
+| `failures` / `next_attempt_at` | INTEGER / TEXT | Échecs consécutifs de l'envoi et prochaine tentative |
+| `last_error` / `last_error_code` | TEXT (nullable ; code : migration 97) | Dernière erreur de l'envoi et sa nature (`unreachable`, `refused`, `held`, `failed`) |
+| `last_push_at` | TEXT (nullable) | Dernier envoi réussi |
+| `sent_catalog` / `sent_mark` / `sent_at` | TEXT / INTEGER / TEXT (nullable) | Première carte envoyée, en attente de réponse |
+| `last_pull_at` / `pull_error` / `pull_error_code` | TEXT (nullable ; migrations 96 et 97) | Dernière réception réussie, dernière erreur de réception et sa nature |
+| `sent_export_id` / `sent_sha256` | TEXT (nullable, migration 98) | `export_id` et empreinte SHA-256 de la première carte envoyée |
+| `reset_epoch` | INTEGER (défaut 0, migration 99) | Nombre de remises à zéro du flux (pili-api restauré) |
+
+**`catalog_sent_exports`** (migration 99) : chaque carte envoyée
+(`PUT /catalog`) tant que la première synchronisation n'est pas faite,
+pour reconnaître une réponse perdue ; vidée une fois la première
+synchronisation faite.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Identifiant |
+| `export_id` | TEXT UNIQUE (nullable) | Identifiant de l'envoi (UUID) |
+| `sha256` | TEXT (nullable) | Empreinte des octets de la carte envoyée |
+| `catalog` | TEXT NOT NULL | Carte envoyée |
+| `mark` | INTEGER NOT NULL | Dernier changement du journal lu pour la composer |
+| `sent_at` | TEXT NOT NULL | Date de l'envoi |
+
+Une modification reçue du tableau de bord est écrite dans `categories`,
+`menu_items`, `modifier_groups`, `modifiers` et `translations` par les
+requêtes de l'éditeur, avec sa ligne dans `menu_change_log` (§2.8,
+`changed_by` = `pili-api:<auteur>`) ou `allergen_change_log` (§2.9.3). Aucune
+de ces tables n'est référencée par `order_lines`, `order_entries` ou
+`fiscal_events`, qui gardent leur propre instantané.
 
 ### 5.8 `hubrise_inventory_sync` (migration `041`)
 
@@ -1118,8 +1217,8 @@ Index `idx_bowl_option_lines_bowl(bowl_line_id)`.
 ## 6. Migrations
 
 Système de migrations versionné dans
-`crates/pos-db/src/migrate.rs`. À la version actuelle, **trente-sept
-migrations** existent (1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, 80 et 81, puis 90 à 94 ; 12 à 19 sont réservées aux
+`crates/pos-db/src/migrate.rs`. À la version actuelle, **quarante-deux
+migrations** existent (1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, 80 et 81, puis 90 à 99 ; 12 à 19 sont réservées aux
 correctifs du moteur certifié), appliquées dans l'ordre et consignées dans la
 table `_migrations_applied` (`version`, `name`, `applied_at`) :
 
@@ -1162,6 +1261,11 @@ table `_migrations_applied` (`version`, `name`, `applied_at`) :
 | 92 | `favourites-cache` | `favourites_top_sold`, `favourites_cache_meta` (§2.12). Cache local. |
 | 93 | `till-discount-pin-reuse` | Colonne `till_discounts.pin_reused` (§5.3 bis). |
 | 94 | `pili-api` | `pili_api_sync`, `pili_api_failed_orders`, colonne `webshop_orders.fiscal_reference` (§5.1) ; frais des canaux remis à `include`, canal `other` ; met de côté ce qui attendait l'ancienne liaison HubRise dans `hubrise_outbox`, libère le menu (`catalog_sync_state`) et vide `hubrise_connection` (§5.2, §5.5, §5.6). |
+| 95 | `catalog-changes` | `catalog_changes`, `catalog_change_state` et leurs déclencheurs, `catalog_field_clock`, `catalog_known_keys`, `catalog_sync_cursor` (§5.7). Données locales. |
+| 96 | `catalog-pull` | Colonnes `last_pull_at`, `pull_error` de `catalog_sync_cursor`, index `idx_catalog_changes_origin` (§5.7). |
+| 97 | `catalog-error-codes` | Colonnes `last_error_code`, `pull_error_code` de `catalog_sync_cursor` (§5.7). |
+| 98 | `catalog-export-id` | Colonnes `sent_export_id`, `sent_sha256` de `catalog_sync_cursor` (§5.7). |
+| 99 | `catalog-sent-exports` | `catalog_sent_exports` (reprend la carte déjà envoyée d'une base antérieure), colonnes `catalog_sync_cursor.reset_epoch` et `catalog_change_state.retry_at` (§5.7). |
 
 Chaque migration s'exécute dans sa propre transaction `BEGIN
 IMMEDIATE` ; un échec entraîne un `ROLLBACK` complet de cette

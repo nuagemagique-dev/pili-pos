@@ -245,9 +245,15 @@ place et à emporter, noms en français, néerlandais, anglais et chinois),
 les groupes d'options et les options directement à la caisse, dans
 "Config", panneau "Carte". Rien n'est supprimé (un élément est masqué),
 chaque modification est journalisée en ajout seul (`menu_change_log`) ;
-la carte est celle de la caisse, jamais verrouillée ni écrasée de
-l'extérieur, et un Gérant l'envoie à pili-api par « Exporter le
-catalogue ». Aucun effet fiscal : une commande ouverte et un événement signé
+la carte n'est jamais verrouillée et reste modifiable hors ligne. Avec
+la section `pili_api`, elle se synchronise dans les deux sens avec le
+tableau de bord pili-api, commandes en ligne activées ou non : chaque
+champ modifié part, les modifications du tableau de bord (prix et TVA
+compris) sont appliquées avec les contrôles de l'éditeur (TVA parmi A,
+B, C, D, X) et journalisées (`pili-api:<auteur>`), la dernière
+modification d'un champ l'emporte ; le produit « Bon cadeau » n'est
+jamais synchronisé ; panneau « Synchronisation du menu » (Gérant).
+Aucun effet fiscal : une commande ouverte et un événement signé
 gardent le nom, le prix, la TVA et le département d'origine (arrêté
 ministériel, art. 44). Voir *EDITEUR_CARTE_FR.md*.
 
@@ -331,8 +337,12 @@ la section `pili_api` de `pos.json`). Détail : `COMMANDES_EN_LIGNE_FR.md`.
   ou sur une ligne, confirmée par le PIN d'un Gérant, signée en
   `priceChanges` (`TILL-DISCOUNT`, `TILL-FREE`, et `TILL-FREE-LINE` pour une ligne offerte, portée LINE) ; le motif reste dans la
   table locale `till_discounts`.
-- Menu de la caisse, édité à la caisse, jamais verrouillé ni écrasé ;
-  envoyé à pili-api à la main par un Gérant (« Exporter le catalogue »).
+- Menu édité à la caisse (même hors ligne) et dans le tableau de bord
+  pili-api, synchronisé dans les deux sens toutes les 30 secondes,
+  intégration activée ou non ; la dernière modification d'un champ
+  l'emporte ; une modification reçue est appliquée et journalisée comme
+  celle d'un Gérant dans l'éditeur, sans effet sur une commande, un
+  événement signé ou un ticket (§2.6, `COMMANDES_EN_LIGNE_FR.md` §8).
 
 ## 3 bis. Fonctionnalités exclues (hors scope cert)
 
@@ -404,7 +414,7 @@ la certification SCE 2.0.
 
 ## 7. Interface Android
 
-L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affiche et transmet, le moteur décide (`DOCUMENT_PROCESSUS_TECHNIQUE_FR.md` §1). Sur les 148 commandes de la build de certification, **10 ne sont appelées par aucun écran**, avec leurs raisons (§7.2) ; aucune n'est en attente. Les commandes de facture, de produit épuisé, d'édition de la carte et de rapport de ventes sont appelées par des écrans.
+L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affiche et transmet, le moteur décide (`DOCUMENT_PROCESSUS_TECHNIQUE_FR.md` §1). Sur les 148 commandes de la build de certification, **10 ne sont appelées par aucun écran**, avec leurs raisons (§7.2) ; deux sont en attente de leur écran : `catalog_sync_status` et `sync_catalog_now`, le panneau « Synchronisation du menu » (À effectuer, `docs/android/phases/CATALOG_SYNC_KOTLIN.md`), la synchronisation elle-même tournant déjà en tâche de fond. Les commandes de facture, de produit épuisé, d'édition de la carte et de rapport de ventes sont appelées par des écrans.
 
 ### 7.1 Écrans offerts
 

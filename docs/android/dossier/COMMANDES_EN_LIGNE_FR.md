@@ -3,7 +3,7 @@
 
 **Plateforme :** Android 13 (API 33), terminal Sunmi D3 Pro (variante avec services Google)
 **Date :** À effectuer (EV-18 : date de dépôt)
-**Code :** `crates/pos-engine/src/commands/webshop.rs`, `crates/pos-engine/src/commands/integrations.rs`, `crates/pos-hubrise/src/webshop.rs`, `crates/pos-pili-api/`
+**Code :** `crates/pos-engine/src/commands/webshop.rs`, `crates/pos-engine/src/commands/integrations.rs`, `crates/pos-engine/src/commands/menu_sync.rs`, `crates/pos-engine/src/commands/menu_remote.rs`, `crates/pos-hubrise/src/webshop.rs`, `crates/pos-pili-api/`
 **Références SPF :** FAQ producteurs Q203, Q204 a/b, Q206, Q209, Q211, Q212, Q213, Q301
 
 ---
@@ -15,9 +15,9 @@ que Deliveroo ou Uber Eats, webshop propre de l'établissement) arrivent
 dans pili-pos-android par pili-api, le serveur de l'éditeur. La caisse
 ne parle jamais aux plateformes ni à HubRise (service tiers de
 concentration de commandes) : pili-api le fait. La caisse tire les
-commandes de pili-api, renvoie leurs statuts et, sur demande d'un
-Gérant, lui envoie sa carte. Le contrat est
-`docs/internal/design/EXTERNAL_ORDERS_API.md`. Le code est celui du
+commandes de pili-api, renvoie leurs statuts et synchronise sa carte
+avec le tableau de bord pili-api dans les deux sens (§8). Le contrat est
+`docs/internal/design/EXTERNAL_ORDERS_API.md` (v1.1, section 5 pour la carte). Le code est celui du
 moteur fiscal ; l'application Android ajoute le panneau de réglage
 (§11) et l'écran des commandes (§12). Chaque commande en ligne se termine par un événement N
 signé par le FDM (FAQ Q203 a), créé sur ce terminal, au nom de
@@ -41,7 +41,8 @@ build.
 
 Intégration coupée :
 
-- aucun appel vers pili-api (ni réception, ni envoi de statut, ni envoi de la carte) ;
+- aucune réception de commande, aucun envoi de statut ni de produit épuisé ;
+- la synchronisation de la carte (§8) continue : elle ne dépend que de la section `pili_api` ;
 - aucune nouvelle commande en ligne acceptée, refusée ou relue ;
 - les ventes de la caisse ne sont jamais transmises, intégration activée ou non ;
 - l'écran des commandes en ligne et les réglages des commandes en ligne sont masqués
@@ -99,8 +100,10 @@ Intégration activée, le POS traite des données de clients (voir
   nom, le téléphone et l'adresse ; le ticket cuisine
   (`pos_print::kitchen_ticket`) imprime les lignes et les notes ;
 - les ventes de la caisse ne sont jamais envoyées : seuls partent vers
-  pili-api les statuts des commandes en ligne, les produits épuisés et,
-  sur demande d'un Gérant, la carte (sans données de client) ;
+  pili-api les statuts des commandes en ligne, les produits épuisés et
+  les modifications de la carte (sans données de client ; chacune porte
+  le nom de son auteur, le Gérant qui l'a faite, voir
+  `PROFIL_ENTREPRISE_FR.md` §6) ;
 - le jeton de l'installation est dans un fichier à part (section
   `pili_api` de `pos.json`), jamais dans `pos.db` : ni les sauvegardes ni
   l'export du Gérant pour le SPF ne le contiennent. Les anciennes données
@@ -197,16 +200,38 @@ le dernier curseur lu (`pili_api_sync.order_seq`).
   le statut à envoyer attend dans une file locale (`hubrise_outbox`) et
   part au retour de pili-api.
 
-## 8. Menu de la caisse
+## 8. Menu de la caisse et synchronisation de la carte
 
-La carte est celle de la caisse : elle se modifie sur la caisse, même
-hors ligne (*EDITEUR_CARTE_FR.md*), et rien venant de l'extérieur ne
-l'écrase. Un Gérant l'envoie à pili-api par le bouton « Exporter le
-catalogue » (`export_catalog`, `PUT /catalog`), jamais automatiquement ;
-chaque article garde son identifiant externe, et un article créé sur la
-caisse reçoit une clé stable (`pos-i<id>`) à son premier envoi. Le
-résultat (version, points refusés par le serveur) est affiché dans le
-panneau. Une commande en ligne se rapproche de cette carte (§3).
+La carte se modifie sur la caisse, même hors ligne (*EDITEUR_CARTE_FR.md*),
+et, quand la section `pili_api` est configurée, dans le tableau de bord
+pili-api. Les deux côtés se synchronisent, intégration activée ou non
+(`crates/pos-pili-api/src/catalog_sync.rs`, `catalog_pull.rs`) :
+
+| Étape | Comportement |
+|---|---|
+| Journal local | Chaque enregistrement de l'éditeur et chaque changement d'allergènes inscrit un changement par champ modifié dans `catalog_changes` (ajout seul), dans la transaction de la modification. Un élément neuf est un seul changement `_create`. |
+| Première synchronisation | La caisse lit `GET /catalog`. pili-api n'a pas de carte : la caisse envoie la sienne (`PUT /catalog`, avec un `export_id`), et chaque article garde son identifiant externe ou reçoit une clé stable (`pos-i<id>`). pili-api en a une : la caisse la fusionne d'abord, champ par champ, avant d'envoyer quoi que ce soit. Une réponse perdue est reconnue par son `export_id` ou l'empreinte SHA-256 de la carte envoyée (migrations 98 et 99). |
+| Envoi | Toutes les 30 secondes, et dès un enregistrement : les changements en attente, du plus ancien au plus récent (`POST /catalog/changes`). Hors ligne ou serveur en panne, ils attendent (nouvelle tentative de 30 s, doublée jusqu'à 30 min). |
+| Réception | Au même passage : `GET /catalog/changes`. Chaque changement du tableau de bord est jugé, inscrit dans `catalog_changes` (`origin = 'dashboard'`) puis, s'il gagne, appliqué. |
+| Règle de conflit | Par champ, la dernière modification l'emporte (`catalog_field_clock`) ; à égalité, le tableau de bord. La perdante est inscrite `superseded` et n'est pas appliquée. |
+| Écriture locale | Par le chemin de l'éditeur : mêmes contrôles (nom dans la langue fiscale, prix de 0 à 999 999 centimes, code de TVA parmi A, B, C, D, X, code de produit unique, groupe et option jamais déplacés), mêmes requêtes, une ligne de `menu_change_log` par écriture avec l'auteur `pili-api:<auteur>`. Un changement refusé est inscrit `invalid` avec son motif, sans bloquer les suivants ; un élément dont le parent manque attend. |
+| Lignes système | Le produit « Bon cadeau » et sa catégorie (`pili:`) ne sont jamais envoyés ; tout changement reçu à leur sujet est refusé. L'état « épuisé » reste sur `PUT /inventory` (intégration activée seulement). |
+
+Garantie fiscale : un changement reçu du tableau de bord est, pour la
+caisse, identique à la même modification faite par un Gérant dans
+l'éditeur. Il est journalisé en ajout seul et ne touche aucune ligne de
+commande, aucun événement signé, aucun ticket : une ligne de commande
+garde l'instantané de son nom, de son prix, de son étiquette de TVA et de
+son département (AM du 29 avril 2024, art. 44 ; *EDITEUR_CARTE_FR.md* §4).
+Le prix et le code de TVA d'un produit peuvent donc changer depuis le
+tableau de bord ; seules les lignes ajoutées ensuite les utilisent.
+
+Le bouton « Exporter le catalogue » (`export_catalog`) reste : avant la
+première synchronisation il envoie toute la carte, ensuite il lance le
+même passage. Le panneau « Synchronisation du menu » (Gérant) montre
+l'état et lance un passage (`sync_catalog_now`,
+`MANUEL_UTILISATEUR_FR.md` §12.7 bis). Une commande en ligne se rapproche
+de la carte de la caisse (§3).
 
 Les taux de TVA : 21 % donne A, 12 % donne B, 6 % donne C, 0 % donne
 D. Le taux sur place fixe la TVA d'une consommation sur place, le taux
@@ -214,8 +239,8 @@ D. Le taux sur place fixe la TVA d'une consommation sur place, le taux
 
 ## 9. Schéma
 
-Migrations 20 à 25 et 94 (`crates/pos-db/src/schema_hubrise.rs`,
-`crates/pos-db/src/schema_catalog.rs`), détaillées dans
+Migrations 20 à 25, 94 et 95 à 99 (`crates/pos-db/src/schema_hubrise.rs`,
+`crates/pos-db/src/schema_catalog.rs`, `crates/pos-db/src/schema_menu_sync.rs`), détaillées dans
 `SCHEMA_BD_FR.md` §5 :
 
 | Version | Contenu |
@@ -227,6 +252,11 @@ Migrations 20 à 25 et 94 (`crates/pos-db/src/schema_hubrise.rs`,
 | 24 | Frais des plateformes exclus par défaut (remis à inclus par la migration 94) |
 | 25 | `integration_switches`, `integration_switch_log` (ajout seul) |
 | 94 | Liaison pili-api : `pili_api_sync` (curseur, état de la liaison, dernier export de la carte), `pili_api_failed_orders` (commandes illisibles mises de côté) ; vide l'ancienne connexion HubRise, met de côté ce qui lui était destiné et libère le menu |
+| 95 | Synchronisation de la carte : `catalog_changes` (journal, ajout seul), `catalog_change_state`, `catalog_field_clock`, `catalog_known_keys`, `catalog_sync_cursor` |
+| 96 | Réception des changements du tableau de bord : état de la réception dans `catalog_sync_cursor` |
+| 97 | Nature de la dernière erreur de synchronisation |
+| 98 | `export_id` et empreinte SHA-256 de la carte envoyée à la première synchronisation |
+| 99 | `catalog_sent_exports` (cartes envoyées avant la fin de la première synchronisation), compteur des remises à zéro du flux, reprise d'un changement en attente d'une liaison manuelle |
 
 ## 10. Preuves
 
@@ -241,6 +271,9 @@ simulé dans le processus (`cargo test -p pos-engine --no-default-features --fea
 | `crates/pos-engine/tests/hubrise_discounts.rs` | Remises en `priceChanges` sur le N, le P et le remboursement |
 | `crates/pos-engine/tests/hubrise_switch.rs` | Intégration coupée : aucun appel, aucune acceptation ; une commande signée reste soldable ; changements par un Gérant seulement, journalisés ; coupure refusée tant qu'une commande n'est pas soldée |
 | `crates/pos-engine/tests/pili_api_catalog_export.rs` | Export manuel de la carte : réservé au Gérant, clés stables, points refusés affichés |
+| `crates/pos-engine/tests/pili_api_catalog_sync.rs` | Journal et envoi des modifications de la caisse : première synchronisation, hors ligne, ordre, nouvel envoi après une panne, intégration coupée, « Bon cadeau » jamais envoyé, commande ouverte et événement signé inchangés |
+| `crates/pos-engine/tests/pili_api_catalog_pull.rs` | Application des modifications du tableau de bord : contrôles de l'éditeur, lettre de TVA refusée, dernière modification gagnante, journal `pili-api:<auteur>`, lignes système refusées, commande ouverte et événement signé inchangés |
+| `crates/pos-engine/tests/pili_api_menu_sync.rs` | Panneau et bouton : réservés au Gérant, codes d'erreur, hors ligne, intégration coupée |
 | `crates/pos-engine/tests/pili_api_adoption.rs` | Commande à payer dont le P a été signé sous son identifiant HubRise, reprise par pili-api sous un autre identifiant : le N de la remise porte le même `costCenter` que le P ; le statut part sous l'identifiant pili-api |
 | `crates/pos-engine/tests/pili_api_transport.rs` | Réception et statuts par pili-api : jeton refusé, serveur injoignable, refus définitifs mis de côté |
 
@@ -257,7 +290,9 @@ terminal : la liaison est réglée par l'installateur (§2). Le panneau montre
 l'état de la liaison (non configurée, OK, problème), la dernière réception,
 les problèmes (jeton refusé, réception en échec, envois mis de côté,
 commandes illisibles) et le bouton « Actualiser les commandes ». Un Gérant y
-voit en plus l'export de la carte (§8) et les canaux (§5).
+voit en plus l'export de la carte (§8) et les canaux (§5). Sur la caisse portable, l'export
+lance la synchronisation de la carte (§8) ; le panneau « Synchronisation du menu » est
+À effectuer (`docs/android/phases/CATALOG_SYNC_KOTLIN.md`).
 
 ## 12. Écran des commandes en ligne sur Android
 

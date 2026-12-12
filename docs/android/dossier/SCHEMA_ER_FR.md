@@ -6,7 +6,7 @@
 **Plateforme :** Android 13 (API 33), terminal Sunmi D3 Pro (variante avec services Google)
 **Date :** À effectuer (EV-18 : date de dépôt)
 **Référence :** §II.C "Relations entre les tables" du manuel de certification.
-**Source de vérité :** `crates/pos-db/src/schema.rs`, `schema_hubrise.rs`, `schema_catalog.rs`, `schema_eft.rs`, `schema_till.rs`, `schema_invoicing.rs`, `schema_owner.rs`, `schema_badges.rs`, `schema_weight.rs`, `schema_takeaway.rs`, `schema_zones.rs` et `schema_favourites.rs`, assemblés par `crates/pos-db/src/migrate.rs` (le SQL définit le schéma exact ; ce document reflète la révision actuelle : migrations 1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, 80 et 81, 90 à 94, soit trente-sept migrations).
+**Source de vérité :** `crates/pos-db/src/schema.rs`, `schema_hubrise.rs`, `schema_catalog.rs`, `schema_eft.rs`, `schema_till.rs`, `schema_invoicing.rs`, `schema_owner.rs`, `schema_badges.rs`, `schema_weight.rs`, `schema_takeaway.rs`, `schema_zones.rs`, `schema_favourites.rs` et `schema_menu_sync.rs`, assemblés par `crates/pos-db/src/migrate.rs` (le SQL définit le schéma exact ; ce document reflète la révision actuelle : migrations 1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, 80 et 81, 90 à 99, soit quarante-deux migrations).
 
 Ce document décrit visuellement les relations entre les tables de la
 base SQLite `pos.db`. Pour l'inventaire détaillé champ-par-champ,
@@ -23,7 +23,7 @@ retiré. Le lien est applicatif.
 
 ## 1. Vue d'ensemble par domaines
 
-La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis) :
+La base est organisée en 20 domaines logiques, plus la vente au poids (§6 bis) :
 
 ```
 +-----------------+   +---------------+   +----------------+
@@ -110,6 +110,14 @@ La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis)
 |  order_course_releases,       |   |  gift_voucher_prints (ajout    |
 |  kitchen_slip_entries         |   |  seul)                         |
 +-------------------------------+   +--------------------------------+
+
++----------------------------------------------------+
+|  SYNCHRONISATION DE LA CARTE (migrations 95 à 99)  |
+|  catalog_changes (ajout seul), catalog_change_state|
+|  (état final figé), catalog_field_clock,           |
+|  catalog_known_keys, catalog_sync_cursor,          |
+|  catalog_sent_exports                              |
++----------------------------------------------------+
 ```
 
 `_migrations_applied` (suivi des migrations) est hors domaine.
@@ -549,6 +557,55 @@ Les commandes arrivent par pili-api, le serveur Pili. Le préfixe
                                 (ajout seul, par déclencheurs)
 ```
 
+### 2.7 ter Synchronisation de la carte (migrations 95 à 99)
+
+```
++---------------------------+  1   1  +---------------------------+
+|      catalog_changes      |---------|   catalog_change_state    |
+|---------------------------|         |---------------------------|
+| id INT PK                 |         | change_id TEXT PK, FK     |
+| change_id TEXT UNIQUE     |         | state pending|applied|    |
+| origin pos|dashboard      |         |   superseded|invalid|     |
+| author                    |         |   baseline|carried        |
+| entity category|item|     |         | remote_version, message   |
+|   group|option            |         | attempts, last_attempt_at |
+| key, field, value_json    |         | settled_at, retry_at (99) |
+| changed_at, recorded_at   |         +---------------------------+
++---------------------------+         (naît pending ; état final figé ;
+(ajout seul, par déclencheurs)          jamais supprimée)
+
++---------------------------+  +---------------------------+
+|    catalog_field_clock    |  |    catalog_known_keys     |
+|---------------------------|  |---------------------------|
+| entity, key, field (PK)   |  | entity, key (PK)          |
+| changed_at, change_id     |  | known_at                  |
+| origin                    |  +---------------------------+
++---------------------------+
+
++---------------------------+  +---------------------------+
+|    catalog_sync_cursor    |  |   catalog_sent_exports    |
+|---------------------------|  |---------------------------|
+| id INT PK (= 1)           |  | id INT PK                 |
+| changes_version, baseline |  | export_id UNIQUE, sha256  |
+| baseline_at, failures     |  | catalog, mark, sent_at    |
+| next_attempt_at           |  +---------------------------+
+| last_error(_code)         |  (99 ; vidée après la première
+| last_push_at              |   synchronisation)
+| sent_catalog, sent_mark,  |
+|   sent_at                 |
+| last_pull_at, pull_error, |
+|   pull_error_code (96-97) |
+| sent_export_id,           |
+|   sent_sha256 (98)        |
+| reset_epoch (99)          |
++---------------------------+
+```
+
+Aucune clé étrangère vers la carte, `orders` ou `fiscal_events` : `entity`
+et `key` désignent un élément de la carte par sa clé stable. Une
+modification reçue écrit la carte et `menu_change_log` (§2.7 bis) comme
+l'éditeur.
+
 ### 2.8 Plan de salle (migration 11)
 
 ```
@@ -798,8 +855,10 @@ Les tables ci-dessous sont protégées **au niveau de la base** par des triggers
 | `gift_vouchers` | `gift_vouchers_no_update`, `gift_vouchers_no_delete` | Ni DELETE, ni UPDATE |
 | `gift_voucher_movements` | `gift_voucher_movements_no_update`, `gift_voucher_movements_no_delete` | Ni DELETE, ni UPDATE |
 | `gift_voucher_prints` | `gift_voucher_prints_no_update`, `gift_voucher_prints_no_delete` | Ni DELETE, ni UPDATE |
+| `catalog_changes` | `catalog_changes_no_replace`, `catalog_changes_no_update`, `catalog_changes_no_delete` | Ni DELETE, ni UPDATE, ni INSERT sur une ligne existante (donc pas de `INSERT OR REPLACE`) |
+| `catalog_change_state` | `catalog_change_state_starts_pending`, `catalog_change_state_final`, `catalog_change_state_no_delete` | Une ligne naît `pending`, une fois ; un état final ne change plus ; pas de DELETE |
 
-Soit 60 triggers.
+Soit 66 triggers.
 
 Pour les autres tables (catalogue, commandes en cours, paiements, utilisateurs, `staff_shifts`, tables des commandes en ligne hors journal) les opérations UPDATE/DELETE sont autorisées via la couche commandes. Les `orders` sont marquées `status='closed'` ou `status='voided'` plutôt que supprimées. L'éditeur de carte met à jour ses lignes en place ; l'historique fiscal ne dépend pas de ces lignes (nom et prix sont figés dans `order_lines` / `order_entries`).
 
@@ -835,6 +894,9 @@ Index explicites (hors index implicites des clés primaires et des contraintes U
 | `allergen_change_log` | `idx_allergen_change_log_entity` | `entity_type, entity_id, id` | Historique d'un produit ou d'une option |
 | `order_line_courses` | `idx_order_line_courses_order` | `order_id` | Temps des lignes d'une commande |
 | `gift_voucher_movements` | `idx_gift_voucher_movements_voucher` | `voucher_id, id` | Solde et historique d'un bon |
+| `catalog_changes` | `idx_catalog_changes_field` | `entity, key, field` | Changements d'un champ |
+| `catalog_changes` | `idx_catalog_changes_origin` | `origin` | Changements de la caisse à envoyer |
+| `catalog_change_state` | `idx_catalog_change_state_state` | `state` | Changements en attente |
 
 Index implicites utiles : `fiscal_events` (`id`, `UNIQUE(event_type, sequence_number)`), `users` (`insz`), `translations` (`UNIQUE(entity_type, entity_id, field, lang)`), `webshop_orders` (`order_id`, `hubrise_order_id`).
 
@@ -886,12 +948,21 @@ l'interrupteur, qui reçoit au moins la valeur de départ.
 Aucune de ces données n'entre dans une requête au FDM. Détail :
 `SCHEMA_BD_FR.md` §2.4, §2.10 à §2.12, §5.3 bis, §5 ter.3.
 
+## 6 quater. Synchronisation de la carte (migrations 95 à 99)
+
+Tables locales de la synchronisation avec le tableau de bord pili-api
+(§2.7 ter, `SCHEMA_BD_FR.md` §5.7), écrites seulement avec la section
+`pili_api`, commandes en ligne activées ou non. `catalog_change_state.change_id`
+→ `catalog_changes.change_id` (1 → 1) ; les autres tables n'ont pas de clé
+étrangère. Aucune de ces données n'entre dans une requête au FDM, un
+ticket ou un rapport.
+
 ## 7. Versionnement du schéma
 
 Le schéma est versionné via `pos-db::migrate::run_migrations`. La table `_migrations_applied` enregistre chaque migration appliquée (`version`, `name`, `applied_at`). Aucune modification de schéma post-cert n'est possible sans une nouvelle demande de certification (Article 109 du manuel).
 
-Version actuelle du schéma : migrations `1` à `11`, `20` à `28`, `30` et `31`, `40` à `42`, `60` à `63`, `70`, `80` et `81`, puis `90` à `94`
-(trente-sept migrations ; 12 à 19 sont réservées aux correctifs du moteur
+Version actuelle du schéma : migrations `1` à `11`, `20` à `28`, `30` et `31`, `40` à `42`, `60` à `63`, `70`, `80` et `81`, puis `90` à `99`
+(quarante-deux migrations ; 12 à 19 sont réservées aux correctifs du moteur
 certifié) : `initial-schema`, `catalogue-fiscal-fields`,
 `booking-periods`, `fiscal-archive-append-only`, `ticket-deliveries`,
 `original-prints`, `german-language`, `meal-voucher-payments`,
@@ -902,11 +973,13 @@ certifié) : `initial-schema`, `catalogue-fiscal-fields`,
 `invoicing`, `sold-out`, `menu-editor`, `owner-settings-alerts`,
 `allergens`, `courses`, `gift-vouchers`, `staff-badges`, `sale-by-weight`, `bowl-options`,
 `takeaway-tags`, `table-zones-covers`, `favourites-cache`,
-`till-discount-pin-reuse`, `pili-api` - liste exacte dans
+`till-discount-pin-reuse`, `pili-api`, `catalog-changes`, `catalog-pull`,
+`catalog-error-codes`, `catalog-export-id`, `catalog-sent-exports` - liste exacte dans
 `SCHEMA_BD_FR.md` §6 et `crates/pos-db/src/migrate.rs` (fonction
 `registry` : `MIGRATIONS`, `EFT_MIGRATIONS`, `TILL_MIGRATIONS`,
 `INVOICING_MIGRATIONS`, `OWNER_MIGRATIONS`, `WEIGHT_MIGRATIONS`,
 `TAKEAWAY_MIGRATIONS`, `ZONES_MIGRATIONS`, `FAVOURITES_MIGRATIONS`,
-`PIN_REUSE_MIGRATIONS`, `HUBRISE_MIGRATIONS`, `CATALOG_MIGRATIONS`).
+`PIN_REUSE_MIGRATIONS`, `CATALOG_CHANGES_MIGRATIONS`, `HUBRISE_MIGRATIONS`,
+`CATALOG_MIGRATIONS`).
 Toutes font partie du moteur de l'APK (build `cert`, qui inclut
 `hubrise` et `catalog-sync`).

@@ -1268,13 +1268,69 @@ Commandes en ligne à reprendre.)
   produit(s), <n> catégorie(s)"). Les points que le serveur refuse sont
   listés ("<n> point(s) refusé(s) par le serveur, le reste est
   passé :") ; un envoi manqué affiche "Le dernier envoi du catalogue a
-  échoué.". La carte reste celle de la caisse : rien venant du serveur
-  ne la modifie (§12 bis).
+  échoué.". Le texte d'aide "rien n'est envoyé tout seul" n'est plus
+  exact : la carte se synchronise seule avec le tableau de bord Pili
+  (§12.7 bis) ; le remplacement de cette section par le panneau
+  "Synchronisation du menu" est À effectuer sur la caisse portable.
+  En attendant, "Exporter le catalogue" lance le même passage de
+  synchronisation que "Synchroniser le menu".
 - **Canaux** (Gérant) : un canal par plateforme ou par webshop
   ("Plateforme" ou "Webshop", "Frais inclus" ou "Frais exclus"), avec
   "Ajouter un canal". Une commande d'un canal inconnu reste bloquée
   jusqu'à ce que le canal soit enregistré ("Canal enregistré (<n>
   commande(s) débloquée(s))").
+
+### 12.7 bis Synchronisation du menu
+
+La carte se modifie à la caisse et dans le tableau de bord Pili. Dès
+que l'installateur a posé l'adresse du serveur Pili (section `pili_api`),
+les deux côtés échangent leurs modifications toutes les 30 secondes,
+que les commandes en ligne soient activées ou non. Hors ligne, les
+modifications faites à la caisse attendent et partent au retour de la
+connexion. Pour un même champ (prix, nom, TVA...), la modification la
+plus récente l'emporte.
+
+Panneau "Synchronisation du menu" de "Config" (Gérant ; absent sans
+serveur Pili). Sur la caisse portable, ce panneau est À effectuer
+(`docs/android/phases/CATALOG_SYNC_KOTLIN.md`) ; les libellés ci-dessous
+sont ceux, déjà traduits, qu'il affichera. (Capture A197 à faire : panneau
+« Synchronisation du menu ».)
+
+- **Aide** : "Le menu se modifie ici et dans le tableau de bord Pili.
+  Chaque côté reçoit les changements de l'autre toutes les 30 secondes,
+  même sans commandes en ligne."
+- **État**, un seul à la fois : "Menu à jour" ; "<n> modification(s) en
+  attente d'envoi" ; "Hors ligne : les modifications partiront au retour
+  de la connexion" ; "Synchronisation en pause : elle reprendra
+  d'elle-même" ; "Synchronisation en erreur : voir le détail ci-dessous" ;
+  "Liaison refusée par le serveur Pili" ; "Première synchronisation pas
+  encore faite". Pendant la lecture : "Lecture de l'état de la
+  synchronisation…" ; si elle échoue : "L'état de la synchronisation n'a
+  pas pu être lu." et "Réessayer".
+- **"Dernière synchronisation"** : date et heure, ou "Jamais".
+- **"Synchroniser le menu"** ("Synchronisation…" pendant le passage) :
+  envoie et reçoit tout de suite. Résultat : "Menu synchronisé : <n>
+  envoyée(s), <n> reçue(s)", "Première synchronisation faite", ou "Menu
+  synchronisé, mais <n> modification(s) non prise(s) : voir la liste".
+  Serveur injoignable : "Le serveur Pili ne répond pas : les
+  modifications du menu partiront au retour de la connexion. Détail :
+  <détail>"
+- **Attente et refus** : "<n> modification(s) du tableau de bord
+  attendent un élément parent" ; "<n> modification(s) du tableau de bord
+  refusée(s) par la caisse". La caisse refuse ce que l'éditeur de carte
+  refuserait (par exemple un code de TVA autre que A, B, C, D ou X).
+- **"Modifications non prises"** : les 20 dernières, avec l'élément
+  ("Catégorie", "Produit", "Groupe d'options", "Option"), le champ, la
+  valeur, l'origine ("Caisse" ou "Tableau de bord") et la raison : "Une
+  modification plus récente a gagné" ou "Refusée", avec le motif.
+
+Une modification reçue du tableau de bord est, pour la caisse, la même
+qu'une modification du Gérant dans l'éditeur : elle est inscrite dans
+"Historique" de l'éditeur (auteur "pili-api:<nom>"), ne change ni une
+commande ouverte, ni une vente signée, ni un ticket, et ne s'applique
+qu'aux lignes ajoutées ensuite. Les prix et les codes de TVA peuvent
+ainsi changer depuis le tableau de bord. Le produit "Bon cadeau" n'est
+jamais synchronisé.
 
 ### 12.8 Commandes en ligne
 
@@ -1588,10 +1644,23 @@ la liste (un produit neuf s'enregistre d'abord). Le produit système « Bon cade
 crée et modifie catégories, produits (noms, prix, code de TVA sur place
 et à emporter), groupes d'options et options ; rien ne se supprime, un
 élément se masque. "Historique" liste les modifications. La carte est
-toujours modifiable, même hors ligne : rien venant de l'extérieur ne
-la verrouille ni ne l'écrase ; le Gérant l'envoie au serveur Pili par
-"Exporter le catalogue" (§12.7, `EDITEUR_CARTE_FR.md`). Une modification s'applique aux
+toujours modifiable, même hors ligne, et rien ne la verrouille ; avec
+le serveur Pili, elle se synchronise avec le tableau de bord (§12.7 bis,
+`EDITEUR_CARTE_FR.md` §4 bis). Une modification s'applique aux
 commandes suivantes ; les ventes déjà signées ne changent pas.
+Un groupe d'options reste sur son produit et une option dans son groupe :
+"Un groupe d'options reste sur son produit et une option dans son
+groupe : créez-en un nouveau à la place." Si l'élément a été modifié
+dans le tableau de bord pendant l'édition, l'enregistrement d'un champ
+changé des deux côtés est refusé : "Cet élément a été modifié
+entre-temps (tableau de bord) : la fiche est rechargée, refaites votre
+changement." Une modification reçue pendant l'édition affiche "Le menu a
+été modifié ailleurs. Votre fiche n'est pas rechargée : enregistrez, ou
+rechargez pour voir la nouvelle version." avec le bouton "Recharger la
+fiche" (pour un élément neuf : "Le menu a été modifié ailleurs. Il sera
+relu quand vous fermerez ou enregistrerez cette nouvelle fiche."). Sur
+la caisse portable, ce bandeau et le rechargement de la fiche sont
+À effectuer ; le refus s'affiche déjà.
 (Captures : A183 liste ; A184 fiche d'un produit ; A185 allergènes ; A186 enregistrement ; A187 fiche d'une catégorie.)
 
 **Peppol.** Le panneau Peppol de "Config" n'apparaît que si

@@ -205,6 +205,7 @@ Aucun accès à distance n'est implémenté ni autorisé
 | TVA client B2B | Client professionnel | Art. 6.1.c - Obligation légale facturation | `peppol_deliveries.customer_endpoint_id`, payload UBL |
 | Nom et adresse client B2B | Client professionnel | Idem | Payload UBL stocké dans `peppol_deliveries.ubl_xml` |
 | Nom, téléphone et adresse de livraison du client d'une commande en ligne (reçue de pili-api, activé par installation, coupé par défaut) | Client B2C | Art. 6.1.b - Exécution de la commande passée par le client auprès du webshop ou de la plateforme | `orders.raw_hubrise_json` (nom historique), `pili_api_failed_orders.raw_json` (commande illisible) ; bon client non fiscal imprimé |
+| Nom de l'auteur d'un changement de la carte : le Gérant (caisse) ou la personne qui a modifié la carte dans le tableau de bord pili-api ; seulement avec la section `pili_api` | Employé, utilisateur du tableau de bord | Art. 6.1.f - Intérêt légitime (traçabilité des modifications de la carte, prix et TVA compris) | `catalog_changes.author`, `menu_change_log.changed_by` (`pili-api:<auteur>`) ; envoyé à pili-api avec chaque changement de la caisse |
 | Adresse e-mail (ticket numérique, §III.H) | Client B2C | Art. 6.1.a - Consentement/demande explicite du client à la caisse (le support "E-mail" n'est jamais activé par défaut ; l'opérateur ne le choisit qu'à la demande du client) | `ticket_deliveries.recipient` (en clair, 72 h max) puis `recipient_hint` (masqué, indéfiniment) |
 | Identifiants d'opérateur pseudonymisés de la copie statistique de l'export nocturne (facultatif, §6.5) | Employé | Art. 6.1.f - Intérêt légitime du responsable de traitement (suivi de l'activité de son établissement), avec minimisation : aucun nom ni INSZ | `stats-<identifiant>.sqlite`, colonne `user_ref` (fichier local `exports`, puis récepteur du propriétaire) |
 | Copie complète de `pos.db` de l'export nocturne (facultatif, §6.5) | Employé, client B2C | Mêmes bases légales que les données d'origine ; la copie n'est qu'une sauvegarde | `pos-<identifiant>.db.age`, chiffrée pour le responsable de traitement |
@@ -271,6 +272,7 @@ caisse (Serveurs et Apprentis ; un Gérant garde son PIN). Garanties :
   l'utilisateur est marqué `active = 0` mais NON supprimé (pour ne
   pas casser la FK depuis `fiscal_events`).
 - **Badge** (`staff_badges`, `badge_log`, `badge_scans`) : conservés avec les données de présence de l'employé. Le retrait du badge ou la désactivation de l'employé met fin à l'accès sans effacer la ligne (ajout seul, pour l'audit) ; l'empreinte est inutilisable sans la clé du terminal, qui n'est jamais exportée ni sauvegardée.
+- **Auteur d'un changement de la carte** (`catalog_changes`, `menu_change_log`) : journaux en ajout seul, conservés avec la base, comme le journal de l'éditeur de carte. La carte elle-même (noms, prix, TVA, allergènes) n'est pas une donnée personnelle.
 - **Données client d'une commande en ligne** : conservées avec la
   commande (`orders.raw_hubrise_json`, `pili_api_failed_orders.raw_json`) ;
   aucune purge automatique n'est implémentée à ce jour.
@@ -316,8 +318,9 @@ montants) pour le remettre au destinataire sur le réseau Peppol
 (`FACTURATION_PEPPOL_FR.md`, `DECISION_PEPPOL_AP_FR.md`).
 
 **pili-api** (le serveur Pili, exploité par l'éditeur ; connexion HTTPS
-sortante vers l'adresse `pili_api.url`, seulement quand
-`online_orders_enabled` est activé et la section `pili_api` configurée)
+sortante vers l'adresse `pili_api.url`, seulement quand la section
+`pili_api` est configurée ; les commandes ne circulent que si
+`online_orders_enabled` est activé, la carte dans tous les cas)
 est un sous-traitant de l'établissement et la seule source des données
 client des commandes en ligne pour la caisse (§6.1). Hébergement de
 pili-api : à compléter. Le webshop est celui de pili-api : ses
@@ -326,8 +329,11 @@ sous-traitant ultérieur de pili-api, pour les seules commandes des
 plateformes de livraison. La caisse ne parle ni à HubRise ni aux
 plateformes. La caisse
 lui renvoie les statuts des commandes en ligne, les produits épuisés
-et, à la demande d'un Gérant, sa carte ; ni vente de la caisse ni
-donnée de client (`COMMANDES_EN_LIGNE_FR.md` §3 bis).
+et les changements de sa carte, chacun avec le nom de son auteur (le
+Gérant) ; elle en reçoit les changements faits dans le tableau de bord,
+avec le nom de leur auteur. Ni vente de la caisse ni donnée de client
+(`COMMANDES_EN_LIGNE_FR.md` §3 bis et §8). La carte n'est pas une donnée
+personnelle ; seul le nom d'auteur peut en être une.
 
 **Scaleway** (SAS de droit français, hébergement/traitement dans la
 région `fr-par`, Union européenne) est le sous-traitant de l'envoi du

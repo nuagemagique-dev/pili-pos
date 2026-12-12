@@ -612,6 +612,46 @@ n'est mis en file.
 3. La boucle ne signe rien, n'écrit aucun événement fiscal et n'attend jamais : un message qui n'arrive pas n'a aucun
    effet sur une vente, un ticket ou un Z. Au plus 20 messages par heure.
 
+## 9 quinquies. Tâche de fond - Synchronisation de la carte avec pili-api
+
+Seulement si la section `pili_api` de `pos.json` est configurée, que les
+commandes en ligne soient activées ou non (`COMMANDES_EN_LIGNE_FR.md` §8).
+Aucun événement fiscal, aucune donnée de client.
+
+**Déclencheur.** Le passage de `pos_pili_api::outbox::run_loop` toutes les
+30 secondes, réveillé aussi par un enregistrement de l'éditeur ; ou
+« Synchroniser le menu » (`sync_catalog_now`, Gérant).
+
+**Circulation des données.**
+
+1. Modification à la caisse (éditeur, allergènes) : dans la même
+   transaction que l'écriture de la carte et de `menu_change_log`, une
+   ligne par champ changé dans `catalog_changes` (`origin = 'pos'`,
+   auteur : le nom du Gérant) et son état `pending` dans
+   `catalog_change_state` ; `catalog_field_clock` retient la dernière
+   modification du champ.
+2. Première synchronisation (`catalog_sync_cursor.baseline`) :
+   `GET /catalog` ; sans carte chez pili-api, `PUT /catalog` de toute la
+   carte avec un `export_id` (gardé dans `catalog_sent_exports` avec
+   l'empreinte SHA-256) ; avec une carte, fusion de celle-ci d'abord.
+3. Envoi : `POST /catalog/changes`, 200 changements au plus par requête,
+   du plus ancien au plus récent ; chaque réponse fixe l'état final
+   (`applied`, `superseded`, `invalid`). Hors ligne, rien ne part et les
+   changements attendent.
+4. Réception : `GET /catalog/changes?after=<curseur>`. Chaque changement
+   est inscrit dans `catalog_changes` (`origin = 'dashboard'`) et jugé
+   contre `catalog_field_clock` ; s'il gagne, il est écrit dans la carte
+   par les contrôles et les requêtes de l'éditeur, avec une ligne
+   `menu_change_log` (`changed_by` = `pili-api:<auteur>`) ou
+   `allergen_change_log`. Le curseur (`catalog_sync_cursor.changes_version`)
+   n'avance qu'une fois la page inscrite.
+5. Si un changement a été écrit, l'événement `menu-changed` fait relire la
+   carte à l'écran.
+
+Rien n'est lu ni écrit dans `orders`, `order_lines`, `order_entries`,
+`fiscal_events` ni `pending_signs` : une commande ouverte, un événement
+signé et un ticket ne changent pas (AM du 29 avril 2024, art. 44).
+
 ## 10. Récapitulatif de persistance
 
 | Action | Tables touchées |
@@ -634,7 +674,9 @@ n'est mis en file.
 | Alerte du propriétaire | `owner_alert_log` (append) |
 | Pesée | `scale_weighings` (append), `order_lines` et `order_entries` (insert) ; `scale_check_log` (append) à chaque étape du contrôle |
 | Temps d'une ligne, « Envoyer la suite » | `order_line_courses`, `order_course_releases` (insert), `kitchen_slip_entries` (append après impression) ; aucun `fiscal_events` propre au temps |
-| Saisie des allergènes d'un produit | `menu_item_allergens` ou `modifier_allergens`, `allergen_declarations`, `allergen_change_log` (append) |
+| Saisie des allergènes d'un produit | `menu_item_allergens` ou `modifier_allergens`, `allergen_declarations`, `allergen_change_log` (append) ; `catalog_changes` (append) et `catalog_change_state` (insert `pending`), `catalog_field_clock` |
+| Modification de la carte (éditeur) | `categories`, `menu_items`, `modifier_groups`, `modifiers`, `translations` (insert/update), `menu_change_log` (append) ; `catalog_changes` (append), `catalog_change_state` (insert `pending`), `catalog_field_clock` |
+| Synchronisation de la carte (tâche de fond, §9 quinquies) | `catalog_change_state` (état final), `catalog_sync_cursor`, `catalog_known_keys`, `catalog_sent_exports` ; modification reçue : `catalog_changes` (append), la carte et `menu_change_log` (append) comme une modification de l'éditeur ; jamais `orders`, `order_lines` ni `fiscal_events` |
 | Ouverture tiroir (F-WAR) | `fiscal_events` (append F) |
 | Mouvement caisse | `fiscal_events` (append F) ; aucune ligne `payments` n'est écrite |
 | Ticket signé avec support numérique | `ticket_deliveries` (append, même tx que `fiscal_events`) |

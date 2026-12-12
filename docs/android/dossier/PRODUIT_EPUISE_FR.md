@@ -50,7 +50,7 @@ SELECT at, menu_item_id, action, until, by FROM sold_out_log ORDER BY id;
 
 La transmission n'a lieu que si les commandes en ligne sont activées **et** si le produit
 possède une clé de catalogue (`menu_items.external_id` : clé reçue d'un ancien catalogue, ou
-`pos-i<id>` donnée au premier « Exporter le catalogue »). Sinon rien n'est mis en file et le
+`pos-i<id>` donnée au premier enregistrement dans l'éditeur ou au premier envoi de la carte). Sinon rien n'est mis en file et le
 produit n'est épuisé que sur la caisse. La table `hubrise_inventory_sync` (nom historique)
 contient une ligne par produit à transmettre. Le processus d'envoi des statuts des commandes en
 ligne envoie l'état **courant** au moment de l'envoi, un produit par requête, par
