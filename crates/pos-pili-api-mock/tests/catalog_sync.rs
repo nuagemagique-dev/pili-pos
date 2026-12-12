@@ -179,3 +179,55 @@ async fn too_many_changes_and_a_bad_body_are_refused() {
     let (status, _) = call(Method::GET, &format!("{url}/catalog/changes"), None, None).await;
     assert_eq!(status, 401);
 }
+
+#[tokio::test]
+async fn a_dashboard_change_after_an_invalid_one_gets_a_new_id() {
+    let url = server(TOKEN).await;
+    control(&url, Method::PUT, "/catalog", Some(catalog())).await;
+    let dash = |field: &str, value: Value| json!({ "change": { "entity": "item", "key": "pos-i10", "field": field, "value": value } });
+    let (_, bad) = control(
+        &url,
+        Method::POST,
+        "/catalog/changes",
+        Some(dash("vat_eat_in", json!("Q"))),
+    )
+    .await;
+    assert_eq!(bad["results"][0]["outcome"], "invalid");
+    let (_, good) = control(
+        &url,
+        Method::POST,
+        "/catalog/changes",
+        Some(dash("price_cents", json!(990))),
+    )
+    .await;
+    assert_eq!(good["results"][0]["outcome"], "applied", "{good}");
+    assert_ne!(
+        good["results"][0]["change_id"],
+        bad["results"][0]["change_id"]
+    );
+    // A change of a key pili-api does not know is invalid.
+    let (_, unknown) = api(
+        &url,
+        Method::POST,
+        "/catalog/changes",
+        Some(
+            json!({ "changes": [{ "change_id": "x1", "origin": "pos", "author": "M",
+            "entity": "item", "key": "pos-i99", "field": "price_cents", "value": 1,
+            "changed_at": chrono::Utc::now().to_rfc3339() }] }),
+        ),
+    )
+    .await;
+    assert_eq!(unknown["results"][0]["outcome"], "invalid");
+}
+
+#[tokio::test]
+async fn catalog_version_is_the_content_hash() {
+    let url = server(TOKEN).await;
+    let put = json!({ "exported_at": chrono::Utc::now().to_rfc3339(),
+                      "pos_sw_version": "pili-pos/1.0.0", "catalog": catalog() });
+    let (_, body) = api(&url, Method::PUT, "/catalog", Some(put)).await;
+    let ours: pos_catalog::Catalog = serde_json::from_value(catalog()).unwrap();
+    assert_eq!(body["catalog_version"], json!(pos_catalog::hash(&ours)));
+    let (_, now) = api(&url, Method::GET, "/catalog", None).await;
+    assert_eq!(now["catalog_version"], body["catalog_version"]);
+}

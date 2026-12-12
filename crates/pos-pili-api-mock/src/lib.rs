@@ -720,7 +720,10 @@ impl PiliApiMock {
     /// none. Answers its result.
     pub fn dashboard_change(&self, mut change: Value) -> Value {
         let mut inner = self.inner();
-        let n = inner.catalog.feed.len() + inner.catalog.losing.len() + 1;
+        // Never reused, whatever became of the earlier ones (an invalid one
+        // is in neither the feed nor the losing list).
+        inner.catalog.dashboard_seq += 1;
+        let n = inner.catalog.dashboard_seq;
         let defaults = [
             ("origin", json!("dashboard")),
             ("change_id", json!(format!("d-change-{n}"))),

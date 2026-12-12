@@ -690,3 +690,336 @@ async fn no_edit_changes_an_open_order_or_a_signed_event() {
     assert_eq!(after[0].event_data_json, signed[0].event_data_json);
     assert_eq!(after[0].fdm_response_json, signed[0].fdm_response_json);
 }
+
+fn change_state(app: &TestApp, key: &str, field: &str) -> Vec<String> {
+    journal(app)
+        .into_iter()
+        .filter(|(_, k, f, _, _)| k == key && f == field)
+        .map(|(_, _, _, _, state)| state)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_product_left_out_of_the_baseline_is_sent_as_a_create() {
+    let (app, _dir, mock) = app().await;
+    let (id, key) = seeded_product(&app);
+    // Deactivated before the first sync: the baseline leaves it out.
+    let mut input = product_input(&app, id);
+    input.active = false;
+    do_menu_save_product(&app.state, input).unwrap();
+    let report = sync_catalog(&app).await;
+    assert!(report.baseline_sent);
+    let baseline = mock.inner().catalogs[0].clone();
+    assert!(
+        !baseline["catalog"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["key"] == json!(key)),
+        "active rows only"
+    );
+    // Its change was not carried by the baseline: it went as a _create.
+    assert_eq!(change_state(&app, &key, "active"), vec!["carried"]);
+    assert_eq!(change_state(&app, &key, "_create"), vec!["applied"]);
+    let create = mock
+        .catalog_feed()
+        .into_iter()
+        .find(|c| c["key"] == json!(key))
+        .unwrap();
+    assert_eq!(create["field"], "_create");
+    assert_eq!(create["value"]["active"], false);
+    assert_eq!(create["value"]["available"], true);
+    // pili-api knows it now: a later edit is a plain change, applied.
+    set_price(&app, id, 1999);
+    let report = sync_catalog(&app).await;
+    assert_eq!((report.applied, report.invalid), (1, 0));
+    assert_eq!(mock.catalog_feed().last().unwrap()["field"], "price_cents");
+}
+
+#[tokio::test]
+async fn an_option_of_an_inactive_group_brings_its_group_first() {
+    let (app, _dir, mock) = app().await;
+    let (item, _) = seeded_product(&app);
+    // An inactive group and its option, from before this version: no
+    // journal, and the baseline leaves them out.
+    let option = {
+        let db = app.state.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO modifier_groups (min_select, max_select, menu_item_id, active)
+             VALUES (0, 1, ?1, 0)",
+            [item],
+        )
+        .unwrap();
+        let group = db.last_insert_rowid();
+        db.execute(
+            "INSERT INTO modifiers (group_id, price_cents, sort_order, active) VALUES (?1, 0, 0, 1)",
+            [group],
+        )
+        .unwrap();
+        let option = db.last_insert_rowid();
+        db.execute(
+            "INSERT INTO translations (entity_type, entity_id, field, lang, value)
+             VALUES ('modifier_group', ?1, 'name', 'fr', 'Sauce'),
+                    ('modifier', ?2, 'name', 'fr', 'Soja')",
+            [group, option],
+        )
+        .unwrap();
+        (group, option)
+    };
+    assert!(sync_catalog(&app).await.baseline_sent);
+    let (group, option) = option;
+    do_menu_save_modifier(
+        &app.state,
+        SaveModifierInput {
+            id: Some(option),
+            group_id: group,
+            names: names("Soja"),
+            price_cents: 30,
+            sort_order: 0,
+            active: true,
+        },
+    )
+    .unwrap();
+    let report = sync_catalog(&app).await;
+    assert_eq!((report.applied, report.invalid), (2, 0), "{report:?}");
+    let feed: Vec<(String, String)> = mock
+        .catalog_feed()
+        .iter()
+        .map(|c| {
+            (
+                c["entity"].as_str().unwrap().to_string(),
+                c["field"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        feed,
+        vec![
+            ("group".to_string(), "_create".to_string()),
+            ("option".to_string(), "_create".to_string())
+        ]
+    );
+    assert_eq!(mock.catalog_feed()[1]["value"]["price_cents"], 30);
+    let key = format!("pos-g{group}|pos-o{option}");
+    assert_eq!(change_state(&app, &key, "price_cents"), vec!["carried"]);
+}
+
+#[tokio::test]
+async fn a_lost_baseline_answer_is_recognised_by_its_hash() {
+    let (app, _dir, mock) = app().await;
+    mock.fault("PUT", "/catalog", 503, Some(1));
+    let report = sync_catalog(&app).await;
+    assert!(!report.baseline_sent);
+    // pili-api had stored it before the answer got lost.
+    let body = mock.requests("PUT", "/catalog")[0].body.clone().unwrap();
+    {
+        let mut inner = mock.inner();
+        inner.catalogs.push(body.clone());
+        inner.put_catalog(&body);
+    }
+    catalog_sync_due_now(&app);
+    let report = sync_catalog(&app).await;
+    assert!(
+        report.baseline_sent && !report.baseline_pending_pull,
+        "{report:?}"
+    );
+    assert_eq!(
+        cursor(&app.state.db.lock().unwrap()).unwrap().baseline,
+        Baseline::Done
+    );
+    assert_eq!(mock.requests("PUT", "/catalog").len(), 1, "not sent again");
+    let (id, _) = seeded_product(&app);
+    set_price(&app, id, 1313);
+    assert_eq!(sync_catalog(&app).await.applied, 1);
+}
+
+#[tokio::test]
+async fn a_lost_answer_then_a_dashboard_edit_waits_until_a_manual_export_settles_it() {
+    let (app, _dir, mock) = app().await;
+    mock.fault("PUT", "/catalog", 503, Some(1));
+    sync_catalog(&app).await;
+    let body = mock.requests("PUT", "/catalog")[0].body.clone().unwrap();
+    {
+        let mut inner = mock.inner();
+        inner.catalogs.push(body.clone());
+        inner.put_catalog(&body);
+    }
+    let (_, key) = seeded_product(&app);
+    mock.dashboard_change(
+        json!({ "entity": "item", "key": key, "field": "price_cents",
+                                  "value": 9999 }),
+    );
+    catalog_sync_due_now(&app);
+    let report = sync_catalog(&app).await;
+    assert!(report.baseline_pending_pull, "not our catalog any more");
+    // The manual export, later than the dashboard edit, wins every field:
+    // pili-api now holds exactly this catalog, the baseline is done.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    do_export_catalog(&app.state).await.unwrap();
+    assert_eq!(
+        cursor(&app.state.db.lock().unwrap()).unwrap().baseline,
+        Baseline::Done
+    );
+    let (id, _) = seeded_product(&app);
+    set_price(&app, id, 1414);
+    assert_eq!(sync_catalog(&app).await.applied, 1);
+}
+
+#[tokio::test]
+async fn a_manual_export_alone_makes_the_baseline() {
+    let (app, _dir, mock) = app().await;
+    let (id, _) = seeded_product(&app);
+    set_price(&app, id, 1515);
+    do_export_catalog(&app.state).await.unwrap();
+    assert_eq!(
+        cursor(&app.state.db.lock().unwrap()).unwrap().baseline,
+        Baseline::Done
+    );
+    assert_eq!(journal(&app)[0].4, "baseline");
+    let report = sync_catalog(&app).await;
+    assert!(!report.baseline_sent, "the worker does not send it again");
+    assert_eq!(mock.inner().catalogs.len(), 1);
+}
+
+#[tokio::test]
+async fn a_refused_batch_is_sent_again_one_change_at_a_time() {
+    let (app, _dir, mock) = synced().await;
+    let (id, _) = seeded_product(&app);
+    for price in [501, 502, 503] {
+        set_price(&app, id, price);
+    }
+    mock.fault("POST", "/catalog/changes", 400, Some(1));
+    let report = sync_catalog(&app).await;
+    assert_eq!((report.applied, report.invalid), (3, 0), "{report:?}");
+    let sizes: Vec<usize> = posts(&mock)
+        .iter()
+        .map(|b| b["changes"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(sizes, vec![3, 1, 1, 1]);
+
+    // A change refused when sent alone is that change's own refusal.
+    for price in [601, 602] {
+        set_price(&app, id, price);
+    }
+    mock.fault("POST", "/catalog/changes", 422, Some(2));
+    let report = sync_catalog(&app).await;
+    assert_eq!((report.applied, report.invalid), (1, 1), "{report:?}");
+    let states = change_state(&app, &seeded_product(&app).1, "price_cents");
+    assert_eq!(states[3..], ["invalid".to_string(), "applied".to_string()]);
+}
+
+#[tokio::test]
+async fn a_413_holds_the_queue() {
+    let (app, _dir, mock) = synced().await;
+    let (id, _) = seeded_product(&app);
+    set_price(&app, id, 701);
+    set_price(&app, id, 702);
+    mock.fault("POST", "/catalog/changes", 413, Some(1));
+    let report = sync_catalog(&app).await;
+    assert_eq!((report.retried, report.invalid, report.applied), (2, 0, 0));
+    assert_eq!(pending(&app), 2);
+    assert!(
+        !cursor(&app.state.db.lock().unwrap()).unwrap().due,
+        "backoff"
+    );
+    catalog_sync_due_now(&app);
+    assert_eq!(sync_catalog(&app).await.applied, 2);
+}
+
+#[tokio::test]
+async fn with_online_orders_off_only_the_menu_goes_out() {
+    use std::time::{Duration, Instant};
+
+    let (app, _dir, mock) = synced().await;
+    let (id, _) = seeded_product(&app);
+    // Queued while online orders were on: a sold-out product and a status.
+    pos_engine::commands::sold_out::do_set_sold_out(&app.state, id, false, None).unwrap();
+    pos_hubrise::outbox::enqueue_patch(
+        &app.state.db.lock().unwrap(),
+        1,
+        "ord_1",
+        &json!({ "status": "accepted" }),
+    )
+    .unwrap();
+    app.state.hubrise_switch.set(false);
+    let before = mock.inner().requests.len();
+
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let outbox = tokio::spawn(pos_pili_api::outbox::run_loop(
+        pos_engine::commands::hubrise::outbox_ctx(&app.state),
+        cancel.clone(),
+    ));
+    let poller = tokio::spawn(pos_pili_api::poller::run_loop(
+        pos_engine::commands::hubrise::poller_ctx(&app.state),
+        cancel.clone(),
+    ));
+    app.state.hubrise_poll_now.notify_one();
+    set_price(&app, id, 4343);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while mock.catalog_feed().is_empty() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        mock.catalog_feed()[0]["value"],
+        4343,
+        "the menu change went out"
+    );
+    // Give the loops another chance to send anything else.
+    app.state.hubrise_poll_now.notify_one();
+    app.state.hubrise_outbox_wake.notify_one();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    cancel.cancel();
+    for task in [outbox, poller] {
+        tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .expect("the loop stops with its token")
+            .unwrap();
+    }
+    let sent: Vec<(String, String)> = mock.inner().requests[before..]
+        .iter()
+        .map(|r| (r.method.clone(), r.path.clone()))
+        .collect();
+    assert!(
+        sent.iter().all(|(_, path)| path.starts_with("/catalog")),
+        "only the catalog: {sent:?}"
+    );
+    assert!(
+        sent.iter()
+            .any(|(m, p)| m == "POST" && p == "/catalog/changes")
+    );
+}
+
+#[tokio::test]
+async fn a_change_is_always_later_than_the_last_one_of_its_field() {
+    let (app, _dir, _mock) = synced().await;
+    let (id, key) = seeded_product(&app);
+    // A clock an hour ahead (a dashboard edit applied by step 3, a clock
+    // set back since).
+    let ahead = (chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339();
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "INSERT INTO catalog_field_clock (entity, key, field, changed_at, change_id, origin)
+             VALUES ('item', ?1, 'price_cents', ?2, 'd-1', 'dashboard')
+             ON CONFLICT(entity, key, field) DO UPDATE SET changed_at = excluded.changed_at",
+            rusqlite::params![key, ahead],
+        )
+        .unwrap();
+    set_price(&app, id, 1616);
+    let at: String = app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT changed_at FROM catalog_changes ORDER BY id DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let at = chrono::DateTime::parse_from_rfc3339(&at).unwrap();
+    let ahead = chrono::DateTime::parse_from_rfc3339(&ahead).unwrap();
+    assert!(at > ahead, "{at} after {ahead}");
+}

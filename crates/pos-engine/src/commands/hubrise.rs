@@ -63,6 +63,7 @@ pub fn outbox_ctx(state: &AppState) -> pos_pili_api::outbox::OutboxCtx {
         poll_now: Some(Arc::clone(&state.hubrise_poll_now)),
         enabled: state.hubrise_switch.clone(),
         pos_sw_version: state.identity.as_str().to_string(),
+        catalog_put: Arc::clone(&state.catalog_put),
     }
 }
 
@@ -159,33 +160,38 @@ fn shown_issues(
         .collect()
 }
 
-/// Send the menu to pili-api (`PUT /catalog`), when a manager presses
-/// "Exporter le catalogue": never by itself, the menu stays the POS's
-/// own and nothing comes back into it. Rows made on the POS get their
-/// stable key on their first export. The result (or the failure) is
-/// kept for the status panel.
+/// Send the whole menu to pili-api (`PUT /catalog`) when a manager presses
+/// "Exporter le catalogue". Rows made on the POS get their stable key on
+/// their first export. The result (or the failure) is kept for the status
+/// panel.
+///
+/// Like the change sync (contract v1.1, section 5), it needs only the
+/// `pili_api` section, online orders switched on or not: the menu is
+/// synced for itself, and the switch governs orders, statuses and
+/// sold-out only (sold-out products are `available: false` only while it
+/// is on). It shares the sync's PUT lock, so its answer and the worker's
+/// baseline are recorded in the order they were sent, and it completes the
+/// baseline when pili-api had no catalog, or now holds exactly this one.
 pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome, String> {
     access::operator(state, Access::Admin)?;
-    crate::commands::integrations::require_hubrise(state)?;
     let client = match (client_source(state))() {
         Ok(Some(c)) => c,
         Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
         Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
     };
-    let (catalog, mark) = {
-        let mut db = state.db.lock().map_err(errors::internal)?;
-        pos_pili_api::catalog::export_marked(&mut db).map_err(errors::internal)?
-    };
-    let (categories, products) = (catalog.categories.len(), catalog.items.len());
-    let sent = pos_pili_api::catalog::push(&client, catalog, state.identity.as_str()).await;
+    let _put = state.catalog_put.lock().await;
+    let export = pos_pili_api::catalog_sync::put_whole(
+        &state.db,
+        &client,
+        state.identity.as_str(),
+        pos_pili_api::catalog::SoldOut::of(&state.hubrise_switch),
+    )
+    .await
+    .map_err(errors::internal)?;
     let db = state.db.lock().map_err(errors::internal)?;
-    match sent {
+    match export.answer {
         Ok(accepted) => {
             pos_pili_api::sync_state::record_export(&db, accepted.catalog_version.as_deref(), None)
-                .map_err(errors::internal)?;
-            // v1.1: the cursor of the change feed, and the baseline when this was the first
-            // catalog pili-api got.
-            pos_pili_api::catalog_sync::record_put(&db, &accepted, mark)
                 .map_err(errors::internal)?;
             // The token works again; the order pull's own error stays
             // until its next pass.
@@ -193,8 +199,8 @@ pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome,
             let issue_count = accepted.issues.len();
             Ok(CatalogExportOutcome {
                 catalog_version: accepted.catalog_version,
-                categories,
-                products,
+                categories: export.categories,
+                products: export.products,
                 issues: shown_issues(accepted.issues),
                 issue_count,
             })

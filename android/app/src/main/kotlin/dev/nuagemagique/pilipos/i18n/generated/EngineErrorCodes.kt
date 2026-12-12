@@ -159,6 +159,7 @@ object EngineErrorCodes {
             "product_sold_out",
             "menu_invalid",
             "menu_not_found",
+            "menu_parent_fixed",
             "line_not_found",
             "order_no_lines",
             "order_total_negative",

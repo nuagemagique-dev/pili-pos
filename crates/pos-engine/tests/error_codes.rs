@@ -222,6 +222,7 @@ fn the_menu_editor_codes_are_listed_translated_and_carry_their_values() {
     for (code, placeholder) in [
         (errors::MENU_INVALID, Some("field")),
         (errors::MENU_NOT_FOUND, None),
+        (errors::MENU_PARENT_FIXED, None),
     ] {
         assert!(errors::ALL.contains(&code), "{code} is not in errors::ALL");
         let text = entry(&format!("err_{code}")).unwrap_or_else(|| panic!("no text for {code}"));

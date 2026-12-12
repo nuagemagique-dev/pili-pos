@@ -384,6 +384,42 @@ async fn unknown_parents_and_entries_are_not_found() {
 }
 
 #[tokio::test]
+async fn a_group_or_an_option_never_moves_to_another_parent() {
+    let app = app().await;
+    let cat = do_menu_save_category(&app.state, category(None, "Sushi"))
+        .unwrap()
+        .id;
+    let a = do_menu_save_product(&app.state, product(None, cat, "Maki", 650))
+        .unwrap()
+        .id;
+    let b = do_menu_save_product(&app.state, product(None, cat, "Nigiri", 450))
+        .unwrap()
+        .id;
+    let ga = do_menu_save_modifier_group(&app.state, group(None, a, "Sauce"))
+        .unwrap()
+        .id;
+    let gb = do_menu_save_modifier_group(&app.state, group(None, b, "Sauce"))
+        .unwrap()
+        .id;
+    let opt = do_menu_save_modifier(&app.state, option(None, ga, "Soja", 0))
+        .unwrap()
+        .id;
+    let before = log_count(&app);
+    let fixed = |entity: &str| errors::coded(errors::MENU_PARENT_FIXED, &[("entity", &entity)]);
+    assert_eq!(
+        do_menu_save_modifier_group(&app.state, group(Some(ga), b, "Sauce")).unwrap_err(),
+        fixed("modifier_group")
+    );
+    assert_eq!(
+        do_menu_save_modifier(&app.state, option(Some(opt), gb, "Soja", 0)).unwrap_err(),
+        fixed("modifier")
+    );
+    assert_eq!(log_count(&app), before, "a refused move writes nothing");
+    // An edit in place still works.
+    do_menu_save_modifier(&app.state, option(Some(opt), ga, "Soja sucré", 20)).unwrap();
+}
+
+#[tokio::test]
 async fn every_save_is_logged_with_before_and_after_and_the_log_is_immutable() {
     let app = app().await;
     let cat = do_menu_save_category(&app.state, category(None, "Sushi"))

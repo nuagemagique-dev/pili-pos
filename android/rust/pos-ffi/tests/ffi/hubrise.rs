@@ -432,7 +432,9 @@ async fn the_catalog_export_converts_from_a_real_export() {
         .await
         .unwrap();
     let record: rec::CatalogExportOutcome = out_equal(&outcome);
-    assert_eq!(record.catalog_version.as_deref(), Some("v1"));
+    // The content hash of the catalog (contract v1.1, section 5).
+    assert_eq!(record.catalog_version, outcome.catalog_version);
+    assert_eq!(record.catalog_version.as_ref().map(String::len), Some(64));
     assert!(record.products > 0);
     assert_eq!(record.issue_count, 0);
     assert!(refuses_unknown_key::<rec::CatalogExportOutcome>(json_of(

@@ -3968,6 +3968,7 @@ version = "1.0.0"
 dependencies = [
  "axum",
  "chrono",
+ "chrono-tz",
  "pos-catalog",
  "pos-core",
  "pos-db",
@@ -3981,6 +3982,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

@@ -12,7 +12,9 @@
 //! changed.
 //!
 //! Left out: deactivated rows and the system products (gift voucher).
-//! A product sold out now is exported with `available: false`.
+//! A product sold out now is exported with `available: false` only while
+//! online orders are switched on (sold-out belongs to the orders, section
+//! 4 of the contract); otherwise every product is `available: true`.
 
 use std::collections::BTreeMap;
 
@@ -28,25 +30,82 @@ use crate::types::{CatalogAccepted, CatalogExport};
 /// System rows (gift voucher) never leave the POS.
 use crate::keys::SYSTEM_CATEGORY_ID;
 
-/// Give every row a key ([`crate::keys`]), then read the menu.
-pub fn export(conn: &mut Connection) -> Result<Catalog> {
-    Ok(export_marked(conn)?.0)
+/// Whether a whole catalog carries the sold-out state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoldOut {
+    /// Online orders on: a sold-out product is `available: false`.
+    Sent,
+    /// Online orders off: every product is `available: true`.
+    Left,
 }
 
-/// [`export`], with the id of the last catalog change journalled when the
-/// menu was read (0 when none), in the same transaction: the changes up to
-/// it are in this catalog.
-pub fn export_marked(conn: &mut Connection) -> Result<(Catalog, i64)> {
+impl SoldOut {
+    /// What the online orders switch says.
+    pub fn of(switch: &pos_hubrise::switch::Switch) -> Self {
+        if switch.is_on() {
+            Self::Sent
+        } else {
+            Self::Left
+        }
+    }
+}
+
+/// Give every row a key ([`crate::keys`]), then read the menu.
+pub fn export(conn: &mut Connection, sold_out: SoldOut) -> Result<Catalog> {
+    Ok(export_marked(conn, sold_out)?.catalog)
+}
+
+/// A catalog read for a `PUT /catalog`, with what the sync needs of the read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Marked {
+    pub catalog: Catalog,
+    /// The id of the last catalog change journalled when the menu was read
+    /// (0 when none): the changes up to it are in this catalog.
+    pub mark: i64,
+    /// `exported_at` of the request: the instant of the read. pili-api
+    /// stamps the fields of an export onto an existing catalog with it.
+    pub exported_at: String,
+}
+
+/// [`export`], with the journal mark and `exported_at` taken in the same
+/// read transaction.
+pub fn export_marked(conn: &mut Connection, sold_out: SoldOut) -> Result<Marked> {
     let tx = conn.transaction()?;
     crate::keys::assign_all(&tx)?;
-    let catalog = read(&tx)?;
+    let catalog = read(&tx, sold_out)?;
     let mark: i64 = tx.query_row(
         "SELECT COALESCE(MAX(id), 0) FROM catalog_changes",
         [],
         |r| r.get(0),
     )?;
+    let exported_at = crate::changes::now();
     tx.commit()?;
-    Ok((catalog, mark))
+    Ok(Marked {
+        catalog,
+        mark,
+        exported_at,
+    })
+}
+
+/// Every (entity, key) a catalog holds, nested groups and options
+/// included.
+pub fn keys_of(catalog: &Catalog) -> Vec<(crate::keys::Entity, String)> {
+    use crate::keys::Entity as E;
+    let mut out: Vec<(E, String)> = catalog
+        .categories
+        .iter()
+        .map(|c| (E::Category, c.key.clone()))
+        .collect();
+    for item in &catalog.items {
+        out.push((E::Item, item.key.clone()));
+        for group in &item.groups {
+            out.push((E::Group, group.key.clone()));
+            for option in &group.options {
+                out.push((E::Option, option.key.clone()));
+            }
+        }
+    }
+    out
 }
 
 pub(crate) fn names(conn: &Connection, entity: &str, id: i64) -> Result<Names> {
@@ -81,8 +140,9 @@ type Row = (
     bool,
 );
 
-/// Read the active menu (keys already assigned).
-pub fn read(conn: &Connection) -> Result<Catalog> {
+/// Read the active menu (keys already assigned). A sold-out product is
+/// `available: false` only with [`SoldOut::Sent`].
+pub fn read(conn: &Connection, sold_out: SoldOut) -> Result<Catalog> {
     let mut catalog = Catalog::default();
     let mut stmt = conn.prepare(
         "SELECT id, external_id, hidden FROM categories
@@ -165,7 +225,7 @@ pub fn read(conn: &Connection) -> Result<Catalog> {
             sold_by_weight: weight,
             kitchen,
             on_pos,
-            available,
+            available: available || sold_out == SoldOut::Left,
             groups: groups(conn, id)?,
             allergens: allergens::get(conn, Entity::MenuItem, id)?,
         });
@@ -215,16 +275,12 @@ pub(crate) fn groups(conn: &Connection, item_id: i64) -> Result<Vec<Group>> {
     Ok(out)
 }
 
-/// Send `catalog` (`PUT /catalog`).
-pub async fn push(
-    client: &Client,
-    catalog: Catalog,
-    pos_sw_version: &str,
-) -> Result<CatalogAccepted> {
+/// Send a read catalog (`PUT /catalog`), with the `exported_at` of its read.
+pub async fn push(client: &Client, sent: &Marked, pos_sw_version: &str) -> Result<CatalogAccepted> {
     let body = CatalogExport {
-        exported_at: chrono::Utc::now().to_rfc3339(),
+        exported_at: sent.exported_at.clone(),
         pos_sw_version: pos_sw_version.to_string(),
-        catalog,
+        catalog: sent.catalog.clone(),
     };
     let accepted: Option<CatalogAccepted> = client.put_json("/catalog", &body).await?;
     Ok(accepted.unwrap_or_default())
@@ -259,7 +315,7 @@ mod tests {
     #[test]
     fn a_local_menu_gets_stable_keys_once() {
         let mut c = conn();
-        let first = export(&mut c).unwrap();
+        let first = export(&mut c, SoldOut::Sent).unwrap();
         assert_eq!(first.categories[0].key, "pos-c1");
         assert_eq!(first.items.len(), 1, "the deactivated product is left out");
         let item = &first.items[0];
@@ -274,7 +330,7 @@ mod tests {
         assert_eq!(item.groups[0].options[0].key, "pos-g5|pos-o7");
         assert!(item.available);
         // Again: the same keys.
-        assert_eq!(export(&mut c).unwrap(), first);
+        assert_eq!(export(&mut c, SoldOut::Sent).unwrap(), first);
     }
 
     #[test]
@@ -285,15 +341,28 @@ mod tests {
              INSERT INTO menu_item_sold_out (menu_item_id, set_by) VALUES (10, '00000000097');",
         )
         .unwrap();
-        let cat = export(&mut c).unwrap();
+        let cat = export(&mut c, SoldOut::Sent).unwrap();
         assert_eq!(cat.items[0].key, "sku-maki");
         assert!(!cat.items[0].available);
+        // Online orders off: sold-out stays out of the catalog.
+        assert!(export(&mut c, SoldOut::Left).unwrap().items[0].available);
+    }
+
+    #[test]
+    fn the_mark_and_exported_at_come_from_the_read() {
+        let mut c = conn();
+        let first = export_marked(&mut c, SoldOut::Sent).unwrap();
+        assert_eq!(first.mark, 0);
+        assert!(chrono::DateTime::parse_from_rfc3339(&first.exported_at).is_ok());
+        let keys = keys_of(&first.catalog);
+        assert!(keys.contains(&(crate::keys::Entity::Option, "pos-g5|pos-o7".into())));
+        assert_eq!(keys.len(), 4, "category, product, group, option");
     }
 
     #[test]
     fn the_gift_voucher_never_leaves() {
         let mut c = conn();
-        let cat = export(&mut c).unwrap();
+        let cat = export(&mut c, SoldOut::Sent).unwrap();
         assert!(cat.items.iter().all(|i| !i.key.starts_with("pili:")));
         assert!(cat.categories.iter().all(|k| k.key != "pili:system"));
     }

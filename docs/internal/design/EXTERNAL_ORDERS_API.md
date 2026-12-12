@@ -111,8 +111,9 @@ Leaves the POS (moves to pili-api):
   `charge:pos-i<id>`, `pos-g<id>`, `pos-g<group>|pos-o<id>` at their first
   export, never changed afterwards.
 - Exported: every active category and product, `on_pos: false` products
-  (sold online only) and charges (`kind: "charge"`) included; a sold-out
-  product or an option off sale has `available: false`. pili-api filters
+  (sold online only) and charges (`kind: "charge"`) included; while
+  online orders are switched on, a sold-out product or an option off sale
+  has `available: false` (switched off: everything is `available: true`). pili-api filters
   what it publishes. `code` (the menu code) is kept. The gift voucher
   system product never leaves the POS.
 - A key that disappears from a later export comes back in orders as
@@ -280,11 +281,51 @@ follows them):
 - `version` of a result is the feed version of an `applied` change, null
   for `superseded` and `invalid`. More than 200 changes: 413
   `too_many_changes`; a body without `changes`: 400 `invalid_request`.
-  The POS settles a whole batch as `invalid` on 400, 413 or 422, and
-  holds the queue (same `change_id`s later) on 5xx, 429 or a network
-  error.
-- The POS pushes whenever `pili_api` is configured, online orders
-  switched on or not.
+  Only a change's own answer makes it `invalid`: on a 400 or 422 for a
+  batch the POS sends its changes again one at a time, and a 400 or 422
+  for a request that carried one change alone is that change's refusal.
+  413, 5xx, 429 and a network error hold the queue (same `change_id`s
+  later, with backoff).
+- A key pili-api does not know (never in a catalog it accepted, never
+  created by an applied `_create`) makes a change `invalid`, and so does a
+  `_create` whose parent it does not know. The POS keeps which keys
+  pili-api knows (`catalog_known_keys`: the keys of an acknowledged
+  `PUT /catalog`, the entity of an applied or superseded `_create` with
+  the groups and options nested in it) and sends the first change of an
+  unknown key as a `_create` of the whole entity as it is then, its
+  parent's `_create` first when the parent is unknown too (rows the
+  baseline left out: inactive rows, products of an inactive category,
+  inactive groups and options). The `PUT /catalog` content stays active
+  rows only.
+- An applied `_create` stamps its `changed_at` on every field of the
+  entity it carries. On the POS each change of a field is at least 1 ms
+  after the field's last change (`max(now, last + 1 ms)`), so a clock set
+  back never reorders a field's changes.
+- A group never moves to another product, nor an option to another group
+  (their keys belong to their parent): the menu editor refuses it
+  (`menu_parent_fixed`). A product may change category (`category_key`;
+  an unknown category goes first as a `_create`).
+- Sold-out never travels with the sync: a `_create` always carries
+  `available: true`. The whole catalog (baseline and manual export)
+  carries the sold-out state (`available: false`) only while online
+  orders are switched on; otherwise every product is `available: true`.
+- `catalog_version` is the content hash of the catalog: hex SHA-256 of
+  its neutral JSON as the POS serialises it (`pos_catalog::hash`, the
+  bytes of the `catalog` member of the POS's `PUT`). `exported_at` is the
+  instant the POS read the menu it sends. Before the baseline is done the
+  POS keeps the catalog it is about to send; if the answer is lost and
+  `GET /catalog` then answers a `catalog_version` equal to that hash (or
+  serves a catalog that hashes the same), the baseline is done with it.
+  A `PUT` answered with counts also completes the baseline when its
+  `catalog_version` is the hash of the catalog sent (pili-api now holds
+  exactly it), so a manual export can complete it. To confirm by
+  pili-api: its `catalog_version` is this hash.
+- The worker's baseline and a manual export never run at the same time,
+  so their answers are recorded in the order they were sent.
+- The POS pushes, and a manager may export, whenever `pili_api` is
+  configured, online orders switched on or not. The online orders switch
+  governs only the orders, their statuses and the sold-out
+  (`PUT /inventory`).
 
 On the POS: every applied remote change is written in the append-only
 `menu_change_log` (`changed_by` = `pili-api:<author>`), like a manager's

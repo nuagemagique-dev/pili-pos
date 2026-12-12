@@ -2418,6 +2418,12 @@
       "zh": "该菜单项已不存在。",
       "area": "errors"
     },
+    "err_menu_parent_fixed": {
+      "fr": "Un groupe d'options reste sur son produit et une option dans son groupe : créez-en un nouveau à la place.",
+      "en": "An option group stays on its product and an option in its group: create a new one instead.",
+      "zh": "选项组不能移到其他商品，选项也不能移到其他组：请改为新建。",
+      "area": "errors"
+    },
     "err_modifier_count": {
       "fr": "« {group} » : choisir entre {min} et {max}.",
       "en": "\"{group}\": pick between {min} and {max}.",
@@ -7610,6 +7616,7 @@
     "product_sold_out",
     "menu_invalid",
     "menu_not_found",
+    "menu_parent_fixed",
     "line_not_found",
     "order_no_lines",
     "order_total_negative",

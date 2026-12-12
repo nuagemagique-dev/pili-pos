@@ -73,20 +73,8 @@ pub fn record(
     let Some(after) = prepare(conn, entity, id)? else {
         return Ok(0);
     };
-    let changed_at = now();
     let Some(before) = before else {
-        let change_id = append(
-            conn,
-            entity,
-            &after.key,
-            CREATE,
-            &after.whole,
-            author,
-            &changed_at,
-        )?;
-        for field in after.fields.keys() {
-            clock(conn, entity, &after.key, field, &changed_at, &change_id)?;
-        }
+        create(conn, &after, author)?;
         return Ok(1);
     };
     let mut written = 0;
@@ -98,11 +86,276 @@ pub fn record(
         if old == new {
             continue;
         }
+        let changed_at = stamp(conn, entity, &after.key, [field.as_str()])?;
         let change_id = append(conn, entity, &after.key, field, new, author, &changed_at)?;
         clock(conn, entity, &after.key, field, &changed_at, &change_id)?;
         written += 1;
     }
     Ok(written)
+}
+
+/// Journal a `_create` of `entity` as it is now; its instant is after
+/// every clock of its fields, and each field's clock points at it.
+fn create(conn: &Connection, entity: &Snapshot, author: &str) -> Result<String> {
+    let fields = entity
+        .fields
+        .keys()
+        .map(String::as_str)
+        .chain(std::iter::once(CREATE));
+    let changed_at = stamp(conn, entity.entity, &entity.key, fields)?;
+    let change_id = append(
+        conn,
+        entity.entity,
+        &entity.key,
+        CREATE,
+        &entity.whole,
+        author,
+        &changed_at,
+    )?;
+    for field in entity.fields.keys() {
+        clock(
+            conn,
+            entity.entity,
+            &entity.key,
+            field,
+            &changed_at,
+            &change_id,
+        )?;
+    }
+    Ok(change_id)
+}
+
+/// The instant of a new change of `fields`: now, or 1 ms after the latest
+/// clock of those fields when that is not older (a clock set back, or two
+/// edits within the same millisecond), so a field's changes are strictly
+/// ordered. Read in the caller's transaction.
+fn stamp<'a>(
+    conn: &Connection,
+    entity: Entity,
+    key: &str,
+    fields: impl IntoIterator<Item = &'a str>,
+) -> Result<String> {
+    let mut at = chrono::Utc::now().fixed_offset();
+    let mut stmt = conn.prepare_cached(
+        "SELECT changed_at FROM catalog_field_clock WHERE entity = ?1 AND key = ?2 AND field = ?3",
+    )?;
+    for field in fields {
+        let last: Option<String> = stmt
+            .query_row(params![entity.as_str(), key, field], |r| r.get(0))
+            .optional()?;
+        if let Some(last) = last.and_then(|l| chrono::DateTime::parse_from_rfc3339(&l).ok()) {
+            let next = last + chrono::Duration::milliseconds(1);
+            if next > at {
+                at = next;
+            }
+        }
+    }
+    Ok(at
+        .with_timezone(&chrono_tz::Europe::Brussels)
+        .to_rfc3339_opts(SecondsFormat::Millis, false))
+}
+
+/// Whether pili-api knows `key` ([`mark_known`]).
+pub fn is_known(conn: &Connection, entity: &str, key: &str) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM catalog_known_keys WHERE entity = ?1 AND key = ?2",
+            params![entity, key],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// pili-api knows `key`: it was in an acknowledged `PUT /catalog`, or its
+/// `_create` was applied.
+pub fn mark_known(conn: &Connection, entity: &str, key: &str) -> Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO catalog_known_keys (entity, key) VALUES (?1, ?2)",
+        params![entity, key],
+    )?;
+    Ok(())
+}
+
+/// The keys a `_create` value brings along: the entity's own, and the
+/// groups and options nested in it (an item carries its groups, a group
+/// its options).
+pub fn created_keys(entity: &str, key: &str, value: &Value) -> Vec<(String, String)> {
+    let mut out = vec![(entity.to_string(), key.to_string())];
+    let options = |group: &Value, out: &mut Vec<(String, String)>| {
+        for option in group["options"].as_array().into_iter().flatten() {
+            if let Some(k) = option["key"].as_str() {
+                out.push(("option".into(), k.into()));
+            }
+        }
+    };
+    match entity {
+        "item" => {
+            for group in value["groups"].as_array().into_iter().flatten() {
+                if let Some(k) = group["key"].as_str() {
+                    out.push(("group".into(), k.into()));
+                }
+                options(group, &mut out);
+            }
+        }
+        "group" => options(value, &mut out),
+        _ => {}
+    }
+    out
+}
+
+/// The parent an entity hangs from, as (entity, value field): an item's
+/// category, a group's item, an option's group.
+fn parent_field(entity: &str) -> Option<(&'static str, &'static str)> {
+    match entity {
+        "item" => Some(("category", "category_key")),
+        "group" => Some(("item", "item_key")),
+        "option" => Some(("group", "group_key")),
+        _ => None,
+    }
+}
+
+/// Before a push: every pending change of a key pili-api does not know
+/// (a row left out of the baseline: inactive, in an inactive category, an
+/// inactive group or option, or one whose `_create` was refused) is
+/// replaced by a `_create` of the whole entity as it is now, its parent's
+/// first when pili-api does not know the parent either. A `_create` whose
+/// parent is unknown, and a product moved into an unknown category, get
+/// the same treatment. The replaced changes are settled `carried`; the
+/// new `_create`s are journalled after them, in the parents' order.
+/// Returns how many `_create`s were written.
+pub fn promote_unknown(conn: &Connection) -> Result<usize> {
+    let tx = conn.unchecked_transaction()?;
+    let rows: Vec<(i64, String, String, String, String, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT c.id, c.entity, c.key, c.field, c.value_json, c.author
+             FROM catalog_changes c JOIN catalog_change_state s ON s.change_id = c.change_id
+             WHERE s.state = 'pending' AND c.origin = 'pos' ORDER BY c.id",
+        )?;
+        stmt.query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?
+    };
+    let mut promoter = Promoter {
+        conn: &tx,
+        ready: std::collections::HashSet::new(),
+        written: 0,
+    };
+    for (id, entity, key, field, value, author) in rows {
+        let still_pending: bool = tx.query_row(
+            "SELECT s.state = 'pending' FROM catalog_changes c
+             JOIN catalog_change_state s ON s.change_id = c.change_id WHERE c.id = ?1",
+            params![id],
+            |r| r.get(0),
+        )?;
+        if !still_pending {
+            continue;
+        }
+        let value: Value = serde_json::from_str(&value)?;
+        if field == CREATE {
+            let parent = parent_field(&entity)
+                .and_then(|(p, f)| value[f].as_str().map(|k| (p, k.to_string())));
+            match parent {
+                Some((p, k)) if !promoter.ready(p, &k)? => {
+                    promoter.promote(&entity, &key, &author)?;
+                }
+                _ => {
+                    promoter.ready.insert((entity.clone(), key.clone()));
+                }
+            }
+            continue;
+        }
+        if !promoter.ready(&entity, &key)? {
+            promoter.promote(&entity, &key, &author)?;
+            continue;
+        }
+        if entity == "item"
+            && field == "category_key"
+            && let Some(category) = value.as_str()
+            && !promoter.ready("category", category)?
+        {
+            promoter.promote("category", category, &author)?;
+        }
+    }
+    let written = promoter.written;
+    tx.commit()?;
+    Ok(written)
+}
+
+struct Promoter<'a> {
+    conn: &'a Connection,
+    /// Keys pili-api will know when the changes before go through: a
+    /// pending `_create` journalled earlier.
+    ready: std::collections::HashSet<(String, String)>,
+    written: usize,
+}
+
+impl Promoter<'_> {
+    fn ready(&self, entity: &str, key: &str) -> Result<bool> {
+        Ok(self.ready.contains(&(entity.to_string(), key.to_string()))
+            || is_known(self.conn, entity, key)?)
+    }
+
+    fn promote(&mut self, entity: &str, key: &str, author: &str) -> Result<()> {
+        let Some(sync) = Entity::parse(entity) else {
+            return Ok(());
+        };
+        let id: Option<i64> = self
+            .conn
+            .query_row(
+                &format!("SELECT id FROM {} WHERE external_id = ?1", sync.table()),
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()?;
+        // A key no row holds, or a system row: sent as it is, pili-api
+        // answers for it.
+        let Some(snapshot) = id
+            .map(|id| prepare(self.conn, sync, id))
+            .transpose()?
+            .flatten()
+        else {
+            return Ok(());
+        };
+        if let Some((p, f)) = parent_field(entity)
+            && let Some(parent) = snapshot.whole[f].as_str().map(str::to_string)
+            && !self.ready(p, &parent)?
+        {
+            self.promote(p, &parent, author)?;
+        }
+        let change_id = create(self.conn, &snapshot, author)?;
+        let new_id: i64 = self.conn.query_row(
+            "SELECT id FROM catalog_changes WHERE change_id = ?1",
+            params![change_id],
+            |r| r.get(0),
+        )?;
+        self.conn.execute(
+            "UPDATE catalog_change_state
+             SET state = 'carried', settled_at = datetime('now'), message = ?4
+             WHERE state = 'pending' AND change_id IN
+                (SELECT change_id FROM catalog_changes
+                 WHERE entity = ?1 AND key = ?2 AND id < ?3 AND origin = 'pos')",
+            params![
+                entity,
+                key,
+                new_id,
+                format!("carried by the _create {change_id}")
+            ],
+        )?;
+        for (e, k) in created_keys(entity, key, &snapshot.whole) {
+            self.ready.insert((e, k));
+        }
+        self.written += 1;
+        Ok(())
+    }
 }
 
 fn append(
@@ -240,16 +493,13 @@ type ItemRow = (
     bool,
     i64,
     bool,
-    bool,
 );
 
 fn item_row(conn: &Connection, id: i64) -> Result<ItemRow> {
     Ok(conn.query_row(
         "SELECT m.category_id, m.kind, m.code, m.price_cents, m.vat_code,
                 COALESCE(m.vat_code_takeaway, m.vat_code), m.open_price, m.sold_by_weight,
-                m.kitchen_printer, m.on_pos, m.sort_order, m.active,
-                NOT EXISTS (SELECT 1 FROM menu_item_sold_out s WHERE s.menu_item_id = m.id
-                            AND (s.until IS NULL OR s.until > datetime('now')))
+                m.kitchen_printer, m.on_pos, m.sort_order, m.active
          FROM menu_items m WHERE m.id = ?1",
         params![id],
         |r| {
@@ -266,7 +516,6 @@ fn item_row(conn: &Connection, id: i64) -> Result<ItemRow> {
                 r.get(9)?,
                 r.get(10)?,
                 r.get(11)?,
-                r.get(12)?,
             ))
         },
     )?)
@@ -288,21 +537,8 @@ fn item(conn: &Connection, id: i64) -> Result<Option<Snapshot>> {
         return Ok(None);
     };
     let row = item_row(conn, id)?;
-    let (
-        _,
-        kind,
-        code,
-        price,
-        vat_in,
-        vat_out,
-        open,
-        weight,
-        kitchen,
-        on_pos,
-        sort_order,
-        active,
-        available,
-    ) = row;
+    let (_, kind, code, price, vat_in, vat_out, open, weight, kitchen, on_pos, sort_order, active) =
+        row;
     let names = names(conn, "menu_item", id)?;
     let declared = allergens::get(conn, AllergenEntity::MenuItem, id)?;
     let category_key = category_key.unwrap_or_default();
@@ -341,7 +577,9 @@ fn item(conn: &Connection, id: i64) -> Result<Option<Snapshot>> {
         sold_by_weight: weight,
         kitchen,
         on_pos,
-        available,
+        // Sold-out never travels with the sync (it stays on `PUT
+        // /inventory`, online orders only): a creation is on sale.
+        available: true,
         groups: groups(conn, id)?,
         allergens: declared,
     })?;
@@ -557,5 +795,161 @@ mod tests {
         );
         assert_eq!(record(&c, Entity::Item, 990_001, None, "Marie").unwrap(), 0);
         assert_eq!(journal(&c).len(), 0);
+    }
+
+    fn states(c: &Connection) -> Vec<(String, String, String, String)> {
+        let mut stmt = c
+            .prepare(
+                "SELECT c.entity, c.key, c.field, s.state FROM catalog_changes c
+                 JOIN catalog_change_state s ON s.change_id = c.change_id ORDER BY c.id",
+            )
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_fields_changes_are_strictly_ordered_even_with_a_clock_ahead() {
+        let c = conn();
+        // The field's clock is an hour ahead (a dashboard edit, a clock
+        // set back since): the next change still comes after it.
+        let ahead = (chrono::Utc::now() + chrono::Duration::hours(1))
+            .with_timezone(&chrono_tz::Europe::Brussels)
+            .to_rfc3339_opts(SecondsFormat::Millis, false);
+        c.execute(
+            "INSERT INTO catalog_field_clock (entity, key, field, changed_at, change_id, origin)
+             VALUES ('item', 'pos-i10', 'price_cents', ?1, 'd-1', 'dashboard')",
+            params![ahead],
+        )
+        .unwrap();
+        let mut last = chrono::DateTime::parse_from_rfc3339(&ahead).unwrap();
+        for price in [700, 710, 720] {
+            let before = prepare(&c, Entity::Item, 10).unwrap();
+            c.execute(
+                "UPDATE menu_items SET price_cents = ?1 WHERE id = 10",
+                params![price],
+            )
+            .unwrap();
+            record(&c, Entity::Item, 10, before.as_ref(), "Marie").unwrap();
+            let at: String = c
+                .query_row(
+                    "SELECT changed_at FROM catalog_changes ORDER BY id DESC LIMIT 1",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let at = chrono::DateTime::parse_from_rfc3339(&at).unwrap();
+            assert_eq!(at - last, chrono::Duration::milliseconds(1), "{price}");
+            last = at;
+        }
+    }
+
+    #[test]
+    fn a_creation_is_on_sale_whatever_the_sold_out_state() {
+        let c = conn();
+        c.execute(
+            "INSERT INTO menu_item_sold_out (menu_item_id, set_by) VALUES (10, '00000000097')",
+            [],
+        )
+        .unwrap();
+        let snapshot = prepare(&c, Entity::Item, 10).unwrap().unwrap();
+        assert_eq!(snapshot.whole["available"], true);
+        assert!(!snapshot.fields.contains_key("available"));
+    }
+
+    #[test]
+    fn a_change_of_an_unknown_key_becomes_a_create_of_the_whole_entity() {
+        let c = conn();
+        c.execute_batch(
+            "INSERT INTO modifier_groups (id, min_select, max_select, menu_item_id, active)
+                VALUES (5, 0, 1, 10, 0);
+             INSERT INTO modifiers (id, group_id, price_cents, sort_order, active)
+                VALUES (7, 5, 50, 0, 1);",
+        )
+        .unwrap();
+        // pili-api knows the category and the product, not the inactive
+        // group nor its option.
+        prepare(&c, Entity::Option, 7).unwrap();
+        mark_known(&c, "category", "pos-c1").unwrap();
+        mark_known(&c, "item", "pos-i10").unwrap();
+        let before = prepare(&c, Entity::Option, 7).unwrap();
+        c.execute("UPDATE modifiers SET price_cents = 80 WHERE id = 7", [])
+            .unwrap();
+        record(&c, Entity::Option, 7, before.as_ref(), "Marie").unwrap();
+        let before = prepare(&c, Entity::Item, 10).unwrap();
+        c.execute("UPDATE menu_items SET price_cents = 700 WHERE id = 10", [])
+            .unwrap();
+        record(&c, Entity::Item, 10, before.as_ref(), "Marie").unwrap();
+
+        assert_eq!(promote_unknown(&c).unwrap(), 2);
+        let rows = states(&c);
+        let row = |e: &str, k: &str, f: &str, st: &str| {
+            (e.to_string(), k.to_string(), f.to_string(), st.to_string())
+        };
+        assert_eq!(
+            rows,
+            vec![
+                row("option", "pos-g5|pos-o7", "price_cents", "carried"),
+                row("item", "pos-i10", "price_cents", "pending"),
+                row("group", "pos-g5", "_create", "pending"),
+                row("option", "pos-g5|pos-o7", "_create", "pending"),
+            ],
+            "the group first, then the option"
+        );
+        let option: Value = c
+            .query_row(
+                "SELECT value_json FROM catalog_changes WHERE key = 'pos-g5|pos-o7'
+                 AND field = '_create'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .map(|v| serde_json::from_str(&v).unwrap())
+            .unwrap();
+        assert_eq!(option["price_cents"], 80, "the entity as it is now");
+        assert_eq!(option["group_key"], "pos-g5");
+        // Once: the creations are pending, nothing more to promote.
+        assert_eq!(promote_unknown(&c).unwrap(), 0);
+        // A _create whose parent pili-api does not know: the parent first.
+        assert_eq!(
+            created_keys(
+                "item",
+                "pos-i10",
+                &json!({"groups": [{"key": "g", "options": [{"key": "o"}]}]})
+            ),
+            vec![
+                ("item".to_string(), "pos-i10".to_string()),
+                ("group".to_string(), "g".to_string()),
+                ("option".to_string(), "o".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_product_in_an_unknown_category_brings_the_category_first() {
+        let c = conn();
+        c.execute_batch(
+            "INSERT INTO categories (id, sort_order, active) VALUES (2, 1, 0);
+             INSERT INTO menu_items (id, category_id, price_cents, vat_code, vat_category,
+                    kitchen_printer, sort_order, active)
+                VALUES (11, 2, 900, 'B', 'food', 1, 0, 1);",
+        )
+        .unwrap();
+        mark_known(&c, "category", "pos-c1").unwrap();
+        record(&c, Entity::Item, 11, None, "Marie").unwrap();
+        assert_eq!(promote_unknown(&c).unwrap(), 2);
+        let rows: Vec<(String, String, String)> = states(&c)
+            .into_iter()
+            .map(|(e, _, f, st)| (e, f, st))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("item".into(), "_create".into(), "carried".into()),
+                ("category".into(), "_create".into(), "pending".into()),
+                ("item".into(), "_create".into(), "pending".into()),
+            ]
+        );
     }
 }

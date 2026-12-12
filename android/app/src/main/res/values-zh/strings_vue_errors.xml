@@ -50,6 +50,7 @@
     <string name="err_product_sold_out">该商品已售罄。</string>
     <string name="err_menu_invalid">菜单中的值无效：{field}。</string>
     <string name="err_menu_not_found">该菜单项已不存在。</string>
+    <string name="err_menu_parent_fixed">选项组不能移到其他商品，选项也不能移到其他组：请改为新建。</string>
     <string name="err_line_not_found">该行已不存在。</string>
     <string name="err_table_transfer_same_table">订单已在这张桌子上。</string>
     <string name="err_table_transfer_target_busy">这张桌子已有进行中的订单：请选择空桌。</string>

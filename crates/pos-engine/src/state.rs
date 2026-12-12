@@ -51,6 +51,10 @@ pub struct AppState {
     /// One pili-api order pull at a time (the loop and "pull now").
     #[cfg(feature = "hubrise")]
     pub pili_api_pull: Arc<tokio::sync::Mutex<()>>,
+    /// One whole-catalog `PUT /catalog` at a time (the sync's baseline and
+    /// the manual export), so their answers are recorded in order.
+    #[cfg(feature = "hubrise")]
+    pub catalog_put: Arc<tokio::sync::Mutex<()>>,
     pub shutdown_token: CancellationToken,
     /// Where the engine sends its events (`crate::events`).
     pub events: std::sync::Arc<dyn crate::events::EventSink>,

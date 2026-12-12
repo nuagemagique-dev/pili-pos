@@ -12,13 +12,20 @@
 //!   change is kept (`losing`), for the conflict screen of the back office.
 //! - Idempotent by `change_id`: a change sent again answers its first
 //!   result and is stored once.
+//! - A change of a key pili-api does not know (never in a catalog, never
+//!   created by an applied `_create`) is `invalid`, and so is a `_create`
+//!   whose parent (an item's category, a group's item, an option's group)
+//!   it does not know. An applied `_create` stamps the clock of every field
+//!   of the entity it carries, and its nested groups and options are known.
+//! - `catalog_version` is the content hash of the catalog
+//!   (`pos_catalog::hash` of its neutral shape), as the POS computes it.
 //! - No catalog yet: `GET /catalog` answers 404 `{"error": "no_catalog"}`.
 //!   A `PUT /catalog` then stores it whole (its fields stamped with
 //!   `exported_at`); onto an existing catalog it is turned into per-field
 //!   changes stamped with `exported_at` and answers the `applied` /
 //!   `superseded` counts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, FixedOffset};
 use serde_json::{Value, json};
@@ -57,6 +64,50 @@ pub struct CatalogSync {
     pub clocks: BTreeMap<(String, String, String), Clock>,
     /// The first result of each `change_id`.
     pub results: BTreeMap<String, Value>,
+    /// The (entity, key) pili-api knows.
+    pub known: BTreeSet<(String, String)>,
+    /// The last number given to a dashboard change without a `change_id`.
+    pub dashboard_seq: u64,
+}
+
+/// The content id of a catalog: the hash the POS computes, or a counter
+/// for a body that is not a neutral catalog.
+fn content_version(catalog: &Value, n: usize) -> String {
+    serde_json::from_value::<pos_catalog::Catalog>(catalog.clone())
+        .map_or_else(|_| format!("v{n}"), |c| pos_catalog::hash(&c))
+}
+
+/// The parent of an entity as (entity, field of a `_create` value).
+fn parent_of(entity: &str) -> Option<(&'static str, &'static str)> {
+    match entity {
+        "item" => Some(("category", "category_key")),
+        "group" => Some(("item", "item_key")),
+        "option" => Some(("group", "group_key")),
+        _ => None,
+    }
+}
+
+/// The synced fields of one entity's `_create` value (its nested groups
+/// and options included), as (entity, key, field).
+fn create_fields(entity: &str, whole: &Value) -> BTreeMap<(String, String, String), Value> {
+    let catalog = match entity {
+        "category" => json!({ "categories": [whole] }),
+        "item" => json!({ "items": [whole] }),
+        "group" => json!({ "items": [{ "key": "", "groups": [whole] }] }),
+        _ => json!({ "items": [{ "key": "", "groups": [{ "key": "", "options": [whole] }] }] }),
+    };
+    let mut fields = flatten(&catalog);
+    fields.retain(|(_, key, _), _| !key.is_empty());
+    for extra in ["sort_order", "active"] {
+        if !whole[extra].is_null() {
+            let key = whole["key"].as_str().unwrap_or_default().to_string();
+            fields.insert(
+                (entity.to_string(), key, extra.to_string()),
+                whole[extra].clone(),
+            );
+        }
+    }
+    fields
 }
 
 fn now() -> DateTime<FixedOffset> {
@@ -123,7 +174,7 @@ impl Inner {
         if let Some(done) = self.catalog.results.get(change_id) {
             return done.clone();
         }
-        let result = match check(change) {
+        let result = match check(change).and_then(|()| self.check_known(change)) {
             Err(message) => {
                 json!({ "change_id": change_id, "version": null, "outcome": "invalid",
                         "message": message })
@@ -134,6 +185,29 @@ impl Inner {
             .results
             .insert(change_id.to_string(), result.clone());
         result
+    }
+
+    /// A change names a key pili-api knows; a `_create`, a parent it knows.
+    fn check_known(&self, change: &Value) -> Result<(), String> {
+        let entity = change["entity"].as_str().unwrap_or_default();
+        let key = change["key"].as_str().unwrap_or_default();
+        let knows = |e: &str, k: &str| self.catalog.known.contains(&(e.to_string(), k.to_string()));
+        if change["field"] != "_create" {
+            return if knows(entity, key) {
+                Ok(())
+            } else {
+                Err(format!("unknown {entity} {key}"))
+            };
+        }
+        match parent_of(entity) {
+            Some((parent, field)) => match change["value"][field].as_str() {
+                Some(k) if knows(parent, k) => Ok(()),
+                other => Err(format!(
+                    "unknown parent {parent} {other:?} of {entity} {key}"
+                )),
+            },
+            None => Ok(()),
+        }
     }
 
     fn apply_change(&mut self, change_id: &str, change: &Value) -> Value {
@@ -160,14 +234,32 @@ impl Inner {
         }
         self.catalog.head += 1;
         let version = self.catalog.head;
-        self.catalog.clocks.insert(
-            field_id,
-            Clock {
-                changed_at,
-                origin,
-                change_id: change_id.to_string(),
-            },
-        );
+        let clock = Clock {
+            changed_at,
+            origin,
+            change_id: change_id.to_string(),
+        };
+        if change["field"] == "_create" {
+            // Every field of the entity it carries starts at its instant.
+            let entity = change["entity"].as_str().unwrap_or_default();
+            for (field, _) in create_fields(entity, &change["value"]) {
+                self.catalog
+                    .known
+                    .insert((field.0.clone(), field.1.clone()));
+                let newer = self
+                    .catalog
+                    .clocks
+                    .get(&field)
+                    .is_none_or(|old| old.changed_at < changed_at);
+                if newer {
+                    self.catalog.clocks.insert(field, clock.clone());
+                }
+            }
+            self.catalog
+                .known
+                .insert((field_id.0.clone(), field_id.1.clone()));
+        }
+        self.catalog.clocks.insert(field_id, clock);
         let mut stored = change.clone();
         stored["version"] = json!(version);
         stored["origin_changed_at"] = change["changed_at"].clone();
@@ -217,22 +309,24 @@ impl Inner {
     pub(crate) fn get_catalog(&self) -> Option<Value> {
         let catalog = self.catalog.current.as_ref()?;
         Some(json!({
-            "catalog_version": format!("v{}", self.catalogs.len()),
+            "catalog_version": content_version(catalog, self.catalogs.len()),
             "changes_version": self.catalog.head,
             "catalog": catalog,
         }))
     }
 
-    /// `PUT /catalog` (its body already logged in `catalogs`).
-    pub(crate) fn put_catalog(&mut self, body: &Value) -> Value {
+    /// `PUT /catalog` (its body already logged in `catalogs`). Public so a
+    /// test can store a catalog whose answer it then loses.
+    pub fn put_catalog(&mut self, body: &Value) -> Value {
         let catalog = body["catalog"].clone();
         let exported_at = body["exported_at"]
             .as_str()
             .map_or_else(|| now().to_rfc3339(), str::to_string);
-        let version = format!("v{}", self.catalogs.len());
         let issues = std::mem::take(&mut self.catalog_issues);
         let Some(current) = self.catalog.current.clone() else {
             // The first catalog: stored whole, each field stamped.
+            let version = content_version(&catalog, self.catalogs.len());
+            self.catalog.known.extend(entities(&catalog).into_keys());
             let stamp = rfc3339(&json!(exported_at)).unwrap_or_else(now);
             for (field_id, _) in flatten(&catalog) {
                 self.catalog.clocks.insert(
@@ -262,6 +356,11 @@ impl Inner {
                 _ => {}
             }
         }
+        let version = self
+            .catalog
+            .current
+            .as_ref()
+            .map_or_else(String::new, |c| content_version(c, self.catalogs.len()));
         json!({ "catalog_version": version, "changes_version": self.catalog.head,
                 "issues": issues, "applied": applied, "superseded": superseded })
     }
@@ -279,6 +378,7 @@ pub(crate) fn control(
         ("PUT", ["catalog"]) => {
             // pili-api already holds a catalog (made in the dashboard).
             let mut inner = mock.inner();
+            inner.catalog.known.extend(entities(&body).into_keys());
             inner.catalog.current = Some(body);
             Some((200, json!({ "changes_version": inner.catalog.head })))
         }
@@ -410,9 +510,22 @@ fn diff(old: &Value, new: &Value) -> Vec<Value> {
     let known = entities(old);
     let created = entities(new);
     let mut out = Vec::new();
-    for ((entity, key), whole) in &created {
-        if !known.contains_key(&(entity.clone(), key.clone())) {
-            out.push(json!({ "entity": entity, "key": key, "field": "_create", "value": whole }));
+    // Parents first; an entity nested in a created one comes with it.
+    for level in ["category", "item", "group", "option"] {
+        for ((entity, key), whole) in &created {
+            if entity != level || known.contains_key(&(entity.clone(), key.clone())) {
+                continue;
+            }
+            let parent_new = parent_of(entity).is_some_and(|(p, f)| {
+                whole[f].as_str().is_some_and(|k| {
+                    p != "category" && !known.contains_key(&(p.to_string(), k.to_string()))
+                })
+            });
+            if !parent_new {
+                out.push(
+                    json!({ "entity": entity, "key": key, "field": "_create", "value": whole }),
+                );
+            }
         }
     }
     let before = flatten(old);
@@ -512,9 +625,16 @@ mod tests {
                 "key": "pos-i1", "field": field, "value": value, "changed_at": at })
     }
 
+    /// A mock that knows product `pos-i1`.
+    fn knowing() -> Inner {
+        let mut inner = Inner::new("t");
+        inner.catalog.known.insert(("item".into(), "pos-i1".into()));
+        inner
+    }
+
     #[test]
     fn last_write_wins_per_field_and_the_dashboard_wins_a_tie() {
-        let mut inner = Inner::new("t");
+        let mut inner = knowing();
         let t = "2026-12-12T18:00:00+01:00";
         assert_eq!(
             inner.submit_change(&change("a", "pos", "price_cents", &json!(1), t))["version"],
@@ -553,7 +673,7 @@ mod tests {
 
     #[test]
     fn a_future_clock_is_clamped_to_the_receive_time() {
-        let mut inner = Inner::new("t");
+        let mut inner = knowing();
         let future = (chrono::Utc::now() + chrono::Duration::hours(3)).to_rfc3339();
         inner.submit_change(&change("a", "pos", "price_cents", &json!(1), &future));
         let fed = &inner.catalog.feed[0];
@@ -570,7 +690,7 @@ mod tests {
 
     #[test]
     fn bad_changes_are_invalid() {
-        let mut inner = Inner::new("t");
+        let mut inner = knowing();
         let t = "2026-12-12T18:00:00+01:00";
         for bad in [
             change("v", "pos", "vat_eat_in", &json!("E"), t),
@@ -584,5 +704,82 @@ mod tests {
             assert!(result["message"].is_string());
         }
         assert_eq!(inner.catalog.feed.len(), 0);
+    }
+
+    #[test]
+    fn an_unknown_key_or_parent_is_invalid() {
+        let mut inner = Inner::new("t");
+        let t = "2026-12-12T18:00:00+01:00";
+        let unknown = inner.submit_change(&change("u", "pos", "price_cents", &json!(1), t));
+        assert_eq!(unknown["outcome"], "invalid");
+        assert!(
+            unknown["message"]
+                .as_str()
+                .unwrap()
+                .contains("unknown item")
+        );
+        let orphan = json!({ "change_id": "o", "origin": "pos", "author": "M",
+            "entity": "item", "key": "pos-i1", "field": "_create", "changed_at": t,
+            "value": { "key": "pos-i1", "category_key": "pos-c9" } });
+        assert_eq!(inner.submit_change(&orphan)["outcome"], "invalid");
+        // The category first, then the product: both applied, then known.
+        let category = json!({ "change_id": "c", "origin": "pos", "author": "M",
+            "entity": "category", "key": "pos-c9", "field": "_create", "changed_at": t,
+            "value": { "key": "pos-c9", "names": { "fr": "Boissons" }, "visible": true } });
+        assert_eq!(inner.submit_change(&category)["outcome"], "applied");
+        let mut item = orphan.clone();
+        item["change_id"] = json!("o2");
+        assert_eq!(inner.submit_change(&item)["outcome"], "applied");
+        assert_eq!(
+            inner.submit_change(&change("u2", "pos", "price_cents", &json!(1), t))["outcome"],
+            "applied"
+        );
+    }
+
+    #[test]
+    fn a_create_stamps_every_field_of_its_entity() {
+        let mut inner = Inner::new("t");
+        inner
+            .catalog
+            .known
+            .insert(("category".into(), "pos-c1".into()));
+        let t = "2026-12-12T18:00:00+01:00";
+        let create = json!({ "change_id": "k", "origin": "pos", "author": "M",
+            "entity": "item", "key": "pos-i1", "field": "_create", "changed_at": t,
+            "value": { "key": "pos-i1", "category_key": "pos-c1", "names": { "fr": "Maki" },
+                       "price_cents": 650, "sort_order": 3, "active": false,
+                       "groups": [{ "key": "pos-g2", "names": {}, "min": 0, "max": 1,
+                                    "options": [{ "key": "pos-g2|pos-o3", "price_cents": 0 }] }] } });
+        assert_eq!(inner.submit_change(&create)["outcome"], "applied");
+        for field in [
+            "names.fr",
+            "price_cents",
+            "sort_order",
+            "active",
+            "category_key",
+        ] {
+            let clock = &inner.catalog.clocks[&("item".into(), "pos-i1".into(), field.into())];
+            assert_eq!(clock.change_id, "k", "{field}");
+        }
+        assert!(inner.catalog.clocks.contains_key(&(
+            "option".into(),
+            "pos-g2|pos-o3".into(),
+            "price_cents".into()
+        )));
+        assert!(
+            inner
+                .catalog
+                .known
+                .contains(&("option".into(), "pos-g2|pos-o3".into()))
+        );
+        // An older change of a field the create set loses to it.
+        let older = change(
+            "old",
+            "dashboard",
+            "price_cents",
+            &json!(1),
+            "2026-12-12T16:00:00Z",
+        );
+        assert_eq!(inner.submit_change(&older)["outcome"], "superseded");
     }
 }

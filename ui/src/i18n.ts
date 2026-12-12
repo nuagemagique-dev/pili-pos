@@ -472,6 +472,11 @@ const coreMessages: Messages = {
     en: 'This menu entry no longer exists.',
     zh: '该菜单项已不存在。',
   },
+  err_menu_parent_fixed: {
+    fr: "Un groupe d'options reste sur son produit et une option dans son groupe : créez-en un nouveau à la place.",
+    en: 'An option group stays on its product and an option in its group: create a new one instead.',
+    zh: '选项组不能移到其他商品，选项也不能移到其他组：请改为新建。',
+  },
   err_line_not_found: {
     fr: "Cette ligne n'existe plus.",
     en: 'This line no longer exists.',

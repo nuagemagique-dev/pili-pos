@@ -45,6 +45,8 @@ pub struct OutboxCtx {
     pub enabled: pos_hubrise::switch::Switch,
     /// `pos_sw_version` of the baseline `PUT /catalog`.
     pub pos_sw_version: String,
+    /// Shared with the manual export: one whole-catalog `PUT` at a time.
+    pub catalog_put: crate::catalog_sync::PutLock,
 }
 
 impl std::fmt::Debug for OutboxCtx {
@@ -83,7 +85,14 @@ pub async fn process_catalog(ctx: &OutboxCtx) -> Result<crate::catalog_sync::Syn
     let Ok(Some(client)) = (ctx.client)() else {
         return Ok(crate::catalog_sync::SyncReport::default());
     };
-    crate::catalog_sync::sync(&ctx.db, &client, &ctx.pos_sw_version).await
+    crate::catalog_sync::sync(
+        &ctx.db,
+        &client,
+        &ctx.pos_sw_version,
+        crate::catalog::SoldOut::of(&ctx.enabled),
+        &ctx.catalog_put,
+    )
+    .await
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

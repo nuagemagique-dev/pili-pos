@@ -35,7 +35,19 @@ impl Entity {
         }
     }
 
-    fn table(self) -> &'static str {
+    /// The contract's name back to the entity.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "category" => Some(Self::Category),
+            "item" => Some(Self::Item),
+            "group" => Some(Self::Group),
+            "option" => Some(Self::Option),
+            _ => None,
+        }
+    }
+
+    /// The table of the entity's rows.
+    pub(crate) fn table(self) -> &'static str {
         match self {
             Self::Category => "categories",
             Self::Item => "menu_items",
@@ -185,27 +197,25 @@ mod tests {
         );
         assert_eq!(assign(&single, Entity::Item, 99).unwrap(), None);
 
-        // The bulk rule gives the same keys, inactive rows included, and
-        // imported keys stay.
+        // The bulk rule gives the same keys as one row at a time,
+        // inactive rows included, and imported keys stay. `single` only
+        // ever goes through `assign`.
         let bulk = conn();
         assign_all(&bulk).unwrap();
-        for (table, id) in [
-            ("categories", 1),
-            ("categories", 2),
-            ("menu_items", 10),
-            ("menu_items", 11),
-            ("menu_items", 12),
-            ("modifier_groups", 5),
-            ("modifier_groups", 6),
-            ("modifiers", 7),
-            ("modifiers", 8),
+        for (entity, id) in [
+            (Entity::Category, 1),
+            (Entity::Category, 2),
+            (Entity::Item, 10),
+            (Entity::Item, 11),
+            (Entity::Item, 12),
+            (Entity::Group, 5),
+            (Entity::Group, 6),
+            (Entity::Option, 7),
+            (Entity::Option, 8),
         ] {
-            assign_all(&single).unwrap();
-            assert_eq!(
-                key(&single, table, id),
-                key(&bulk, table, id),
-                "{table} {id}"
-            );
+            let one = assign(&single, entity, id).unwrap();
+            assert!(one.is_some(), "{entity:?} {id}");
+            assert_eq!(one, key(&bulk, entity.table(), id), "{entity:?} {id}");
         }
         assert_eq!(key(&bulk, "modifiers", 8).as_deref(), Some("imp|o8"));
 

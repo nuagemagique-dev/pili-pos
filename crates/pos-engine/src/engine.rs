@@ -414,6 +414,8 @@ impl Engine {
                 hubrise_switch: pos_hubrise::switch::Switch::new(hubrise_on),
                 #[cfg(feature = "hubrise")]
                 pili_api_pull: Arc::new(tokio::sync::Mutex::new(())),
+                #[cfg(feature = "hubrise")]
+                catalog_put: Arc::new(tokio::sync::Mutex::new(())),
                 shutdown_token: CancellationToken::new(),
                 events,
                 timers,

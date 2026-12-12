@@ -1,6 +1,7 @@
 //! The manual catalog export: a manager sends the POS's own menu to
-//! pili-api (`PUT /catalog`). Nothing comes back into the menu (the
-//! automatic per-field sync of v1.1 is `pili_api_catalog_sync.rs`).
+//! pili-api (`PUT /catalog`), online orders switched on or not. Nothing
+//! comes back into the menu here (the per-field sync of v1.1 is
+//! `pili_api_catalog_sync.rs`).
 
 #![cfg(feature = "hubrise")]
 #![expect(
@@ -53,7 +54,11 @@ async fn a_manager_sends_the_menu_and_the_result_is_kept() {
     let (app, _dir, mock) = app().await;
     let before = menu_prices(&app);
     let outcome = do_export_catalog(&app.state).await.unwrap();
-    assert_eq!(outcome.catalog_version.as_deref(), Some("v1"));
+    // The content hash of the catalog sent.
+    let sent: pos_catalog::Catalog =
+        serde_json::from_value(mock.inner().catalogs[0]["catalog"].clone()).unwrap();
+    let version = pos_catalog::hash(&sent);
+    assert_eq!(outcome.catalog_version.as_deref(), Some(version.as_str()));
     assert!(outcome.products > 0 && outcome.categories > 0);
     assert_eq!(outcome.issues.len(), 0);
 
@@ -73,7 +78,7 @@ async fn a_manager_sends_the_menu_and_the_result_is_kept() {
     );
 
     let sync = do_online_orders_status(&app.state).unwrap().sync;
-    assert_eq!(sync.catalog_version.as_deref(), Some("v1"));
+    assert_eq!(sync.catalog_version.as_deref(), Some(version.as_str()));
     assert!(sync.catalog_exported_at.is_some());
     assert!(sync.catalog_export_error.is_none());
     // The export only reads the menu.
@@ -108,23 +113,54 @@ async fn a_row_made_on_the_pos_gets_a_key_once_and_keeps_it() {
 }
 
 #[tokio::test]
-async fn only_a_manager_exports_and_only_with_the_link_set_up() {
+async fn only_a_manager_exports_with_the_link_set_up_online_orders_on_or_off() {
     let (app, _dir, mock) = app().await;
     app.login_as(CASHIER, UserRole::Cashier);
     assert!(do_export_catalog(&app.state).await.is_err());
 
     app.login_as(MANAGER, UserRole::Admin);
+    // A product sold out: its state belongs to the online orders.
+    let sold: i64 = app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT id FROM menu_items WHERE active = 1 AND external_id NOT LIKE 'pili:%'
+             AND kind = 'product' ORDER BY id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    pos_engine::commands::sold_out::do_set_sold_out(&app.state, sold, false, None).unwrap();
+    do_set_hubrise_enabled(&app.state, false).unwrap();
+    // Off: the menu is still exported, every product on sale.
+    do_export_catalog(&app.state).await.unwrap();
+    let sent = mock.inner().catalogs[0]["catalog"]["items"].clone();
+    assert!(
+        sent.as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["available"] == serde_json::json!(true)),
+        "no sold-out while online orders are off"
+    );
+    // On: the sold-out product goes as unavailable.
+    do_set_hubrise_enabled(&app.state, true).unwrap();
+    do_export_catalog(&app.state).await.unwrap();
+    let unavailable = mock.inner().catalogs[1]["catalog"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["available"] == serde_json::json!(false))
+        .count();
+    assert_eq!(unavailable, 1);
+
     app.state.config.lock().unwrap().pili_api = None;
     assert_eq!(
         do_export_catalog(&app.state).await.unwrap_err(),
         errors::hubrise::NOT_CONFIGURED
     );
-    do_set_hubrise_enabled(&app.state, false).unwrap();
-    assert_eq!(
-        do_export_catalog(&app.state).await.unwrap_err(),
-        errors::hubrise::DISABLED
-    );
-    assert_eq!(mock.inner().catalogs.len(), 0, "nothing was sent");
+    assert_eq!(mock.inner().catalogs.len(), 2, "nothing more was sent");
 }
 
 #[tokio::test]

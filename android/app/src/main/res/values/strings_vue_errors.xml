@@ -50,6 +50,7 @@
     <string name="err_product_sold_out">Ce produit est épuisé.</string>
     <string name="err_menu_invalid">Valeur invalide dans la carte : {field}.</string>
     <string name="err_menu_not_found">Cet élément de la carte n\'existe plus.</string>
+    <string name="err_menu_parent_fixed">Un groupe d\'options reste sur son produit et une option dans son groupe : créez-en un nouveau à la place.</string>
     <string name="err_line_not_found">Cette ligne n\'existe plus.</string>
     <string name="err_table_transfer_same_table">La commande est déjà à cette table.</string>
     <string name="err_table_transfer_target_busy">Cette table a déjà une commande en cours : choisissez une table libre.</string>

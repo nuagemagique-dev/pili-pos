@@ -92,6 +92,10 @@ pub const PRODUCT_SOLD_OUT: &str = "product_sold_out";
 pub const MENU_INVALID: &str = "menu_invalid";
 /// The category, product, option group or option an edit names does not exist.
 pub const MENU_NOT_FOUND: &str = "menu_not_found";
+/// An option group stays on its product and an option in its group: the
+/// catalog sync keys them by their parent (contract v1.1, section 5), so a
+/// move is refused. `entity`: `modifier_group` or `modifier`.
+pub const MENU_PARENT_FIXED: &str = "menu_parent_fixed";
 pub const LINE_NOT_FOUND: &str = "line_not_found";
 pub const ORDER_NO_LINES: &str = "order_no_lines";
 pub const ORDER_TOTAL_NEGATIVE: &str = "order_total_negative";
@@ -624,6 +628,7 @@ pub const ALL: &[&str] = &[
     PRODUCT_SOLD_OUT,
     MENU_INVALID,
     MENU_NOT_FOUND,
+    MENU_PARENT_FIXED,
     LINE_NOT_FOUND,
     ORDER_NO_LINES,
     ORDER_TOTAL_NEGATIVE,

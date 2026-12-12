@@ -155,6 +155,11 @@ fn invalid(field: &str) -> String {
     errors::coded(errors::MENU_INVALID, &[("field", &field)])
 }
 
+/// A group or option may not change parent: its sync key belongs to it.
+fn parent_fixed(entity: &str) -> String {
+    errors::coded(errors::MENU_PARENT_FIXED, &[("entity", &entity)])
+}
+
 fn not_found(entity: &str, id: i64) -> String {
     errors::coded(errors::MENU_NOT_FOUND, &[("entity", &entity), ("id", &id)])
 }
@@ -518,7 +523,8 @@ pub fn do_menu_save_product(
     saved(state, id)
 }
 
-/// Create (no `id`) or update an option group of a product. Manager only.
+/// Create (no `id`) or update an option group of a product. Manager only. An existing group
+/// stays on its product (`menu_parent_fixed`).
 pub fn do_menu_save_modifier_group(
     state: &AppState,
     input: SaveModifierGroupInput,
@@ -560,6 +566,12 @@ pub fn do_menu_save_modifier_group(
             ),
             None => None,
         };
+        if before
+            .as_ref()
+            .is_some_and(|b| b.menu_item_id != input.menu_item_id)
+        {
+            return Err(parent_fixed("modifier_group"));
+        }
         commit(
             &db,
             q::GROUP,
@@ -574,7 +586,8 @@ pub fn do_menu_save_modifier_group(
     saved(state, id)
 }
 
-/// Create (no `id`) or update an option of a group. Manager only.
+/// Create (no `id`) or update an option of a group. Manager only. An existing option stays in
+/// its group (`menu_parent_fixed`).
 pub fn do_menu_save_modifier(
     state: &AppState,
     input: SaveModifierInput,
@@ -606,6 +619,12 @@ pub fn do_menu_save_modifier(
             ),
             None => None,
         };
+        if before
+            .as_ref()
+            .is_some_and(|b| b.group_id != input.group_id)
+        {
+            return Err(parent_fixed("modifier"));
+        }
         commit(
             &db,
             q::OPTION,

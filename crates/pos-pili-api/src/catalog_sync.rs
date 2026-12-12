@@ -4,18 +4,29 @@
 //! - Baseline first: before the first push, `GET /catalog`. pili-api has
 //!   no catalog (404 `no_catalog`): the whole menu goes with `PUT /catalog`
 //!   and its `changes_version` is the cursor; the changes journalled up to
-//!   that read are carried by it (state `baseline`). pili-api has one: the
-//!   POS has to read it first (step 3), the state stays `pending_pull` and
-//!   nothing is pushed.
+//!   that read, of the keys that catalog holds, are carried by it (state
+//!   `baseline`). pili-api has one: when it is the catalog this POS sent
+//!   last (its `catalog_version`, the content hash, is the hash of the
+//!   catalog remembered before the `PUT`: the answer got lost), the
+//!   baseline is done; otherwise the POS has to read it first (step 3),
+//!   the state stays `pending_pull` and nothing is pushed. A manual export
+//!   completes the baseline the same way.
+//! - The worker's baseline and a manual export never overlap (the PUT
+//!   lock, held for the whole pass), so their answers are recorded in the
+//!   order they were sent.
 //! - Then the pending changes, oldest first, at most 200 a request
 //!   (`POST /catalog/changes`), each one settled by its result: `applied`
 //!   (with pili-api's version), `superseded` or `invalid` (final, with the
-//!   message).
-//! - A 5xx, a 429 or a network error holds the whole queue with the
+//!   message). A change of a key pili-api does not know (a row the
+//!   baseline left out: inactive, or under an inactive parent) goes as a
+//!   `_create` of the whole entity ([`crate::changes::promote_unknown`]).
+//! - A 5xx, a 413, a 429 or a network error holds the whole queue with the
 //!   outbox backoff (30 s doubling, at most 30 min): changes always go out
 //!   in their order, and a retry sends the same `change_id`s, which
-//!   pili-api applies once. 400, 413 and 422 settle the batch as invalid;
-//!   401 marks the token. Offline, the changes simply wait.
+//!   pili-api applies once. A 400 or 422 on a batch sends its changes
+//!   again one at a time: only a change's own answer (its result, or the
+//!   refusal of a request that carried it alone) makes it invalid. 401
+//!   marks the token. Offline, the changes simply wait.
 //!
 //! Runs whenever the `pili_api` section is configured, online orders
 //! switched on or not: the menu is synced for itself.
@@ -24,6 +35,8 @@ use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::catalog::{Marked, SoldOut, keys_of};
+use crate::changes;
 use crate::client::Client;
 use crate::errors::{ApiError, Result};
 use crate::poller::lock;
@@ -31,6 +44,10 @@ use crate::sync_state;
 use crate::types::{
     CatalogAccepted, CatalogChange, CatalogChanges, CatalogChangesAnswer, CatalogSnapshot,
 };
+
+/// Serialises the whole-catalog `PUT`s (the worker's pass and a manual
+/// export) of one POS.
+pub type PutLock = Arc<tokio::sync::Mutex<()>>;
 
 /// The most changes of one `POST /catalog/changes`.
 pub const BATCH_MAX: usize = 200;
@@ -55,14 +72,6 @@ impl Baseline {
             "done" => Self::Done,
             "pending_pull" => Self::PendingPull,
             _ => Self::None,
-        }
-    }
-
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Done => "done",
-            Self::PendingPull => "pending_pull",
         }
     }
 }
@@ -121,11 +130,97 @@ pub struct SyncReport {
     pub unauthorized: bool,
 }
 
+/// What a whole-catalog export did.
+#[derive(Debug)]
+pub struct Export {
+    pub categories: usize,
+    pub products: usize,
+    /// pili-api's answer; the database side is already recorded.
+    pub answer: std::result::Result<CatalogAccepted, ApiError>,
+}
+
+/// Read the menu, remember it while the baseline is not done, send it
+/// (`PUT /catalog`) and record the answer ([`record_put`]). The caller
+/// holds the [`PutLock`]. Sold-out goes only with [`SoldOut::Sent`]
+/// (online orders switched on).
+pub async fn put_whole(
+    db: &Mutex<Connection>,
+    client: &Client,
+    pos_sw_version: &str,
+    sold_out: SoldOut,
+) -> Result<Export> {
+    let sent = {
+        let mut db = lock(db);
+        let sent = crate::catalog::export_marked(&mut db, sold_out)?;
+        remember(&db, &sent)?;
+        sent
+    };
+    let answer = crate::catalog::push(client, &sent, pos_sw_version).await;
+    if let Ok(accepted) = &answer {
+        record_put(&lock(db), accepted, &sent)?;
+    }
+    Ok(Export {
+        categories: sent.catalog.categories.len(),
+        products: sent.catalog.items.len(),
+        answer,
+    })
+}
+
+/// Keep the catalog about to be sent while the baseline is not done: if
+/// its answer gets lost, a later `GET /catalog` recognises it.
+fn remember(conn: &Connection, sent: &Marked) -> Result<()> {
+    conn.execute(
+        "UPDATE catalog_sync_cursor SET sent_catalog = ?1, sent_mark = ?2, sent_at = ?3
+         WHERE id = 1 AND baseline <> 'done'",
+        params![
+            serde_json::to_string(&sent.catalog)?,
+            sent.mark,
+            sent.exported_at
+        ],
+    )?;
+    Ok(())
+}
+
+/// The catalog [`remember`]ed, if any.
+fn remembered(conn: &Connection) -> Result<Option<Marked>> {
+    let row: Option<(Option<String>, Option<i64>, Option<String>)> = conn
+        .query_row(
+            "SELECT sent_catalog, sent_mark, sent_at FROM catalog_sync_cursor WHERE id = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((Some(catalog), Some(mark), Some(exported_at))) = row else {
+        return Ok(None);
+    };
+    Ok(Some(Marked {
+        catalog: serde_json::from_str(&catalog)?,
+        mark,
+        exported_at,
+    }))
+}
+
+/// Whether pili-api's catalog is `sent`: its `catalog_version` (the
+/// content hash) is the hash of `sent`, or the catalog it serves hashes
+/// the same.
+fn is_ours(
+    catalog_version: Option<&str>,
+    served: Option<&serde_json::Value>,
+    sent: &Marked,
+) -> bool {
+    let ours = pos_catalog::hash::hash(&sent.catalog);
+    catalog_version == Some(ours.as_str())
+        || served
+            .and_then(|c| serde_json::from_value::<pos_catalog::Catalog>(c.clone()).ok())
+            .is_some_and(|c| pos_catalog::hash::hash(&c) == ours)
+}
+
 /// Store what a `PUT /catalog` answered (the automatic baseline or the
-/// manual export): the cursor, and, while there is no baseline yet,
-/// whether this catalog was it. `mark` is the last journal id the sent
-/// catalog was read after ([`crate::catalog::export_marked`]).
-pub fn record_put(conn: &Connection, accepted: &CatalogAccepted, mark: i64) -> Result<()> {
+/// manual export): the cursor, the keys pili-api now knows, and, while
+/// the baseline is not done, whether this catalog completes it: it was
+/// the first catalog pili-api got (no counts), or pili-api's catalog is
+/// now exactly this one (`catalog_version` is its hash).
+pub fn record_put(conn: &Connection, accepted: &CatalogAccepted, sent: &Marked) -> Result<()> {
     let Some(version) = accepted.changes_version else {
         // A v1 server: no change feed, nothing to store.
         return Ok(());
@@ -136,28 +231,24 @@ pub fn record_put(conn: &Connection, accepted: &CatalogAccepted, mark: i64) -> R
          SET changes_version = max(COALESCE(changes_version, 0), ?1) WHERE id = 1",
         params![version],
     )?;
-    if cursor(&tx)?.baseline == Baseline::None {
+    for (entity, key) in keys_of(&sent.catalog) {
+        changes::mark_known(&tx, entity.as_str(), &key)?;
+    }
+    let baseline = cursor(&tx)?.baseline;
+    if baseline != Baseline::Done {
         // Counts only come when pili-api already had a catalog and turned
-        // this one into changes: then the POS has to read it first.
+        // this one into changes: then the POS has to read it first, unless
+        // the result is exactly this catalog.
         let first = accepted.applied.is_none() && accepted.superseded.is_none();
-        let state = if first {
-            Baseline::Done
+        if first || is_ours(accepted.catalog_version.as_deref(), None, sent) {
+            finish(&tx, sent, None)?;
         } else {
-            Baseline::PendingPull
-        };
-        tx.execute(
-            "UPDATE catalog_sync_cursor SET baseline = ?1, baseline_at = datetime('now')
-             WHERE id = 1",
-            params![state.as_str()],
-        )?;
-        if first {
             tx.execute(
-                "UPDATE catalog_change_state
-                 SET state = 'baseline', settled_at = datetime('now'),
-                     message = 'carried by the first catalog'
-                 WHERE state = 'pending' AND change_id IN
-                    (SELECT change_id FROM catalog_changes WHERE id <= ?1 AND origin = 'pos')",
-                params![mark],
+                "UPDATE catalog_sync_cursor SET baseline = 'pending_pull',
+                        baseline_at = datetime('now'), sent_catalog = NULL, sent_mark = NULL,
+                        sent_at = NULL
+                 WHERE id = 1",
+                [],
             )?;
         }
     }
@@ -165,12 +256,44 @@ pub fn record_put(conn: &Connection, accepted: &CatalogAccepted, mark: i64) -> R
     Ok(())
 }
 
-/// One pass: the baseline if needed, then the pending changes.
+/// The baseline is `sent`: done, the cursor at least `changes_version`,
+/// and the pending changes up to its mark of the keys it holds carried by
+/// it. The others (rows it left out) stay pending and go as `_create`s.
+fn finish(conn: &Connection, sent: &Marked, changes_version: Option<i64>) -> Result<()> {
+    conn.execute(
+        "UPDATE catalog_sync_cursor
+         SET baseline = 'done', baseline_at = datetime('now'),
+             changes_version = max(COALESCE(changes_version, 0), COALESCE(?1, 0)),
+             sent_catalog = NULL, sent_mark = NULL, sent_at = NULL
+         WHERE id = 1",
+        params![changes_version],
+    )?;
+    for (entity, key) in keys_of(&sent.catalog) {
+        changes::mark_known(conn, entity.as_str(), &key)?;
+        conn.execute(
+            "UPDATE catalog_change_state
+             SET state = 'baseline', settled_at = datetime('now'),
+                 message = 'carried by the first catalog'
+             WHERE state = 'pending' AND change_id IN
+                (SELECT change_id FROM catalog_changes
+                 WHERE id <= ?1 AND origin = 'pos' AND entity = ?2 AND key = ?3)",
+            params![sent.mark, entity.as_str(), key],
+        )?;
+    }
+    Ok(())
+}
+
+/// One pass: the baseline if needed, then the pending changes. Holds
+/// `put_lock` throughout; sold-out goes with a baseline only with
+/// [`SoldOut::Sent`].
 pub async fn sync(
     db: &Arc<Mutex<Connection>>,
     client: &Client,
     pos_sw_version: &str,
+    sold_out: SoldOut,
+    put_lock: &PutLock,
 ) -> Result<SyncReport> {
+    let _put = put_lock.lock().await;
     let mut report = SyncReport::default();
     let state = cursor(&lock(db))?;
     if !state.due {
@@ -182,61 +305,110 @@ pub async fn sync(
             return Ok(report);
         }
         Baseline::None => {
-            if !baseline(db, client, pos_sw_version, &mut report).await? {
+            if !baseline(db, client, pos_sw_version, sold_out, &mut report).await? {
                 return Ok(report);
             }
         }
         Baseline::Done => {}
     }
     for _ in 0..MAX_BATCHES {
-        let batch = pending(&lock(db))?;
+        let batch = {
+            let db = lock(db);
+            changes::promote_unknown(&db)?;
+            pending(&db)?
+        };
         if batch.is_empty() {
             break;
         }
-        let body = CatalogChanges { changes: batch };
-        match client
-            .post_json::<_, Option<CatalogChangesAnswer>>("/catalog/changes", &body)
-            .await
-        {
-            Ok(answer) => {
-                report.batches += 1;
-                let settled = settle(
-                    &lock(db),
-                    &body.changes,
-                    &answer.unwrap_or_default(),
-                    &mut report,
-                )?;
-                if settled == 0 {
-                    // Nothing of the batch came back settled: try later
-                    // rather than send it again at once.
-                    failure(&lock(db), "pili-api settled none of the changes")?;
+        match post(db, client, batch, &mut report).await? {
+            Step::Go => {}
+            Step::Stop => break,
+            Step::OneByOne(changes) => {
+                let mut stop = false;
+                for change in changes {
+                    if matches!(
+                        post(db, client, vec![change], &mut report).await?,
+                        Step::Stop
+                    ) {
+                        stop = true;
+                        break;
+                    }
+                }
+                if stop {
                     break;
                 }
-            }
-            Err(ApiError::Unauthorized) => {
-                sync_state::set_auth_error(&lock(db))?;
-                report.unauthorized = true;
-                break;
-            }
-            Err(ApiError::Api { status, body: text }) if matches!(status, 400 | 413 | 422) => {
-                let message = format!("pili-api {status}: {text}");
-                let db = lock(db);
-                for change in &body.changes {
-                    settle_one(&db, &change.change_id, "invalid", None, Some(&message))?;
-                    report.invalid += 1;
-                }
-                tracing::warn!(%message, "catalog changes refused");
-            }
-            Err(e) => {
-                let db = lock(db);
-                attempted(&db, &body.changes)?;
-                failure(&db, &e.to_string())?;
-                report.retried += body.changes.len();
-                break;
             }
         }
     }
     Ok(report)
+}
+
+/// What to do after one request.
+enum Step {
+    Go,
+    /// Hold the queue: the pass ends.
+    Stop,
+    /// The batch was refused as a whole: send its changes one at a time.
+    OneByOne(Vec<CatalogChange>),
+}
+
+/// Send `changes` in one `POST /catalog/changes` and settle what came back.
+async fn post(
+    db: &Arc<Mutex<Connection>>,
+    client: &Client,
+    changes: Vec<CatalogChange>,
+    report: &mut SyncReport,
+) -> Result<Step> {
+    let body = CatalogChanges { changes };
+    match client
+        .post_json::<_, Option<CatalogChangesAnswer>>("/catalog/changes", &body)
+        .await
+    {
+        Ok(answer) => {
+            report.batches += 1;
+            let settled = settle(
+                &lock(db),
+                &body.changes,
+                &answer.unwrap_or_default(),
+                report,
+            )?;
+            if settled == 0 {
+                // Nothing of the batch came back settled: try later
+                // rather than send it again at once.
+                failure(&lock(db), "pili-api settled none of the changes")?;
+                return Ok(Step::Stop);
+            }
+            Ok(Step::Go)
+        }
+        Err(ApiError::Unauthorized) => {
+            sync_state::set_auth_error(&lock(db))?;
+            report.unauthorized = true;
+            Ok(Step::Stop)
+        }
+        Err(ApiError::Api { status, body: text }) if matches!(status, 400 | 422) => {
+            if body.changes.len() > 1 {
+                tracing::warn!(status, %text, "catalog batch refused, sent again one at a time");
+                return Ok(Step::OneByOne(body.changes));
+            }
+            // A request that carried this change alone: its own refusal.
+            let message = format!("pili-api {status}: {text}");
+            let db = lock(db);
+            for change in &body.changes {
+                settle_one(&db, &change.change_id, "invalid", None, Some(&message))?;
+                report.invalid += 1;
+            }
+            tracing::warn!(%message, "catalog change refused");
+            Ok(Step::Go)
+        }
+        Err(e) => {
+            // 413 (a smaller limit than ours), 429, 5xx, the network: hold.
+            let db = lock(db);
+            attempted(&db, &body.changes)?;
+            failure(&db, &e.to_string())?;
+            report.retried += body.changes.len();
+            Ok(Step::Stop)
+        }
+    }
 }
 
 /// The baseline step; `Ok(true)` when changes may be pushed now.
@@ -244,16 +416,34 @@ async fn baseline(
     db: &Arc<Mutex<Connection>>,
     client: &Client,
     pos_sw_version: &str,
+    sold_out: SoldOut,
     report: &mut SyncReport,
 ) -> Result<bool> {
     match client.get_json::<Option<CatalogSnapshot>>("/catalog").await {
-        Ok(_) => {
+        Ok(snapshot) => {
+            let db = lock(db);
+            let snapshot = snapshot.unwrap_or_default();
+            // The catalog this POS sent, whose answer got lost?
+            if let Some(sent) = remembered(&db)?
+                && is_ours(
+                    snapshot.catalog_version.as_deref(),
+                    Some(&snapshot.catalog),
+                    &sent,
+                )
+            {
+                let tx = db.unchecked_transaction()?;
+                finish(&tx, &sent, snapshot.changes_version)?;
+                succeeded(&tx)?;
+                tx.commit()?;
+                report.baseline_sent = true;
+                return Ok(true);
+            }
             // pili-api already holds a catalog (made in the dashboard, or
             // sent by an earlier export): step 3 reads it first.
-            lock(db).execute(
+            db.execute(
                 "UPDATE catalog_sync_cursor SET baseline = 'pending_pull',
                         baseline_at = datetime('now'), failures = 0, next_attempt_at = NULL,
-                        last_error = NULL
+                        last_error = NULL, sent_catalog = NULL, sent_mark = NULL, sent_at = NULL
                  WHERE id = 1",
                 [],
             )?;
@@ -261,11 +451,10 @@ async fn baseline(
             Ok(false)
         }
         Err(ApiError::Api { status: 404, body }) if body.contains("no_catalog") => {
-            let (catalog, mark) = crate::catalog::export_marked(&mut lock(db))?;
-            match crate::catalog::push(client, catalog, pos_sw_version).await {
+            let export = put_whole(db, client, pos_sw_version, sold_out).await?;
+            match export.answer {
                 Ok(accepted) => {
                     let db = lock(db);
-                    record_put(&db, &accepted, mark)?;
                     sync_state::record_export(&db, accepted.catalog_version.as_deref(), None)?;
                     succeeded(&db)?;
                     report.baseline_sent = true;
@@ -368,6 +557,14 @@ fn settle(
                     result.version,
                     result.message.as_deref(),
                 )?;
+                if change.field == changes::CREATE && outcome != "invalid" {
+                    // Applied, or superseded by an entity pili-api already had.
+                    for (entity, key) in
+                        changes::created_keys(&change.entity, &change.key, &change.value)
+                    {
+                        changes::mark_known(&tx, &entity, &key)?;
+                    }
+                }
                 settled += 1;
                 match outcome {
                     "applied" => report.applied += 1,
@@ -464,36 +661,79 @@ mod tests {
     use super::*;
     use pos_db::schema::run_migrations;
 
+    fn sent(keys: &[&str], mark: i64) -> Marked {
+        Marked {
+            catalog: pos_catalog::Catalog {
+                categories: keys
+                    .iter()
+                    .map(|k| pos_catalog::Category {
+                        key: (*k).to_string(),
+                        names: [("fr".to_string(), (*k).to_string())].into(),
+                        visible: true,
+                    })
+                    .collect(),
+                items: Vec::new(),
+            },
+            mark,
+            exported_at: "2026-12-12T18:00:00.000+01:00".into(),
+        }
+    }
+
+    fn journal(c: &Connection, rows: &[(&str, &str)]) {
+        for (id, key) in rows {
+            c.execute(
+                "INSERT INTO catalog_changes
+                    (change_id, origin, author, entity, key, field, value_json, changed_at)
+                 VALUES (?1, 'pos', 'M', 'category', ?2, 'names.fr', '\"x\"', 't')",
+                params![id, key],
+            )
+            .unwrap();
+            c.execute(
+                "INSERT INTO catalog_change_state (change_id) VALUES (?1)",
+                params![id],
+            )
+            .unwrap();
+        }
+    }
+
+    fn state_of(c: &Connection, id: &str) -> String {
+        c.query_row(
+            "SELECT state FROM catalog_change_state WHERE change_id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
     #[test]
-    fn a_first_catalog_is_the_baseline_and_carries_the_older_changes() {
+    fn a_first_catalog_is_the_baseline_and_carries_the_older_changes_of_its_keys() {
         let c = Connection::open_in_memory().unwrap();
         run_migrations(&c).unwrap();
-        c.execute_batch(
-            "INSERT INTO catalog_changes
-                (change_id, origin, author, entity, key, field, value_json, changed_at)
-                VALUES ('a', 'pos', 'M', 'item', 'k', 'price_cents', '1', 't'),
-                       ('b', 'pos', 'M', 'item', 'k', 'price_cents', '2', 't');
-             INSERT INTO catalog_change_state (change_id) VALUES ('a'), ('b');",
-        )
-        .unwrap();
+        // b: after the read; z: a key the catalog left out (inactive).
+        journal(&c, &[("a", "k"), ("z", "gone"), ("b", "k")]);
+        let catalog = sent(&["k"], 2);
         let v1 = CatalogAccepted::default();
-        record_put(&c, &v1, 1).unwrap();
+        record_put(&c, &v1, &catalog).unwrap();
         assert_eq!(cursor(&c).unwrap().baseline, Baseline::None, "a v1 answer");
         let first = CatalogAccepted {
             changes_version: Some(4),
             ..Default::default()
         };
-        record_put(&c, &first, 1).unwrap();
+        record_put(&c, &first, &catalog).unwrap();
         let state = cursor(&c).unwrap();
         assert_eq!(
             (state.baseline, state.changes_version),
             (Baseline::Done, Some(4))
         );
+        assert_eq!(state_of(&c, "a"), "baseline");
         assert_eq!(
-            pending_count(&c).unwrap(),
-            1,
-            "the change after the read waits"
+            state_of(&c, "z"),
+            "pending",
+            "not in the catalog: sent later"
         );
+        assert_eq!(state_of(&c, "b"), "pending", "after the read");
+        assert!(changes::is_known(&c, "category", "k").unwrap());
+        assert!(!changes::is_known(&c, "category", "gone").unwrap());
         // A later export never moves the cursor back.
         let later = CatalogAccepted {
             changes_version: Some(2),
@@ -501,7 +741,7 @@ mod tests {
             superseded: Some(0),
             ..Default::default()
         };
-        record_put(&c, &later, 2).unwrap();
+        record_put(&c, &later, &sent(&["k"], 3)).unwrap();
         let state = cursor(&c).unwrap();
         assert_eq!(
             (state.baseline, state.changes_version),
@@ -510,16 +750,57 @@ mod tests {
     }
 
     #[test]
-    fn an_export_onto_a_catalog_waits_for_the_pull() {
+    fn an_export_onto_a_catalog_waits_for_the_pull_unless_the_result_is_ours() {
         let c = Connection::open_in_memory().unwrap();
         run_migrations(&c).unwrap();
+        let ours = sent(&["k"], 0);
         let onto = CatalogAccepted {
             changes_version: Some(9),
             applied: Some(3),
             superseded: Some(1),
+            catalog_version: Some("someone-else".into()),
             ..Default::default()
         };
-        record_put(&c, &onto, 0).unwrap();
+        record_put(&c, &onto, &ours).unwrap();
         assert_eq!(cursor(&c).unwrap().baseline, Baseline::PendingPull);
+        // A later manual export after which pili-api holds exactly this
+        // catalog completes it.
+        let same = CatalogAccepted {
+            changes_version: Some(11),
+            applied: Some(1),
+            superseded: Some(0),
+            catalog_version: Some(pos_catalog::hash(&ours.catalog)),
+            ..Default::default()
+        };
+        record_put(&c, &same, &ours).unwrap();
+        let state = cursor(&c).unwrap();
+        assert_eq!(
+            (state.baseline, state.changes_version),
+            (Baseline::Done, Some(11))
+        );
+    }
+
+    #[test]
+    fn the_remembered_catalog_is_recognised_by_its_hash() {
+        let c = Connection::open_in_memory().unwrap();
+        run_migrations(&c).unwrap();
+        let ours = sent(&["k"], 0);
+        remember(&c, &ours).unwrap();
+        assert_eq!(remembered(&c).unwrap(), Some(ours.clone()));
+        let hash = pos_catalog::hash(&ours.catalog);
+        assert!(is_ours(Some(&hash), None, &ours));
+        let served = serde_json::to_value(&ours.catalog).unwrap();
+        assert!(
+            is_ours(Some("other"), Some(&served), &ours),
+            "the served content"
+        );
+        assert!(!is_ours(Some("other"), None, &ours));
+        let theirs = serde_json::to_value(&sent(&["k", "d-1"], 0).catalog).unwrap();
+        assert!(!is_ours(None, Some(&theirs), &ours));
+        // Nothing is remembered once the baseline is done.
+        finish(&c, &ours, Some(3)).unwrap();
+        assert_eq!(remembered(&c).unwrap(), None);
+        remember(&c, &ours).unwrap();
+        assert_eq!(remembered(&c).unwrap(), None);
     }
 }

@@ -14,11 +14,21 @@
 //!   a row is never updated or deleted (triggers).
 //! - `catalog_change_state`: the small mutable side of a journal row, one
 //!   row per change: the push state (`pending`, then `applied`,
-//!   `superseded`, `invalid` or `baseline`, the last meaning "carried by
-//!   the whole catalog of the first `PUT /catalog`"), pili-api's message,
+//!   `superseded`, `invalid`, `baseline` meaning "carried by the whole
+//!   catalog of the first `PUT /catalog`", or `carried` meaning "carried
+//!   by a later `_create` of its entity", sent because pili-api did not
+//!   know the key), pili-api's message,
 //!   the remote version once known, the attempts. Kept apart so that the
 //!   journal stays strictly immutable; a final state never changes again
-//!   and no row is deleted (triggers).
+//!   and no row is deleted (triggers). A row starts `pending`.
+//! - Both tables refuse an INSERT onto an existing row (BEFORE INSERT
+//!   triggers), so `INSERT OR REPLACE` cannot rewrite one either: SQLite
+//!   runs no DELETE trigger for a REPLACE unless recursive triggers are
+//!   on, which this database leaves off.
+//! - `catalog_known_keys`: the keys pili-api knows, (entity, key): one
+//!   that was in an acknowledged `PUT /catalog`, or whose `_create` was
+//!   applied (or superseded: it existed already). The first change of an
+//!   unknown key goes as a `_create` of the whole entity. Insert-only.
 //! - `catalog_field_clock`: per (entity, key, field), the last change
 //!   that set it (`changed_at` with its offset, `change_id`, `origin`).
 //!   Step 3's last-write-wins compares a pulled change against it. A cache
@@ -28,7 +38,10 @@
 //!   is done (`none`, `done`, `pending_pull`: pili-api already had a
 //!   catalog and the POS has to read it first, step 3) and the retry
 //!   state of the push (a failed batch holds the whole queue, so changes
-//!   go out in their order).
+//!   go out in their order), and the last whole catalog sent while the
+//!   baseline is not done (`sent_catalog`, `sent_mark`, `sent_at`): when
+//!   its answer got lost, a later `GET /catalog` recognises it by its
+//!   hash.
 
 /// v95 - the catalog change journal, its push state, the per-field clock
 /// and the sync cursor.
@@ -45,6 +58,13 @@ CREATE TABLE IF NOT EXISTS catalog_changes (
     changed_at TEXT NOT NULL,
     recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+CREATE TRIGGER IF NOT EXISTS catalog_changes_no_replace
+BEFORE INSERT ON catalog_changes
+WHEN EXISTS (SELECT 1 FROM catalog_changes
+             WHERE change_id = NEW.change_id OR (NEW.id IS NOT NULL AND id = NEW.id))
+BEGIN
+    SELECT RAISE(ABORT, 'catalog_changes is append-only');
+END;
 CREATE INDEX IF NOT EXISTS idx_catalog_changes_field
     ON catalog_changes(entity, key, field);
 CREATE TRIGGER IF NOT EXISTS catalog_changes_no_update
@@ -61,7 +81,7 @@ END;
 CREATE TABLE IF NOT EXISTS catalog_change_state (
     change_id TEXT PRIMARY KEY REFERENCES catalog_changes(change_id),
     state TEXT NOT NULL DEFAULT 'pending'
-        CHECK(state IN ('pending','applied','superseded','invalid','baseline')),
+        CHECK(state IN ('pending','applied','superseded','invalid','baseline','carried')),
     remote_version INTEGER,
     message TEXT,
     attempts INTEGER NOT NULL DEFAULT 0,
@@ -70,6 +90,13 @@ CREATE TABLE IF NOT EXISTS catalog_change_state (
 );
 CREATE INDEX IF NOT EXISTS idx_catalog_change_state_state
     ON catalog_change_state(state);
+CREATE TRIGGER IF NOT EXISTS catalog_change_state_starts_pending
+BEFORE INSERT ON catalog_change_state
+WHEN NEW.state IS NOT 'pending'
+    OR EXISTS (SELECT 1 FROM catalog_change_state WHERE change_id = NEW.change_id)
+BEGIN
+    SELECT RAISE(ABORT, 'a catalog change state starts pending, once');
+END;
 CREATE TRIGGER IF NOT EXISTS catalog_change_state_final
 BEFORE UPDATE ON catalog_change_state
 WHEN OLD.state <> 'pending' OR NEW.change_id <> OLD.change_id
@@ -101,7 +128,17 @@ CREATE TABLE IF NOT EXISTS catalog_sync_cursor (
     failures INTEGER NOT NULL DEFAULT 0,
     next_attempt_at TEXT,
     last_error TEXT,
-    last_push_at TEXT
+    last_push_at TEXT,
+    sent_catalog TEXT,
+    sent_mark INTEGER,
+    sent_at TEXT
 );
 INSERT OR IGNORE INTO catalog_sync_cursor (id) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS catalog_known_keys (
+    entity TEXT NOT NULL CHECK(entity IN ('category','item','group','option')),
+    key TEXT NOT NULL,
+    known_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (entity, key)
+);
 ";

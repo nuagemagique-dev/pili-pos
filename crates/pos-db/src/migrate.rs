@@ -696,7 +696,79 @@ mod tests {
                 [change],
             )
             .unwrap();
+            let (rows, last): (i64, String) = conn
+                .query_row(
+                    "SELECT COUNT(*), MAX(change_id) FROM catalog_field_clock",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(
+                (rows, last.as_str()),
+                (1, change),
+                "one row, the last change"
+            );
         }
+    }
+
+    /// No INSERT can rewrite a row of the catalog journal or its state:
+    /// `INSERT OR REPLACE` would delete the old row without any DELETE
+    /// trigger (recursive triggers are off), so BEFORE INSERT refuses it.
+    #[test]
+    fn v95_refuses_insert_or_replace_and_a_state_starts_pending() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+                VALUES ('c1', 'pos', 'Marie', 'item', 'pos-i1', 'price_cents', '1250',
+                        '2026-12-12T18:01:02.000+01:00');
+             INSERT INTO catalog_change_state (change_id) VALUES ('c1');
+             UPDATE catalog_change_state SET state = 'applied' WHERE change_id = 'c1';",
+        )
+        .unwrap();
+        // INSERT OR REPLACE cannot rewrite a row either (no DELETE
+        // trigger runs for a REPLACE), and a state starts pending.
+        for sql in [
+            "INSERT OR REPLACE INTO catalog_changes
+                (id, change_id, origin, author, entity, key, field, value_json, changed_at)
+             VALUES (1, 'c9', 'pos', 'x', 'item', 'pos-i1', 'price_cents', '1', 't')",
+            "INSERT OR REPLACE INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+             VALUES ('c1', 'pos', 'x', 'item', 'pos-i1', 'price_cents', '1', 't')",
+            "INSERT OR REPLACE INTO catalog_change_state (change_id) VALUES ('c1')",
+            "INSERT OR IGNORE INTO catalog_change_state (change_id) VALUES ('c1')",
+        ] {
+            assert!(conn.execute(sql, []).is_err(), "{sql} is refused");
+        }
+        let kept: (String, String, String) = conn
+            .query_row(
+                "SELECT c.value_json, s.state, c.author FROM catalog_changes c
+                 JOIN catalog_change_state s ON s.change_id = c.change_id",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, ("1250".into(), "applied".into(), "Marie".into()));
+        conn.execute_batch(
+            "INSERT INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+                VALUES ('c2', 'pos', 'Marie', 'item', 'pos-i1', 'price_cents', '1300', 't');",
+        )
+        .unwrap();
+        assert!(
+            conn.execute(
+                "INSERT INTO catalog_change_state (change_id, state) VALUES ('c2', 'applied')",
+                []
+            )
+            .is_err(),
+            "a state starts pending"
+        );
+        conn.execute(
+            "INSERT INTO catalog_change_state (change_id) VALUES ('c2')",
+            [],
+        )
+        .unwrap();
     }
 
     /// The PIN reuse flag of the till discounts is migration 93, in every
