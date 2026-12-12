@@ -1,5 +1,5 @@
-# The real binary offline against the HubRise, FDM and printer mocks
-# (scripts/e2e_hubrise.sh): WebKitGTK + Xvfb + tauri-driver, as the CI
+# The real binary offline against the fake pili-api, FDM and printer mocks
+# (scripts/e2e_online_orders.sh): WebKitGTK + Xvfb + tauri-driver, as the CI
 # integration job, and Node for the node:test suite.
 FROM rust:1-bookworm
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \

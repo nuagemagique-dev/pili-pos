@@ -1,0 +1,38 @@
+[package]
+name = "pos-pili-api-mock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+# A fake pili-api (contract v1, docs/internal/design/EXTERNAL_ORDERS_API.md):
+# the server core the in-process tests use (pos-engine-testkit) and a
+# stand-alone binary for the real-binary online orders end to end
+# (scripts/e2e_online_orders.sh), with a /mock/* control API. Test
+# support only: never a dependency of a shipped crate.
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "pos-pili-api-mock"
+path = "src/main.rs"
+
+[dependencies]
+# The order templates and the seed catalog the suites always used.
+pos-hubrise-mock = { path = "../pos-hubrise-mock" }
+pos-hubrise-types = { path = "../pos-hubrise-types" }
+pos-catalog = { path = "../pos-catalog" }
+rusqlite = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { version = "1", features = ["full"] }
+axum = { workspace = true }
+
+[dev-dependencies]
+reqwest = { workspace = true }
+
+[lints]
+workspace = true

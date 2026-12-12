@@ -11,11 +11,9 @@
   "training_mode": false,
   "day_end_hour": 5,
   "language": "fr",
-  "hubrise_enabled": true,
-  "hubrise": {
-    "client_id": "pili-pos",
-    "client_secret_file": "/work/hubrise.secret",
-    "oauth_base_url": "http://127.0.0.1:3001/oauth2/v1",
-    "api_base_url": "http://127.0.0.1:3001/v1"
+  "online_orders_enabled": true,
+  "pili_api": {
+    "url": "http://127.0.0.1:3001",
+    "token_file": "/work/pili-api.token"
   }
 }

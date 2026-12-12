@@ -83,7 +83,7 @@ for 1,356 was found. DECISIONS §11.1 replaces the figure with `--diff` plus
 This is the SHA-1 of main `96728e1`, not of `cert/v1.0`, which main is 47
 commits ahead of (question Q6).
 
-**FDM journals** (e2e_hubrise flow, local mocks only):
+**FDM journals** (e2e_hubrise flow, since renamed `scripts/e2e_online_orders.sh`; local mocks only):
 
 | Measure | Value |
 |---------|-------|

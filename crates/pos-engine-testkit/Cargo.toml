@@ -28,6 +28,8 @@ pos-hubrise-mock = { path = "../pos-hubrise-mock" }
 pos-hubrise-types = { path = "../pos-hubrise-types" }
 pos-catalog = { path = "../pos-catalog" }
 pos-pili-api = { path = "../pos-pili-api" }
+# The pili-api mock server (shared with the real-binary end to end).
+pos-pili-api-mock = { path = "../pos-pili-api-mock" }
 chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
