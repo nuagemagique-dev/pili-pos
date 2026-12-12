@@ -139,7 +139,7 @@
     <string name="err_config_language">Langue de la configuration invalide : fr, nl, de, en ou zh. Détail : {detail}</string>
     <string name="err_config_day_end_hour">Heure de fin de journée invalide : de 0 à 12. Détail : {detail}</string>
     <string name="err_config_missing">Aucune configuration : l\'identité de développement n\'est pas acceptable sur une caisse installée. Détail : {detail}</string>
-    <string name="err_config_hubrise">Réglage HubRise invalide (identifiant client, fichier du secret ou adresses). Détail : {detail}</string>
+    <string name="err_config_pili_api">Réglage pili-api invalide (adresse ou fichier du jeton). Détail : {detail}</string>
     <string name="err_config_digital_ticket">Réglage du ticket par email invalide. Détail : {detail}</string>
     <string name="err_config_export">Réglage de l\'export nocturne invalide. Détail : {detail}</string>
     <string name="err_config_scale">Réglage de la balance invalide. Détail : {detail}</string>

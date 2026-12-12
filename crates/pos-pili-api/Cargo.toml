@@ -1,0 +1,33 @@
+[package]
+name = "pos-pili-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# The POS side of the pili-api link: pull external orders, push their
+# statuses, export the catalog. The only network peer of external orders;
+# the POS never talks to a delivery platform or an order hub itself.
+# Contract: docs/internal/design/EXTERNAL_ORDERS_API.md.
+
+[dependencies]
+pos-hubrise = { path = "../pos-hubrise" }
+pos-hubrise-types = { path = "../pos-hubrise-types" }
+pos-db = { path = "../pos-db", features = ["hubrise"] }
+pos-core = { path = "../pos-core" }
+pos-catalog = { path = "../pos-catalog" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+rusqlite = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = "0.1"
+
+[dev-dependencies]
+axum = { workspace = true }
+
+[lints]
+workspace = true

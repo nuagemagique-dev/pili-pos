@@ -1938,12 +1938,6 @@
       "zh": "黑匣子地址（fdm_url）无效：需要 http 或 https 地址。 详情：{detail}",
       "area": "errors"
     },
-    "err_config_hubrise": {
-      "fr": "Réglage HubRise invalide (identifiant client, fichier du secret ou adresses). Détail : {detail}",
-      "en": "Invalid HubRise setting (client id, secret file or addresses). Detail: {detail}",
-      "zh": "HubRise 设置无效（客户端标识、密钥文件或地址）。 详情：{detail}",
-      "area": "errors"
-    },
     "err_config_identity": {
       "fr": "Identifiant du terminal ou de l'appareil invalide. Détail : {detail}",
       "en": "Invalid terminal or device identifier. Detail: {detail}",
@@ -1978,6 +1972,12 @@
       "fr": "Réglage Peppol invalide. Détail : {detail}",
       "en": "Invalid Peppol setting. Detail: {detail}",
       "zh": "Peppol 设置无效。 详情：{detail}",
+      "area": "errors"
+    },
+    "err_config_pili_api": {
+      "fr": "Réglage pili-api invalide (adresse ou fichier du jeton). Détail : {detail}",
+      "en": "Invalid pili-api setting (address or token file). Detail: {detail}",
+      "zh": "pili-api 设置无效（地址或令牌文件）。 详情：{detail}",
       "area": "errors"
     },
     "err_config_pos_id": {
@@ -7640,7 +7640,7 @@
     "config_language",
     "config_day_end_hour",
     "config_missing",
-    "config_hubrise",
+    "config_pili_api",
     "config_digital_ticket",
     "config_export",
     "config_payment_terminal",

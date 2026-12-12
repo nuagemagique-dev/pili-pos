@@ -227,6 +227,11 @@ const HUBRISE_MIGRATIONS: &[Migration] = &[
         name: "integration-switch",
         sql: crate::schema_hubrise::MIGRATION_025_INTEGRATION_SWITCH,
     },
+    Migration {
+        version: 94,
+        name: "pili-api",
+        sql: crate::schema_hubrise::MIGRATION_094_PILI_API,
+    },
 ];
 
 /// Migrations of the menu mirrored from an external catalog (feature
@@ -577,7 +582,7 @@ mod tests {
     /// The till discounts are migration 30 and the kitchen notes 31, in
     /// every build, after 28 (presence registration) and before the
     /// invoicing block (40 to 42), the owner block (60 to 63) and 70 (staff
-    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts); 29 stays free.
+    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link); 29 stays free.
     #[test]
     fn the_till_migrations_are_30_and_31_in_every_build() {
         let till: Vec<(i64, &str)> = TILL_MIGRATIONS
@@ -587,7 +592,12 @@ mod tests {
         assert_eq!(till, vec![(30, "till-discounts"), (31, "kitchen-notes")]);
         let versions = all_versions();
         assert!(!versions.contains(&29));
-        let from_28: Vec<i64> = versions.into_iter().filter(|v| *v >= 28).collect();
+        // 94 (the pili-api link) comes with the online orders schema.
+        assert_eq!(versions.contains(&94), cfg!(feature = "hubrise"));
+        let from_28: Vec<i64> = versions
+            .into_iter()
+            .filter(|v| *v >= 28 && *v != 94)
+            .collect();
         assert_eq!(
             from_28,
             vec![

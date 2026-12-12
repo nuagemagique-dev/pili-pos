@@ -1,0 +1,171 @@
+# External orders through pili-api (contract v1)
+
+Status: agreed with the pili-api thread, 2026-12-12. Owner decision (Bruno, 2026-12-11/12): HubRise
+leaves the certified POS. pili-api (Go backend) talks to HubRise; the POS
+keeps one small, stable entry point.
+
+## What stays in the POS, what moves
+
+Stays in the certified POS (fiscal rules, unchanged):
+
+- An external order becomes a normal POS order and is signed by the FDM
+  like any sale (SPF FAQ Q203). Prepaid: N at acceptance. Unpaid: P at
+  acceptance, N at handover. A rejected order is never signed. A
+  cancellation after N is a manager-confirmed refund N.
+- Resolution against the LOCAL menu (every line must match an active
+  product, VAT from the menu, totals must add up).
+- The catalog is local and editable on the POS. The POS works 100 %
+  offline; external orders simply stop arriving while it is offline.
+
+Leaves the POS (moves to pili-api):
+
+- HubRise OAuth, tokens, callbacks, catalog and inventory calls.
+- Platform quirks (Deliveroo refs as names, channel names, own-driver
+  detection, Just Eat Flyt bridge). pili-api sends clean orders.
+- Catalog import from HubRise and the "menu managed by a source" lock.
+- Echo of till sales to HubRise.
+
+## Transport
+
+- `pos.json`: `pili_api.url` is the whole base URL (pili-api serves it
+  as `https://<host>/api/v1/pos/v1`), TLS only; the paths below follow it.
+- `Authorization: Bearer <token>`: one token per POS installation. pili-api
+  creates it (shown once, only its SHA-256 kept, revocable); one deployment
+  is one restaurant, so the token names the location. The POS reads it
+  from `pili_api.token_file`, never stores it in the database or a log.
+- Errors: JSON `{"error":"<code>","message":"..."}`. 401 bad token (the
+  POS stops and shows it), 404 unknown order, 409 cancelled upstream,
+  422 `invalid_transition` (final, never retried), 413 catalog too large,
+  429 with `Retry-After`. 5xx, 429 and network errors are retried with
+  backoff.
+- JSON, UTF-8. Money is always integer cents (`*_cents`). Times RFC 3339
+  with offset.
+- The POS is the client only. pili-api never calls the POS.
+
+## 1. Pull orders
+
+`GET /orders?after=<seq>&limit=50`
+
+```json
+{ "orders": [ExternalOrder], "next": 1234, "more": false, "server_time": "..." }
+```
+
+- Every order whose content or status changed after `seq` (new, modified,
+  cancelled upstream), oldest first. `seq` is monotonic per location.
+- The POS stores `next` after it has stored the page. Same order twice is
+  handled once (keyed by `id`, newer `revision` wins).
+- Called every 30 s while online, at start-up, and on demand.
+- `after=0` on first start returns the orders still open (not completed,
+  rejected or cancelled).
+
+## 2. Push a status or a time
+
+`PATCH /orders/{id}`
+
+```json
+{
+  "status": "accepted",
+  "confirmed_time": "2026-12-12T19:30:00+01:00",
+  "reason": null,
+  "pos_order_id": 812,
+  "idempotency_key": "pili-pos-57"
+}
+```
+
+- At least one of `status` and `confirmed_time` (staff can move the
+  confirmed time alone after acceptance).
+- `status`: `received`, `accepted`, `rejected`, `in_preparation`,
+  `awaiting_collection`, `in_delivery`, `completed`.
+- `reason` with `rejected` (free text, at most 200 characters).
+- `idempotency_key` is `pili-pos-<outbox row id>`, the same on every
+  retry: pili-api does it once.
+- 200: done. 409: cancelled upstream, the POS parks the change and pulls
+  again. 422: refused for good (parked with the reason).
+- The webshop of pili-api itself follows the status the POS pushes
+  (customer e-mails).
+
+## 3. Export the catalog (manual)
+
+`PUT /catalog`, sent only when staff press "Export catalog".
+
+```json
+{ "exported_at": "...", "pos_sw_version": "pili-pos-android/1.0.0",
+  "catalog": { "categories": [...], "items": [...] } }
+```
+
+- `catalog` is the neutral `pos_catalog::Catalog` JSON
+  (`crates/pos-catalog/src/model.rs`): categories, items (`key`,
+  `category_key`, `kind`, `names`, `price_cents`, `vat_eat_in`,
+  `vat_takeaway`, `available`, `groups` with `options`, `allergens`).
+- `key` of an item, group and option are the POS's stable keys. Orders
+  must come back with these keys: `item_key` = `Item.key`, `option_key` =
+  the full `Choice.key`, a charge's `item_key` = the charge item's key
+  (`charge:<ref>`). Rows made on the POS get `pos-c<id>`, `pos-i<id>`,
+  `charge:pos-i<id>`, `pos-g<id>`, `pos-g<group>|pos-o<id>` at their first
+  export, never changed afterwards.
+- Exported: every active category and product, `on_pos: false` products
+  (sold online only) and charges (`kind: "charge"`) included; a sold-out
+  product or an option off sale has `available: false`. pili-api filters
+  what it publishes. `code` (the menu code) is kept. The gift voucher
+  system product never leaves the POS.
+- A key that disappears from a later export comes back in orders as
+  `item_key: null`.
+- 202 `{"catalog_version":"...", "issues":[{"key":"...","message":"..."}]}`.
+
+## 4. Push sold-out (optional, same as today's inventory push)
+
+`PUT /inventory`
+
+```json
+{ "items": [{"key":"p-12","available":false}], "options": [{"key":"o-3","available":true}] }
+```
+
+## ExternalOrder v1
+
+```json
+{
+  "id": "ord_9f2",            "seq": 1234,          "revision": 3,
+  "source": "deliveroo",      "source_ref": "#4821", "collection_code": "4821",
+  "status": "new",
+  "service_type": "delivery", "delivered_by": "platform",
+  "created_at": "...", "expected_time": "...", "asap": true, "confirmed_time": null,
+  "customer_notes": "no wasabi",
+  "customer": { "name": "Anna D.", "phone": "+32...", "phone_access_code": "123 45",
+                "address_1": "...", "address_2": "...", "postal_code": "4000",
+                "city": "Liège", "delivery_notes": "door code 12" },
+  "driver_pickup_url": null,
+  "items": [{
+    "line_id": "l1", "item_key": "p-12", "name": "Maki saumon",
+    "quantity": "2", "unit_price_cents": 650, "notes": null,
+    "options": [{ "group_key": "g-3", "option_key": "o-7", "name": "Sésame",
+                  "price_cents": 0, "quantity": 1, "removed": false }]
+  }],
+  "discounts": [{ "name": "-10 %", "ref": "promo10", "amount_cents": 130 }],
+  "charges": [{ "name": "Delivery", "item_key": "c-delivery", "kind": "delivery",
+                "amount_cents": 250, "kept_by_restaurant": true }],
+  "payments": [{ "method": "online", "name": "Deliveroo", "amount_cents": 1420 }],
+  "total_cents": 1420
+}
+```
+
+- `source`: `takeaway_com`, `deliveroo`, `uber_eats`, `webshop` (the
+  pili-api webshop: `online` for Mollie, `cash` for pay at pickup), `other`.
+- `status` (pili-api's view): `new`, `received`, `accepted`,
+  `in_preparation`, `awaiting_collection`, `in_delivery`, `completed`,
+  `rejected`, `cancelled`.
+- `delivered_by`: `platform` or `restaurant` (pili-api decides it).
+- `item_key` / `option_key`: POS catalog keys from the last export.
+  `null` when pili-api could not match: the POS shows the line for
+  review and refuses to accept until it is fixed.
+- `quantity`: decimal string (weight possible), usually an integer.
+- `payments.method`: `online` (prepaid), `cash`, `card` (paid at
+  handover).
+- `kept_by_restaurant`: true for the restaurant's own delivery fee
+  (signed, follows the food's VAT); false for a platform fee (not
+  signed).
+
+## Not in v1
+
+Order modifications after acceptance, opening hours, final delivery time
+pushed by the platform: pili-api handles these with HubRise; if the POS
+needs them later they come as new fields (additive change only).

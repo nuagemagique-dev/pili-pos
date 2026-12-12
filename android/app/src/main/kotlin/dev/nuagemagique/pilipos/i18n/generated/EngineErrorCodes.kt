@@ -51,7 +51,7 @@ object EngineErrorCodes {
             "config_language",
             "config_day_end_hour",
             "config_missing",
-            "config_hubrise",
+            "config_pili_api",
             "config_digital_ticket",
             "config_export",
             "config_payment_terminal",

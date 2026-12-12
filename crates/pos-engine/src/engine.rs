@@ -384,7 +384,7 @@ impl Engine {
         #[cfg(feature = "hubrise")]
         let hubrise_on = pos_db::queries::integrations::hubrise_at_start(
             &conn,
-            pos_db::queries::integrations::State::from(config.hubrise_enabled),
+            pos_db::queries::integrations::State::from(config.online_orders_enabled),
         )?;
         #[cfg(feature = "hubrise")]
         tracing::info!(enabled = hubrise_on, "hubrise integration switch");

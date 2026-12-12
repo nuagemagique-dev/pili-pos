@@ -163,7 +163,9 @@ fn a_charge_larger_than_the_products_is_split_whole() {
 }
 
 #[test]
-fn platforms_keep_their_charges_by_default() {
+/// Since migration 94 pili-api leaves a platform's own fees out of the
+/// orders it sends, so every channel includes the charges it receives.
+fn every_channel_includes_its_charges() {
     let conn = seeded();
     let body = OrderBuilder::new("Deliveroo", "delivery")
         .item("MAKI-SAUMON-12", "Maki saumon", 1000, 1)
@@ -172,8 +174,8 @@ fn platforms_keep_their_charges_by_default() {
         .build();
     let r = resolve(&conn, &as_order(body)).unwrap();
     assert!(r.is_ok(), "{:?}", r.attention);
-    assert!(charge_lines(&r).is_empty(), "the platform's turnover");
-    assert_eq!(r.channel.unwrap().charge_policy, "exclude");
+    assert!(!charge_lines(&r).is_empty(), "the restaurant's own fee");
+    assert_eq!(r.channel.unwrap().charge_policy, "include");
     let website = pos_hubrise::webshop::channel(&conn, "website")
         .unwrap()
         .unwrap();

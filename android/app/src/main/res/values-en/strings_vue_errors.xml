@@ -139,7 +139,7 @@
     <string name="err_config_language">Invalid language setting: fr, nl, de, en or zh. Detail: {detail}</string>
     <string name="err_config_day_end_hour">Invalid end-of-day hour: 0 to 12. Detail: {detail}</string>
     <string name="err_config_missing">No configuration: the development identity is not acceptable on an installed till. Detail: {detail}</string>
-    <string name="err_config_hubrise">Invalid HubRise setting (client id, secret file or addresses). Detail: {detail}</string>
+    <string name="err_config_pili_api">Invalid pili-api setting (address or token file). Detail: {detail}</string>
     <string name="err_config_digital_ticket">Invalid e-mail ticket setting. Detail: {detail}</string>
     <string name="err_config_export">Invalid nightly export setting. Detail: {detail}</string>
     <string name="err_config_scale">Invalid scale setting. Detail: {detail}</string>

@@ -1,0 +1,263 @@
+//! The wire types of contract v1. Money is integer cents, times RFC 3339.
+
+use serde::{Deserialize, Serialize};
+
+/// One page of `GET /orders?after=<seq>`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OrdersPage {
+    #[serde(default)]
+    pub orders: Vec<ExternalOrder>,
+    /// The cursor to store once the page is stored.
+    pub next: i64,
+    #[serde(default)]
+    pub more: bool,
+}
+
+/// Where an order comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    TakeawayCom,
+    Deliveroo,
+    UberEats,
+    Webshop,
+    #[serde(other)]
+    Other,
+}
+
+impl Source {
+    /// The channel the POS's channel table knows it by.
+    pub fn channel(self) -> &'static str {
+        match self {
+            Self::TakeawayCom => "takeaway.com",
+            Self::Deliveroo => "deliveroo",
+            Self::UberEats => "uber eats",
+            Self::Webshop => "webshop",
+            Self::Other => "other",
+        }
+    }
+
+    /// Shown to staff.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::TakeawayCom => "Takeaway.com",
+            Self::Deliveroo => "Deliveroo",
+            Self::UberEats => "Uber Eats",
+            Self::Webshop => "Webshop",
+            Self::Other => "Other",
+        }
+    }
+}
+
+/// pili-api's view of an order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    New,
+    Received,
+    Accepted,
+    InPreparation,
+    AwaitingCollection,
+    InDelivery,
+    Completed,
+    Rejected,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceType {
+    Delivery,
+    Collection,
+    EatIn,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveredBy {
+    Platform,
+    Restaurant,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Customer {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub phone_access_code: Option<String>,
+    #[serde(default)]
+    pub address_1: Option<String>,
+    #[serde(default)]
+    pub address_2: Option<String>,
+    #[serde(default)]
+    pub postal_code: Option<String>,
+    #[serde(default)]
+    pub city: Option<String>,
+    #[serde(default)]
+    pub delivery_notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItemOption {
+    #[serde(default)]
+    pub group_key: Option<String>,
+    #[serde(default)]
+    pub group_name: Option<String>,
+    /// The full `Choice.key` of the last catalog export.
+    #[serde(default)]
+    pub option_key: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub price_cents: i64,
+    #[serde(default = "one")]
+    pub quantity: u32,
+    #[serde(default)]
+    pub removed: bool,
+}
+
+fn one() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Item {
+    #[serde(default)]
+    pub line_id: Option<String>,
+    /// The `Item.key` of the last catalog export; `None` when pili-api
+    /// could not match the line.
+    #[serde(default)]
+    pub item_key: Option<String>,
+    pub name: String,
+    /// Decimal string, usually a whole number.
+    pub quantity: String,
+    pub unit_price_cents: i64,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub options: Vec<ItemOption>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Discount {
+    pub name: String,
+    #[serde(default, rename = "ref")]
+    pub ref_: Option<String>,
+    pub amount_cents: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Charge {
+    pub name: String,
+    /// `charge:<ref>`, the key of a charge item of the catalog export.
+    #[serde(default)]
+    pub item_key: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    pub amount_cents: i64,
+    /// True for the restaurant's own fee (sold, follows the food's VAT);
+    /// false for a platform's fee (its turnover, never on the sale).
+    #[serde(default = "yes")]
+    pub kept_by_restaurant: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentMethod {
+    /// Paid before the order reached the restaurant.
+    Online,
+    /// Collected in cash at handover.
+    Cash,
+    /// Collected by card at handover.
+    Card,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Payment {
+    pub method: PaymentMethod,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub amount_cents: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalOrder {
+    pub id: String,
+    pub seq: i64,
+    #[serde(default)]
+    pub revision: i64,
+    pub source: Source,
+    #[serde(default)]
+    pub source_ref: Option<String>,
+    #[serde(default)]
+    pub collection_code: Option<String>,
+    pub status: Status,
+    #[serde(default)]
+    pub service_type: Option<ServiceType>,
+    #[serde(default)]
+    pub delivered_by: Option<DeliveredBy>,
+    pub created_at: String,
+    #[serde(default)]
+    pub expected_time: Option<String>,
+    #[serde(default)]
+    pub asap: Option<bool>,
+    #[serde(default)]
+    pub confirmed_time: Option<String>,
+    #[serde(default)]
+    pub customer_notes: Option<String>,
+    #[serde(default)]
+    pub customer: Option<Customer>,
+    #[serde(default)]
+    pub driver_pickup_url: Option<String>,
+    #[serde(default)]
+    pub items: Vec<Item>,
+    #[serde(default)]
+    pub discounts: Vec<Discount>,
+    #[serde(default)]
+    pub charges: Vec<Charge>,
+    #[serde(default)]
+    pub payments: Vec<Payment>,
+    pub total_cents: i64,
+}
+
+/// Body of `PATCH /orders/{id}`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StatusPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub pos_order_id: i64,
+    pub idempotency_key: String,
+}
+
+/// Body of `PUT /catalog`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogExport {
+    pub exported_at: String,
+    pub pos_sw_version: String,
+    pub catalog: pos_catalog::Catalog,
+}
+
+/// Answer of `PUT /catalog`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CatalogAccepted {
+    #[serde(default)]
+    pub catalog_version: Option<String>,
+    #[serde(default)]
+    pub issues: Vec<CatalogIssue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CatalogIssue {
+    #[serde(default)]
+    pub key: Option<String>,
+    pub message: String,
+}

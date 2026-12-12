@@ -82,20 +82,9 @@ pub fn oauth_config(
     config: &pos_core::config::PosConfig,
     build: Build,
 ) -> Result<OAuthConfig, String> {
-    if let Some(h) = &config.hubrise {
-        let client_secret = h.client_secret().map_err(|problem| {
-            tracing::error!(%problem, "pos.json: HubRise client secret");
-            errors::hubrise::SECRET_UNREADABLE.to_string()
-        })?;
-        return Ok(OAuthConfig {
-            oauth_base_url: h.oauth_base_url.clone(),
-            base_url: h.api_base_url.clone(),
-            client_id: h.client_id.clone(),
-            client_secret,
-            redirect_uri: h.redirect_uri.clone(),
-            scope: h.scope.clone(),
-        });
-    }
+    // The HubRise OAuth client left pos.json (external orders come from
+    // pili-api): a release build cannot connect to HubRise any more.
+    let _ = config;
     if build == Build::Release {
         return Err(errors::hubrise::NOT_CONFIGURED.to_string());
     }

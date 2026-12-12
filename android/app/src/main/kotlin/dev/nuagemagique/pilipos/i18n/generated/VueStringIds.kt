@@ -250,7 +250,7 @@ internal object VueStringIds {
         this["err_config_language"] = R.string.err_config_language
         this["err_config_day_end_hour"] = R.string.err_config_day_end_hour
         this["err_config_missing"] = R.string.err_config_missing
-        this["err_config_hubrise"] = R.string.err_config_hubrise
+        this["err_config_pili_api"] = R.string.err_config_pili_api
         this["err_config_digital_ticket"] = R.string.err_config_digital_ticket
         this["err_config_export"] = R.string.err_config_export
         this["err_config_scale"] = R.string.err_config_scale

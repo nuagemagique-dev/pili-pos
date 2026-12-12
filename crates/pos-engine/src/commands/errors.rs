@@ -323,7 +323,7 @@ pub const CONFIG_FDM_FILES: &str = "config_fdm_files";
 pub const CONFIG_LANGUAGE: &str = "config_language";
 pub const CONFIG_DAY_END_HOUR: &str = "config_day_end_hour";
 pub const CONFIG_MISSING: &str = "config_missing";
-pub const CONFIG_HUBRISE: &str = "config_hubrise";
+pub const CONFIG_PILI_API: &str = "config_pili_api";
 pub const CONFIG_DIGITAL_TICKET: &str = "config_digital_ticket";
 pub const CONFIG_EXPORT: &str = "config_export";
 pub const CONFIG_PAYMENT_TERMINAL: &str = "config_payment_terminal";
@@ -516,7 +516,7 @@ pub const ALL: &[&str] = &[
     CONFIG_LANGUAGE,
     CONFIG_DAY_END_HOUR,
     CONFIG_MISSING,
-    CONFIG_HUBRISE,
+    CONFIG_PILI_API,
     CONFIG_DIGITAL_TICKET,
     CONFIG_EXPORT,
     CONFIG_PAYMENT_TERMINAL,

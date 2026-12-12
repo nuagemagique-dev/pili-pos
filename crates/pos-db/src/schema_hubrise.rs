@@ -170,3 +170,31 @@ BEGIN
     SELECT RAISE(ABORT, 'integration_switch_log is append-only');
 END;
 ";
+
+/// Migration 94: external orders come from pili-api, not from `HubRise`
+/// (owner decision 2026-12-12, `docs/internal/design/EXTERNAL_ORDERS_API.md`).
+/// One row keeps the pull cursor and the health of the link. pili-api
+/// already leaves a platform's own fees out of the orders it sends, so
+/// every charge the POS receives is the restaurant's: the channels
+/// include them. What the old `HubRise` connection still had queued is
+/// parked, never sent: till sales are no longer echoed, and a `HubRise`
+/// order id means nothing to pili-api.
+pub(crate) const MIGRATION_094_PILI_API: &str = r"
+CREATE TABLE IF NOT EXISTS pili_api_sync (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    order_seq INTEGER NOT NULL DEFAULT 0,
+    last_ok_at TEXT,
+    last_error TEXT,
+    auth_error_at TEXT,
+    catalog_exported_at TEXT,
+    catalog_version TEXT,
+    catalog_export_error TEXT
+);
+INSERT OR IGNORE INTO pili_api_sync (id) VALUES (1);
+
+UPDATE hubrise_channels SET charge_policy = 'include';
+
+UPDATE hubrise_outbox
+SET parked_at = datetime('now'), error_msg = 'HubRise link removed (migration 94)'
+WHERE sent_at IS NULL AND parked_at IS NULL;
+";

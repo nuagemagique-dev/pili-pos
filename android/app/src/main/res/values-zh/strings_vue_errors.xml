@@ -139,7 +139,7 @@
     <string name="err_config_language">语言设置无效：fr、nl、de、en 或 zh。 详情：{detail}</string>
     <string name="err_config_day_end_hour">日结时间无效：0到12。 详情：{detail}</string>
     <string name="err_config_missing">没有配置：已安装的收银机不能使用开发身份。 详情：{detail}</string>
-    <string name="err_config_hubrise">HubRise 设置无效（客户端标识、密钥文件或地址）。 详情：{detail}</string>
+    <string name="err_config_pili_api">pili-api 设置无效（地址或令牌文件）。 详情：{detail}</string>
     <string name="err_config_digital_ticket">电子邮件小票设置无效。 详情：{detail}</string>
     <string name="err_config_export">夜间导出设置无效。 详情：{detail}</string>
     <string name="err_config_scale">电子秤设置无效。 详情：{detail}</string>

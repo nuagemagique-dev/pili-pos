@@ -4239,6 +4239,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "pos-pili-api"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "pos-catalog",
+ "pos-core",
+ "pos-db",
+ "pos-hubrise",
+ "pos-hubrise-types",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "pos-print"
 version = "1.0.0"
 dependencies = [

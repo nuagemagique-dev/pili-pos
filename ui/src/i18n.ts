@@ -909,10 +909,10 @@ const coreMessages: Messages = {
     en: 'No configuration: the development identity is not acceptable on an installed till. Detail: {detail}',
     zh: '没有配置：已安装的收银机不能使用开发身份。 详情：{detail}',
   },
-  err_config_hubrise: {
-    fr: 'Réglage HubRise invalide (identifiant client, fichier du secret ou adresses). Détail : {detail}',
-    en: 'Invalid HubRise setting (client id, secret file or addresses). Detail: {detail}',
-    zh: 'HubRise 设置无效（客户端标识、密钥文件或地址）。 详情：{detail}',
+  err_config_pili_api: {
+    fr: 'Réglage pili-api invalide (adresse ou fichier du jeton). Détail : {detail}',
+    en: 'Invalid pili-api setting (address or token file). Detail: {detail}',
+    zh: 'pili-api 设置无效（地址或令牌文件）。 详情：{detail}',
   },
   err_config_digital_ticket: {
     fr: 'Réglage du ticket par email invalide. Détail : {detail}',
