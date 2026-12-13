@@ -241,7 +241,9 @@ pub async fn pull(
 /// Take one entry the dashboard wrote, when it is newer than the POS's own
 /// last write of the product (a set or a clear in `sold_out_log`, moved to
 /// pili-api's time by `skew`) and no local change of it waits to be sent.
-/// Returns whether the local state changed.
+/// A sold-out whose `until` is already past in pili-api's time
+/// (`server_time`, i.e. now plus `skew`) is not taken. Returns whether the
+/// local state changed.
 pub fn apply_entry(
     conn: &Connection,
     entry: &crate::types::InventoryState,
@@ -303,6 +305,15 @@ pub fn apply_entry(
         }
         pos_db::queries::sold_out::clear(conn, id, DASHBOARD_BY)?;
         return Ok(true);
+    }
+    if let Some(until) = entry
+        .until
+        .as_deref()
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+        && until.with_timezone(&chrono::Utc) <= chrono::Utc::now() + skew
+    {
+        // Already over in pili-api's time (`server_time`): not taken.
+        return Ok(false);
     }
     if current.as_ref() == Some(&entry.until) {
         return Ok(false);
@@ -385,6 +396,26 @@ mod tests {
             .unwrap();
         assert!(apply_entry(&c, &on_sale(&later), zero).unwrap());
         assert!(!pos_db::queries::sold_out::is_sold_out(&c, 10).unwrap());
+    }
+
+    /// A dashboard sold-out whose `until` is past in pili-api's time is
+    /// not taken, even when the POS clock is behind.
+    #[test]
+    fn a_dashboard_sold_out_already_over_is_not_taken() {
+        let c = menu();
+        let now = chrono::Utc::now();
+        let past = (now - chrono::Duration::minutes(5)).to_rfc3339();
+        let zero = chrono::Duration::zero();
+        assert!(!apply_entry(&c, &sold_out(&past, &now.to_rfc3339()), zero).unwrap());
+        assert!(!pos_db::queries::sold_out::is_sold_out(&c, 10).unwrap());
+        // Ahead of the POS clock by an hour: pili-api's `until` in 30 min
+        // of POS time is already over there.
+        let soon = (now + chrono::Duration::minutes(30)).to_rfc3339();
+        let updated = (now + chrono::Duration::hours(1)).to_rfc3339();
+        assert!(!apply_entry(&c, &sold_out(&soon, &updated), chrono::Duration::hours(1)).unwrap());
+        assert!(!pos_db::queries::sold_out::is_sold_out(&c, 10).unwrap());
+        let later = (now + chrono::Duration::hours(3)).to_rfc3339();
+        assert!(apply_entry(&c, &sold_out(&later, &updated), chrono::Duration::hours(1)).unwrap());
     }
 
     #[test]

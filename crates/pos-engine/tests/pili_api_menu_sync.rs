@@ -477,6 +477,51 @@ async fn a_press_after_the_first_sync_asks_for_a_publish_and_the_worker_never_do
     assert_eq!(mock.inner().catalogs.len(), 1);
 }
 
+/// A poll of a queued publish that gets no answer (a 503) only records the error: the request
+/// stays `queued` (never `sending`), so the next press asks for a new publish with a new
+/// `request_id` instead of sending the answered one again and reporting its old state.
+#[tokio::test]
+async fn a_failed_poll_keeps_the_state_and_the_next_press_is_a_new_request() {
+    let (app, _dir, mock) = app().await;
+    do_sync_catalog_now(&app.state).await.unwrap();
+    let (id, _) = product(&app);
+    set_price(&app, id, 3333);
+    let first = do_sync_catalog_now(&app.state)
+        .await
+        .unwrap()
+        .publish
+        .unwrap();
+    assert_eq!(first.state, "queued", "{first:?}");
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute("UPDATE catalog_publish_requests SET checked_at = NULL", [])
+        .unwrap();
+    mock.fault("POST", "/catalog/publish", 503, Some(1));
+    common::pili_api::sync_catalog(&app).await;
+    let polled = do_catalog_sync_status(&app.state).unwrap().publish.unwrap();
+    assert_eq!(
+        (polled.request_id.as_str(), polled.state.as_str()),
+        (first.request_id.as_str(), "queued"),
+        "{polled:?}"
+    );
+    assert!(polled.error.is_some(), "the poll error is recorded");
+    let before = mock.inner().catalog.publishes.len();
+    let next = do_sync_catalog_now(&app.state)
+        .await
+        .unwrap()
+        .publish
+        .unwrap();
+    assert_ne!(next.request_id, first.request_id, "a new press, a new id");
+    assert_eq!(next.state, "queued");
+    assert_eq!(
+        mock.inner().catalog.publishes.len(),
+        before + 1,
+        "a new publish asked for"
+    );
+}
+
 /// A press that does not go through entirely asks for no publish.
 #[tokio::test]
 async fn an_incomplete_press_asks_for_no_publish() {
@@ -493,11 +538,13 @@ async fn an_incomplete_press_asks_for_no_publish() {
 
 /// Step 6b: `GET /inventory` gives the dashboard's sold-outs. With online orders on, the
 /// sync pass takes them through the sold-out tables (`sold_out_log` by `pili-api:dashboard`)
-/// and never echoes them back on `PUT /inventory`; switched off, it does not read them.
+/// and never echoes them back on `PUT /inventory`; switched off, it does not read them. The
+/// event says it is a sold-out only (`menu-changed` with `applied` 0, `soldOut` 1).
 #[tokio::test]
 async fn a_dashboard_sold_out_is_taken_while_online_orders_are_on() {
-    let (app, _dir, mock) = app().await;
+    let (mut app, _dir, mock) = app().await;
     do_sync_catalog_now(&app.state).await.unwrap();
+    let sink = common::pili_api::record_events(&mut app);
     let (id, key) = product(&app);
     mock.dashboard_sold_out(&json!({ "key": key, "available": false }));
     // Off: not read.
@@ -512,6 +559,8 @@ async fn a_dashboard_sold_out_is_taken_while_online_orders_are_on() {
     let report = common::pili_api::sync_catalog(&app).await;
     assert_eq!(report.inventory_applied, 1, "{report:?}");
     assert!(sold_out(&app));
+    // A sold-out is no menu change: the grid refreshes (`soldOut`), the editor gets no notice.
+    assert_eq!(sink.menu_events(), vec![(0, 1)]);
     let by: String = app
         .state
         .db

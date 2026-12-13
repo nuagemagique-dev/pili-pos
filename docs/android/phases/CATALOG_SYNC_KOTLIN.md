@@ -203,6 +203,10 @@ compiling).
    ViewModel; on `PosEvent.Resync` (the engine's `menu-changed`): if the open form is dirty (any
    field differs from its `base`, or a new entry, or the allergen / course draft differs) or a
    save runs, set `remotePending = true` and do nothing else; otherwise `load()` and reopen.
+   The Vue editor ignores a `menu-changed` that carries only dashboard sold-outs (`applied` 0,
+   `soldOut` > 0); the FFI maps both to the same `Resync`, so the Compose editor would show its
+   notice for a sold-out too: pass the counts through `PosEvent` (or a sold-out event of its
+   own) when this step is done.
    `remotePending` stays until the menu is read again (every successful `load()` clears it).
    When the form closes (`cancel`, history) or another form opens while it is set, `load()`
    then, and reopen the newly opened entry from the new menu when it is not dirty. The notice is

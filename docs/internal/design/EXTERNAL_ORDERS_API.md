@@ -173,10 +173,15 @@ applies the entries of origin `dashboard` to its own sold-out tables
   applies only when its `updated_at` is later than the product's last
   local set or clear (both on pili-api's clock: the POS corrects its own
   times by `server_time` minus its clock).
-- A dashboard sold-out with `until` in the past is not taken; with a
-  future `until` it is the business-day sold-out, else until put back.
+- A dashboard sold-out whose `until` is not later than pili-api's time
+  (`server_time`, the POS clock moved by the same skew) is not taken; with
+  a future `until` it is the business-day sold-out, else until put back.
 - What it applies is never queued for `PUT /inventory`: no echo.
 - `options` are ignored: the POS has no sold-out for an option.
+- A pass that took a sold-out emits `menu-changed` with `applied` 0 and
+  `soldOut` the count: the till grid refreshes its sold-out marks, but the
+  open menu editor shows no notice and the online orders waiting for
+  review are not resolved again (no product changed).
 - A 404 or 405 (an older pili-api) is ignored; another failure is
   logged and tried again next pass, it never holds the sync.
 
@@ -362,12 +367,25 @@ the `pending_keys: [{entity, key, reason}]` list of the baseline answer
 and of `GET /catalog` replaces each time it is read. A change of a key in
 that list, or of a child of one (a group or option of a waiting item, an
 option of a waiting group, the children of a waiting `_create`, a product
-moved into a waiting category), is held locally without being sent. A key
+moved into a waiting category), is held locally without being sent. So is
+a change that needs an entity made on the POS whose `_create` is held: the
+entity's later field changes, the `_create`s of its groups and of their
+options, held for the key the `_create` waits for (pili-api does not know
+the entity until its `_create` goes through, and would answer them
+`invalid` for good). A change goes in a later batch than the `_create` of
+an entity it needs (a field of it, a child, a product moving into it), so
+a `_create` answered `held` for a key the list did not name holds its
+children before they are sent; should a child still come back `invalid`
+in the batch whose earlier `held` answer held its parent, it is held with
+the parent, not refused. A key
 is released, and its held changes go again as they are (same
 `change_id`s), when it shows up in the feed, when a change of it is
 `applied` or `superseded`, or when a refreshed list no longer names it.
 While changes are held the worker reads `GET /catalog` again for the list
-every 15 minutes, and a manager's "Synchroniser le menu" always does; an
+every 15 minutes, and a manager's "Synchroniser le menu" always does; once
+the first sync is done it also reads it once when it never did (a
+database whose first sync was made before migration 100), held changes or
+not; an
 older pili-api without the list releases every held change, and pili-api
 holds again those still waiting. The `retry_at` column (migration 99) of
 the earlier "manual link" message heuristic is no longer used. A change
@@ -447,7 +465,8 @@ failure is recorded and retried next pass without holding the push.
   `menu_change_log` (`changed_by` = `pili-api:<author>`). Order lines keep
   their own name, price and VAT, so an open order or a signed ticket never
   changes (AM art. 44). The UIs get `menu-changed` once per pass, only when
-  a pulled change wrote something.
+  a pulled change wrote something (`applied`, the count; a dashboard
+  sold-out alone comes as `applied` 0, `soldOut` its count, section 4).
 - The menu editor sends the entry as its form loaded it (`base`); the
   engine journals only the fields the form changed and refuses
   `menu_changed_meanwhile` when one of them changed since.
@@ -591,21 +610,29 @@ same request (its state now), never a second publish.
 
 - Only a manager's "Synchroniser le menu" (`sync_catalog_now`) and the
   older "Exporter le catalogue" (`export_catalog`) publish: the pass
-  first, then the request, only when the first sync was done before this
-  press and the pass went through entirely (no error, nothing left
-  pending); else the answer says why (`publish_skipped`: `first_sync` or
-  `incomplete`). The worker never publishes, and a whole `PUT /catalog`
-  never lands on an existing catalog.
-- Every request is a row of `catalog_publish_requests` (migration 100,
-  never deleted) written before it is sent, state `sending`. Delivered,
+  first, then the request, only when the pass did not send the whole menu
+  as the first sync (that `PUT` never publishes), the first sync is done
+  at the end of the pass, and the pass went through entirely (no error,
+  nothing left pending); else the answer says why (`publish_skipped`:
+  `first_sync` or `incomplete`). A pass that completed the merge of a
+  catalog pili-api already held (`pending_pull`, the dashboard's menu)
+  does publish: the merged catalog is what the platforms should get, and
+  pili-api holds the first merged publish for the owner's confirmation
+  anyway. The worker never publishes, and a whole `PUT /catalog` never
+  lands on an existing catalog.
+- Every press is a row of `catalog_publish_requests` (migration 100,
+  never deleted; its state is updated as the request moves) written
+  before it is sent, with a new `request_id`, state `sending`. Delivered,
   the row takes pili-api's answer; a 401 marks the token; another 4xx
   makes it `failed`; no answer (network, 5xx, 429) leaves it `sending`,
-  and the next press sends the SAME `request_id` again, so a lost answer
-  never publishes twice.
+  and only then does the next press, within 24 hours, send the SAME
+  `request_id` again, so a lost answer never publishes twice. Every press
+  after an answered request mints a new `request_id`.
 - While the last request is `queued` (every 30 s) or `held` (every
   5 minutes), for at most 24 hours, the worker sends the same
-  `request_id` again to read its state. An unknown state reads as
-  `queued`.
+  `request_id` again to read its state. A read that gets no answer (or a
+  refusal) only records the error: the request keeps its last answered
+  state, never `sending` again. An unknown state reads as `queued`.
 - `catalog_sync_status` carries the last request (`publish`): the state,
   the reason, who asked and when, `published_at`; and the held changes
   (`waiting_link`) with the keys they wait for (`waiting_keys`).
@@ -614,6 +641,17 @@ Step 6b answered the POS's former open questions (manual link, per-field
 clocks of a `_create`, the instant of the first sync, the first sync's
 order and category, the restore rule); the answers are written in the
 paragraphs above.
+
+### Open questions for pili-api
+
+- The manual link and the held changes: when the owner links a waiting
+  key in the dashboard, does pili-api stamp the dashboard's values at the
+  instant of the link (then the POS's held edits, sent afterwards with
+  their earlier `changed_at`, lose as `superseded`), or does it keep the
+  POS's later values (a held edit made after the first sync wins)? Until
+  pili-api answers, the POS behaviour stays as is: the held changes go
+  again unchanged, same `change_id` and `changed_at`, and the POS takes
+  whatever outcome pili-api gives.
 
 ## pili-api's precisions (its `docs/poslink/README.md`, 2026-12-12)
 

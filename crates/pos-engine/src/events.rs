@@ -61,9 +61,16 @@ impl EngineEvent {
 
 /// Payload of [`EngineEvent::MenuChanged`]: how many changes were
 /// applied, nothing else (the UI reloads the menu).
+///
+/// - `applied`: menu changes pulled from the dashboard (the open menu
+///   editor shows its notice only when this is not 0);
+/// - `sold_out`: sold-outs taken from the dashboard (`GET /inventory`):
+///   the grid refreshes its sold-out marks, nothing else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MenuChanged {
     pub applied: usize,
+    pub sold_out: usize,
 }
 
 /// The event a pili-api order pull stands for: a new order (one got

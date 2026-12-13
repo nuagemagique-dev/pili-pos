@@ -145,6 +145,19 @@ impl RecordingSink {
             })
             .collect()
     }
+
+    /// The (`applied`, `sold_out`) of the `menu-changed` events so far.
+    pub fn menu_events(&self) -> Vec<(usize, usize)> {
+        self.events
+            .lock()
+            .expect("events")
+            .iter()
+            .filter_map(|e| match e {
+                pos_engine::events::EngineEvent::MenuChanged(m) => Some((m.applied, m.sold_out)),
+                _ => None,
+            })
+            .collect()
+    }
 }
 
 impl pos_engine::events::EventSink for RecordingSink {

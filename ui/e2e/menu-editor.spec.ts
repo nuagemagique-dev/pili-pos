@@ -834,6 +834,21 @@ test.describe('Menu editor: changes made in the dashboard (catalog sync)', () =>
     expect((await ipcCalls(page, 'menu_admin_get')).length).toBeGreaterThan(reads)
   })
 
+  test('a dashboard sold-out alone gives no notice and leaves the edit', async ({ page }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-product-row').first().click()
+    await page.getByTestId('menu-ed-price').click()
+    await page.locator('.numpad .key-clear').click()
+    await digits(page, '720')
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 0, soldOut: 1 })
+    // Not a menu change: no notice, the edit stays, the editor is not read again.
+    await page.waitForTimeout(300)
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await expect(page.getByTestId('menu-ed-price')).toHaveValue('7,20')
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(reads)
+  })
+
   test('a dashboard change with the form untouched reloads it, with no notice', async ({
     page,
   }) => {

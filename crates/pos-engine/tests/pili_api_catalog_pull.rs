@@ -21,7 +21,8 @@ use pos_engine::commands::checkout::{CheckoutPaymentMethod, do_checkout};
 use pos_engine::commands::errors;
 use pos_engine::commands::hubrise::{do_export_catalog, do_pull_online_orders, outbox_ctx};
 use pos_engine::commands::menu_admin::{
-    SaveCategoryInput, SaveProductInput, do_menu_admin_get, do_menu_save_category,
+    SaveCategoryInput, SaveModifierGroupInput, SaveModifierInput, SaveProductInput,
+    do_menu_admin_get, do_menu_save_category, do_menu_save_modifier, do_menu_save_modifier_group,
     do_menu_save_product,
 };
 use pos_engine::commands::order::{
@@ -2011,6 +2012,44 @@ async fn a_feed_reset_merges_the_catalog_again() {
     assert_converged(&app, &mock);
 }
 
+/// A feed reset whose `GET /catalog` then answers 404 `no_catalog` (pili-api lost its catalog
+/// altogether): the POS sends its whole menu again as a first sync, and that is no restore any
+/// more (`restoring` cleared), so a later merge is an ordinary one.
+#[tokio::test]
+async fn a_reset_onto_no_catalog_makes_a_new_first_sync_and_no_restore() {
+    let (app, _dir, mock) = synced().await;
+    let restoring = |app: &TestApp| -> bool {
+        query(
+            app,
+            "SELECT restoring <> 0 FROM catalog_sync_cursor WHERE id = 1",
+            [],
+        )
+    };
+    // pili-api's catalog side emptied: no catalog, no feed.
+    let mut empty = mock.backup_catalog();
+    drop(std::mem::take(&mut empty));
+    mock.restore_catalog(empty);
+    let report = sync_catalog(&app).await;
+    assert!(report.pull_reset, "{report:?}");
+    assert_eq!(
+        cursor(&app.state.db.lock().unwrap()).unwrap().baseline,
+        Baseline::None
+    );
+    assert!(
+        !restoring(&app),
+        "pili-api has no catalog: nothing to restore"
+    );
+    catalog_sync_due_now(&app);
+    let report = sync_catalog(&app).await;
+    assert!(report.baseline_sent, "{report:?}");
+    assert_eq!(
+        cursor(&app.state.db.lock().unwrap()).unwrap().baseline,
+        Baseline::Done
+    );
+    assert!(!restoring(&app));
+    assert_converged(&app, &mock);
+}
+
 /// A `_create` of a key pili-api already has is `superseded` with the entity as `current`: the
 /// POS takes pili-api's fields, and sends again as a change of its own a local edit the
 /// `_create` carried (pili-api judges it, last write wins). The dashboard's `_create` of the same
@@ -2453,6 +2492,221 @@ async fn a_change_of_a_product_waiting_for_a_manual_link_is_held_until_linked() 
     let listed: i64 = query(&app, "SELECT COUNT(*) FROM catalog_pending_keys", []);
     assert_eq!(listed, 0);
     assert_converged(&app, &mock);
+}
+
+/// A first sync whose seeded category waits for a manual link (two dashboard categories carry
+/// its French name), then, on the POS, a new product in it, a later price, a group and an
+/// option. Returns (category key, product id, product key, group key, option key).
+async fn under_a_waiting_category(
+    app: &TestApp,
+    mock: &PiliApiMock,
+) -> (String, i64, String, String, String) {
+    let (seeded, _) = seeded_product(app);
+    let category = category_of(app, seeded);
+    let category_key = category_key_of(app, seeded);
+    let name = french_name(app, "category", category);
+    mock.dashboard_menu(json!({
+        "categories": [
+            { "key": "web-c1", "names": { "fr": name } },
+            { "key": "web-c2", "names": { "fr": name } }
+        ],
+        "items": []
+    }));
+    let report = sync_catalog(app).await;
+    assert!(report.baseline_sent, "{report:?}");
+    let listed: i64 = query(
+        app,
+        "SELECT COUNT(*) FROM catalog_pending_keys WHERE entity = 'category' AND key = ?1",
+        [&category_key],
+    );
+    assert_eq!(listed, 1, "the category waits for a manual link");
+
+    let mut input = product_input(app, seeded);
+    input.id = None;
+    input.names = [("fr".to_string(), "Dorayaki".to_string())].into();
+    input.code = None;
+    input.price_cents = 400;
+    let product = do_menu_save_product(&app.state, input).unwrap().id;
+    let product_key: String = query(
+        app,
+        "SELECT external_id FROM menu_items WHERE id = ?1",
+        [product],
+    );
+    set_price(app, product, 480);
+    let group = do_menu_save_modifier_group(
+        &app.state,
+        SaveModifierGroupInput {
+            id: None,
+            menu_item_id: product,
+            names: [("fr".to_string(), "Garniture".to_string())].into(),
+            min_select: 0,
+            max_select: 1,
+            sort_order: 0,
+            active: true,
+            base: None,
+        },
+    )
+    .unwrap()
+    .id;
+    let option = do_menu_save_modifier(
+        &app.state,
+        SaveModifierInput {
+            id: None,
+            group_id: group,
+            names: [("fr".to_string(), "Anko".to_string())].into(),
+            price_cents: 30,
+            sort_order: 0,
+            active: true,
+            base: None,
+        },
+    )
+    .unwrap()
+    .id;
+    let group_key: String = query(
+        app,
+        "SELECT external_id FROM modifier_groups WHERE id = ?1",
+        [group],
+    );
+    let option_key: String = query(
+        app,
+        "SELECT external_id FROM modifiers WHERE id = ?1",
+        [option],
+    );
+    (category_key, product, product_key, group_key, option_key)
+}
+
+/// After the link the new product, its later price, its group and its option are on pili-api,
+/// and nothing of it was ever refused.
+async fn linked_and_landed(
+    app: &TestApp,
+    mock: &PiliApiMock,
+    category_key: &str,
+    (product_key, group_key, option_key): (&str, &str, &str),
+) {
+    mock.link("category", category_key).unwrap();
+    for _ in 0..3 {
+        catalog_sync_due_now(app);
+        sync_catalog(app).await;
+    }
+    assert!(
+        merged_item(mock, product_key).is_object(),
+        "the product is on pili-api"
+    );
+    assert_eq!(
+        remote_field(mock, "item", product_key, "price_cents"),
+        Some(json!(480)),
+        "the later price"
+    );
+    assert!(
+        remote_entity(
+            mock.inner().catalog.current.as_ref().unwrap(),
+            "group",
+            group_key
+        )
+        .is_some(),
+        "the group"
+    );
+    assert!(
+        remote_entity(
+            mock.inner().catalog.current.as_ref().unwrap(),
+            "option",
+            option_key
+        )
+        .is_some(),
+        "the option"
+    );
+    let invalid: i64 = query(
+        app,
+        "SELECT COUNT(*) FROM catalog_change_state WHERE state = 'invalid'",
+        [],
+    );
+    assert_eq!(invalid, 0, "nothing refused for good");
+    let pending: i64 = query(
+        app,
+        "SELECT COUNT(*) FROM catalog_change_state s JOIN catalog_changes c
+             ON c.change_id = s.change_id
+         WHERE s.state = 'pending' AND c.origin = 'pos'",
+        [],
+    );
+    assert_eq!(pending, 0, "everything went through");
+}
+
+/// The product made on the POS in a category that waits for a manual link: its `_create` is held
+/// for the category before it is sent, and so are its later price and the `_create`s of its
+/// group and of that group's option (pili-api does not know the product until its `_create`
+/// goes through, so each would come back `invalid` for good). Once the owner links the category,
+/// all of it goes out, parents first.
+#[tokio::test]
+async fn the_children_of_a_held_create_wait_with_it() {
+    let (app, _dir, mock) = app().await;
+    let (category_key, _, product_key, group_key, option_key) =
+        under_a_waiting_category(&app, &mock).await;
+    let posts = mock.requests("POST", "/catalog/changes").len();
+    let report = sync_catalog(&app).await;
+    assert_eq!(
+        (report.invalid, report.applied),
+        (0, 0),
+        "nothing sent: {report:?}"
+    );
+    assert_eq!(report.waiting_link, 4, "{report:?}");
+    assert_eq!(mock.requests("POST", "/catalog/changes").len(), posts);
+    linked_and_landed(
+        &app,
+        &mock,
+        &category_key,
+        (&product_key, &group_key, &option_key),
+    )
+    .await;
+}
+
+/// The same, when the POS did not know the category waits (no list): the product's `_create`
+/// goes alone, its price, group and option wait for a later batch (sent with it, pili-api would
+/// answer them `invalid`, unknown product or group, and may keep that answer for their ids).
+/// pili-api answers the `_create` `held`: the others are held with it before they go out, and
+/// all of it goes through after the link.
+#[tokio::test]
+async fn a_child_refused_in_the_batch_that_held_its_parent_waits_with_it() {
+    let (app, _dir, mock) = app().await;
+    let (category_key, _, product_key, group_key, option_key) =
+        under_a_waiting_category(&app, &mock).await;
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM catalog_pending_keys", [])
+        .unwrap();
+    let report = sync_catalog(&app).await;
+    assert_eq!(report.invalid, 0, "{report:?}");
+    assert_eq!(report.waiting_link, 4, "{report:?}");
+    let sent: Vec<(String, String)> = mock
+        .inner()
+        .catalog
+        .received
+        .iter()
+        .filter(|c| {
+            c["key"] == json!(product_key)
+                || c["key"] == json!(group_key)
+                || c["key"] == json!(option_key)
+        })
+        .map(|c| {
+            (
+                c["key"].as_str().unwrap().to_string(),
+                c["field"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        vec![(product_key.clone(), "_create".to_string())],
+        "only the product's `_create` went out"
+    );
+    linked_and_landed(
+        &app,
+        &mock,
+        &category_key,
+        (&product_key, &group_key, &option_key),
+    )
+    .await;
 }
 
 /// A feed change that loses to the local clock but carries the value the POS already has is

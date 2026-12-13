@@ -117,12 +117,14 @@ export const useMenuStore = defineStore('menu', () => {
   const remoteChanges = ref(0)
 
   /** Follow the menu changes made outside the editor ("menu-changed": the changes pulled from
-   * pili-api's dashboard): the grid is read again when it was loaded. Call once at start-up. */
+   * pili-api's dashboard): the grid is read again when it was loaded. An event that carries only
+   * dashboard sold-outs (`applied` 0, `soldOut` > 0) refreshes the grid but is not counted in
+   * `remoteChanges`, so the open editor shows no notice. Call once at start-up. */
   async function listenChanges() {
     if (changesListened) return
     changesListened = true
-    await listen('menu-changed', () => {
-      remoteChanges.value += 1
+    await listen<{ applied?: number; soldOut?: number }>('menu-changed', (event) => {
+      if ((event.payload?.applied ?? 1) > 0) remoteChanges.value += 1
       if (categories.value.length > 0) void reloadWithLanguage().catch(() => {})
     })
   }

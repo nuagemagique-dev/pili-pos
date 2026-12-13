@@ -92,8 +92,20 @@ impl Applier for MenuApplier {
             Err(e) => tracing::warn!(error = %e, "online orders not resolved again"),
         }
         tracing::info!(applied, "menu changes from pili-api applied");
-        self.events
-            .emit(EngineEvent::MenuChanged(MenuChanged { applied }));
+        self.events.emit(EngineEvent::MenuChanged(MenuChanged {
+            applied,
+            sold_out: 0,
+        }));
+    }
+
+    fn sold_out_changed(&self, _conn: &Connection, applied: usize) {
+        // Only the sold-out marks of the grid: no editor notice, and no
+        // online order waits for a sold-out state.
+        tracing::info!(applied, "sold-outs from the dashboard applied");
+        self.events.emit(EngineEvent::MenuChanged(MenuChanged {
+            applied: 0,
+            sold_out: applied,
+        }));
     }
 }
 

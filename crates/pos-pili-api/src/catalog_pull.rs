@@ -94,6 +94,12 @@ pub trait Applier: Send + Sync {
     /// After a pass that changed the menu (`applied` changes): the UIs
     /// reload it.
     fn menu_changed(&self, conn: &Connection, applied: usize);
+    /// After a pass that took `applied` sold-outs from the dashboard
+    /// (`GET /inventory`): only the till's sold-out marks change, so the
+    /// UIs refresh the grid, but nothing else follows (no menu editor
+    /// notice, no new resolution of the online orders: no product, name or
+    /// option changed).
+    fn sold_out_changed(&self, _conn: &Connection, _applied: usize) {}
 }
 
 pub type SharedApplier = Arc<dyn Applier>;
@@ -1222,9 +1228,10 @@ async fn read_snapshot(
     match client.get_json::<Option<CatalogSnapshot>>("/catalog").await {
         Ok(snap) => Ok(Some(snap.unwrap_or_default())),
         Err(ApiError::Api { status: 404, body }) if body.contains("no_catalog") => {
-            // pili-api has no catalog any more: the next pass sends ours.
+            // pili-api has no catalog any more: the next pass sends ours,
+            // a first sync again, not the merge of a restore.
             lock(db).execute(
-                "UPDATE catalog_sync_cursor SET baseline = 'none' WHERE id = 1",
+                "UPDATE catalog_sync_cursor SET baseline = 'none', restoring = 0 WHERE id = 1",
                 [],
             )?;
             Ok(None)

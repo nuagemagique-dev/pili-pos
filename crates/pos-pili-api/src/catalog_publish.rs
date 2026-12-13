@@ -8,16 +8,20 @@
 //! "Synchroniser le menu" (or the older "Exporter le catalogue"): the
 //! engine runs the sync pass (push, then pull) and then calls [`request`].
 //!
-//! - Each request has a `request_id` (a UUID), written before it is sent:
-//!   a request whose answer never came (the network) keeps it, and the next
-//!   press sends the same one, which pili-api does once.
+//! - Each press has its own `request_id` (a UUID), written before it is
+//!   sent. Only a press whose `POST` never got an answer (the network, a
+//!   5xx: state `sending`, never answered) is sent again with its id by the
+//!   next press, which pili-api does once, and only for [`POLL_FOR_HOURS`]:
+//!   every press after an answered request (or after an old unanswered one)
+//!   mints a new id, so it asks for a new publish.
 //! - 202 `{publish_id, request_id, state, reason, changes_version,
 //!   requested_at, published_at}`: `queued`, `held` (pili-api waits, for
 //!   instance for the owner's confirmation of the first merged publish),
 //!   `published` or `failed`. The row keeps the last state.
 //! - A request `queued` or `held` is read again by the worker's pass with
 //!   the same `request_id` ([`poll`]), for at most a day: that reads the
-//!   state, it asks for nothing new.
+//!   state, it asks for nothing new. A poll that gets no answer only
+//!   records the error: the request keeps its last answered state.
 
 use std::sync::{Arc, Mutex};
 
@@ -99,18 +103,29 @@ pub struct Requested {
     pub unauthorized: bool,
 }
 
-/// The `request_id` of the next request: the last one again while it got
-/// no answer (`sending`), else a new one, written before it is sent.
+/// The `request_id` of the next press: the last one again while its
+/// `POST` never got an answer (`sending`, which only a press sets, made
+/// less than [`POLL_FOR_HOURS`] ago), else a new one, written before it is
+/// sent.
 fn next_request(conn: &Connection, requested_by: &str) -> Result<String> {
-    if let Some(last) = last(conn)?
-        && last.state == "sending"
-    {
+    let unanswered: Option<String> = conn
+        .query_row(
+            "SELECT request_id FROM catalog_publish_requests
+             WHERE id = (SELECT MAX(id) FROM catalog_publish_requests)
+               AND state = 'sending' AND requested_at > datetime('now', ?1)",
+            params![format!("-{POLL_FOR_HOURS} hours")],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(request_id) = unanswered {
         conn.execute(
             "UPDATE catalog_publish_requests SET requested_by = ?2 WHERE request_id = ?1",
-            params![last.request_id, requested_by],
+            params![request_id, requested_by],
         )?;
-        return Ok(last.request_id);
+        return Ok(request_id);
     }
+    // An unanswered request too old to retry: it stays `sending`, but the
+    // panel shows the new one.
     let id = uuid::Uuid::new_v4().to_string();
     conn.execute(
         "INSERT INTO catalog_publish_requests (request_id, requested_by) VALUES (?1, ?2)",
@@ -128,7 +143,7 @@ pub async fn request(
 ) -> Result<Requested> {
     let request_id = next_request(&lock(db), requested_by)?;
     let mut out = Requested::default();
-    send(db, client, &request_id, &mut out).await?;
+    send(db, client, &request_id, Mode::Press, &mut out).await?;
     out.state = last(&lock(db))?;
     Ok(out)
 }
@@ -157,13 +172,24 @@ pub async fn poll(db: &Arc<Mutex<Connection>>, client: &Client) -> Result<()> {
         return Ok(());
     };
     let mut out = Requested::default();
-    send(db, client, &request_id, &mut out).await
+    send(db, client, &request_id, Mode::Poll, &mut out).await
+}
+
+/// Why a request is sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// A manager's press: a new request, or one whose `POST` never got an
+    /// answer.
+    Press,
+    /// The worker reads the state of an answered request again.
+    Poll,
 }
 
 async fn send(
     db: &Arc<Mutex<Connection>>,
     client: &Client,
     request_id: &str,
+    mode: Mode,
     out: &mut Requested,
 ) -> Result<()> {
     let body = PublishRequest {
@@ -178,13 +204,24 @@ async fn send(
         Err(ApiError::Unauthorized) => {
             sync_state::set_auth_error(&db)?;
             out.unauthorized = true;
-            failed(
-                &db,
-                request_id,
-                "sending",
-                "pili-api refused the token",
-                "refused",
-            )?;
+            if mode == Mode::Poll {
+                noted(&db, request_id, "pili-api refused the token", "refused")?;
+            } else {
+                failed(
+                    &db,
+                    request_id,
+                    "sending",
+                    "pili-api refused the token",
+                    "refused",
+                )?;
+            }
+        }
+        Err(e) if mode == Mode::Poll => {
+            // The state could not be read: the request keeps its last
+            // answered state (it is read again later, never sent anew).
+            let kind = ErrorKind::of(&e);
+            tracing::warn!(error = %e, request_id, "catalog publish state not read");
+            noted(&db, request_id, &e.to_string(), kind.as_str())?;
         }
         Err(e) => {
             // Refused (a 4xx but 429): failed for good. Anything else: no
@@ -236,12 +273,25 @@ fn record(conn: &Connection, request_id: &str, answer: &PublishAnswer) -> Result
     Ok(())
 }
 
+/// A press that got no answer (`sending`) or a refusal (`failed`). Only
+/// an unanswered request moves: one pili-api answered keeps its state.
 fn failed(conn: &Connection, request_id: &str, state: &str, error: &str, kind: &str) -> Result<()> {
     conn.execute(
         "UPDATE catalog_publish_requests
          SET state = ?2, error = ?3, error_code = ?4, checked_at = datetime('now')
-         WHERE request_id = ?1 AND state IN ('sending', 'queued', 'held')",
+         WHERE request_id = ?1 AND state = 'sending'",
         params![request_id, state, error, kind],
+    )?;
+    Ok(())
+}
+
+/// A poll that got no answer: the error is kept, the state is not touched.
+fn noted(conn: &Connection, request_id: &str, error: &str, kind: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE catalog_publish_requests
+         SET error = ?2, error_code = ?3, checked_at = datetime('now')
+         WHERE request_id = ?1",
+        params![request_id, error, kind],
     )?;
     Ok(())
 }
@@ -277,5 +327,44 @@ mod tests {
             first,
             "answered: a new one"
         );
+    }
+
+    /// A poll that gets no answer leaves the answered state: the next
+    /// press mints a new id (it never reuses the answered one).
+    #[test]
+    fn a_failed_poll_keeps_the_answered_state_and_the_next_press_is_new() {
+        let c = Connection::open_in_memory().unwrap();
+        run_migrations(&c).unwrap();
+        let first = next_request(&c, "Marie").unwrap();
+        record(
+            &c,
+            &first,
+            &PublishAnswer {
+                state: "queued".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        noted(&c, &first, "pili-api 503", "failed").unwrap();
+        // A press error on an answered request does not move it either.
+        failed(&c, &first, "sending", "network", "unreachable").unwrap();
+        let state = last(&c).unwrap().unwrap();
+        assert_eq!(state.state, "queued");
+        assert_eq!(state.error.as_deref(), Some("pili-api 503"));
+        assert_ne!(next_request(&c, "Paul").unwrap(), first);
+    }
+
+    /// An unanswered press older than a day is not retried: a new id.
+    #[test]
+    fn an_old_unanswered_request_is_not_reused() {
+        let c = Connection::open_in_memory().unwrap();
+        run_migrations(&c).unwrap();
+        let first = next_request(&c, "Marie").unwrap();
+        c.execute(
+            "UPDATE catalog_publish_requests SET requested_at = datetime('now', '-2 days')",
+            [],
+        )
+        .unwrap();
+        assert_ne!(next_request(&c, "Marie").unwrap(), first);
     }
 }

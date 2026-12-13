@@ -14,8 +14,12 @@
 //! (pili-api step 6b): once the pass went through entirely, the engine
 //! asks pili-api to publish the merged catalog to the hub
 //! (`POST /catalog/publish`, [`pos_pili_api::catalog_publish`]). Never on
-//! the pass that made the first sync (pili-api waits for the owner's
-//! confirmation of the first merged publish), never from the worker.
+//! the pass that sent the whole menu as the first sync (that `PUT` never
+//! publishes), nor while the first sync is not done, never from the
+//! worker. A pass that completed the merge of a catalog pili-api already
+//! held (`pending_pull`) does ask for one: the merged catalog is what the
+//! platforms should get (pili-api holds the first merged publish for the
+//! owner's confirmation).
 
 use serde::Serialize;
 
@@ -67,9 +71,10 @@ pub struct CatalogSyncOutcome {
     /// The publish of the merged catalog this press asked for (or the
     /// earlier request sent again), as pili-api answered it.
     pub publish: Option<pos_pili_api::catalog_publish::PublishState>,
-    /// Why no publish was asked for: `first_sync` (this pass made the
-    /// first sync, or it is not done) or `incomplete` (the pass did not go
-    /// through entirely, or changes still wait to be sent).
+    /// Why no publish was asked for: `first_sync` (this pass sent the
+    /// whole menu as the first sync, or the first sync is not done) or
+    /// `incomplete` (the pass did not go through entirely, or changes
+    /// still wait to be sent).
     pub publish_skipped: Option<String>,
     /// The pass did not go through entirely: the error code the screens
     /// translate, with its detail. What went through is counted above.
@@ -178,7 +183,8 @@ pub async fn do_sync_catalog_now(state: &AppState) -> Result<CatalogSyncOutcome,
     })
 }
 
-/// No publish: this pass made the first sync, or it is not done.
+/// No publish: this pass sent the whole menu as the first sync, or the
+/// first sync is not done.
 pub const PUBLISH_SKIPPED_FIRST_SYNC: &str = "first_sync";
 /// No publish: the pass did not go through entirely.
 pub const PUBLISH_SKIPPED_INCOMPLETE: &str = "incomplete";
