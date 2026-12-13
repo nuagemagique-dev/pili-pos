@@ -642,16 +642,22 @@ clocks of a `_create`, the instant of the first sync, the first sync's
 order and category, the restore rule); the answers are written in the
 paragraphs above.
 
-### Open questions for pili-api
+### Manual link and held changes (answered by pili-api, 2026-12-13)
 
-- The manual link and the held changes: when the owner links a waiting
-  key in the dashboard, does pili-api stamp the dashboard's values at the
-  instant of the link (then the POS's held edits, sent afterwards with
-  their earlier `changed_at`, lose as `superseded`), or does it keep the
-  POS's later values (a held edit made after the first sync wins)? Until
-  pili-api answers, the POS behaviour stays as is: the held changes go
-  again unchanged, same `change_id` and `changed_at`, and the POS takes
-  whatever outcome pili-api gives.
+A manual link stamps the dashboard values it keeps (names, an item's
+`category_key`, a category's `sort_order`, allergens the POS left null) at
+the export instant: the export's `exported_at`, or the time pili-api
+received the export when it has none. If a field clock is already at or
+after that instant, the stamp falls just after that clock (pili-api
+feat/hubrise 5b87b08). A held change resent after the link therefore wins
+when its `changed_at` is later than the export instant, even if it is older
+than the link, and loses as `superseded` when it is at or before that
+instant (a tie goes to the dashboard). The POS needs no change: held
+changes go again unchanged, with the same `change_id` and `changed_at`.
+Known limit (pili-api DESIGN.md section 9): a dashboard edit made on an
+entity while it waits is not recorded. At the link it counts as of the
+export instant, so a POS edit made after the export beats it even when the
+dashboard edit came later.
 
 ## pili-api's precisions (its `docs/poslink/README.md`, 2026-12-12)
 
