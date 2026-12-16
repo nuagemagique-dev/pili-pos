@@ -1,10 +1,12 @@
 # Catalog sync step 4: the Android (Compose) work
 
-Status: to do in a session with the Android SDK. The engine, the Tauri shell, the FFI (Rust) and
-the Vue UI are done (branch `feat/catalog-sync`, step 4). Nothing below was compiled here: no
-Android SDK on the machine that wrote it. The Kotlin side today still calls `exportCatalog()`.
-The menu editor already sends `base` (section 4.1, done after the review of step 4; its compile
-check is pending, see section 6).
+Status: done (2026-12-16), compiled and tested with the Android SDK on branch `feat/catalog-sync`.
+The panel is `feature/settings/menusync/` (third column of the settings screen, after the badge
+panel), the export block is gone from the online orders panel, and the menu editor sends `base`,
+reloads on `menu_changed_meanwhile` and shows the remote change notice. Section 4.5 is done: the
+FFI now has `PosEvent::MenuChanged { applied, sold_out }`; the screens re-fetch on it as on
+`Resync` (`PosEvent.refetches`), and the editor reacts only when `applied > 0`, so sold-outs alone
+never show its notice. The sections below are the spec as it was written before the work.
 
 Owner decision (Bruno, 2026-12-12): the menu sync must be usable from the POS and from the
 dashboard. Contract: `docs/internal/design/EXTERNAL_ORDERS_API.md` section 5.

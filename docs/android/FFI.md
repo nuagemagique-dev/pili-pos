@@ -116,6 +116,7 @@ Not every refusal is an exception. The checkout family reports its refusals insi
 | `presence-failed` | `PresenceFailed(failure)` | `PresenceFailed { insz, clockIn, error }` |
 | `webshop-order-received` | `WebshopOrderReceived(event)` | `CallbackEvent` |
 | `webshop-order-updated` | `WebshopOrderUpdated(event)` | `CallbackEvent` |
+| `menu-changed` | `MenuChanged(applied, soldOut)` | `applied`: dashboard changes a menu sync pass wrote (the open menu editor shows its notice only when not 0); `soldOut`: dashboard sold-outs it took. Screens re-fetch on it as on `Resync` (`PosEvent.refetches` in `engine/EngineEvents.kt`) |
 | none (stream's own) | `Resync(missed)` | `missed: Long` events were dropped because the reader lagged, or a payload could not be converted (`missed = 1`, logged): re-fetch the state |
 
 `CallbackEvent { id, resourceType, eventType, createdAt, previousState?, newState?, extra }` (`previousState`, `newState` and `extra` are JSON texts). `next()` returns `null` after `shutdown()` and stays `null`.
