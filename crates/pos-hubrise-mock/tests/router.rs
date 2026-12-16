@@ -477,15 +477,12 @@ async fn the_token_exchange_takes_a_form_body_and_basic_auth() {
     assert_eq!(tok["access_token"], POS_TOKEN);
 
     // A code works once.
-    let again = m
-        .send(
-            "POST",
-            "/oauth2/v1/token",
-            None,
-            Some(json!({ "code": code })),
-        )
-        .await;
-    assert_eq!(again.status, StatusCode::BAD_REQUEST);
+    let req = Request::post("/oauth2/v1/token")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body(Body::from(format!("code={code}")))
+        .unwrap();
+    let again = m.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(again.status(), StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
