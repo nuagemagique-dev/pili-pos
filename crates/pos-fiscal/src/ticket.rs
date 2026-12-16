@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::response::{FdmReference, SignResult, VatCalcItem};
+use crate::text::fdm_text;
 use crate::types::EventLabel;
 
 /// Language of the printed fiscal ticket.
@@ -255,9 +256,29 @@ impl FiscalTicket {
     }
 
     /// Create a fiscal ticket from a `SignResult` and order data.
+    ///
+    /// The text the FDM signed is printed as signed: line descriptions,
+    /// payment methods, card brands and the operator go through
+    /// [`crate::text::fdm_text`], the same folding as the request.
     pub fn from_sign_result(params: TicketParams<'_>) -> Self {
         let result = params.result;
-        let lines = params.lines;
+        let lines: Vec<TicketLine> = params
+            .lines
+            .into_iter()
+            .map(|line| TicketLine {
+                description: fdm_text(&line.description),
+                ..line
+            })
+            .collect();
+        let payments: Vec<TicketPayment> = params
+            .payments
+            .into_iter()
+            .map(|p| TicketPayment {
+                method: fdm_text(&p.method),
+                brand: p.brand.as_deref().map(fdm_text),
+                ..p
+            })
+            .collect();
         let is_refund = !lines.is_empty() && lines.iter().all(|l| l.quantity < 0.0);
 
         let ticket_type_label =
@@ -277,7 +298,7 @@ impl FiscalTicket {
             pos_sw_version: params.identity.to_string(),
             terminal_id: result.terminal_id.clone().unwrap_or_default(),
             device_id: result.device_id.clone(),
-            operator: params.operator.to_string(),
+            operator: fdm_text(params.operator),
             pos_datetime: result.pos_date_time.clone(),
             ticket_number: result.pos_fiscal_ticket_no,
             event_label: result.fdm_ref.event_label,
@@ -289,7 +310,7 @@ impl FiscalTicket {
                 None => params.total,
             },
             vat_breakdown: result.vat_calc.clone().unwrap_or_default(),
-            payments: params.payments,
+            payments,
             rounding: params.rounding,
             fdm_ref: Some(result.fdm_ref.clone()),
             short_signature: result.short_signature.clone(),
