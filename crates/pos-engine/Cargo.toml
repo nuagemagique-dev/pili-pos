@@ -86,6 +86,10 @@ cert = ["hubrise"]
 # for the engine's tests. Only the test harness turns it on; no shipped
 # build has the field or the scripted terminal.
 eft-scripted = ["pos-eft/scripted"]
+# `test_hooks`: points where an engine test runs its own code (a write of
+# another connection between two steps of a command). Only the test
+# harness turns it on; no shipped build has them.
+test-hooks = []
 
 [lints]
 workspace = true

@@ -157,7 +157,9 @@ impl TestApp {
             config: Mutex::new(config),
             identity: pos_engine::SoftwareIdentity::new("pili-pos/1.0.0").unwrap(),
             http_tls: pos_engine::HttpTls::Platform,
-            shared_http: reqwest::Client::new(),
+            shared_http: pos_pili_api::client::http_builder(reqwest::Client::builder())
+                .build()
+                .expect("http client"),
             hubrise_poll_now: Arc::new(tokio::sync::Notify::new()),
             hubrise_outbox_wake: Arc::new(tokio::sync::Notify::new()),
             hubrise_switch: pos_hubrise::switch::Switch::default(),

@@ -162,9 +162,12 @@ pub async fn poll_once(ctx: &PollerCtx) -> Result<PollReport> {
 }
 
 /// Store a page and its cursor in one transaction. Each order is stored
-/// under its own savepoint: one the POS cannot read or store is kept in
-/// `pili_api_failed_orders` with its reason, and the others go on.
-/// Returns how many acknowledgements were queued.
+/// under its own savepoint: one the POS cannot read or refuses
+/// ([`ApiError::is_order_fault`]) is kept in `pili_api_failed_orders`
+/// with its reason, and the others go on. Any other error (the
+/// database) rolls the whole page back: the cursor stays, so the next
+/// pass reads the same orders again and none is set aside for a local
+/// fault. Returns how many acknowledgements were queued.
 pub fn store_page(db: &Mutex<Connection>, page: &OrdersPage) -> Result<usize> {
     let mut db = lock(db);
     let mut tx = db.transaction()?;
@@ -181,6 +184,11 @@ pub fn store_page(db: &Mutex<Connection>, page: &OrdersPage) -> Result<usize> {
                 if queued {
                     acked += 1;
                 }
+            }
+            Err(e) if !e.is_order_fault() => {
+                tracing::warn!(id = ?raw.get("id"), error = %e,
+                    "pili-api order not stored, the page is read again");
+                return Err(e);
             }
             Err(e) => {
                 sp.rollback()?;
@@ -259,7 +267,14 @@ pub fn store_order(conn: &Connection, external: &ExternalOrder) -> Result<bool> 
 /// refreshed, never ingested (and signed) a second time. Its costCenter
 /// reference stays the hub id (`fiscal_reference`), so an N after a P
 /// signed before the switch carries the reference of that P (FAQ
-/// Q211/Q212), whatever was signed or in flight at the switch.
+/// Q211/Q212), whatever was signed or in flight at the switch. The status
+/// changes staff queued under the hub id and not sent yet move with it,
+/// so they go to the pili-api id.
+///
+/// The same hub order under a second pili-api id is refused
+/// ([`ApiError::Invalid`], kept aside): the POS holds it already (adopted,
+/// or stored with that hub id), and a second order would be signed a
+/// second time.
 fn adopt_hub_order(conn: &Connection, external: &ExternalOrder) -> Result<()> {
     let Some(hub_id) = external.hubrise_id.as_deref().filter(|h| *h != external.id) else {
         return Ok(());
@@ -272,6 +287,23 @@ fn adopt_hub_order(conn: &Connection, external: &ExternalOrder) -> Result<()> {
     if taken {
         return Ok(());
     }
+    let twin: Option<String> = conn
+        .query_row(
+            "SELECT o.hubrise_order_id FROM orders o
+             LEFT JOIN webshop_orders w ON w.order_id = o.id
+             WHERE o.hubrise_order_id IS NOT NULL AND o.hubrise_order_id <> ?1
+               AND (w.fiscal_reference = ?1
+                    OR json_extract(o.raw_hubrise_json, '$.custom_fields.pili.hubrise_id') = ?1)
+             LIMIT 1",
+            params![hub_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(twin) = twin {
+        return Err(ApiError::Invalid(format!(
+            "order hub id {hub_id} is already held as pili-api order {twin}"
+        )));
+    }
     conn.execute(
         "UPDATE orders SET hubrise_order_id = ?1 WHERE hubrise_order_id = ?2",
         params![external.id, hub_id],
@@ -281,6 +313,12 @@ fn adopt_hub_order(conn: &Connection, external: &ExternalOrder) -> Result<()> {
          SET fiscal_reference = COALESCE(fiscal_reference, hubrise_order_id),
              hubrise_order_id = ?1
          WHERE hubrise_order_id = ?2",
+        params![external.id, hub_id],
+    )?;
+    conn.execute(
+        "UPDATE hubrise_outbox SET hubrise_order_id = ?1
+         WHERE hubrise_order_id = ?2 AND kind = 'patch_order'
+           AND sent_at IS NULL AND parked_at IS NULL",
         params![external.id, hub_id],
     )?;
     Ok(())
@@ -408,5 +446,189 @@ mod tests {
         };
         assert_eq!(store_page(&db, &page).unwrap(), 1);
         assert_eq!(store_page(&db, &page).unwrap(), 0);
+    }
+
+    fn page(orders: Vec<serde_json::Value>, next: i64) -> OrdersPage {
+        OrdersPage {
+            orders,
+            next,
+            more: false,
+        }
+    }
+
+    /// An order held under its hub id, as the POS stored it before pili-api.
+    fn hub_order(db: &Mutex<Connection>, hub_id: &str) -> i64 {
+        let mut o = order(hub_id, 0, 0, "new");
+        o["items"] = json!([{ "line_id": "l1", "item_key": "p-1", "name": "Maki",
+            "quantity": "1", "unit_price_cents": 650, "options": [] }]);
+        o["total_cents"] = json!(650);
+        let mut hub = convert::to_order(&serde_json::from_value(o).unwrap()).unwrap();
+        hub.location_id = "hubrise".into();
+        hub.custom_fields = None;
+        pos_hubrise::webshop::ingest(&lock(db), &hub)
+            .unwrap()
+            .order_id
+    }
+
+    fn attention(db: &Mutex<Connection>, external_id: &str) -> String {
+        lock(db)
+            .query_row(
+                "SELECT attention_json FROM webshop_orders WHERE hubrise_order_id = ?1",
+                [external_id],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn an_adopted_signed_order_is_not_changed_after_signing() {
+        let db = db();
+        hub_order(&db, "hr-1");
+        lock(&db)
+            .execute(
+                "UPDATE webshop_orders SET fiscal_state = 'signed_n' WHERE hubrise_order_id = 'hr-1'",
+                [],
+            )
+            .unwrap();
+        let mut o = order("ord_1", 5, 1, "accepted");
+        o["hubrise_id"] = json!("hr-1");
+        o["items"] = json!([{ "line_id": "x9", "item_key": "p-1", "name": "Maki",
+            "quantity": "1", "unit_price_cents": 650, "options": [] }]);
+        o["total_cents"] = json!(650);
+        store_page(&db, &page(vec![o.clone()], 5)).unwrap();
+        assert!(
+            !attention(&db, "ord_1").contains("changed_after_signing"),
+            "{}",
+            attention(&db, "ord_1")
+        );
+        // A real change after that is still seen.
+        o["revision"] = json!(2);
+        o["seq"] = json!(6);
+        o["total_cents"] = json!(1300);
+        o["items"][0]["quantity"] = json!("2");
+        store_page(&db, &page(vec![o], 6)).unwrap();
+        assert!(attention(&db, "ord_1").contains("changed_after_signing"));
+    }
+
+    #[test]
+    fn statuses_queued_under_the_hub_id_follow_the_adoption() {
+        let db = db();
+        let local = hub_order(&db, "hr-1");
+        {
+            let c = lock(&db);
+            pos_hubrise::outbox::enqueue_patch(&c, local, "hr-1", &json!({"status": "accepted"}))
+                .unwrap();
+            let parked = pos_hubrise::outbox::enqueue_patch(
+                &c,
+                local,
+                "hr-1",
+                &json!({"status": "received"}),
+            )
+            .unwrap();
+            c.execute(
+                "UPDATE hubrise_outbox SET parked_at = datetime('now'), error_msg = 'x' WHERE id = ?1",
+                [parked],
+            )
+            .unwrap();
+        }
+        let mut o = order("ord_1", 5, 1, "accepted");
+        o["hubrise_id"] = json!("hr-1");
+        store_page(&db, &page(vec![o], 5)).unwrap();
+        assert_eq!(
+            count(
+                &db,
+                "SELECT COUNT(*) FROM hubrise_outbox
+                 WHERE hubrise_order_id = 'ord_1' AND body_json LIKE '%accepted%'"
+            ),
+            1,
+            "the unsent status goes to the pili-api id"
+        );
+        assert_eq!(
+            count(
+                &db,
+                "SELECT COUNT(*) FROM hubrise_outbox
+                 WHERE hubrise_order_id = 'hr-1' AND parked_at IS NOT NULL"
+            ),
+            1,
+            "a parked row is left as it is"
+        );
+    }
+
+    #[test]
+    fn a_local_fault_rolls_the_page_back_and_the_cursor_stays() {
+        let db = db();
+        lock(&db)
+            .execute_batch(
+                "CREATE TEMP TRIGGER fail_b BEFORE INSERT ON orders
+                 WHEN NEW.hubrise_order_id = 'b'
+                 BEGIN SELECT RAISE(ABORT, 'disk on fire'); END;",
+            )
+            .unwrap();
+        let p = page(
+            vec![
+                order("a", 1, 1, "new"),
+                order("b", 2, 1, "new"),
+                order("c", 3, 1, "new"),
+            ],
+            3,
+        );
+        assert!(matches!(store_page(&db, &p), Err(ApiError::Orders(_))));
+        assert_eq!(sync_state::order_seq(&lock(&db)).unwrap(), 0);
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM pili_api_failed_orders"), 0);
+        assert_eq!(
+            count(
+                &db,
+                "SELECT COUNT(*) FROM orders WHERE hubrise_order_id IS NOT NULL"
+            ),
+            0
+        );
+        lock(&db).execute_batch("DROP TRIGGER fail_b;").unwrap();
+        assert_eq!(
+            store_page(&db, &p).unwrap(),
+            3,
+            "read again, all three stored"
+        );
+        assert_eq!(sync_state::order_seq(&lock(&db)).unwrap(), 3);
+    }
+
+    #[test]
+    fn the_same_hub_order_under_a_second_id_is_kept_aside() {
+        let db = db();
+        // Stored first by pili-api with its hub id.
+        let mut first = order("ord_1", 1, 1, "new");
+        first["hubrise_id"] = json!("hr-1");
+        let mut second = order("ord_2", 2, 1, "new");
+        second["hubrise_id"] = json!("hr-1");
+        // Adopted from the hub, then seen again under another id.
+        hub_order(&db, "hr-2");
+        let mut adopted = order("ord_3", 3, 1, "new");
+        adopted["hubrise_id"] = json!("hr-2");
+        let mut again = order("ord_4", 4, 1, "new");
+        again["hubrise_id"] = json!("hr-2");
+        store_page(&db, &page(vec![first, adopted], 3)).unwrap();
+        store_page(&db, &page(vec![second, again], 4)).unwrap();
+        assert_eq!(
+            count(
+                &db,
+                "SELECT COUNT(*) FROM orders WHERE hubrise_order_id IS NOT NULL"
+            ),
+            2
+        );
+        assert_eq!(
+            count(
+                &db,
+                "SELECT COUNT(*) FROM orders WHERE hubrise_order_id IN ('ord_1', 'ord_3')"
+            ),
+            2
+        );
+        assert_eq!(
+            count(
+                &db,
+                "SELECT COUNT(*) FROM pili_api_failed_orders
+                 WHERE external_id IN ('ord_2', 'ord_4')"
+            ),
+            2
+        );
+        assert_eq!(sync_state::order_seq(&lock(&db)).unwrap(), 4);
     }
 }

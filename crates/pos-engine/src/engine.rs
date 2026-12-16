@@ -390,8 +390,7 @@ impl Engine {
         tracing::info!(enabled = hubrise_on, "hubrise integration switch");
 
         #[cfg(feature = "hubrise")]
-        let shared_http = http_tls
-            .client_builder()?
+        let shared_http = pos_pili_api::client::http_builder(http_tls.client_builder()?)
             .timeout(std::time::Duration::from_secs(15))
             .build()?;
 

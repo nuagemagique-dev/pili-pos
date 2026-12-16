@@ -131,6 +131,9 @@ pub struct Inner {
     /// Run once when the next `PUT /catalog` is received, before it is
     /// judged (a test makes a local edit while the export is on its way).
     pub before_put: Option<Hook>,
+    /// Requests whose method and path start match wait this long before
+    /// they are answered (a pili-api that is slow or silent).
+    pub stalls: Vec<(String, String, std::time::Duration)>,
 }
 
 /// A test's action run by the mock ([`Inner::before_put`]).
@@ -158,6 +161,7 @@ impl Inner {
             catalog: catalog::CatalogSync::default(),
             done_keys: BTreeMap::new(),
             before_put: None,
+            stalls: Vec::new(),
         }
     }
 
@@ -295,6 +299,14 @@ async fn handle(
     let body: Option<Value> = serde_json::from_slice(&raw).ok();
     if let Some(rest) = uri.path().strip_prefix("/mock/") {
         return control(&state, &method, rest, body);
+    }
+    let stall = lock(&state)
+        .stalls
+        .iter()
+        .find(|(m, p, _)| *m == method.as_str() && path.starts_with(p.as_str()))
+        .map(|(_, _, d)| *d);
+    if let Some(d) = stall {
+        tokio::time::sleep(d).await;
     }
     if method == Method::PUT && uri.path() == "/catalog" {
         let hook = lock(&state).before_put.take();
@@ -899,6 +911,14 @@ impl PiliApiMock {
             status,
             times,
         });
+    }
+
+    /// Requests whose method is `method` and path starts with `path` are
+    /// answered only after `wait`.
+    pub fn stall(&self, method: &str, path: &str, wait: std::time::Duration) {
+        self.inner()
+            .stalls
+            .push((method.to_string(), path.to_string(), wait));
     }
 
     pub fn clear_faults(&self) {

@@ -814,3 +814,46 @@ async fn a_product_sold_by_weight_keeps_its_tare_and_refuses_a_typed_price() {
     let saved = do_menu_save_product(&app.state, piece).unwrap();
     assert_eq!(saved.menu.products[0].scale_tare_grams, None);
 }
+
+/// Review of the menu sync, item 6: the order pull writes the dashboard's changes on its own
+/// connection. A save reads its entry inside its write transaction, so a dashboard change written
+/// between the editor's read and its write is never reverted (nor journalled as a newer till
+/// change): the other connection cannot write in between, and the save then merges on it.
+#[tokio::test]
+async fn a_dashboard_write_during_a_save_is_never_reverted() {
+    let (app, _dir) = TestApp::with_shared_db().await;
+    app.use_admission_mock().await;
+    app.login_as(MANAGER, UserRole::Admin);
+    let cat = do_menu_save_category(&app.state, category(None, "Sushi")).unwrap();
+    let prod = do_menu_save_product(&app.state, product(None, cat.id, "Maki", 650)).unwrap();
+    let loaded = prod.menu.products[0].clone();
+
+    // The pull's write, on the other connection, lands while the save is under way.
+    let poller = std::sync::Arc::clone(&app.state.poller_db);
+    let remote = move || {
+        let c = poller.lock().unwrap();
+        c.busy_timeout(std::time::Duration::ZERO).unwrap();
+        c.execute(
+            "UPDATE menu_items SET price_cents = 4242 WHERE id = ?1",
+            [loaded.id],
+        )
+        .map(|_| ())
+    };
+    let in_between = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let seen = std::rc::Rc::clone(&in_between);
+    let during = remote.clone();
+    pos_engine::test_hooks::on_menu_before_write(move || {
+        *seen.borrow_mut() = Some(during());
+    });
+    let mut renamed = product(Some(prod.id), cat.id, "Maki saumon", 650);
+    renamed.base = Some(prod.menu.products[0].clone());
+    do_menu_save_product(&app.state, renamed).unwrap();
+    let in_between = in_between.borrow_mut().take().expect("the hook ran");
+    if in_between.is_err() {
+        // Held off by the save's write lock: it lands once the save is done.
+        remote().unwrap();
+    }
+    let now = do_menu_admin_get(&app.state).unwrap().products[0].clone();
+    assert_eq!(now.names["fr"], "Maki saumon", "the till's change");
+    assert_eq!(now.price_cents, 4242, "the dashboard's change stands");
+}

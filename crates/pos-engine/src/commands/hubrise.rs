@@ -92,7 +92,8 @@ fn pili_api_configured(state: &AppState) -> Result<bool, String> {
 ///
 /// The menu is synced first (push, then the dashboard's changes), with
 /// the push's backoff ended: like the worker, whenever `pili_api` is
-/// configured, online orders switched on or not. The order part stays
+/// configured, online orders switched on or not. The orders do not wait
+/// for that pass longer than [`MENU_PASS_WAIT`]. The order part stays
 /// refused while they are off (`hubrise_disabled`), after that sync.
 pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
     let orders_on = crate::commands::integrations::require_hubrise(state);
@@ -127,18 +128,32 @@ pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
     Ok(report.orders + released)
 }
 
+/// How long "Actualiser les commandes" waits for its menu pass before it
+/// pulls the orders anyway.
+pub const MENU_PASS_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// One catalog sync pass now (the manual "Actualiser"): the push's
 /// backoff is ended first (under the PUT lock). A failure is logged only:
 /// the order pull that follows reports the link's state.
+///
+/// The pass runs as a task of its own, awaited at most
+/// [`MENU_PASS_WAIT`]: a pili-api slow to answer the menu (or a whole
+/// pass in progress holding the PUT lock) never holds the order pull
+/// back. A pass still running goes on; when it writes the dashboard's
+/// changes it resolves the orders waiting for review again itself
+/// (`MenuApplier::menu_changed`), as the worker's passes do.
 async fn sync_menu_now(state: &AppState) {
-    match pos_pili_api::outbox::process_catalog(
-        &outbox_ctx(state),
-        pos_pili_api::catalog_sync::Backoff::End,
-    )
-    .await
-    {
-        Ok(report) => tracing::info!(?report, "catalog sync on request"),
-        Err(e) => tracing::warn!(error = %e, "catalog sync on request"),
+    let ctx = outbox_ctx(state);
+    let pass = tokio::spawn(async move {
+        match pos_pili_api::outbox::process_catalog(&ctx, pos_pili_api::catalog_sync::Backoff::End)
+            .await
+        {
+            Ok(report) => tracing::info!(?report, "catalog sync on request"),
+            Err(e) => tracing::warn!(error = %e, "catalog sync on request"),
+        }
+    });
+    if tokio::time::timeout(MENU_PASS_WAIT, pass).await.is_err() {
+        tracing::info!("catalog sync on request still running, orders pulled meanwhile");
     }
 }
 
@@ -152,7 +167,9 @@ pub(crate) fn api_error(e: pos_pili_api::ApiError) -> String {
             errors::coded(errors::CONFIG_PILI_API, &[("detail", &problem)])
         }
         ApiError::Unauthorized => errors::hubrise::NOT_CONNECTED.to_string(),
-        ApiError::Db(_) | ApiError::Json(_) | ApiError::Orders(_) => errors::internal(e),
+        ApiError::Db(_) | ApiError::Json(_) | ApiError::Orders(_) | ApiError::Invalid(_) => {
+            errors::internal(e)
+        }
         ApiError::Api { status, .. } if (400..500).contains(&status) => {
             errors::coded(errors::hubrise::REFUSED, &[("detail", &e)])
         }

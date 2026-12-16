@@ -165,7 +165,10 @@ pub fn to_order(o: &ExternalOrder) -> serde_json::Result<Order> {
         "charges": charges,
         "payments": payments,
         "customer": customer,
-        "custom_fields": { "pili": { "seq": o.seq, "revision": o.revision, "delivered_by": o.delivered_by } },
+        "custom_fields": { "pili": {
+            "seq": o.seq, "revision": o.revision, "delivered_by": o.delivered_by,
+            "hubrise_id": o.hubrise_id,
+        } },
     });
     serde_json::from_value(value)
 }

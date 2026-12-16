@@ -400,3 +400,38 @@ async fn a_delivered_order_can_be_set_in_delivery() {
     drain_outbox(&app).await;
     assert_eq!(mock.order(&id)["status"], "in_delivery");
 }
+
+/// Review of the menu sync, item 1: a `pili_api.url` in plain http to a remote host gives no
+/// client, so the token is never sent; the pull records the configuration problem.
+#[tokio::test]
+async fn a_plain_http_remote_url_sends_no_request_and_the_pull_says_why() {
+    let (app, _dir, mock) = connected_app().await;
+    mock.inject("deliveroo_prepaid");
+    app.state
+        .config
+        .lock()
+        .unwrap()
+        .pili_api
+        .as_mut()
+        .unwrap()
+        .url = "http://pili.invalid/pos/v1".into();
+    let err = poll_once(&poller(&app)).await.unwrap_err();
+    assert!(
+        matches!(&err, pos_pili_api::ApiError::Config(p) if p.starts_with("pili_api.url")),
+        "{err:?}"
+    );
+    let health = pos_pili_api::sync_state::health(&app.state.db.lock().unwrap()).unwrap();
+    assert!(
+        health
+            .last_error
+            .as_deref()
+            .is_some_and(|e| e.starts_with("pili_api.url")),
+        "{health:?}"
+    );
+    let pull = cmd::do_pull_online_orders(&app.state).await.unwrap_err();
+    assert!(
+        pull.starts_with(pos_engine::commands::errors::CONFIG_PILI_API),
+        "{pull}"
+    );
+    assert_eq!(local_orders(&app), Vec::<(String, String)>::new());
+}

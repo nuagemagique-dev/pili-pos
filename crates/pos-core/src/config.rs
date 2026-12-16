@@ -620,8 +620,13 @@ pub struct PiliApiConfig {
 }
 
 impl PiliApiConfig {
-    /// The bearer token, read from `token_file`.
+    /// The bearer token, read from `token_file`. Refused while `url` is
+    /// not an acceptable endpoint (plain `http://` to a remote host, ...):
+    /// the token is never handed to a client that would send it there.
     pub fn token(&self) -> Result<String, String> {
+        if let Some(p) = endpoint_problem("pili_api.url", &self.url) {
+            return Err(p);
+        }
         read_secret("pili_api.token_file", &self.token_file)
     }
 
@@ -634,7 +639,7 @@ impl PiliApiConfig {
         if let Some(p) = endpoint_problem("pili_api.url", &self.url) {
             out.push(p);
         }
-        if let Err(e) = self.token() {
+        if let Err(e) = read_secret("pili_api.token_file", &self.token_file) {
             out.push(e);
         }
         out
@@ -1769,6 +1774,14 @@ mod tests {
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems.iter().all(|p| p.code() == "pili_api"));
         assert!(problems.iter().all(|p| !p.text().contains("t0ken")));
+        // The token is not handed out for a plain http remote URL.
+        let refused = bad.pili_api.as_ref().unwrap().token().unwrap_err();
+        assert!(refused.starts_with("pili_api.url"), "{refused}");
+        assert!(!refused.contains("t0ken"));
+        // Plain http to the loopback (the e2e mock) still gets it.
+        let mut local = config(&token);
+        local.pili_api.as_mut().unwrap().url = "http://127.0.0.1:8099/pos/v1".into();
+        assert_eq!(local.pili_api.unwrap().token().unwrap(), "t0ken");
         std::fs::remove_dir_all(&dir).ok();
     }
 

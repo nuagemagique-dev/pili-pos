@@ -7,6 +7,13 @@ use serde::de::DeserializeOwned;
 
 use crate::errors::{ApiError, Result};
 
+/// The settings every HTTP client of pili-api is built with: no redirect
+/// is followed, so the bearer token never goes to another URL than the
+/// configured one (a 3xx is an answer like any other non-2xx).
+pub fn http_builder(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder.redirect(reqwest::redirect::Policy::none())
+}
+
 /// Cheap to clone (`reqwest::Client` is an `Arc`).
 #[derive(Clone)]
 pub struct Client {
@@ -39,7 +46,8 @@ impl Client {
 
     /// The client of an installation's `pili_api` section, its token
     /// read from the file. `Err` holds the configuration problem (never
-    /// the token).
+    /// the token): an unacceptable URL (plain `http://` to a remote host)
+    /// gives no client, so no request carries the token there.
     pub fn from_config(
         http: reqwest::Client,
         cfg: &pos_core::config::PiliApiConfig,
@@ -150,6 +158,69 @@ mod tests {
     fn path_segments_cannot_escape() {
         assert_eq!(path_segment("ord_9f2"), "ord_9f2");
         assert_eq!(path_segment("../x?y"), "..%2Fx%3Fy");
+    }
+
+    #[test]
+    fn no_client_for_a_plain_http_remote_url() {
+        let dir = std::env::temp_dir().join(format!("pili-api-client-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let token = dir.join("token");
+        std::fs::write(&token, "s3cret").unwrap();
+        let cfg = |url: &str| pos_core::config::PiliApiConfig {
+            url: url.into(),
+            token_file: token.display().to_string(),
+        };
+        let err = Client::from_config(reqwest::Client::new(), &cfg("http://api.example/pos/v1"))
+            .unwrap_err();
+        assert!(err.starts_with("pili_api.url"), "{err}");
+        assert!(!err.contains("s3cret"));
+        assert!(
+            Client::from_config(reqwest::Client::new(), &cfg("http://127.0.0.1:1/pos/v1")).is_ok()
+        );
+        assert!(
+            Client::from_config(reqwest::Client::new(), &cfg("https://api.example/pos/v1")).is_ok()
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_redirect_is_not_followed() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let followed = Arc::new(AtomicUsize::new(0));
+        let hits = Arc::clone(&followed);
+        let app = axum::Router::new()
+            .route(
+                "/orders",
+                axum::routing::get(|| async {
+                    (
+                        axum::http::StatusCode::FOUND,
+                        [(axum::http::header::LOCATION, "/elsewhere")],
+                    )
+                }),
+            )
+            .route(
+                "/elsewhere",
+                axum::routing::get(move || {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    async { "{}" }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let http = http_builder(reqwest::Client::builder()).build().unwrap();
+        let c = Client::new(http, format!("http://{addr}"), "s3cret");
+        let err = c
+            .get_json::<serde_json::Value>("/orders")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ApiError::Api { status: 302, .. }), "{err:?}");
+        assert_eq!(
+            followed.load(Ordering::SeqCst),
+            0,
+            "the redirect was followed"
+        );
     }
 
     #[test]

@@ -1102,6 +1102,38 @@ async fn with_online_orders_off_the_refresh_syncs_the_menu_but_pulls_no_order() 
     assert!(!mock.requests("GET", "/orders").is_empty());
 }
 
+/// Review of the menu sync, item 7: "Actualiser les commandes" does not wait for a menu pass
+/// pili-api is slow to answer. The orders are pulled after at most `MENU_PASS_WAIT`; the pass goes
+/// on by itself.
+#[tokio::test]
+async fn the_refresh_pulls_the_orders_while_the_menu_pass_hangs() {
+    let (app, _dir, mock) = synced().await;
+    for method in ["GET", "POST", "PUT"] {
+        mock.stall(method, "/catalog", std::time::Duration::from_secs(60));
+    }
+    mock.inject("deliveroo_prepaid");
+    let started = std::time::Instant::now();
+    let pulled = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        do_pull_online_orders(&app.state),
+    )
+    .await
+    .expect("the order pull waited for the menu pass")
+    .unwrap();
+    assert_eq!(pulled, 1);
+    assert!(
+        started.elapsed() < pos_engine::commands::hubrise::MENU_PASS_WAIT * 3,
+        "{:?}",
+        started.elapsed()
+    );
+    let orders: i64 = query(
+        &app,
+        "SELECT COUNT(*) FROM orders WHERE hubrise_order_id IS NOT NULL",
+        [],
+    );
+    assert_eq!(orders, 1);
+}
+
 fn at(s: &str) -> chrono::DateTime<chrono::FixedOffset> {
     chrono::DateTime::parse_from_rfc3339(s).unwrap()
 }

@@ -425,8 +425,17 @@ pub fn do_menu_admin_get(state: &AppState) -> Result<MenuAdmin, String> {
     read_menu(&db, &fiscal)
 }
 
-/// Write one entity and its log row in one transaction; a save that changes nothing writes
-/// nothing. Returns the entity's id.
+/// The write transaction of a save, begun before the entry is read: the order pull writes the
+/// dashboard's changes on its own connection (`poller_db`), so a row read before this lock could
+/// be one the pull changed since, written back here as a newer till change. Under the lock the
+/// entry read, merged and written is the current one.
+fn write_tx(db: &rusqlite::Connection) -> Result<rusqlite::Transaction<'_>, String> {
+    rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
+        .map_err(errors::internal)
+}
+
+/// Write one entity and its log row in the caller's write transaction ([`write_tx`], which
+/// the caller commits); a save that changes nothing writes nothing. Returns the entity's id.
 ///
 /// The same transaction journals the change for pili-api, one change per changed field
 /// (`pos_pili_api::changes`, contract v1.1): the entity gets its stable key on its first save,
@@ -436,7 +445,7 @@ pub fn do_menu_admin_get(state: &AppState) -> Result<MenuAdmin, String> {
     reason = "one write of the editor: the entity, its two snapshots, who, and how to write it"
 )]
 fn commit<T: Serialize + PartialEq>(
-    db: &rusqlite::Connection,
+    tx: &rusqlite::Connection,
     entity_type: &str,
     sync: SyncEntity,
     before: Option<&T>,
@@ -446,20 +455,21 @@ fn commit<T: Serialize + PartialEq>(
     entity_id_if_unchanged: i64,
     base: Base,
 ) -> Result<i64, String> {
+    #[cfg(feature = "test-hooks")]
+    crate::test_hooks::menu_before_write();
     if before == Some(after) {
         return Ok(entity_id_if_unchanged);
     }
-    let tx = db.unchecked_transaction().map_err(errors::internal)?;
     let synced_before = match before {
-        Some(_) => pos_pili_api::changes::prepare(&tx, sync, entity_id_if_unchanged)
+        Some(_) => pos_pili_api::changes::prepare(tx, sync, entity_id_if_unchanged)
             .map_err(errors::internal)?,
         None => None,
     };
-    let id = write(&tx).map_err(errors::internal)?;
+    let id = write(tx).map_err(errors::internal)?;
     if base == Base::Missing
         && let Some(synced_before) = &synced_before
     {
-        guard_without_base(&tx, entity_type, sync, id, synced_before)?;
+        guard_without_base(tx, entity_type, sync, id, synced_before)?;
     }
     // The "after" snapshot carries the id the row got.
     let mut after_value = serde_json::to_value(after).map_err(errors::internal)?;
@@ -470,7 +480,7 @@ fn commit<T: Serialize + PartialEq>(
         .map_err(errors::internal)?;
     let after_json = serde_json::to_string(&after_value).map_err(errors::internal)?;
     q::log_change(
-        &tx,
+        tx,
         entity_type,
         id,
         before_json.as_deref(),
@@ -481,10 +491,9 @@ fn commit<T: Serialize + PartialEq>(
     let journalled = match (before, &synced_before) {
         // An existing row the sync does not know (a system row) is never journalled.
         (Some(_), None) => 0,
-        _ => pos_pili_api::changes::record(&tx, sync, id, synced_before.as_ref(), &user.name)
+        _ => pos_pili_api::changes::record(tx, sync, id, synced_before.as_ref(), &user.name)
             .map_err(errors::internal)?,
     };
-    tx.commit().map_err(errors::internal)?;
     tracing::info!(entity_type, id, journalled, "menu entry saved");
     Ok(id)
 }
@@ -602,9 +611,10 @@ pub fn do_menu_save_category(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
+        let tx = write_tx(&db)?;
         let before = match input.id {
             Some(id) => Some(
-                q::get_category(&db, id)
+                q::get_category(&tx, id)
                     .map_err(errors::internal)?
                     .ok_or_else(|| not_found("category", id))?,
             ),
@@ -614,8 +624,8 @@ pub fn do_menu_save_category(
             Some(b) => merge_on_base(q::CATEGORY, input.base.as_ref(), &after, b)?,
             None => after,
         };
-        commit(
-            &db,
+        let id = commit(
+            &tx,
             q::CATEGORY,
             SyncEntity::Category,
             before.as_ref(),
@@ -624,7 +634,9 @@ pub fn do_menu_save_category(
             |tx| q::write_category(tx, &after),
             input.id.unwrap_or(0),
             Base::of(input.base.as_ref()),
-        )?
+        )?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
     saved(state, id)
 }
@@ -667,7 +679,8 @@ pub fn do_menu_save_product(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        if q::get_category(&db, input.category_id)
+        let tx = write_tx(&db)?;
+        if q::get_category(&tx, input.category_id)
             .map_err(errors::internal)?
             .is_none()
         {
@@ -675,7 +688,7 @@ pub fn do_menu_save_product(
         }
         let before = match input.id {
             Some(id) => Some(
-                q::get_product(&db, id)
+                q::get_product(&tx, id)
                     .map_err(errors::internal)?
                     .ok_or_else(|| not_found("product", id))?,
             ),
@@ -691,7 +704,7 @@ pub fn do_menu_save_product(
                 if !merged.sold_by_weight {
                     merged.scale_tare_grams = None;
                 }
-                if q::get_category(&db, merged.category_id)
+                if q::get_category(&tx, merged.category_id)
                     .map_err(errors::internal)?
                     .is_none()
                 {
@@ -701,8 +714,8 @@ pub fn do_menu_save_product(
             }
             None => after,
         };
-        commit(
-            &db,
+        let id = commit(
+            &tx,
             q::PRODUCT,
             SyncEntity::Item,
             before.as_ref(),
@@ -711,7 +724,9 @@ pub fn do_menu_save_product(
             |tx| q::write_product(tx, &after),
             input.id.unwrap_or(0),
             Base::of(input.base.as_ref()),
-        )?
+        )?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
     saved(state, id)
 }
@@ -745,7 +760,8 @@ pub fn do_menu_save_modifier_group(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        if q::get_product(&db, input.menu_item_id)
+        let tx = write_tx(&db)?;
+        if q::get_product(&tx, input.menu_item_id)
             .map_err(errors::internal)?
             .is_none()
         {
@@ -753,7 +769,7 @@ pub fn do_menu_save_modifier_group(
         }
         let before = match input.id {
             Some(id) => Some(
-                q::get_group(&db, id)
+                q::get_group(&tx, id)
                     .map_err(errors::internal)?
                     .ok_or_else(|| not_found("modifier_group", id))?,
             ),
@@ -775,8 +791,8 @@ pub fn do_menu_save_modifier_group(
             }
             None => after,
         };
-        commit(
-            &db,
+        let id = commit(
+            &tx,
             q::GROUP,
             SyncEntity::Group,
             before.as_ref(),
@@ -785,7 +801,9 @@ pub fn do_menu_save_modifier_group(
             |tx| q::write_group(tx, &after),
             input.id.unwrap_or(0),
             Base::of(input.base.as_ref()),
-        )?
+        )?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
     saved(state, id)
 }
@@ -809,7 +827,8 @@ pub fn do_menu_save_modifier(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        if q::get_group(&db, input.group_id)
+        let tx = write_tx(&db)?;
+        if q::get_group(&tx, input.group_id)
             .map_err(errors::internal)?
             .is_none()
         {
@@ -817,7 +836,7 @@ pub fn do_menu_save_modifier(
         }
         let before = match input.id {
             Some(id) => Some(
-                q::get_option(&db, id)
+                q::get_option(&tx, id)
                     .map_err(errors::internal)?
                     .ok_or_else(|| not_found("modifier", id))?,
             ),
@@ -833,8 +852,8 @@ pub fn do_menu_save_modifier(
             Some(b) => merge_on_base(q::OPTION, input.base.as_ref(), &after, b)?,
             None => after,
         };
-        commit(
-            &db,
+        let id = commit(
+            &tx,
             q::OPTION,
             SyncEntity::Option,
             before.as_ref(),
@@ -843,7 +862,9 @@ pub fn do_menu_save_modifier(
             |tx| q::write_option(tx, &after),
             input.id.unwrap_or(0),
             Base::of(input.base.as_ref()),
-        )?
+        )?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
     saved(state, id)
 }

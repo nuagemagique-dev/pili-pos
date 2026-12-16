@@ -852,6 +852,11 @@ pub fn cancelled_upstream(conn: &Connection, order_id: i64) -> Result<bool> {
 }
 
 /// What was sold: a change after signing is not signed again.
+///
+/// A previous raw without `custom_fields.pili` came from the order hub
+/// itself (an order adopted at the switch to pili-api, `pos-pili-api`
+/// `poller::adopt_hub_order`): its ids and amounts have another shape
+/// than pili-api's, so the first pili-api raw is no change of the order.
 fn content_changed(previous: &str, current: &str) -> bool {
     let (Ok(a), Ok(b)) = (
         serde_json::from_str::<serde_json::Value>(previous),
@@ -859,6 +864,10 @@ fn content_changed(previous: &str, current: &str) -> bool {
     ) else {
         return false;
     };
+    let pili = |v: &serde_json::Value| v.pointer("/custom_fields/pili").is_some();
+    if !pili(&a) && pili(&b) {
+        return false;
+    }
     ["items", "charges", "discounts", "total"]
         .iter()
         .any(|k| a.get(k) != b.get(k))
