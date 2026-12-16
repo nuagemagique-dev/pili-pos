@@ -976,7 +976,10 @@ async fn a_remote_edit_never_changes_an_open_order_or_what_is_signed() {
     let lines_sent = sent["transaction"]["transactionLines"].as_array().unwrap();
     assert_eq!(lines_sent.len(), 1);
     let main = &lines_sent[0]["mainProduct"];
-    assert_eq!(main["productName"], json!(line.name));
+    assert_eq!(
+        main["productName"],
+        json!(pos_fiscal::text::fdm_text(&line.name))
+    );
     assert_eq!(main["vats"][0]["label"], json!(line.vat_code.to_string()));
     let unit = f64::from(i32::try_from(line.unit_price_cents).unwrap()) / 100.0;
     assert_eq!(main["unitPrice"].as_f64(), Some(unit));
@@ -1865,7 +1868,10 @@ async fn a_remote_edit_never_changes_an_open_takeaway_order() {
         .unwrap();
     let sent: Value = serde_json::from_str(sale.event_data_json.as_deref().unwrap()).unwrap();
     let main = &sent["transaction"]["transactionLines"][0]["mainProduct"];
-    assert_eq!(main["productName"], json!(line.name));
+    assert_eq!(
+        main["productName"],
+        json!(pos_fiscal::text::fdm_text(&line.name))
+    );
     assert_eq!(main["vats"][0]["label"], json!(line.vat_code.to_string()));
 }
 
