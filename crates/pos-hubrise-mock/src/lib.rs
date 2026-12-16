@@ -433,15 +433,36 @@ async fn oauth_authorize(
     .into_response()
 }
 
+/// The largest token request body the mock reads.
+const MAX_TOKEN_BODY: usize = 4096;
+
+/// The JSON form of a token request: only the code is read.
+#[derive(Deserialize)]
+struct TokenBody {
+    #[serde(default)]
+    code: Option<String>,
+}
+
+/// An authorization code made by `oauth_authorize`: a UUID.
+fn is_auth_code(code: &str) -> bool {
+    Uuid::parse_str(code).is_ok()
+}
+
 /// `POST /oauth2/v1/token`: `HubRise` takes a form body `code=...` with
 /// the client in HTTP Basic auth; a JSON body `{client_id,
 /// client_secret, code}` is accepted too.
 async fn oauth_token(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
-    let code = serde_json::from_slice::<Value>(&body)
-        .ok()
-        .and_then(|v| v.get("code").and_then(Value::as_str).map(str::to_string))
-        .or_else(|| url_form_value(&String::from_utf8_lossy(&body), "code"));
-    let Some(code) = code else {
+    if body.len() > MAX_TOKEN_BODY {
+        return error_response(413, "body too large");
+    }
+    let code = if body.first() == Some(&b'{') {
+        serde_json::from_slice::<TokenBody>(&body)
+            .ok()
+            .and_then(|b| b.code)
+    } else {
+        url_form_value(&String::from_utf8_lossy(&body), "code")
+    };
+    let Some(code) = code.filter(|c| is_auth_code(c)) else {
         return error_response(400, "missing code");
     };
     let mut inner = state.inner.lock().expect("poisoned");
