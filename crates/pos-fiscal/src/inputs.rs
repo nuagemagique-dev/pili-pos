@@ -11,7 +11,9 @@ use crate::types::{
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FdmReferenceInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub fdm_id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub fdm_date_time: String,
     pub event_label: EventLabel,
     pub event_counter: i64,
@@ -21,16 +23,20 @@ pub struct FdmReferenceInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DrawerInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CostCenterInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub id: String,
     #[serde(rename = "type")]
     pub cost_center_type: CostCenterType,
+    #[serde(serialize_with = "crate::text::ser")]
     pub reference: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_center: Option<Box<CostCenterInput>>,
@@ -41,7 +47,9 @@ pub struct CostCenterInput {
 pub struct PriceChangeInput {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grouping_id: Option<i32>,
+    #[serde(serialize_with = "crate::text::ser")]
     pub id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub name: String,
     pub scope: PriceChangeScope,
     #[serde(rename = "type")]
@@ -62,10 +70,15 @@ pub struct VatInput {
 #[serde(rename_all = "camelCase")]
 pub struct ProductInput {
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::text::ser_opt")]
     pub gtin: Option<String>,
+    #[serde(serialize_with = "crate::text::ser")]
     pub product_id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub product_name: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub department_id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub department_name: String,
     pub quantity: f64,
     pub quantity_type: QuantityType,
@@ -98,17 +111,21 @@ pub struct TransactionInput {
 #[serde(rename_all = "camelCase")]
 pub struct ForeignCurrencyInput {
     pub amount: f64,
+    #[serde(serialize_with = "crate::text::ser")]
     pub iso: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentLineInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub name: String,
     #[serde(rename = "type")]
     pub payment_type: PaymentType,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::text::ser_opt")]
     pub provider: Option<String>,
     pub input_method: InputMethod,
     pub amount: f64,
@@ -116,6 +133,7 @@ pub struct PaymentLineInput {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreign_currency: Option<ForeignCurrencyInput>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::text::ser_opt")]
     pub reference: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drawer: Option<DrawerInput>,
@@ -124,11 +142,14 @@ pub struct PaymentLineInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MoneyInOutLineInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub name: String,
     #[serde(rename = "type")]
     pub payment_type: PaymentType,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::text::ser_opt")]
     pub provider: Option<String>,
     pub input_method: InputMethod,
     pub amount: f64,
@@ -136,6 +157,7 @@ pub struct MoneyInOutLineInput {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreign_currency: Option<ForeignCurrencyInput>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::text::ser_opt")]
     pub reference: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drawer: Option<DrawerInput>,
@@ -161,18 +183,28 @@ pub struct TransferInput {
 #[serde(rename_all = "camelCase")]
 pub struct CommonFields {
     pub language: Language,
+    #[serde(serialize_with = "crate::text::ser")]
     pub vat_no: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub est_no: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub pos_id: String,
     pub pos_fiscal_ticket_no: i64,
+    #[serde(serialize_with = "crate::text::ser")]
     pub pos_date_time: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub pos_sw_version: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::text::ser_opt")]
     pub terminal_id: Option<String>,
+    #[serde(serialize_with = "crate::text::ser")]
     pub device_id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub booking_period_id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub booking_date: String,
     pub ticket_medium: TicketMedium,
+    #[serde(serialize_with = "crate::text::ser")]
     pub employee_id: String,
 }
 
@@ -230,7 +262,9 @@ pub struct WorkInOutInput {
 pub struct InvoiceInput {
     #[serde(flatten)]
     pub common: CommonFields,
+    #[serde(serialize_with = "crate::text::ser")]
     pub invoice_no: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub customer_vat_no: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_center: Option<CostCenterInput>,
@@ -278,19 +312,26 @@ pub struct CopyInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PosDeviceInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub pos_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::text::ser_opt")]
     pub terminal_id: Option<String>,
+    #[serde(serialize_with = "crate::text::ser")]
     pub first_pos_date_time: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub last_pos_date_time: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FdmDeviceInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub fdm_id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub first_fdm_date_time: String,
     pub first_total_counter: i64,
+    #[serde(serialize_with = "crate::text::ser")]
     pub last_fdm_date_time: String,
     pub last_total_counter: i64,
 }
@@ -306,7 +347,9 @@ pub struct EventTotalInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DepartmentTotalInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub department_id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub department_name: String,
     pub amount: f64,
 }
@@ -340,7 +383,9 @@ pub struct PaymentTotalAmountInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentTotalInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub name: String,
     #[serde(rename = "type")]
     pub payment_type: PaymentType,
@@ -367,7 +412,9 @@ pub struct PriceChangeVatTotalInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PriceChangeTotalInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub id: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub name: String,
     #[serde(rename = "type")]
     pub price_change_type: PriceChangeType,
@@ -377,6 +424,7 @@ pub struct PriceChangeTotalInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InvoiceTotalInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub invoice_no: String,
     pub amount: f64,
 }
@@ -399,6 +447,7 @@ pub struct TurnoverInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InOutItemInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub pos_date_time: String,
     pub in_out: InOut,
 }
@@ -406,9 +455,12 @@ pub struct InOutItemInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserItemInput {
+    #[serde(serialize_with = "crate::text::ser")]
     pub employee_id: String,
     pub total_amount: f64,
+    #[serde(serialize_with = "crate::text::ser")]
     pub first_pos_date_time: String,
+    #[serde(serialize_with = "crate::text::ser")]
     pub last_pos_date_time: String,
     pub social_events: Vec<InOutItemInput>,
     pub payments: Vec<PaymentTotalInput>,
@@ -430,6 +482,7 @@ pub struct ReportTurnoverZInput {
     #[serde(flatten)]
     pub common: CommonFields,
     pub report_no: i64,
+    #[serde(serialize_with = "crate::text::ser")]
     pub report_booking_date: String,
     pub pos_devices: Vec<PosDeviceInput>,
     pub fdm_devices: Vec<FdmDeviceInput>,
@@ -452,6 +505,7 @@ pub struct ReportUserZInput {
     #[serde(flatten)]
     pub common: CommonFields,
     pub report_no: i64,
+    #[serde(serialize_with = "crate::text::ser")]
     pub report_booking_date: String,
     pub pos_devices: Vec<PosDeviceInput>,
     pub fdm_devices: Vec<FdmDeviceInput>,

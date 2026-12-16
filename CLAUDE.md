@@ -68,6 +68,7 @@ The fiscal core is Tauri-free and lives in `crates/pos-engine`; `src-tauri` is a
 - **QR code** - `qrcode` crate for fiscal ticket QR codes
 - **JSON serialization** - `serde` + `serde_json` for fiscal event archival
 - **FDM response check** - `pos-fiscal::response_check` refuses any sign response that does not echo its request (identity, operation, label, N shortSignature = SHA-1 of digitalSignature). The ECDSA signature is stored, not verified (the POS has no FDM public key).
+- **ASCII text to the FDM** - every string of an FDM input (`pos-fiscal/src/inputs.rs`) is serialized through `pos_fiscal::text::fdm_text` (`serialize_with`): accents folded (`Crème brûlée` → `Creme brulee`, `œ` → `oe`), typographic punctuation replaced, other scripts are transliterated with `deunicode` (Chinese in pinyin without tones, `餃子` → `Jiao Zi`, Bruno's choice 2026-12-16), and only what has no transliteration becomes `?`. `FiscalTicket::from_sign_result` folds the line descriptions, payment methods, card brands and operator the same way, so the paper shows what was signed. Reason: the SPF verification tool (`gks-tools-dev`) hashes accents as they are while the FDM description v1.4 §2.4.1 escapes them; until the SPF answers (question to Jo, 2026-12-16), no non-ASCII text reaches the FDM. New input fields get the same attribute; `tests/fdm_ascii_text.rs` checks the wire, the archive and the receipt.
 - **Chrono** - `chrono` for timestamp handling
 
 ### Frontend (Vue 3 + TypeScript)
