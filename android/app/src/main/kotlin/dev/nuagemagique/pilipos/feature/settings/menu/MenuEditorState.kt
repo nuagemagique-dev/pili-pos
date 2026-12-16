@@ -98,6 +98,11 @@ internal data class MenuForm(
     val color: String? = null,
     val minSelect: Int = 0,
     val maxSelect: Int = 1,
+    /** The entry as the form loaded it, sent back as the save's `base` (catalog sync); null for a new one. */
+    val baseCategory: AdminCategory? = null,
+    val baseProduct: AdminProduct? = null,
+    val baseGroup: AdminGroup? = null,
+    val baseOption: AdminOption? = null,
 ) {
     /** True for an entry the engine does not know yet (its options and groups wait for the first save). */
     val isNew: Boolean get() = id == null
@@ -131,9 +136,30 @@ internal data class MenuEditorUiState(
     val allergenDraft: AllergenDraft = AllergenDraft(),
     /** The products starred as favourites, in the order they were added (UX audit C12). */
     val favourites: List<Long> = emptyList(),
+    /** The open form as it was opened, to tell an edit from an untouched form (catalog sync). */
+    val loadedForm: MenuForm? = null,
+    /** The allergen list of the open form as it was opened. */
+    val loadedAllergens: AllergenDraft = AllergenDraft(),
+    /** A dashboard change came while the open form held an edit: the menu is read again when the form closes. */
+    val remotePending: Boolean = false,
 ) {
-    /** True while a catalog manages the menu: the editor is read-only. */
-    val locked: Boolean get() = menu?.managedBy != null
+    /**
+     * True when the open form holds an edit (`dirty` of `MenuEditorView.vue`): a new entry, a field changed since it
+     * was opened, or a changed course or allergen draft.
+     */
+    val dirty: Boolean
+        get() {
+            val f = form ?: return false
+            if (f.isNew || f != loadedForm) return true
+            return when (f.kind) {
+                FormKind.Category -> courseDraft != courseOf(f.id)
+                FormKind.Product, FormKind.Option -> !allergenDraft.sameAs(loadedAllergens)
+                FormKind.Group -> false
+            }
+        }
+
+    /** The notice of a dashboard change that waits while the form holds an edit. */
+    val remoteNotice: Boolean get() = remotePending && dirty
 
     /** The language codes a name can be given in; the first is the establishment's and is required. */
     val languages: List<String> get() = menu?.languages?.takeIf { it.isNotEmpty() } ?: listOf("fr")
@@ -160,17 +186,40 @@ internal data class MenuEditorUiState(
             ?: AllergenDraft()
 
     /** The state with [form] open and its course or allergen draft read from the stored values. */
-    fun withForm(form: MenuForm?): MenuEditorUiState =
-        copy(
+    fun withForm(form: MenuForm?): MenuEditorUiState {
+        val allergens =
+            when (form?.kind) {
+                FormKind.Product -> storedAllergens(ALLERGEN_PRODUCT, form.id)
+                FormKind.Option -> storedAllergens(ALLERGEN_OPTION, form.id)
+                else -> AllergenDraft()
+            }
+        return copy(
             form = form,
+            loadedForm = form,
             courseDraft = if (form?.kind == FormKind.Category) courseOf(form.id) else 0,
-            allergenDraft =
-                when (form?.kind) {
-                    FormKind.Product -> storedAllergens(ALLERGEN_PRODUCT, form.id)
-                    FormKind.Option -> storedAllergens(ALLERGEN_OPTION, form.id)
-                    else -> AllergenDraft()
-                },
+            allergenDraft = allergens,
+            loadedAllergens = allergens,
         )
+    }
+
+    /** The open form reopened on its entry as [menu] now holds it; unchanged for a new entry or a gone one. */
+    fun reopened(): MenuEditorUiState {
+        val f = form
+        val id = f?.id
+        val m = menu
+        val again =
+            if (f == null || id == null || m == null) {
+                null
+            } else {
+                when (f.kind) {
+                    FormKind.Category -> m.categories.firstOrNull { it.id == id }?.let(::formOf)
+                    FormKind.Product -> m.products.firstOrNull { it.id == id }?.let(::formOf)
+                    FormKind.Group -> m.groups.firstOrNull { it.id == id }?.let(::formOf)
+                    FormKind.Option -> m.options.firstOrNull { it.id == id }?.let(::formOf)
+                }
+            }
+        return if (again == null) this else withForm(again)
+    }
 }
 
 /** The name to show for an entry: the establishment's language, then French, then any. */
@@ -181,7 +230,15 @@ internal fun labelOf(
 
 /** The form that edits [c]. */
 internal fun formOf(c: AdminCategory): MenuForm =
-    MenuForm(FormKind.Category, c.id, names = c.names, sortOrder = c.sortOrder, active = c.active, color = c.color)
+    MenuForm(
+        FormKind.Category,
+        c.id,
+        names = c.names,
+        sortOrder = c.sortOrder,
+        active = c.active,
+        color = c.color,
+        baseCategory = c,
+    )
 
 /** The form that edits [p]. */
 internal fun formOf(p: AdminProduct): MenuForm =
@@ -200,6 +257,7 @@ internal fun formOf(p: AdminProduct): MenuForm =
         scaleTareGrams = p.scaleTareGrams,
         sortOrder = p.sortOrder,
         active = p.active,
+        baseProduct = p,
     )
 
 /** The form that edits [g]. */
@@ -213,6 +271,7 @@ internal fun formOf(g: AdminGroup): MenuForm =
         active = g.active,
         minSelect = g.minSelect,
         maxSelect = g.maxSelect,
+        baseGroup = g,
     )
 
 /** The form that edits [o]. */
@@ -225,6 +284,7 @@ internal fun formOf(o: AdminOption): MenuForm =
         priceCents = o.priceCents,
         sortOrder = o.sortOrder,
         active = o.active,
+        baseOption = o,
     )
 
 /** The Vue key of the label of a VAT code (`menu_ed_vat_<code>`). */

@@ -34,12 +34,10 @@ pub enum PosEvent {
     WebshopOrderReceived { event: CallbackEvent },
     /// Topic `webshop-order-updated`: an online order changed.
     WebshopOrderUpdated { event: CallbackEvent },
-    /// Topic `catalog-updated`: the menu was updated from the `HubRise` catalog.
-    CatalogUpdated { event: CallbackEvent },
-    /// Topic `catalog-rejected`: the catalog has issues, the menu stayed as it was.
-    CatalogRejected { event: CallbackEvent },
-    /// Topic `catalog-awaiting-adoption`: first sync over a hand-entered menu, a manager decides.
-    CatalogAwaitingAdoption { event: CallbackEvent },
+    /// Topic `menu-changed`: a menu sync pass wrote the menu. `applied`: the dashboard changes it
+    /// wrote (the open menu editor shows its notice only when not 0); `sold_out`: the dashboard
+    /// sold-outs it took (the grid refreshes its marks, nothing else). The UIs re-fetch the menu.
+    MenuChanged { applied: i64, sold_out: i64 },
     /// The receiver lagged and `missed` events were dropped, or an event payload could not be
     /// converted: the UI must re-fetch its state.
     Resync { missed: i64 },
@@ -58,9 +56,7 @@ impl PosEvent {
             PosEvent::ScaleProgress { .. } => "scale-progress",
             PosEvent::WebshopOrderReceived { .. } => "webshop-order-received",
             PosEvent::WebshopOrderUpdated { .. } => "webshop-order-updated",
-            PosEvent::CatalogUpdated { .. } => "catalog-updated",
-            PosEvent::CatalogRejected { .. } => "catalog-rejected",
-            PosEvent::CatalogAwaitingAdoption { .. } => "catalog-awaiting-adoption",
+            PosEvent::MenuChanged { .. } => "menu-changed",
             PosEvent::Resync { .. } => "resync",
         }
     }
@@ -87,19 +83,14 @@ fn convert_event(event: EngineEvent) -> Result<PosEvent, PosError> {
         EngineEvent::ScaleProgress(p) => PosEvent::ScaleProgress {
             progress: convert::out(&p)?,
         },
+        EngineEvent::MenuChanged(m) => PosEvent::MenuChanged {
+            applied: i64::try_from(m.applied).unwrap_or(i64::MAX),
+            sold_out: i64::try_from(m.sold_out).unwrap_or(i64::MAX),
+        },
         EngineEvent::WebshopOrderReceived(e) => PosEvent::WebshopOrderReceived {
             event: CallbackEvent::from_engine(&e)?,
         },
         EngineEvent::WebshopOrderUpdated(e) => PosEvent::WebshopOrderUpdated {
-            event: CallbackEvent::from_engine(&e)?,
-        },
-        EngineEvent::CatalogUpdated(e) => PosEvent::CatalogUpdated {
-            event: CallbackEvent::from_engine(&e)?,
-        },
-        EngineEvent::CatalogRejected(e) => PosEvent::CatalogRejected {
-            event: CallbackEvent::from_engine(&e)?,
-        },
-        EngineEvent::CatalogAwaitingAdoption(e) => PosEvent::CatalogAwaitingAdoption {
             event: CallbackEvent::from_engine(&e)?,
         },
     })
@@ -213,5 +204,21 @@ mod tests {
     fn a_converted_event_is_kept() {
         let kept = or_resync("x", Ok(PosEvent::Resync { missed: 9 }));
         assert_eq!(kept, PosEvent::Resync { missed: 9 });
+    }
+
+    #[test]
+    fn a_menu_change_keeps_its_counts() {
+        let event = from_engine(EngineEvent::MenuChanged(pos_engine::events::MenuChanged {
+            applied: 0,
+            sold_out: 2,
+        }));
+        assert_eq!(
+            event,
+            PosEvent::MenuChanged {
+                applied: 0,
+                sold_out: 2
+            }
+        );
+        assert_eq!(event.topic(), "menu-changed");
     }
 }

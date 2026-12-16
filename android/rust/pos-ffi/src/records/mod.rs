@@ -10,8 +10,8 @@
 //!   never redefines one: it imports it with `use super::common::...`.
 //! - **orders** = order, modifiers, menu, tables, session; **checkout** = checkout, unpaid,
 //!   refund, copy, delivery, print; **reports** = report, social, financial, settings,
-//!   `fdm_monitor`; **auth** = auth, integrations, support; **hubrise** = hubrise, webshop;
-//!   **badges** = badges (staff badge reader, lane 5); **invoice** = invoice; **`menu_admin`** = the
+//!   `fdm_monitor`; **auth** = auth, integrations, support; **hubrise** = hubrise, webshop,
+//!   `menu_sync`; **badges** = badges (staff badge reader, lane 5); **invoice** = invoice; **`menu_admin`** = the
 //!   menu editor (`records/menu_admin.rs`).
 //! - The FFI name is the engine name, except `Display` (`pos_fiscal::types`), which is
 //!   `FdmMessageDisplay`. No two reachable engine types share a name (`Order`, `Category` and
@@ -198,25 +198,25 @@
 //! | `SaveProductInput` | `pos_engine::commands::menu_admin::SaveProductInput` | menu_admin | menu_save_product |
 //! | `AcceptRequest` | `pos_engine::commands::webshop::AcceptRequest` | hubrise | webshop_accept_order |
 //! | `AcceptResult` | `pos_engine::commands::webshop::AcceptResult` | hubrise | webshop_accept_order |
-//! | `Adoption` | `pos_catalog::apply::Adoption` | hubrise | hubrise_adopt_catalog, hubrise_adoption_preview |
-//! | `ApplyOutcome` | `pos_catalog::apply::ApplyOutcome` | hubrise | hubrise_adopt_catalog, hubrise_sync_catalog |
 //! | `Attention` | `pos_hubrise::webshop::Attention` | hubrise | hubrise_list_webshop_orders |
-//! | `AuthorizeLink` | `pos_engine::commands::hubrise::AuthorizeLink` | hubrise | hubrise_start_oauth_flow |
-//! | `Backlog` | `pos_hubrise::outbox::Backlog` | hubrise | hubrise_status |
+//! | `Backlog` | `pos_hubrise::outbox::Backlog` | hubrise | online_orders_status |
 //! | `Channel` | `pos_hubrise::webshop::Channel` | hubrise | hubrise_list_channels, hubrise_set_channel |
-//! | `ConnectionHealth` | `pos_hubrise::token_store::ConnectionHealth` | hubrise | hubrise_status |
 //! | `HandoverRequest` | `pos_engine::commands::webshop::HandoverRequest` | hubrise | webshop_handover_order |
-//! | `HubriseConnectionInfo` | `pos_engine::commands::hubrise::HubriseConnectionInfo` | hubrise | hubrise_complete_oauth, hubrise_get_connection_status |
-//! | `HubriseStatus` | `pos_engine::commands::hubrise::HubriseStatus` | hubrise | hubrise_status |
-//! | `Issue` | `pos_catalog::validate::Issue` | hubrise | hubrise_adopt_catalog, hubrise_status, hubrise_sync_catalog |
-//! | `IssueCode` | `pos_catalog::validate::IssueCode` | hubrise | hubrise_adopt_catalog, hubrise_status, hubrise_sync_catalog |
 //! | `LineDiscount` | `pos_hubrise::webshop::LineDiscount` | hubrise | hubrise_list_webshop_orders |
 //! | `LineKind` | `pos_hubrise::webshop::LineKind` | hubrise | hubrise_list_webshop_orders |
+//! | `CatalogExportOutcome` | `pos_engine::commands::hubrise::CatalogExportOutcome` | hubrise | export_catalog |
+//! | `CatalogIssue` | `pos_pili_api::types::CatalogIssue` | hubrise | export_catalog (inside CatalogExportOutcome) |
+//! | `CatalogSyncOutcome` | `pos_engine::commands::menu_sync::CatalogSyncOutcome` | menu_sync | sync_catalog_now |
+//! | `CatalogSyncStatus` | `pos_engine::commands::menu_sync::CatalogSyncStatus` | menu_sync | catalog_sync_status |
+//! | `OnlineOrdersStatus` | `pos_engine::commands::hubrise::OnlineOrdersStatus` | hubrise | online_orders_status |
+//! | `RefusedChange` | `pos_pili_api::catalog_status::RefusedChange` | menu_sync | catalog_sync_status (inside CatalogSyncStatus) |
+//! | `WaitingEntry` | `pos_pili_api::catalog_status::WaitingEntry` | menu_sync | catalog_sync_status (inside CatalogSyncStatus) |
+//! | `PublishState` | `pos_pili_api::catalog_publish::PublishState` | menu_sync | sync_catalog_now, catalog_sync_status, export_catalog (inside their results) |
 //! | `PatchStatusRequest` | `pos_engine::commands::hubrise::PatchStatusRequest` | hubrise | hubrise_patch_order_status |
+//! | `PiliApiHealth` | `pos_pili_api::sync_state::Health` | hubrise | online_orders_status (inside OnlineOrdersStatus) |
 //! | `RefundRequest` | `pos_engine::commands::webshop::RefundRequest` | hubrise | webshop_refund_order |
 //! | `ResolvedLine` | `pos_hubrise::webshop::ResolvedLine` | hubrise | hubrise_list_webshop_orders |
 //! | `SetConfirmedTimeRequest` | `pos_engine::commands::hubrise::SetConfirmedTimeRequest` | hubrise | hubrise_set_confirmed_time |
-//! | `SyncState` | `pos_catalog::apply::SyncState` | hubrise | hubrise_status |
 //! | `Warning` | `pos_hubrise::webshop::Warning` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopOrderItem` | `pos_engine::commands::hubrise::WebshopOrderItem` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopOrderSummary` | `pos_engine::commands::hubrise::WebshopOrderSummary` | hubrise | hubrise_list_webshop_orders |

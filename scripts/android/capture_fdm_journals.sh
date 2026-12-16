@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────
-# pili-pos - capture the FDM request journal of the HubRise e2e flow
+# pili-pos - capture the FDM request journal of the online orders e2e flow
 #
-# Runs the same flow as scripts/e2e_hubrise.sh (the real cert binary vs
-# pos-hubrise-mock, pos-fdm-mock and pos-printer-mock, driven over
+# Runs the same flow as scripts/e2e_online_orders.sh (the real cert binary vs
+# the fake pili-api pos-pili-api-mock, pos-fdm-mock and pos-printer-mock, driven over
 # WebDriver in a Linux container) and saves what pos-fdm-mock logged
 # (`GET /mock/requests`: operation, request and response of every call)
 # before the container is torn down. Nothing leaves the machine.
 #
-# scripts/e2e_hubrise.sh and scripts/e2e_hubrise/* are NOT edited: the
+# scripts/e2e_online_orders.sh and scripts/e2e_online_orders/* are NOT edited: the
 # container gets its own copy of that directory in a temp dir, where
 # inside.sh's EXIT trap also dumps the journal.
 #
@@ -20,7 +20,7 @@
 # Usage: scripts/android/capture_fdm_journals.sh [--name NAME] [--out-dir DIR]
 #                                                [--work-dir DIR] [--volume-tag TAG]
 # Own docker volumes (pili-e2e-p0-*) and container, so a concurrent
-# scripts/e2e_hubrise.sh run is untouched. Needs docker, jq, node/npm.
+# scripts/e2e_online_orders.sh run is untouched. Needs docker, jq, node/npm.
 # The target volume is pili-e2e-p0-target-<TAG>; TAG defaults to the first 8 hex
 # digits of the sha1 of this checkout's absolute path, so the stale build of one
 # checkout is never reused by another (PD29). The name is printed at the start.
@@ -30,9 +30,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-HERE="$ROOT/scripts/e2e_hubrise"
+HERE="$ROOT/scripts/e2e_online_orders"
 
-name=hubrise_e2e
+name=online_orders_e2e
 out_dir="$ROOT/docs/android/baseline"
 work_dir="${PILI_ANDROID_WORK_DIR:-$HOME/.cache/pili-android/P0.1}/e2e"
 volume_tag=""
@@ -124,8 +124,8 @@ grep -q 'fdm_requests.json' "$work_dir/ctx/inside.sh" || {
     exit 1
 }
 
-IMAGE=pili-e2e-hubrise
-CONTAINER=pili-e2e-p0-hubrise
+IMAGE=pili-e2e-online-orders
+CONTAINER=pili-e2e-p0-online-orders
 VOL_CARGO=pili-e2e-p0-cargo
 
 docker build -q -t "$IMAGE" "$work_dir/ctx" >/dev/null
@@ -146,7 +146,7 @@ docker run -d --name "$CONTAINER" \
 docker exec -w /src/src-tauri "$CONTAINER" \
     cargo build --release --no-default-features --features cert
 docker exec -w /src "$CONTAINER" \
-    cargo build --release -p pos-hubrise-mock -p pos-fdm-mock -p pos-printer-mock
+    cargo build --release -p pos-pili-api-mock -p pos-fdm-mock -p pos-printer-mock
 
 status=0
 docker exec "$CONTAINER" bash /work/inside.sh | tee "$work_dir/e2e.log" || status=$?

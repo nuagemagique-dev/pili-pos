@@ -246,6 +246,7 @@ mod menu_editor {
                 sort_order: 0,
                 color: None,
                 active: true,
+                base: None,
             },
         )
         .unwrap_err();
@@ -264,6 +265,7 @@ mod menu_editor {
             scale_tare_grams: None,
             sort_order: 0,
             active: true,
+            base: None,
         };
         let err = do_menu_save_product(&app.state, product(Some(VOUCHER_ITEM), 1)).unwrap_err();
         assert!(err.contains("not_found"), "{err}");

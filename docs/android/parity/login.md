@@ -8,11 +8,11 @@ checks, end of shift); the screen only calls it through the shared stores and th
 
 | Vue | Compose | Commands |
 | --- | --- | --- |
-| ui/src/views/LoginView.vue | feature/login/LoginScreen.kt (LoginRoute, LoginContent), LoginBrand.kt, LoginPeople.kt, LoginPinPanel.kt, LoginViewModel.kt, LoginStartupChecks.kt, LoginState.kt, LoginEntryPoint.kt | `list_users` `list_open_shifts` `check_printer` `check_kitchen_printer` `check_mail_status` `hubrise_get_connection_status` |
+| ui/src/views/LoginView.vue | feature/login/LoginScreen.kt (LoginRoute, LoginContent), LoginBrand.kt, LoginPeople.kt, LoginPinPanel.kt, LoginViewModel.kt, LoginStartupChecks.kt, LoginState.kt, LoginEntryPoint.kt | `list_users` `list_open_shifts` `check_printer` `check_kitchen_printer` `check_mail_status` `online_orders_status` |
 | stores/auth.ts (login, loginWithNewPin, endShift driven by the tiles, the PIN pad, the INSZ entry and the first PIN) | ui/state/SessionStore.kt | `login` `login_with_new_pin` `end_shift` |
 | stores/fdm.ts (checkNow, read by the start-up checks) | feature/login/LoginStartupChecks.kt (StoreFdmProbe over ui/fdm/FdmStore.kt, which makes the call) | `fdm_check_now` |
 | LoginView.vue (badge hints, a manager's badge opens the PIN pad, a badge login, the end-of-shift mode mirrored for the scans) | feature/login/LoginViewModel.kt (`observeBadges`), LoginPeople.kt (BadgeHint), LoginPinPanel.kt over ui/badge/BadgeStore.kt | `get_badge_settings` `badge_tap` |
-| LoginView.vue (start-up rows are buttons; a tap opens the status sheet, retry runs that check only; `probes` / `retryOpen`) | feature/login/LoginBrand.kt (CheckRow), LoginDeviceSheet.kt, LoginViewModel.kt (openDevice, closeDevice, retryDevice), LoginStartupChecks.kt (runOne) over ui/scaffold/DeviceStatusSheet.kt | `check_printer` `check_kitchen_printer` `check_payment_terminal` `check_mail_status` `hubrise_get_connection_status` `fdm_check_now` |
+| LoginView.vue (start-up rows are buttons; a tap opens the status sheet, retry runs that check only; `probes` / `retryOpen`) | feature/login/LoginBrand.kt (CheckRow), LoginDeviceSheet.kt, LoginViewModel.kt (openDevice, closeDevice, retryDevice), LoginStartupChecks.kt (runOne) over ui/scaffold/DeviceStatusSheet.kt | `check_printer` `check_kitchen_printer` `check_payment_terminal` `check_mail_status` `online_orders_status` `fdm_check_now` |
 | components/PinDialog.vue (first login) | ui/components/PinPad.kt (PinDialog in PinMode.Choose), drawn inside the screen layout | - |
 | components/PiliLogo.vue | feature/login/LoginBrand.kt (wordmark as text) | - |
 

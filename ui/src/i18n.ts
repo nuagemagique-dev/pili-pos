@@ -472,6 +472,16 @@ const coreMessages: Messages = {
     en: 'This menu entry no longer exists.',
     zh: '该菜单项已不存在。',
   },
+  err_menu_parent_fixed: {
+    fr: "Un groupe d'options reste sur son produit et une option dans son groupe : créez-en un nouveau à la place.",
+    en: 'An option group stays on its product and an option in its group: create a new one instead.',
+    zh: '选项组不能移到其他商品，选项也不能移到其他组：请改为新建。',
+  },
+  err_menu_changed_meanwhile: {
+    fr: 'Cet élément a été modifié entre-temps (tableau de bord) : la fiche est rechargée, refaites votre changement.',
+    en: 'This entry was changed meanwhile (dashboard): the form is reloaded, make your change again.',
+    zh: '该菜单项已被他处修改（后台）：已重新加载，请重新修改。',
+  },
   err_line_not_found: {
     fr: "Cette ligne n'existe plus.",
     en: 'This line no longer exists.',
@@ -909,10 +919,10 @@ const coreMessages: Messages = {
     en: 'No configuration: the development identity is not acceptable on an installed till. Detail: {detail}',
     zh: '没有配置：已安装的收银机不能使用开发身份。 详情：{detail}',
   },
-  err_config_hubrise: {
-    fr: 'Réglage HubRise invalide (identifiant client, fichier du secret ou adresses). Détail : {detail}',
-    en: 'Invalid HubRise setting (client id, secret file or addresses). Detail: {detail}',
-    zh: 'HubRise 设置无效（客户端标识、密钥文件或地址）。 详情：{detail}',
+  err_config_pili_api: {
+    fr: 'Réglage pili-api invalide (adresse ou fichier du jeton). Détail : {detail}',
+    en: 'Invalid pili-api setting (address or token file). Detail: {detail}',
+    zh: 'pili-api 设置无效（地址或令牌文件）。 详情：{detail}',
   },
   err_config_digital_ticket: {
     fr: 'Réglage du ticket par email invalide. Détail : {detail}',
@@ -1366,14 +1376,14 @@ const coreMessages: Messages = {
     zh: '打印机没有响应。请检查是否已开机并连上网络。',
   },
   status_reason_hubrise_err: {
-    fr: "HubRise refuse l'accès, ou des envois sont bloqués. Voyez la Config.",
-    en: 'HubRise refuses access, or some updates are stuck. See Config.',
-    zh: 'HubRise 拒绝访问，或有更新被卡住。请查看设置。',
+    fr: "Le service des commandes en ligne refuse l'accès, ou des envois sont bloqués. Voyez la Config.",
+    en: 'The online orders service refuses access, or some updates are stuck. See Config.',
+    zh: '线上订单服务拒绝访问，或有更新被卡住。请查看设置。',
   },
   status_reason_hubrise_warn: {
-    fr: "HubRise n'est pas connecté, des commandes attendent ou des mises à jour n'ont pas pu partir.",
-    en: 'HubRise is not connected, orders are waiting, or updates could not be sent.',
-    zh: 'HubRise 未连接、有订单在等待，或更新未能发送。',
+    fr: "Le service des commandes en ligne ne répond pas, des commandes attendent ou des mises à jour n'ont pas pu partir.",
+    en: 'The online orders service does not answer, orders are waiting, or updates could not be sent.',
+    zh: '线上订单服务无响应、有订单在等待，或更新未能发送。',
   },
   status_reason_mail_warn: {
     fr: "Le serveur d'e-mail ne répond pas. Les tickets numériques attendront.",

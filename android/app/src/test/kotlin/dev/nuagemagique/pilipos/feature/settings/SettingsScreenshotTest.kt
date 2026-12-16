@@ -4,11 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.nuagemagique.pilipos.engine.EngineHelpers
-import dev.nuagemagique.pilipos.engine.EngineNatives
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
-import dev.nuagemagique.pilipos.ui.components.QrMatrices
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
 import dev.nuagemagique.pilipos.ui.scaffold.DeviceLights
 import dev.nuagemagique.pilipos.ui.scaffold.FakeProbe
@@ -19,20 +16,15 @@ import dev.nuagemagique.pilipos.ui.scaffold.PosScaffoldContent
 import dev.nuagemagique.pilipos.ui.scaffold.StatusLights
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
-import io.mockk.coEvery
-import io.mockk.mockk
-import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private const val GOLDEN_LINK = "https://manager.hubrise.com/oauth2/v1/authorize?client_id=pili&scope=location.orders"
-
 /**
- * Goldens of the settings screen at 1920 x 1080 dp: the main view, the employees with a confirmation, the HubRise panel
- * and the connect dialog.
+ * Goldens of the settings screen at 1920 x 1080 dp: the main view, the employees with a confirmation and the online
+ * orders panel.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
@@ -42,10 +34,6 @@ class SettingsScreenshotTest {
 
     private val catalog = I18nTestSupport.catalog()
     private val header = HeaderUiState(area = HeaderArea.SETTINGS, userName = "Alice Dupont", roleKey = "role_admin", isManager = true)
-
-    /** A QR-like matrix, the same for every capture, so the golden does not depend on the engine. */
-    private val matrix: List<List<Boolean>> =
-        List(29) { row -> List(29) { column -> (row * 7 + column * 11 + row * column) % 5 < 2 } }
 
     private fun capture(
         name: String,
@@ -167,27 +155,10 @@ class SettingsScreenshotTest {
         capture("settings_hubrise") {
             SettingsContent(state, SettingsCallbacks(), hubriseSection = {
                 HubriseSection(
-                    connectedState(adoptions = listOf(adoption(1L, "Sushi saumon"), adoption(2L, "Maki thon"))),
+                    connectedState(status = onlineStatus(catalogExportedAt = "2026-12-12T09:00:00Z")),
                     2,
                     HubriseCallbacks(),
                 )
-            })
-        }
-    }
-
-    @Test
-    fun hubriseConnect() {
-        val natives = mockk<EngineNatives>()
-        coEvery { natives.qrMatrix(GOLDEN_LINK) } returns matrix
-        val matrices = QrMatrices(EngineHelpers(natives, Dispatchers.Unconfined))
-        val state = managerState(hubrise = hubriseOn()).copy(info = null)
-        val dialog = HubriseUiState(active = true, isManager = true, status = connection(false), authorizeUrl = GOLDEN_LINK)
-        capture(
-            "settings_hubrise_connect",
-            overlay = { HubriseDialogs(dialog, matrices, HubriseConnectActions(), {}, {}) },
-        ) {
-            SettingsContent(state, SettingsCallbacks(), hubriseSection = {
-                HubriseSection(HubriseUiState(active = true, isManager = true, status = connection(false)), 0, HubriseCallbacks())
             })
         }
     }

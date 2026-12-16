@@ -95,7 +95,7 @@ impl TestApp {
     }
 
     /// A `TestApp` whose UI and poller connections share one database
-    /// file, as in production: what the `HubRise` poller writes, the
+    /// file, as in production: what the order pull writes, the
     /// commands read. The file lives until the returned guard drops.
     pub async fn with_shared_db() -> (Self, tempfile::TempDir) {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -131,8 +131,8 @@ impl TestApp {
             fdm_url: format!("{}/graphql", fdm.uri()),
             printer_address: None,
             training_mode: false,
-            hubrise_enabled: false,
-            hubrise: None,
+            online_orders_enabled: false,
+            pili_api: None,
             language: "fr".to_string(),
             backup_dir: None,
             kitchen_printer_address: None,
@@ -157,10 +157,14 @@ impl TestApp {
             config: Mutex::new(config),
             identity: pos_engine::SoftwareIdentity::new("pili-pos/1.0.0").unwrap(),
             http_tls: pos_engine::HttpTls::Platform,
-            shared_http: reqwest::Client::new(),
+            shared_http: pos_pili_api::client::http_builder(reqwest::Client::builder())
+                .build()
+                .expect("http client"),
             hubrise_poll_now: Arc::new(tokio::sync::Notify::new()),
             hubrise_outbox_wake: Arc::new(tokio::sync::Notify::new()),
             hubrise_switch: pos_hubrise::switch::Switch::default(),
+            pili_api_pull: Arc::new(tokio::sync::Mutex::new(())),
+            catalog_put: Arc::new(tokio::sync::Mutex::new(())),
             shutdown_token: CancellationToken::new(),
             events: Arc::new(pos_engine::events::NullSink),
             timers: pos_engine::engine::EngineTimers::default(),

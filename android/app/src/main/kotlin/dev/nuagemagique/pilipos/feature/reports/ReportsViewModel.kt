@@ -2,6 +2,7 @@ package dev.nuagemagique.pilipos.feature.reports
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.GIFT_VOUCHER_CODE_LENGTH
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
@@ -25,7 +26,6 @@ import uniffi.pos_ffi.CopyableTicket
 import uniffi.pos_ffi.CorrectionDone
 import uniffi.pos_ffi.MoneyDirection
 import uniffi.pos_ffi.PaymentMethod
-import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.RefundItem
 import uniffi.pos_ffi.RefundableEvent
 import uniffi.pos_ffi.RequestedMedium
@@ -74,7 +74,7 @@ internal class ReportsViewModel(
     init {
         // Subscribed right here (no replay): a Resync reloads the day tab.
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            entry.events().events.collect { event -> if (event is PosEvent.Resync) load() }
+            entry.events().events.collect { event -> if (event.refetches) load() }
         }
     }
 

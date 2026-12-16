@@ -34,7 +34,6 @@ internal val sojaOption = AdminOption(30L, 20L, mapOf("fr" to "Soja"), 50L, 1, t
 
 @Suppress("LongParameterList") // One defaulted parameter per list of MenuAdmin, the test builder of the record.
 internal fun adminMenu(
-    managedBy: String? = null,
     categories: List<AdminCategory> = listOf(sushiCategory, drinksCategory),
     products: List<AdminProduct> = listOf(makiProduct, edamameProduct),
     groups: List<AdminGroup> = listOf(sauceGroup),
@@ -42,7 +41,6 @@ internal fun adminMenu(
     allergens: List<AdminAllergens> = emptyList(),
 ): MenuAdmin =
     MenuAdmin(
-        managedBy = managedBy,
         languages = listOf("fr", "nl", "en", "zh"),
         categories = categories,
         products = products,

@@ -22,7 +22,7 @@ Le moteur fiscal (`crates/pos-engine` et ses crates, voir `CADRE_DEMANDE_FR.md` 
 | APK reproductible | `scripts/android/check_repro.sh` | OK : deux APK non signés identiques (`P6-exit.md`, à 986108b) ; empreintes `À effectuer (EV-05 : empreinte de l'image et SHA-1 des deux APK au commit de livraison)` |
 | Gel de la version Android | `scripts/android/check_android_frozen.sh` | `À effectuer (EV-04 : commit de l'étiquette de gel android-v1.0.0-rc3, puis de l'étiquette finale android-v1.0.0)` |
 
-**Vérification du périmètre de la build cert.** La bibliothèque embarquée est construite avec la fonction `cert` : HubRise présent, facturation B2B (événement I) et file Peppol présentes, sans fonction Cargo (`android/rust/pos-ffi/Cargo.toml`). Le jeu cert compte 148 commandes du moteur. La façade UniFFI en expose chacune par une méthode du même nom, qui appelle la fonction du moteur sans logique fiscale propre (`docs/android/FFI.md`). Contrôle de l'arbre des dépendances au commit de livraison : `À effectuer (EV-17 : cargo tree de pos-ffi au commit de livraison)`.
+**Vérification du périmètre de la build cert.** La bibliothèque embarquée est construite avec la fonction `cert` : commandes en ligne présentes (client de pili-api, sans lien avec HubRise), facturation B2B (événement I) et file Peppol présentes, sans fonction Cargo (`android/rust/pos-ffi/Cargo.toml`). Le jeu cert compte 159 commandes du moteur (`scripts/android/check_command_parity.py` : 159/159). La façade UniFFI en expose chacune par une méthode du même nom, qui appelle la fonction du moteur sans logique fiscale propre (`docs/android/FFI.md`). Contrôle de l'arbre des dépendances au commit de livraison : `À effectuer (EV-17 : cargo tree de pos-ffi au commit de livraison)`.
 
 ---
 
@@ -67,7 +67,7 @@ Le profil émulé de ces mesures est `sunmi_d3_pro_api33`. La variante avec serv
 | Workspace racine, build cert, `android/rust`, inventaire Kotlin, parcours UC | `À effectuer (EV-17 : comptes finaux au commit de livraison)` |
 | Résultats des UC officiels sur le terminal émulé | `À effectuer (EV-06 : résultats des UC)`, voir `RESULTATS_TESTS_UC_FR.md` |
 
-Les tests ignorés de `live_fdm`, `live_hubrise`, `live_combined` et `e2e_staging` constituent le harnais de répétition pré-soumission ; ils requièrent le simulateur en ligne module2 ou un compte HubRise de test. Ils ne font pas partie des portes hors ligne. La répétition sur le terminal Android est consignée dans `JOURNAL_TESTS_PRE_SOUMISSION_FR.md` (`À effectuer (EV-14 : répétition en ligne sur le simulateur)`).
+Les tests ignorés de `live_fdm` et `e2e_staging` constituent le harnais de répétition pré-soumission ; ils requièrent le simulateur en ligne module2. Les commandes en ligne se testent contre un pili-api simulé dans le processus, sans appel réel. Ils ne font pas partie des portes hors ligne. La répétition sur le terminal Android est consignée dans `JOURNAL_TESTS_PRE_SOUMISSION_FR.md` (`À effectuer (EV-14 : répétition en ligne sur le simulateur)`).
 
 ### Familles de tests
 

@@ -130,14 +130,14 @@ async function board(
         delivery: null,
       }
     }),
-    hubrise_sync_catalog: live(() => {
+    pull_online_orders: live(() => {
       for (const o of (window as any).__webshop) {
         if (o.webshop?.resolution === 'needs_review') {
           o.webshop.resolution = 'ok'
           o.webshop.attention = []
         }
       }
-      return null
+      return 0
     }),
   })
   await loginAndGoto(page, '/webshop-orders')
@@ -314,7 +314,7 @@ test.describe('Webshop Orders View - signing', () => {
     await expect(card.getByTestId('review')).toContainText('Produit absent du menu.')
     await expect(card.locator('.btn-primary')).toHaveCount(0)
     await card.getByRole('button', { name: 'Resynchroniser' }).click()
-    expect(await ipcCalls(page, 'hubrise_sync_catalog')).toHaveLength(1)
+    expect(await ipcCalls(page, 'pull_online_orders')).toHaveLength(1)
     await expect(card.getByTestId('review')).toHaveCount(0)
     await expect(card.locator('.btn-primary')).toContainText('Accepter')
   })
@@ -348,7 +348,9 @@ test.describe('Webshop Orders View - signing', () => {
     await expect(page.getByTestId('reject-confirm')).toBeEnabled()
     await expect(page.getByTestId('reject-confirm')).toHaveText('Refuser la commande')
     await page.getByTestId('reject-confirm').click()
-    expect(await ipcCalls(page, 'webshop_reject_order')).toEqual([{ orderId: 1 }])
+    expect(await ipcCalls(page, 'webshop_reject_order')).toEqual([
+      { orderId: 1, reason: 'out_of_stock' },
+    ])
     await expect(page.getByTestId('reject-dialog')).toHaveCount(0)
     await expect(page.locator('.column-new .card')).toHaveCount(0)
   })

@@ -258,9 +258,9 @@ Un gérant crée et modifie les catégories, les produits (prix, TVA sur
 place et à emporter, noms en français, néerlandais, anglais et chinois),
 les groupes d'options et les options directement à la caisse, dans
 "Config", panneau "Carte". Rien n'est supprimé (un élément est masqué),
-chaque modification est journalisée en ajout seul (`menu_change_log`),
-l'éditeur est verrouillé tant qu'un catalogue externe (HubRise) gère la
-carte. Aucun effet fiscal : une commande ouverte et un événement signé
+chaque modification est journalisée en ajout seul (`menu_change_log`).
+La carte reste modifiable à la caisse, même hors ligne ; avec la section
+`pili_api`, elle se synchronise avec le tableau de bord pili-api. Aucun effet fiscal : une commande ouverte et un événement signé
 gardent le nom, le prix, la TVA et le département d'origine (arrêté
 ministériel, art. 44). Voir *EDITEUR_CARTE_FR.md*.
 
@@ -336,8 +336,9 @@ changement journalisé). Détail : `COMMANDES_EN_LIGNE_FR.md`.
   ou sur une ligne, confirmée par le PIN d'un Gérant, signée en
   `priceChanges` (`TILL-DISCOUNT`, `TILL-FREE`, et `TILL-FREE-LINE` pour une ligne offerte, portée LINE) ; le motif reste dans la
   table locale `till_discounts`.
-- Menu de la caisse reflet du catalogue HubRise, verrouillé pendant la
-  connexion.
+- Carte de la caisse synchronisée avec le tableau de bord pili-api, champ
+  par champ, la dernière modification l'emportant ; jamais verrouillée
+  (*EDITEUR_CARTE_FR.md* §4 bis).
 
 ## 3 bis. Fonctionnalités exclues (hors scope cert)
 

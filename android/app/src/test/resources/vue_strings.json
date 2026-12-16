@@ -696,96 +696,6 @@
       "zh": "已记录 · 钱箱已打开",
       "area": "core"
     },
-    "catalog_issue_bad_price": {
-      "fr": "Prix illisible",
-      "en": "Unreadable price",
-      "zh": "价格无法识别",
-      "area": "webshop"
-    },
-    "catalog_issue_duplicate_key": {
-      "fr": "Référence en double",
-      "en": "Duplicate reference",
-      "zh": "编号重复",
-      "area": "webshop"
-    },
-    "catalog_issue_empty_key": {
-      "fr": "Référence vide",
-      "en": "Empty reference",
-      "zh": "编号为空",
-      "area": "webshop"
-    },
-    "catalog_issue_min_above_max": {
-      "fr": "Minimum au-dessus du maximum",
-      "en": "Minimum above maximum",
-      "zh": "最小值大于最大值",
-      "area": "webshop"
-    },
-    "catalog_issue_missing_name": {
-      "fr": "Nom manquant",
-      "en": "Missing name",
-      "zh": "缺少名称",
-      "area": "webshop"
-    },
-    "catalog_issue_missing_vat": {
-      "fr": "TVA manquante",
-      "en": "Missing VAT",
-      "zh": "缺少增值税",
-      "area": "webshop"
-    },
-    "catalog_issue_name_too_long": {
-      "fr": "Nom trop long",
-      "en": "Name too long",
-      "zh": "名称过长",
-      "area": "webshop"
-    },
-    "catalog_issue_negative_price": {
-      "fr": "Prix négatif",
-      "en": "Negative price",
-      "zh": "价格为负",
-      "area": "webshop"
-    },
-    "catalog_issue_nothing_to_sell": {
-      "fr": "Rien à vendre",
-      "en": "Nothing to sell",
-      "zh": "没有可售商品",
-      "area": "webshop"
-    },
-    "catalog_issue_unknown_allergen": {
-      "fr": "Allergène inconnu (une étiquette allergen: ou traces: est mal écrite)",
-      "en": "Unknown allergen (an allergen: or traces: tag is misspelt)",
-      "zh": "未知过敏原（allergen: 或 traces: 标签拼写有误）",
-      "area": "webshop"
-    },
-    "catalog_issue_unknown_category": {
-      "fr": "Catégorie inconnue",
-      "en": "Unknown category",
-      "zh": "未知类别",
-      "area": "webshop"
-    },
-    "catalog_issue_unknown_language": {
-      "fr": "Langue inconnue",
-      "en": "Unknown language",
-      "zh": "未知语言",
-      "area": "webshop"
-    },
-    "catalog_issue_unknown_option_list": {
-      "fr": "Liste d'options inconnue",
-      "en": "Unknown option list",
-      "zh": "未知选项列表",
-      "area": "webshop"
-    },
-    "catalog_issue_unknown_vat_rate": {
-      "fr": "Taux de TVA inconnu",
-      "en": "Unknown VAT rate",
-      "zh": "未知增值税率",
-      "area": "webshop"
-    },
-    "catalog_issue_vat_mismatch": {
-      "fr": "TVA livraison et emporter différentes",
-      "en": "Delivery and collection VAT differ",
-      "zh": "外送与自取增值税不同",
-      "area": "webshop"
-    },
     "change": {
       "fr": "Rendu",
       "en": "Change",
@@ -1896,6 +1806,24 @@
       "zh": "此附加项随碗一起：如需修改，请删除该碗。",
       "area": "errors"
     },
+    "err_catalog_sync_failed": {
+      "fr": "La synchronisation du menu a échoué : la carte de la caisse reste utilisable, réessayez plus tard. Détail : {detail}",
+      "en": "The menu sync failed: the till’s menu stays usable, try again later. Detail: {detail}",
+      "zh": "菜单同步失败：收银机菜单照常可用，请稍后重试。详情：{detail}",
+      "area": "errors"
+    },
+    "err_catalog_sync_held": {
+      "fr": "Synchronisation du menu en pause : le serveur Pili demande d’attendre, elle reprendra d’elle-même. Détail : {detail}",
+      "en": "Menu sync paused: the Pili server asks to wait, it will resume by itself. Detail: {detail}",
+      "zh": "菜单同步已暂停：Pili 服务器要求稍候，稍后会自动继续。详情：{detail}",
+      "area": "errors"
+    },
+    "err_catalog_sync_refused": {
+      "fr": "Le serveur Pili a refusé les modifications du menu : elles attendent une correction, la carte de la caisse reste utilisable. Détail : {detail}",
+      "en": "The Pili server refused the menu changes: they wait for a fix, the till’s menu stays usable. Detail: {detail}",
+      "zh": "Pili 服务器拒绝了菜单修改：需要修正后再发送，收银机菜单照常可用。详情：{detail}",
+      "area": "errors"
+    },
     "err_concurrent_operation": {
       "fr": "Une autre opération était en cours : rien n'a été enregistré, réessayez.",
       "en": "Another operation was in progress: nothing was recorded, try again.",
@@ -1938,12 +1866,6 @@
       "zh": "黑匣子地址（fdm_url）无效：需要 http 或 https 地址。 详情：{detail}",
       "area": "errors"
     },
-    "err_config_hubrise": {
-      "fr": "Réglage HubRise invalide (identifiant client, fichier du secret ou adresses). Détail : {detail}",
-      "en": "Invalid HubRise setting (client id, secret file or addresses). Detail: {detail}",
-      "zh": "HubRise 设置无效（客户端标识、密钥文件或地址）。 详情：{detail}",
-      "area": "errors"
-    },
     "err_config_identity": {
       "fr": "Identifiant du terminal ou de l'appareil invalide. Détail : {detail}",
       "en": "Invalid terminal or device identifier. Detail: {detail}",
@@ -1978,6 +1900,12 @@
       "fr": "Réglage Peppol invalide. Détail : {detail}",
       "en": "Invalid Peppol setting. Detail: {detail}",
       "zh": "Peppol 设置无效。 详情：{detail}",
+      "area": "errors"
+    },
+    "err_config_pili_api": {
+      "fr": "Réglage pili-api invalide (adresse ou fichier du jeton). Détail : {detail}",
+      "en": "Invalid pili-api setting (address or token file). Detail: {detail}",
+      "zh": "pili-api 设置无效（地址或令牌文件）。 详情：{detail}",
       "area": "errors"
     },
     "err_config_pos_id": {
@@ -2323,39 +2251,21 @@
       "area": "errors"
     },
     "err_hubrise_disabled": {
-      "fr": "HubRise est désactivé sur cette caisse.",
-      "en": "HubRise is switched off on this till.",
-      "zh": "此收银机已关闭 HubRise。",
-      "area": "errors"
-    },
-    "err_hubrise_menu_managed": {
-      "fr": "Le menu est géré par HubRise : modifiez-le là.",
-      "en": "The menu is managed in HubRise: edit it there.",
-      "zh": "菜单由HubRise管理，请在那里修改。",
+      "fr": "Les commandes en ligne sont désactivées sur cette caisse.",
+      "en": "Online orders are switched off on this till.",
+      "zh": "此收银机已关闭线上订单。",
       "area": "errors"
     },
     "err_hubrise_not_configured": {
-      "fr": "HubRise n'est pas configuré sur cette caisse : ajoutez la section « hubrise » de pos.json.",
-      "en": "HubRise is not set up on this till: add the \"hubrise\" section of pos.json.",
-      "zh": "此收银机未配置 HubRise：请在 pos.json 中添加 “hubrise” 部分。",
+      "fr": "Les commandes en ligne ne sont pas configurées sur cette caisse : ajoutez la section « pili_api » de pos.json.",
+      "en": "Online orders are not set up on this till: add the \"pili_api\" section of pos.json.",
+      "zh": "此收银机未配置线上订单：请在 pos.json 中添加 “pili_api” 部分。",
       "area": "errors"
     },
     "err_hubrise_not_connected": {
-      "fr": "HubRise n'est pas connecté.",
-      "en": "HubRise is not connected.",
-      "zh": "HubRise未连接。",
-      "area": "errors"
-    },
-    "err_hubrise_nothing_pending": {
-      "fr": "Aucun catalogue en attente.",
-      "en": "No catalog is waiting.",
-      "zh": "没有待处理的菜单。",
-      "area": "errors"
-    },
-    "err_hubrise_oauth_failed": {
-      "fr": "HubRise a refusé ce code ou ne répond pas : vérifiez le code et la connexion, puis réessayez. Détail : {detail}",
-      "en": "HubRise refused this code or did not answer: check the code and the connection, then try again. Detail: {detail}",
-      "zh": "HubRise 拒绝了此代码或没有响应：请检查代码和网络后重试。详情：{detail}",
+      "fr": "Le serveur Pili refuse la clé de cette caisse : l'installateur doit la remplacer.",
+      "en": "The Pili server refuses this till’s key: the installer has to replace it.",
+      "zh": "Pili 服务器拒绝了本收银机的密钥：需要安装人员更换。",
       "area": "errors"
     },
     "err_hubrise_online_orders_open": {
@@ -2364,22 +2274,16 @@
       "zh": "请先处理 {count} 个进行中的线上订单。",
       "area": "errors"
     },
-    "err_hubrise_open_orders": {
-      "fr": "Clôturez d'abord toutes les commandes ouvertes.",
-      "en": "Close every open order first.",
-      "zh": "请先结清所有未结订单。",
-      "area": "errors"
-    },
     "err_hubrise_order_unknown": {
       "fr": "Commande en ligne inconnue.",
       "en": "Unknown online order.",
       "zh": "未知的在线订单。",
       "area": "errors"
     },
-    "err_hubrise_secret_unreadable": {
-      "fr": "Le secret HubRise est illisible : vérifiez hubrise.client_secret_file dans pos.json.",
-      "en": "The HubRise secret cannot be read: check hubrise.client_secret_file in pos.json.",
-      "zh": "无法读取 HubRise 密钥：请检查 pos.json 中的 hubrise.client_secret_file。",
+    "err_hubrise_refused": {
+      "fr": "Le serveur des commandes en ligne a refusé l'envoi. Détail : {detail}",
+      "en": "The online orders server refused what was sent. Detail: {detail}",
+      "zh": "线上订单服务器拒绝了发送的内容。详情：{detail}",
       "area": "errors"
     },
     "err_hubrise_status_not_allowed": {
@@ -2392,6 +2296,12 @@
       "fr": "Heure non valable.",
       "en": "Invalid time.",
       "zh": "时间无效。",
+      "area": "errors"
+    },
+    "err_hubrise_unreachable": {
+      "fr": "Le serveur des commandes en ligne ne répond pas : la caisse continue sans lui, réessayez plus tard. Détail : {detail}",
+      "en": "The online orders server does not answer: the till carries on without it, try again later. Detail: {detail}",
+      "zh": "线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}",
       "area": "errors"
     },
     "err_insz_invalid": {
@@ -2472,6 +2382,12 @@
       "zh": "称重结果不能修改：请删除该行并重新称重。",
       "area": "errors"
     },
+    "err_menu_changed_meanwhile": {
+      "fr": "Cet élément a été modifié entre-temps (tableau de bord) : la fiche est rechargée, refaites votre changement.",
+      "en": "This entry was changed meanwhile (dashboard): the form is reloaded, make your change again.",
+      "zh": "该菜单项已被他处修改（后台）：已重新加载，请重新修改。",
+      "area": "errors"
+    },
     "err_menu_invalid": {
       "fr": "Valeur invalide dans la carte : {field}.",
       "en": "Invalid value in the menu: {field}.",
@@ -2482,6 +2398,12 @@
       "fr": "Cet élément de la carte n'existe plus.",
       "en": "This menu entry no longer exists.",
       "zh": "该菜单项已不存在。",
+      "area": "errors"
+    },
+    "err_menu_parent_fixed": {
+      "fr": "Un groupe d'options reste sur son produit et une option dans son groupe : créez-en un nouveau à la place.",
+      "en": "An option group stays on its product and an option in its group: create a new one instead.",
+      "zh": "选项组不能移到其他商品，选项也不能移到其他组：请改为新建。",
       "area": "errors"
     },
     "err_modifier_count": {
@@ -3564,78 +3486,6 @@
       "zh": "使用金额",
       "area": "checkout"
     },
-    "hubrise_account_label": {
-      "fr": "Compte",
-      "en": "Account",
-      "zh": "账户",
-      "area": "webshop"
-    },
-    "hubrise_adoption_action": {
-      "fr": "Reprendre le menu",
-      "en": "Take over the menu",
-      "zh": "接管菜单",
-      "area": "webshop"
-    },
-    "hubrise_adoption_help": {
-      "fr": "HubRise va remplacer le menu. Les produits cochés gardent leur historique ; les autres sont désactivés.",
-      "en": "HubRise will replace the menu. Ticked products keep their history; the others are deactivated.",
-      "zh": "HubRise将替换菜单。勾选的产品保留历史，其余将停用。",
-      "area": "webshop"
-    },
-    "hubrise_adoption_none": {
-      "fr": "Aucun produit local ne correspond (même nom et même prix).",
-      "en": "No local product matches (same name and price).",
-      "zh": "没有匹配的本地产品（名称和价格相同）。",
-      "area": "webshop"
-    },
-    "hubrise_adoption_title": {
-      "fr": "Reprise du menu",
-      "en": "Menu take-over",
-      "zh": "接管菜单",
-      "area": "webshop"
-    },
-    "hubrise_authorize_scan": {
-      "fr": "Scannez ce code avec un téléphone, connectez-vous à HubRise et choisissez l'établissement, puis tapez ci-dessous le code affiché.",
-      "en": "Scan this code with a phone, log in to HubRise and pick the location, then type the code it shows below.",
-      "zh": "用手机扫描此二维码，登录 HubRise 并选择门店，然后在下方输入显示的代码。",
-      "area": "webshop"
-    },
-    "hubrise_catalog_label": {
-      "fr": "Catalogue",
-      "en": "Catalog",
-      "zh": "菜单",
-      "area": "webshop"
-    },
-    "hubrise_catalog_never": {
-      "fr": "Jamais synchronisé",
-      "en": "Never synced",
-      "zh": "从未同步",
-      "area": "webshop"
-    },
-    "hubrise_catalog_rejected": {
-      "fr": "Catalogue refusé : le menu précédent reste en place.",
-      "en": "Catalog refused: the previous menu stays.",
-      "zh": "菜单被拒绝：保留原菜单。",
-      "area": "webshop"
-    },
-    "hubrise_catalog_sync_ok": {
-      "fr": "Catalogue synchronisé",
-      "en": "Catalog synced",
-      "zh": "菜单已同步",
-      "area": "webshop"
-    },
-    "hubrise_catalog_synced": {
-      "fr": "Synchronisé {time}",
-      "en": "Synced {time}",
-      "zh": "{time} 已同步",
-      "area": "webshop"
-    },
-    "hubrise_catalog_title": {
-      "fr": "Catalogue",
-      "en": "Catalog",
-      "zh": "菜单",
-      "area": "webshop"
-    },
     "hubrise_channel_add": {
       "fr": "Ajouter un canal",
       "en": "Add a channel",
@@ -3684,82 +3534,16 @@
       "zh": "渠道",
       "area": "webshop"
     },
-    "hubrise_code_placeholder": {
-      "fr": "Code d'autorisation",
-      "en": "Authorization code",
-      "zh": "授权码",
-      "area": "webshop"
-    },
-    "hubrise_complete_connection": {
-      "fr": "Valider la connexion",
-      "en": "Complete connection",
-      "zh": "完成连接",
-      "area": "webshop"
-    },
-    "hubrise_connected": {
-      "fr": "Connecté",
-      "en": "Connected",
-      "zh": "已连接",
-      "area": "webshop"
-    },
-    "hubrise_disconnect_action": {
-      "fr": "Déconnecter",
-      "en": "Disconnect",
-      "zh": "断开",
-      "area": "webshop"
-    },
-    "hubrise_disconnected": {
-      "fr": "Déconnecté",
-      "en": "Disconnected",
-      "zh": "未连接",
-      "area": "webshop"
-    },
-    "hubrise_health_auth": {
-      "fr": "HubRise refuse la connexion : reconnectez-vous.",
-      "en": "HubRise refuses the connection: reconnect.",
-      "zh": "HubRise拒绝连接：请重新连接。",
-      "area": "webshop"
-    },
     "hubrise_health_outbox": {
-      "fr": "{count} envoi(s) vers HubRise en attente",
-      "en": "{count} update(s) waiting for HubRise",
-      "zh": "{count} 个更新等待发送到HubRise",
+      "fr": "{count} envoi(s) vers le serveur Pili en attente",
+      "en": "{count} update(s) waiting for the Pili server",
+      "zh": "{count} 个更新等待发送到 Pili 服务器",
       "area": "webshop"
     },
     "hubrise_health_parked": {
-      "fr": "{count} message(s) HubRise non traité(s)",
-      "en": "{count} HubRise message(s) not handled",
-      "zh": "{count} 条HubRise消息未处理",
-      "area": "webshop"
-    },
-    "hubrise_location_label": {
-      "fr": "Établissement",
-      "en": "Location",
-      "zh": "店铺",
-      "area": "webshop"
-    },
-    "hubrise_menu_managed_banner": {
-      "fr": "Menu géré par HubRise : les produits se modifient dans HubRise.",
-      "en": "Menu managed by HubRise: edit products in HubRise.",
-      "zh": "菜单由HubRise管理：请在HubRise中修改产品。",
-      "area": "webshop"
-    },
-    "hubrise_open_authorize_url": {
-      "fr": "Se connecter à HubRise",
-      "en": "Connect to HubRise",
-      "zh": "连接 HubRise",
-      "area": "webshop"
-    },
-    "hubrise_section_help": {
-      "fr": "Toutes les commandes (sur place, à emporter, en ligne) transitent par HubRise pour les rapports centralisés.",
-      "en": "All orders (dine-in, takeaway, online) go through HubRise for centralized reporting.",
-      "zh": "所有订单（堂食、外带、在线）均通过HubRise进行集中报表。",
-      "area": "webshop"
-    },
-    "hubrise_status_label": {
-      "fr": "Statut",
-      "en": "Status",
-      "zh": "状态",
+      "fr": "{count} envoi(s) refusé(s) par le serveur Pili",
+      "en": "{count} update(s) refused by the Pili server",
+      "zh": "{count} 个更新被 Pili 服务器拒绝",
       "area": "webshop"
     },
     "idle_lock_warning": {
@@ -3787,9 +3571,9 @@
       "area": "core"
     },
     "integrations_hubrise_text": {
-      "fr": "Commandes en ligne (Deliveroo, Uber Eats, webshop) signées par la caisse, menu repris du catalogue.",
-      "en": "Online orders (Deliveroo, Uber Eats, webshop) signed by the till, menu taken from the catalog.",
-      "zh": "线上订单（Deliveroo、Uber Eats、网店）由收银机签署，菜单取自目录。",
+      "fr": "Commandes en ligne (Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par la caisse ; la carte reste celle de la caisse.",
+      "en": "Online orders (Deliveroo, Uber Eats, webshop) received through the Pili server and signed by the till; the menu stays the till’s own.",
+      "zh": "线上订单（Deliveroo、Uber Eats、网店）经 Pili 服务器接收并由收银机签署；菜单仍以收银机为准。",
       "area": "webshop"
     },
     "integrations_log": {
@@ -4710,6 +4494,24 @@
       "zh": "商品",
       "area": "settings"
     },
+    "menu_ed_remote_notice": {
+      "fr": "Le menu a été modifié ailleurs. Votre fiche n’est pas rechargée : enregistrez, ou rechargez pour voir la nouvelle version.",
+      "en": "The menu was changed elsewhere. Your form is not reloaded: save it, or reload to see the new version.",
+      "zh": "菜单已在其他地方被修改。当前表单没有自动刷新：可以直接保存，或重新加载查看最新内容。",
+      "area": "settings"
+    },
+    "menu_ed_remote_notice_new": {
+      "fr": "Le menu a été modifié ailleurs. Il sera relu quand vous fermerez ou enregistrerez cette nouvelle fiche.",
+      "en": "The menu was changed elsewhere. It will be read again when you close or save this new entry.",
+      "zh": "菜单已在其他地方被修改。关闭或保存此新项目后会重新读取菜单。",
+      "area": "settings"
+    },
+    "menu_ed_remote_reload": {
+      "fr": "Recharger la fiche",
+      "en": "Reload the form",
+      "zh": "重新加载",
+      "area": "settings"
+    },
     "menu_ed_required": {
       "fr": "obligatoire",
       "en": "required",
@@ -4824,12 +4626,6 @@
       "zh": "中文请使用物理键盘输入或粘贴：本收银机没有输入法。",
       "area": "settings"
     },
-    "menu_editor_locked": {
-      "fr": "La carte est gérée par {source} : modifiez-la là.",
-      "en": "The menu is managed by {source}: edit it there.",
-      "zh": "菜单由 {source} 管理，请在那里修改。",
-      "area": "settings"
-    },
     "menu_editor_note": {
       "fr": "Catégories, produits, groupes d'options et options. Rien n'est supprimé : un élément masqué disparaît de la caisse. Chaque modification est conservée dans l'historique.",
       "en": "Categories, products, option groups and options. Nothing is deleted: a hidden entry disappears from the till. Every change is kept in the history.",
@@ -4846,6 +4642,372 @@
       "fr": "Carte",
       "en": "Menu",
       "zh": "菜单",
+      "area": "settings"
+    },
+    "menu_sync_action": {
+      "fr": "Synchroniser le menu",
+      "en": "Sync the menu",
+      "zh": "立即同步菜单",
+      "area": "settings"
+    },
+    "menu_sync_done": {
+      "fr": "Menu synchronisé : {sent} envoyée(s), {received} reçue(s)",
+      "en": "Menu synced: {sent} sent, {received} received",
+      "zh": "菜单已同步：发送 {sent} 项，接收 {received} 项",
+      "area": "settings"
+    },
+    "menu_sync_done_refused": {
+      "fr": "Menu synchronisé, mais {count} modification(s) non prise(s) : voir la liste",
+      "en": "Menu synced, but {count} change(s) did not take: see the list",
+      "zh": "菜单已同步，但有 {count} 项修改未生效：请查看列表",
+      "area": "settings"
+    },
+    "menu_sync_entity_category": {
+      "fr": "Catégorie",
+      "en": "Category",
+      "zh": "分类",
+      "area": "settings"
+    },
+    "menu_sync_entity_group": {
+      "fr": "Groupe d'options",
+      "en": "Option group",
+      "zh": "选项组",
+      "area": "settings"
+    },
+    "menu_sync_entity_item": {
+      "fr": "Produit",
+      "en": "Product",
+      "zh": "商品",
+      "area": "settings"
+    },
+    "menu_sync_entity_option": {
+      "fr": "Option",
+      "en": "Option",
+      "zh": "选项",
+      "area": "settings"
+    },
+    "menu_sync_field_active": {
+      "fr": "visibilité",
+      "en": "visibility",
+      "zh": "显示",
+      "area": "settings"
+    },
+    "menu_sync_field_allergens": {
+      "fr": "allergènes",
+      "en": "allergens",
+      "zh": "过敏原",
+      "area": "settings"
+    },
+    "menu_sync_field_category_key": {
+      "fr": "catégorie",
+      "en": "category",
+      "zh": "分类",
+      "area": "settings"
+    },
+    "menu_sync_field_code": {
+      "fr": "code",
+      "en": "code",
+      "zh": "编号",
+      "area": "settings"
+    },
+    "menu_sync_field_create": {
+      "fr": "nouvel élément",
+      "en": "new entry",
+      "zh": "新建项目",
+      "area": "settings"
+    },
+    "menu_sync_field_kitchen": {
+      "fr": "bon de cuisine",
+      "en": "kitchen slip",
+      "zh": "厨房单",
+      "area": "settings"
+    },
+    "menu_sync_field_max": {
+      "fr": "maximum",
+      "en": "maximum",
+      "zh": "最多",
+      "area": "settings"
+    },
+    "menu_sync_field_min": {
+      "fr": "minimum",
+      "en": "minimum",
+      "zh": "最少",
+      "area": "settings"
+    },
+    "menu_sync_field_names": {
+      "fr": "nom ({lang})",
+      "en": "name ({lang})",
+      "zh": "名称（{lang}）",
+      "area": "settings"
+    },
+    "menu_sync_field_on_pos": {
+      "fr": "à la caisse",
+      "en": "on the till",
+      "zh": "收银机上显示",
+      "area": "settings"
+    },
+    "menu_sync_field_open_price": {
+      "fr": "prix libre",
+      "en": "open price",
+      "zh": "自定价格",
+      "area": "settings"
+    },
+    "menu_sync_field_price_cents": {
+      "fr": "prix",
+      "en": "price",
+      "zh": "价格",
+      "area": "settings"
+    },
+    "menu_sync_field_sold_by_weight": {
+      "fr": "vente au poids",
+      "en": "sold by weight",
+      "zh": "按重量销售",
+      "area": "settings"
+    },
+    "menu_sync_field_sort_order": {
+      "fr": "position",
+      "en": "position",
+      "zh": "位置",
+      "area": "settings"
+    },
+    "menu_sync_field_vat_eat_in": {
+      "fr": "TVA sur place",
+      "en": "VAT dine-in",
+      "zh": "堂食税率",
+      "area": "settings"
+    },
+    "menu_sync_field_vat_takeaway": {
+      "fr": "TVA à emporter",
+      "en": "VAT takeaway",
+      "zh": "外带税率",
+      "area": "settings"
+    },
+    "menu_sync_first_done": {
+      "fr": "Première synchronisation faite",
+      "en": "First sync done",
+      "zh": "首次同步已完成",
+      "area": "settings"
+    },
+    "menu_sync_from_dashboard": {
+      "fr": "Tableau de bord",
+      "en": "Dashboard",
+      "zh": "后台",
+      "area": "settings"
+    },
+    "menu_sync_from_pos": {
+      "fr": "Caisse",
+      "en": "Till",
+      "zh": "收银机",
+      "area": "settings"
+    },
+    "menu_sync_held": {
+      "fr": "{count} modification(s) du tableau de bord attendent un élément parent",
+      "en": "{count} dashboard change(s) wait for a parent entry",
+      "zh": "{count} 项后台修改：所属分类或商品尚未同步",
+      "area": "settings"
+    },
+    "menu_sync_help": {
+      "fr": "Le menu se modifie ici et dans le tableau de bord Pili. Chaque côté reçoit les changements de l’autre toutes les 30 secondes, même sans commandes en ligne.",
+      "en": "The menu is edited here and in the Pili dashboard. Each side gets the other’s changes every 30 seconds, even without online orders.",
+      "zh": "菜单可以在收银机上修改，也可以在 Pili 后台修改。双方每 30 秒自动同步一次，即使没有开启线上订单也一样。",
+      "area": "settings"
+    },
+    "menu_sync_invalid": {
+      "fr": "Refusée",
+      "en": "Refused",
+      "zh": "被拒绝",
+      "area": "settings"
+    },
+    "menu_sync_last": {
+      "fr": "Dernière synchronisation",
+      "en": "Last sync",
+      "zh": "上次同步",
+      "area": "settings"
+    },
+    "menu_sync_load_failed": {
+      "fr": "L’état de la synchronisation n’a pas pu être lu.",
+      "en": "The sync state could not be read.",
+      "zh": "无法读取同步状态。",
+      "area": "settings"
+    },
+    "menu_sync_loading": {
+      "fr": "Lecture de l’état de la synchronisation…",
+      "en": "Reading the sync state…",
+      "zh": "正在读取同步状态…",
+      "area": "settings"
+    },
+    "menu_sync_never": {
+      "fr": "Jamais",
+      "en": "Never",
+      "zh": "从未",
+      "area": "settings"
+    },
+    "menu_sync_no": {
+      "fr": "Non",
+      "en": "No",
+      "zh": "否",
+      "area": "settings"
+    },
+    "menu_sync_publish_asked": {
+      "fr": "Menu synchronisé, publication demandée",
+      "en": "Menu synced, publish asked for",
+      "zh": "菜单已同步，已请求发布",
+      "area": "settings"
+    },
+    "menu_sync_publish_by": {
+      "fr": "Demandée par {name} le {at}",
+      "en": "Asked for by {name} on {at}",
+      "zh": "由 {name} 于 {at} 请求",
+      "area": "settings"
+    },
+    "menu_sync_publish_failed": {
+      "fr": "Échec de la publication : {reason}",
+      "en": "Publish failed: {reason}",
+      "zh": "发布失败：{reason}",
+      "area": "settings"
+    },
+    "menu_sync_publish_held": {
+      "fr": "En attente : {reason}",
+      "en": "Waiting: {reason}",
+      "zh": "等待中：{reason}",
+      "area": "settings"
+    },
+    "menu_sync_publish_none": {
+      "fr": "Aucune publication demandée",
+      "en": "No publish asked for yet",
+      "zh": "尚未请求发布",
+      "area": "settings"
+    },
+    "menu_sync_publish_published": {
+      "fr": "Publié le {at}",
+      "en": "Published on {at}",
+      "zh": "已于 {at} 发布",
+      "area": "settings"
+    },
+    "menu_sync_publish_queued": {
+      "fr": "En file d’attente",
+      "en": "Queued",
+      "zh": "排队中",
+      "area": "settings"
+    },
+    "menu_sync_publish_sending": {
+      "fr": "Demande non transmise : elle repartira au prochain appui",
+      "en": "Request not delivered: it goes again on the next press",
+      "zh": "请求未送达：下次点击时会重新发送",
+      "area": "settings"
+    },
+    "menu_sync_publish_skipped_incomplete": {
+      "fr": "Synchronisation incomplète : aucune publication demandée",
+      "en": "Sync incomplete: no publish asked for",
+      "zh": "同步未完成：未请求发布",
+      "area": "settings"
+    },
+    "menu_sync_publish_title": {
+      "fr": "Publication vers les plateformes",
+      "en": "Publish to the platforms",
+      "zh": "发布到外卖平台",
+      "area": "settings"
+    },
+    "menu_sync_refused_title": {
+      "fr": "Modifications non prises",
+      "en": "Changes that did not take",
+      "zh": "未生效的修改",
+      "area": "settings"
+    },
+    "menu_sync_rejected": {
+      "fr": "{count} modification(s) du tableau de bord refusée(s) par la caisse",
+      "en": "{count} dashboard change(s) refused by the till",
+      "zh": "{count} 项后台修改被收银机拒绝",
+      "area": "settings"
+    },
+    "menu_sync_retry": {
+      "fr": "Réessayer",
+      "en": "Try again",
+      "zh": "重试",
+      "area": "settings"
+    },
+    "menu_sync_running": {
+      "fr": "Synchronisation…",
+      "en": "Syncing…",
+      "zh": "正在同步…",
+      "area": "settings"
+    },
+    "menu_sync_state_auth": {
+      "fr": "Liaison refusée par le serveur Pili",
+      "en": "Link refused by the Pili server",
+      "zh": "Pili 服务器拒绝连接",
+      "area": "settings"
+    },
+    "menu_sync_state_error": {
+      "fr": "Synchronisation en erreur : voir le détail ci-dessous",
+      "en": "Sync failing: see the detail below",
+      "zh": "同步出错：请查看下方详情",
+      "area": "settings"
+    },
+    "menu_sync_state_first": {
+      "fr": "Première synchronisation pas encore faite",
+      "en": "First sync not done yet",
+      "zh": "尚未完成首次同步",
+      "area": "settings"
+    },
+    "menu_sync_state_held": {
+      "fr": "Synchronisation en pause : elle reprendra d’elle-même",
+      "en": "Sync paused: it will resume by itself",
+      "zh": "同步已暂停：稍后会自动继续",
+      "area": "settings"
+    },
+    "menu_sync_state_offline": {
+      "fr": "Hors ligne : les modifications partiront au retour de la connexion",
+      "en": "Offline: the changes will go out when the connection is back",
+      "zh": "离线：网络恢复后，修改会自动发送",
+      "area": "settings"
+    },
+    "menu_sync_state_ok": {
+      "fr": "Menu à jour",
+      "en": "Menu up to date",
+      "zh": "菜单已是最新",
+      "area": "settings"
+    },
+    "menu_sync_state_pending": {
+      "fr": "{count} modification(s) en attente d’envoi",
+      "en": "{count} change(s) waiting to be sent",
+      "zh": "{count} 项修改等待发送",
+      "area": "settings"
+    },
+    "menu_sync_superseded": {
+      "fr": "Une modification plus récente a gagné",
+      "en": "A newer change won",
+      "zh": "已被较新的修改取代",
+      "area": "settings"
+    },
+    "menu_sync_title": {
+      "fr": "Synchronisation du menu",
+      "en": "Menu sync",
+      "zh": "菜单同步",
+      "area": "settings"
+    },
+    "menu_sync_unreachable": {
+      "fr": "Le serveur Pili ne répond pas : les modifications du menu partiront au retour de la connexion. Détail : {detail}",
+      "en": "The Pili server does not answer: the menu changes will go out when the connection is back. Detail: {detail}",
+      "zh": "Pili 服务器没有响应：网络恢复后，菜单修改会自动发送。详情：{detail}",
+      "area": "settings"
+    },
+    "menu_sync_waiting_keys_title": {
+      "fr": "À associer dans le tableau de bord",
+      "en": "To link in the dashboard",
+      "zh": "需要在后台关联",
+      "area": "settings"
+    },
+    "menu_sync_waiting_link": {
+      "fr": "{count} modification(s) de la caisse attendent qu’un élément soit associé dans le tableau de bord",
+      "en": "{count} till change(s) wait for an entry to be linked in the dashboard",
+      "zh": "{count} 项收银机修改正在等待在后台完成商品关联",
+      "area": "settings"
+    },
+    "menu_sync_yes": {
+      "fr": "Oui",
+      "en": "Yes",
+      "zh": "是",
       "area": "settings"
     },
     "method_card": {
@@ -5002,6 +5164,78 @@
       "fr": "En ligne",
       "en": "Online",
       "zh": "在线",
+      "area": "webshop"
+    },
+    "online_orders_auth": {
+      "fr": "Le serveur Pili refuse la clé de cette caisse : l'installateur doit la remplacer.",
+      "en": "The Pili server refuses this till’s key: the installer has to replace it.",
+      "zh": "Pili 服务器拒绝了本收银机的密钥：需要安装人员更换。",
+      "area": "webshop"
+    },
+    "online_orders_failed": {
+      "fr": "{count} commande(s) illisible(s) mise(s) de côté : prévenez le support.",
+      "en": "{count} unreadable order(s) set aside: tell support.",
+      "zh": "{count} 个无法读取的订单已搁置：请联系技术支持。",
+      "area": "webshop"
+    },
+    "online_orders_last_pull": {
+      "fr": "Dernière réception",
+      "en": "Last received",
+      "zh": "最近接收",
+      "area": "webshop"
+    },
+    "online_orders_link_ok": {
+      "fr": "Liaison OK",
+      "en": "Link OK",
+      "zh": "连接正常",
+      "area": "webshop"
+    },
+    "online_orders_link_problem": {
+      "fr": "Problème de liaison",
+      "en": "Link problem",
+      "zh": "连接有问题",
+      "area": "webshop"
+    },
+    "online_orders_never": {
+      "fr": "Jamais",
+      "en": "Never",
+      "zh": "从未",
+      "area": "webshop"
+    },
+    "online_orders_not_set_up": {
+      "fr": "Non configuré",
+      "en": "Not set up",
+      "zh": "未设置",
+      "area": "webshop"
+    },
+    "online_orders_pull": {
+      "fr": "Actualiser les commandes",
+      "en": "Refresh orders",
+      "zh": "刷新订单",
+      "area": "webshop"
+    },
+    "online_orders_pull_failed": {
+      "fr": "La dernière réception a échoué, la caisse réessaie toute seule.",
+      "en": "The last pull failed, the till tries again by itself.",
+      "zh": "最近一次接收失败，收银机会自动重试。",
+      "area": "webshop"
+    },
+    "online_orders_pulled": {
+      "fr": "{count} commande(s) reçue(s)",
+      "en": "{count} order(s) received",
+      "zh": "收到 {count} 个订单",
+      "area": "webshop"
+    },
+    "online_orders_setup_help": {
+      "fr": "Les commandes en ligne arrivent par le serveur Pili. L'installateur doit l'ajouter à la configuration de la caisse.",
+      "en": "Online orders come through the Pili server. The installer has to add it to the till configuration.",
+      "zh": "线上订单通过 Pili 服务器送达。需要安装人员把它加入收银机的配置。",
+      "area": "webshop"
+    },
+    "online_orders_title": {
+      "fr": "Commandes en ligne",
+      "en": "Online orders",
+      "zh": "线上订单",
       "area": "webshop"
     },
     "open_price_badge": {
@@ -6691,15 +6925,15 @@
       "area": "core"
     },
     "status_reason_hubrise_err": {
-      "fr": "HubRise refuse l'accès, ou des envois sont bloqués. Voyez la Config.",
-      "en": "HubRise refuses access, or some updates are stuck. See Config.",
-      "zh": "HubRise 拒绝访问，或有更新被卡住。请查看设置。",
+      "fr": "Le service des commandes en ligne refuse l'accès, ou des envois sont bloqués. Voyez la Config.",
+      "en": "The online orders service refuses access, or some updates are stuck. See Config.",
+      "zh": "线上订单服务拒绝访问，或有更新被卡住。请查看设置。",
       "area": "core"
     },
     "status_reason_hubrise_warn": {
-      "fr": "HubRise n'est pas connecté, des commandes attendent ou des mises à jour n'ont pas pu partir.",
-      "en": "HubRise is not connected, orders are waiting, or updates could not be sent.",
-      "zh": "HubRise 未连接、有订单在等待，或更新未能发送。",
+      "fr": "Le service des commandes en ligne ne répond pas, des commandes attendent ou des mises à jour n'ont pas pu partir.",
+      "en": "The online orders service does not answer, orders are waiting, or updates could not be sent.",
+      "zh": "线上订单服务无响应、有订单在等待，或更新未能发送。",
       "area": "core"
     },
     "status_reason_mail_warn": {
@@ -7640,7 +7874,7 @@
     "config_language",
     "config_day_end_hour",
     "config_missing",
-    "config_hubrise",
+    "config_pili_api",
     "config_digital_ticket",
     "config_export",
     "config_payment_terminal",
@@ -7748,6 +7982,8 @@
     "product_sold_out",
     "menu_invalid",
     "menu_not_found",
+    "menu_parent_fixed",
+    "menu_changed_meanwhile",
     "line_not_found",
     "order_no_lines",
     "order_total_negative",
@@ -7804,9 +8040,6 @@
     "hubrise_order_unknown",
     "hubrise_status_not_allowed",
     "hubrise_time_invalid",
-    "hubrise_menu_managed",
-    "hubrise_open_orders",
-    "hubrise_nothing_pending",
     "hubrise_channel_invalid",
     "webshop_training",
     "webshop_already_handled",
@@ -7821,7 +8054,10 @@
     "hubrise_disabled",
     "hubrise_online_orders_open",
     "hubrise_not_configured",
-    "hubrise_secret_unreadable",
-    "hubrise_oauth_failed"
+    "hubrise_unreachable",
+    "hubrise_refused",
+    "catalog_sync_refused",
+    "catalog_sync_held",
+    "catalog_sync_failed"
   ]
 }

@@ -6,6 +6,7 @@ import {
   overrideIPC,
   live,
   DEFAULT_USER,
+  emitTauriEvent,
 } from './fixtures/mock-ipc'
 
 // The menu editor (V11-D17): Settings panel "Carte", the three-column editor, the on-screen
@@ -13,7 +14,6 @@ import {
 // the menu, and the manager-only route.
 
 const MENU = {
-  managed_by: null,
   languages: ['fr', 'nl', 'en', 'zh'],
   categories: [
     { id: 1, names: { fr: 'Sushi', zh: '寿司' }, sort_order: 1, color: '#E94560', active: true },
@@ -135,15 +135,6 @@ test.describe('Settings: Carte panel', () => {
     await page.getByTestId('menu-editor-open').click()
     await page.waitForURL(/menu-editor/u)
     await expect(page.getByTestId('menu-editor-view')).toBeVisible()
-  })
-
-  test('the panel says who manages the menu and offers no editor', async ({ page }) => {
-    await mockTauriIPC(page, { menu_admin_get: () => ({ ...MENU, managed_by: 'hubrise' }) })
-    await loginAndGoto(page, '/settings')
-    await expect(page.getByTestId('menu-editor-locked')).toContainText(
-      'La carte est gérée par HubRise',
-    )
-    await expect(page.getByTestId('menu-editor-open')).toHaveCount(0)
   })
 
   test('a cashier does not see the panel and the engine is not asked', async ({ page }) => {
@@ -269,6 +260,8 @@ test.describe('Menu editor', () => {
       sort_order: 3,
     })
     expect(calls[0].input.names.fr).toBe('Teaé')
+    // A new entry has nothing loaded: no base.
+    expect(calls[0].input.base).toBeNull()
   })
 
   test('Chinese is typed in a plain field, not on the keyboard', async ({ page }) => {
@@ -312,6 +305,7 @@ test.describe('Menu editor', () => {
       min_select: 1,
       max_select: 1,
     })
+    expect(groups[0].input.base).toBeNull()
     // The group is reopened with its options.
     await expect(page.getByTestId('menu-ed-edit-option')).toHaveCount(1)
     await page.getByTestId('menu-ed-edit-option').click()
@@ -362,16 +356,6 @@ test.describe('Menu editor', () => {
     await editor(page, { list_menu_changes: () => [] })
     await page.getByTestId('menu-ed-history-button').click()
     await expect(page.getByTestId('menu-ed-history-empty')).toBeVisible()
-  })
-
-  test('while a catalog manages the menu the editor is read-only', async ({ page }) => {
-    await editor(page, { menu_admin_get: () => ({ ...MENU, managed_by: 'hubrise' }) })
-    await expect(page.getByTestId('menu-ed-locked')).toContainText('HubRise')
-    await expect(page.getByTestId('menu-ed-add-category')).toHaveCount(0)
-    await expect(page.getByTestId('menu-ed-add-product')).toHaveCount(0)
-    await page.getByTestId('menu-ed-product-row').first().click()
-    await expect(page.getByTestId('menu-ed-form-title')).toHaveCount(0)
-    expect(await ipcCalls(page, 'menu_save_product')).toHaveLength(0)
   })
 })
 
@@ -539,6 +523,7 @@ test.describe('Menu editor: option groups', () => {
       active: true,
     })
     expect(calls[0].input.names).toEqual({ fr: 'W' })
+    expect(calls[0].input.base).toBeNull()
   })
 
   test('the minimum can be lowered down to 0 and leaves the maximum alone', async ({ page }) => {
@@ -562,16 +547,6 @@ test.describe('Menu editor: other errors', () => {
     await page.getByTestId('menu-ed-save').click()
     await expect(page.getByTestId('menu-ed-error')).toHaveText(
       "Cet élément de la carte n'existe plus.",
-    )
-  })
-
-  test('a menu that a catalog took over meanwhile is told', async ({ page }) => {
-    await editor(page)
-    await openProduct10(page)
-    await overrideIPC(page, 'menu_save_product', { __reject: 'hubrise_menu_managed' })
-    await page.getByTestId('menu-ed-save').click()
-    await expect(page.getByTestId('menu-ed-error')).toHaveText(
-      'Le menu est géré par HubRise : modifiez-le là.',
     )
   })
 
@@ -796,13 +771,167 @@ test.describe('Menu editor: kitchen course and allergens (lane 4 in the editor)'
     )
     await expect(page.getByTestId('menu-ed-allergens-declared')).toHaveCount(0)
   })
+})
 
-  test('the allergen editor is locked with the rest while a catalog manages the menu', async ({
+test.describe('Menu editor: the base sent with each save (catalog sync)', () => {
+  test('each kind is saved with the entry as the form loaded it, a new one with none', async ({
     page,
   }) => {
-    await editor(page, { menu_admin_get: () => ({ ...MENU, managed_by: 'hubrise' }) })
-    await expect(page.getByTestId('menu-ed-locked')).toBeVisible()
+    await editor(page)
+    await page.getByTestId('menu-ed-category-row').first().click()
+    await page.getByTestId('menu-ed-active').click()
+    await page.getByTestId('menu-ed-save').click()
+    const categories = await ipcCalls(page, 'menu_save_category')
+    expect(categories[0].input.base).toEqual(MENU.categories[0])
+
+    await openProduct10(page)
+    await page.getByTestId('menu-ed-active').click()
+    await page.getByTestId('menu-ed-save').click()
+    const products = await ipcCalls(page, 'menu_save_product')
+    expect(products[0].input.base).toEqual(MENU.products[0])
+
+    await page.getByTestId('menu-ed-edit-group').click()
+    await page.getByTestId('menu-ed-active').click()
+    await page.getByTestId('menu-ed-save').click()
+    const groups = await ipcCalls(page, 'menu_save_modifier_group')
+    expect(groups[0].input.base).toEqual(MENU.groups[0])
+
+    await page.getByTestId('menu-ed-edit-option').click()
+    await page.getByTestId('menu-ed-active').click()
+    await page.getByTestId('menu-ed-save').click()
+    const options = await ipcCalls(page, 'menu_save_modifier')
+    expect(options[0].input.base).toEqual(MENU.options[0])
+
+    await page.getByTestId('menu-ed-add-category').click()
+    await page.getByTestId('menu-ed-name-fr').click()
+    await key(page, 'D').click()
+    await page.getByTestId('menu-ed-save').click()
+    const created = await ipcCalls(page, 'menu_save_category')
+    expect(created).toHaveLength(2)
+    expect(created[1].input.base).toBeNull()
+  })
+})
+
+test.describe('Menu editor: changes made in the dashboard (catalog sync)', () => {
+  test('a dashboard change while a form holds an edit: a notice, no reload under the user', async ({
+    page,
+  }) => {
+    await editor(page)
     await page.getByTestId('menu-ed-product-row').first().click()
-    await expect(page.getByTestId('menu-ed-allergens')).toHaveCount(0)
+    await page.getByTestId('menu-ed-price').click()
+    await page.locator('.numpad .key-clear').click()
+    await digits(page, '720')
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect(page.getByTestId('menu-ed-remote')).toContainText('Le menu a été modifié ailleurs')
+    // The edit stays, the menu is not read again.
+    await expect(page.getByTestId('menu-ed-price')).toHaveValue('7,20')
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(reads)
+    // "Recharger la fiche" drops the edit and shows the entry as it is now.
+    await page.getByTestId('menu-ed-remote-reload').click()
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await expect(page.getByTestId('menu-ed-price')).toHaveValue('6,50')
+    expect((await ipcCalls(page, 'menu_admin_get')).length).toBeGreaterThan(reads)
+  })
+
+  test('a dashboard sold-out alone gives no notice and leaves the edit', async ({ page }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-product-row').first().click()
+    await page.getByTestId('menu-ed-price').click()
+    await page.locator('.numpad .key-clear').click()
+    await digits(page, '720')
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 0, soldOut: 1 })
+    // Not a menu change: no notice, the edit stays, the editor is not read again.
+    await page.waitForTimeout(300)
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await expect(page.getByTestId('menu-ed-price')).toHaveValue('7,20')
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(reads)
+  })
+
+  test('a dashboard change with the form untouched reloads it, with no notice', async ({
+    page,
+  }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-product-row').first().click()
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect
+      .poll(async () => (await ipcCalls(page, 'menu_admin_get')).length)
+      .toBeGreaterThan(reads)
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await expect(page.getByTestId('menu-ed-form-title')).toHaveText('Maki saumon')
+  })
+
+  test('a new entry: the notice has no reload button and says when the menu is read', async ({
+    page,
+  }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-add-product').click()
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect(page.getByTestId('menu-ed-remote')).toContainText(
+      'Il sera relu quand vous fermerez ou enregistrerez',
+    )
+    await expect(page.getByTestId('menu-ed-remote-reload')).toHaveCount(0)
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(reads)
+    // Annuler closes it: the menu is read then.
+    await page.getByTestId('menu-ed-cancel').click()
+    await expect
+      .poll(async () => (await ipcCalls(page, 'menu_admin_get')).length)
+      .toBeGreaterThan(reads)
+  })
+
+  test('another form opened without cancelling: the notice goes and the menu is read', async ({
+    page,
+  }) => {
+    await editor(page)
+    await openProduct10(page)
+    await page.getByTestId('menu-ed-price').click()
+    await page.locator('.numpad .key-clear').click()
+    await digits(page, '720')
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect(page.getByTestId('menu-ed-remote')).toBeVisible()
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(reads)
+    // Straight to another row, no Annuler.
+    await page.getByTestId('menu-ed-product-row').nth(1).click()
+    await expect(page.getByTestId('menu-ed-form-title')).toHaveText('Edamame')
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await expect
+      .poll(async () => (await ipcCalls(page, 'menu_admin_get')).length)
+      .toBeGreaterThan(reads)
+    // Once read, a later open reads nothing more.
+    const after = (await ipcCalls(page, 'menu_admin_get')).length
+    await openProduct10(page)
+    expect(await ipcCalls(page, 'menu_admin_get')).toHaveLength(after)
+  })
+
+  test('the notice goes when the edit is undone, and comes back with it', async ({ page }) => {
+    await editor(page)
+    await openProduct10(page)
+    await page.getByTestId('menu-ed-active').click()
+    await emitTauriEvent(page, 'menu-changed', { applied: 1 })
+    await expect(page.getByTestId('menu-ed-remote')).toBeVisible()
+    await page.getByTestId('menu-ed-active').click()
+    await expect(page.getByTestId('menu-ed-remote')).toHaveCount(0)
+    await page.getByTestId('menu-ed-active').click()
+    await expect(page.getByTestId('menu-ed-remote')).toBeVisible()
+  })
+
+  test('a field changed in the dashboard meanwhile: told, and the form reloads', async ({
+    page,
+  }) => {
+    await editor(page)
+    await page.getByTestId('menu-ed-product-row').first().click()
+    await page.getByTestId('menu-ed-price').click()
+    await page.locator('.numpad .key-clear').click()
+    await digits(page, '720')
+    const reads = (await ipcCalls(page, 'menu_admin_get')).length
+    await overrideIPC(page, 'menu_save_product', { __reject: 'menu_changed_meanwhile' })
+    await page.getByTestId('menu-ed-save').click()
+    await expect(page.getByTestId('menu-ed-error')).toContainText('modifié entre-temps')
+    expect((await ipcCalls(page, 'menu_admin_get')).length).toBeGreaterThan(reads)
+    await expect(page.getByTestId('menu-ed-price')).toHaveValue('6,50')
   })
 })

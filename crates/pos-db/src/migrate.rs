@@ -227,6 +227,11 @@ const HUBRISE_MIGRATIONS: &[Migration] = &[
         name: "integration-switch",
         sql: crate::schema_hubrise::MIGRATION_025_INTEGRATION_SWITCH,
     },
+    Migration {
+        version: 94,
+        name: "pili-api",
+        sql: crate::schema_hubrise::MIGRATION_094_PILI_API,
+    },
 ];
 
 /// Migrations of the menu mirrored from an external catalog (feature
@@ -291,6 +296,41 @@ const PIN_REUSE_MIGRATIONS: &[Migration] = &[Migration {
     sql: crate::schema_till::MIGRATION_093_PIN_REUSE,
 }];
 
+/// The two-way catalog sync with pili-api (every build): the journal of the
+/// menu changes, their push state, the per-field clock and the sync cursor.
+const CATALOG_CHANGES_MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 95,
+        name: "catalog-changes",
+        sql: crate::schema_menu_sync::MIGRATION_095_CATALOG_CHANGES,
+    },
+    Migration {
+        version: 96,
+        name: "catalog-pull",
+        sql: crate::schema_menu_sync::MIGRATION_096_CATALOG_PULL,
+    },
+    Migration {
+        version: 97,
+        name: "catalog-error-codes",
+        sql: crate::schema_menu_sync::MIGRATION_097_CATALOG_ERROR_CODES,
+    },
+    Migration {
+        version: 98,
+        name: "catalog-export-id",
+        sql: crate::schema_menu_sync::MIGRATION_098_CATALOG_EXPORT_ID,
+    },
+    Migration {
+        version: 99,
+        name: "catalog-sent-exports",
+        sql: crate::schema_menu_sync::MIGRATION_099_CATALOG_SENT_EXPORTS,
+    },
+    Migration {
+        version: 100,
+        name: "catalog-holds-publish",
+        sql: crate::schema_menu_sync::MIGRATION_100_CATALOG_HOLDS_PUBLISH,
+    },
+];
+
 /// Every migration this build knows, in ascending version order.
 fn registry() -> Vec<Migration> {
     let mut all = MIGRATIONS.to_vec();
@@ -303,6 +343,7 @@ fn registry() -> Vec<Migration> {
     all.extend_from_slice(ZONES_MIGRATIONS);
     all.extend_from_slice(FAVOURITES_MIGRATIONS);
     all.extend_from_slice(PIN_REUSE_MIGRATIONS);
+    all.extend_from_slice(CATALOG_CHANGES_MIGRATIONS);
     #[cfg(feature = "hubrise")]
     all.extend_from_slice(HUBRISE_MIGRATIONS);
     #[cfg(feature = "catalog-sync")]
@@ -442,6 +483,7 @@ fn applied_versions(conn: &Connection) -> Result<Vec<i64>, rusqlite::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::OptionalExtension;
 
     /// The certified versions, then those of `HubRise` when the feature is on.
     fn all_versions() -> Vec<i64> {
@@ -577,7 +619,7 @@ mod tests {
     /// The till discounts are migration 30 and the kitchen notes 31, in
     /// every build, after 28 (presence registration) and before the
     /// invoicing block (40 to 42), the owner block (60 to 63) and 70 (staff
-    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts); 29 stays free.
+    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes), 98 (catalog export id), 99 (catalog sent exports) and 100 (catalog holds and publish); 29 stays free.
     #[test]
     fn the_till_migrations_are_30_and_31_in_every_build() {
         let till: Vec<(i64, &str)> = TILL_MIGRATIONS
@@ -587,13 +629,184 @@ mod tests {
         assert_eq!(till, vec![(30, "till-discounts"), (31, "kitchen-notes")]);
         let versions = all_versions();
         assert!(!versions.contains(&29));
-        let from_28: Vec<i64> = versions.into_iter().filter(|v| *v >= 28).collect();
+        // 94 (the pili-api link) comes with the online orders schema.
+        assert_eq!(versions.contains(&94), cfg!(feature = "hubrise"));
+        let from_28: Vec<i64> = versions
+            .into_iter()
+            .filter(|v| *v >= 28 && *v != 94)
+            .collect();
         assert_eq!(
             from_28,
             vec![
-                28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93
+                28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95, 96, 97, 98,
+                99, 100
             ]
         );
+    }
+
+    /// The catalog change journal is migration 95, in every build: the
+    /// journal is append-only, a settled push state never changes, the
+    /// cursor starts without a baseline.
+    #[test]
+    fn v95_keeps_the_catalog_journal_append_only_and_settled_states_final() {
+        let names: Vec<(i64, &str)> = CATALOG_CHANGES_MIGRATIONS
+            .iter()
+            .map(|m| (m.version, m.name))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                (95, "catalog-changes"),
+                (96, "catalog-pull"),
+                (97, "catalog-error-codes"),
+                (98, "catalog-export-id"),
+                (99, "catalog-sent-exports"),
+                (100, "catalog-holds-publish")
+            ]
+        );
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        let (version, baseline): (Option<i64>, String) = conn
+            .query_row(
+                "SELECT changes_version, baseline FROM catalog_sync_cursor WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((version, baseline.as_str()), (None, "none"));
+        conn.execute_batch(
+            "INSERT INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+                VALUES ('c1', 'pos', 'Marie', 'item', 'pos-i1', 'price_cents', '1250',
+                        '2026-12-12T18:01:02.000+01:00');
+             INSERT INTO catalog_change_state (change_id) VALUES ('c1');",
+        )
+        .unwrap();
+        for sql in [
+            "UPDATE catalog_changes SET value_json = '1300'",
+            "DELETE FROM catalog_changes",
+            "DELETE FROM catalog_change_state",
+        ] {
+            assert!(conn.execute(sql, []).is_err(), "{sql} is refused");
+        }
+        // A bad origin, entity or state is refused.
+        assert!(
+            conn.execute(
+                "INSERT INTO catalog_changes
+                    (change_id, origin, author, entity, key, field, value_json, changed_at)
+                 VALUES ('c2', 'hubrise', 'x', 'item', 'k', 'f', '1', 't')",
+                [],
+            )
+            .is_err()
+        );
+        assert!(
+            conn.execute(
+                "UPDATE catalog_change_state SET state = 'gone' WHERE change_id = 'c1'",
+                []
+            )
+            .is_err()
+        );
+        // Pending moves (attempts, then a final state); a final state stays.
+        conn.execute(
+            "UPDATE catalog_change_state SET attempts = attempts + 1 WHERE change_id = 'c1'",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE catalog_change_state SET state = 'applied', remote_version = 7
+             WHERE change_id = 'c1'",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.execute(
+                "UPDATE catalog_change_state SET state = 'pending' WHERE change_id = 'c1'",
+                []
+            )
+            .is_err()
+        );
+        // The field clock is a cache: rewritten in place.
+        for change in ["c1", "c3"] {
+            conn.execute(
+                "INSERT INTO catalog_field_clock (entity, key, field, changed_at, change_id, origin)
+                 VALUES ('item', 'pos-i1', 'price_cents', 't', ?1, 'pos')
+                 ON CONFLICT(entity, key, field) DO UPDATE SET change_id = excluded.change_id",
+                [change],
+            )
+            .unwrap();
+            let (rows, last): (i64, String) = conn
+                .query_row(
+                    "SELECT COUNT(*), MAX(change_id) FROM catalog_field_clock",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(
+                (rows, last.as_str()),
+                (1, change),
+                "one row, the last change"
+            );
+        }
+    }
+
+    /// No INSERT can rewrite a row of the catalog journal or its state:
+    /// `INSERT OR REPLACE` would delete the old row without any DELETE
+    /// trigger (recursive triggers are off), so BEFORE INSERT refuses it.
+    #[test]
+    fn v95_refuses_insert_or_replace_and_a_state_starts_pending() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+                VALUES ('c1', 'pos', 'Marie', 'item', 'pos-i1', 'price_cents', '1250',
+                        '2026-12-12T18:01:02.000+01:00');
+             INSERT INTO catalog_change_state (change_id) VALUES ('c1');
+             UPDATE catalog_change_state SET state = 'applied' WHERE change_id = 'c1';",
+        )
+        .unwrap();
+        // INSERT OR REPLACE cannot rewrite a row either (no DELETE
+        // trigger runs for a REPLACE), and a state starts pending.
+        for sql in [
+            "INSERT OR REPLACE INTO catalog_changes
+                (id, change_id, origin, author, entity, key, field, value_json, changed_at)
+             VALUES (1, 'c9', 'pos', 'x', 'item', 'pos-i1', 'price_cents', '1', 't')",
+            "INSERT OR REPLACE INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+             VALUES ('c1', 'pos', 'x', 'item', 'pos-i1', 'price_cents', '1', 't')",
+            "INSERT OR REPLACE INTO catalog_change_state (change_id) VALUES ('c1')",
+            "INSERT OR IGNORE INTO catalog_change_state (change_id) VALUES ('c1')",
+        ] {
+            assert!(conn.execute(sql, []).is_err(), "{sql} is refused");
+        }
+        let kept: (String, String, String) = conn
+            .query_row(
+                "SELECT c.value_json, s.state, c.author FROM catalog_changes c
+                 JOIN catalog_change_state s ON s.change_id = c.change_id",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, ("1250".into(), "applied".into(), "Marie".into()));
+        conn.execute_batch(
+            "INSERT INTO catalog_changes
+                (change_id, origin, author, entity, key, field, value_json, changed_at)
+                VALUES ('c2', 'pos', 'Marie', 'item', 'pos-i1', 'price_cents', '1300', 't');",
+        )
+        .unwrap();
+        assert!(
+            conn.execute(
+                "INSERT INTO catalog_change_state (change_id, state) VALUES ('c2', 'applied')",
+                []
+            )
+            .is_err(),
+            "a state starts pending"
+        );
+        conn.execute(
+            "INSERT INTO catalog_change_state (change_id) VALUES ('c2')",
+            [],
+        )
+        .unwrap();
     }
 
     /// The PIN reuse flag of the till discounts is migration 93, in every
@@ -1744,5 +1957,53 @@ mod tests {
             );
             prev = m.version;
         }
+    }
+
+    /// Migration 94 hands the menu back to the POS and drops the old
+    /// `HubRise` token, on an installation that had both.
+    #[cfg(feature = "hubrise")]
+    #[test]
+    fn migration_94_releases_the_hubrise_menu_and_forgets_the_token() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO hubrise_connection (id, access_token, account_id, account_name,
+                 location_id, location_name, catalog_id, scope, base_url)
+             VALUES (1, 'secret', 'a', 'A', 'l', 'L', 'c', 's', 'https://x');
+             INSERT INTO catalog_sync_state (source, manages_menu, hash, catalog_json)
+             VALUES ('hubrise', 1, 'h', '{}'), ('other', 1, 'h2', '{}');
+             -- Back to the table as it was before 94, so its SQL runs again.
+             ALTER TABLE webshop_orders DROP COLUMN fiscal_reference;",
+        )
+        .unwrap();
+        conn.execute_batch(crate::schema_hubrise::MIGRATION_094_PILI_API)
+            .unwrap();
+        conn.query_row(
+            "SELECT fiscal_reference FROM webshop_orders LIMIT 1",
+            [],
+            |_| Ok(()),
+        )
+        .optional()
+        .expect("94 adds webshop_orders.fiscal_reference");
+        let tokens: i64 = conn
+            .query_row("SELECT COUNT(*) FROM hubrise_connection", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tokens, 0);
+        let (managed, hash): (i64, Option<String>) = conn
+            .query_row(
+                "SELECT manages_menu, hash FROM catalog_sync_state WHERE source = 'hubrise'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((managed, hash), (0, None));
+        let other: i64 = conn
+            .query_row(
+                "SELECT manages_menu FROM catalog_sync_state WHERE source = 'other'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(other, 1, "another source is left alone");
     }
 }

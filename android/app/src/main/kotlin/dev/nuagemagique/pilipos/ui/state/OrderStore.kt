@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.ui.state
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineGateway
+import dev.nuagemagique.pilipos.engine.refetches
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -223,7 +224,7 @@ class OrderStore
             scope.launch { gateway.ready.collect { ready -> if (ready) loadTablePlan() } }
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 events.events.collect { event ->
-                    if (event is PosEvent.Resync) scope.launch { loadTablePlan() }
+                    if (event.refetches) scope.launch { loadTablePlan() }
                     if (event is PosEvent.SessionLocked) {
                         // Before the reset: the order the same user may come back to after an idle lock (UX audit T6).
                         // An online order at its checkout (O2) was never the engine's active order: none to come back to.

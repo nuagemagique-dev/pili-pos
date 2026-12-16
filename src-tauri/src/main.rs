@@ -110,7 +110,6 @@ fn main() {
     let health_cancel = engine.shutdown_token.clone();
 
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .manage(engine)
         .setup(move |app| {
             use tauri::Manager;
@@ -341,17 +340,14 @@ fn main() {
         ipc::financial::list_sale_payments,
         ipc::financial::correct_payment,
         // HubRise
-        ipc::hubrise::hubrise_get_connection_status,
-        ipc::hubrise::hubrise_start_oauth_flow,
-        ipc::hubrise::hubrise_complete_oauth,
-        ipc::hubrise::hubrise_disconnect,
         ipc::hubrise::hubrise_list_webshop_orders,
         ipc::hubrise::hubrise_patch_order_status,
         ipc::hubrise::hubrise_set_confirmed_time,
-        ipc::hubrise::hubrise_status,
-        ipc::hubrise::hubrise_sync_catalog,
-        ipc::hubrise::hubrise_adoption_preview,
-        ipc::hubrise::hubrise_adopt_catalog,
+        ipc::hubrise::online_orders_status,
+        ipc::hubrise::pull_online_orders,
+        ipc::hubrise::export_catalog,
+        ipc::hubrise::sync_catalog_now,
+        ipc::hubrise::catalog_sync_status,
         ipc::hubrise::hubrise_list_channels,
         ipc::hubrise::hubrise_set_channel,
         ipc::menu_admin::menu_admin_get,

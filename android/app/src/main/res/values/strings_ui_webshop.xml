@@ -2,7 +2,7 @@
 <resources>
     <!-- Online orders screen: the texts that have no Vue key (empty states, confirmations, delay minutes). -->
     <string name="ui_webshop_signed_out">Aucun opérateur connecté. Connectez-vous pour voir les commandes en ligne.</string>
-    <string name="ui_webshop_hubrise_off">HubRise est désactivé. Activez-le dans les réglages pour recevoir les commandes en ligne.</string>
+    <string name="ui_webshop_hubrise_off">Les commandes en ligne sont désactivées. Activez-les dans les réglages pour recevoir les commandes en ligne.</string>
     <string name="ui_webshop_refund_message">Rembourser {amount} ? Le remboursement est enregistré au nom de {name}.</string>
     <string name="ui_webshop_delay_minutes">+{minutes} min</string>
 </resources>

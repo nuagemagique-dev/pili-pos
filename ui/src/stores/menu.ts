@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Category, MenuItem, SoldOutItem } from '../types'
@@ -111,11 +112,29 @@ export const useMenuStore = defineStore('menu', () => {
     return true
   }
 
+  let changesListened = false
+  /** Counts the "menu-changed" events: the menu editor reloads on it when no form is dirty. */
+  const remoteChanges = ref(0)
+
+  /** Follow the menu changes made outside the editor ("menu-changed": the changes pulled from
+   * pili-api's dashboard): the grid is read again when it was loaded. An event that carries only
+   * dashboard sold-outs (`applied` 0, `soldOut` > 0) refreshes the grid but is not counted in
+   * `remoteChanges`, so the open editor shows no notice. Call once at start-up. */
+  async function listenChanges() {
+    if (changesListened) return
+    changesListened = true
+    await listen<{ applied?: number; soldOut?: number }>('menu-changed', (event) => {
+      if ((event.payload?.applied ?? 1) > 0) remoteChanges.value += 1
+      if (categories.value.length > 0) void reloadWithLanguage().catch(() => {})
+    })
+  }
+
   function getCategoryName(categoryId: number): string {
     return categoryNames.value.get(categoryId) ?? ''
   }
 
   return {
+    remoteChanges,
     categories,
     items,
     favourites,
@@ -130,6 +149,7 @@ export const useMenuStore = defineStore('menu', () => {
     loadItems,
     selectCategory,
     reloadWithLanguage,
+    listenChanges,
     getCategoryName,
   }
 })

@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Goldens of the menu editor at 1920 x 1080 dp: the product form with its allergens and options, the category form
- * with its kitchen course, the locked notice, the history.
+ * with its kitchen course, the history.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
@@ -80,6 +80,13 @@ class MenuEditorScreenshotTest {
     fun productForm() = capture(base.withForm(formOf(makiProduct)), "menu_editor_product")
 
     @Test
+    fun productFormWithTheRemoteNotice() =
+        capture(
+            base.withForm(formOf(makiProduct)).let { it.copy(form = it.form?.copy(priceCents = 990L), remotePending = true) },
+            "menu_editor_product_remote",
+        )
+
+    @Test
     fun productAllergens() = capture(base.withForm(formOf(makiProduct)), "menu_editor_product_allergens", "menu_ed_allergen_molluscs")
 
     @Test
@@ -87,9 +94,6 @@ class MenuEditorScreenshotTest {
 
     @Test
     fun groupWithOptions() = capture(base.copy(form = formOf(sauceGroup)), "menu_editor_group")
-
-    @Test
-    fun lockedByACatalog() = capture(base.copy(menu = adminMenu(managedBy = "hubrise")), "menu_editor_locked")
 
     @Test
     fun history() =

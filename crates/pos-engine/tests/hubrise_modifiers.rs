@@ -11,7 +11,7 @@
 use pos_engine_testkit as common;
 
 use common::TestApp;
-use common::hubrise::{connected_app, poller};
+use common::pili_api::connected_app;
 use pos_core::order::OrderType;
 use pos_core::user::UserRole;
 use pos_engine::commands::errors;
@@ -19,13 +19,11 @@ use pos_engine::commands::modifiers::{
     AddWithModifiersInput, do_add_order_line_with_modifiers, do_get_item_modifiers,
 };
 use pos_engine::commands::order::{CreateOrderInput, do_create_order};
-use pos_hubrise::poller::start;
 
 const INSZ: &str = "12345678958";
 
 async fn started() -> (TestApp, tempfile::TempDir) {
     let (app, dir, _mock) = connected_app().await;
-    start(&poller(&app)).await.unwrap();
     app.login_as(INSZ, UserRole::Cashier);
     (app, dir)
 }

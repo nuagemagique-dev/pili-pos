@@ -173,8 +173,8 @@ Détail complet : `EXPORT_NOCTURNE_FR.md`.
   « Épuisé » jusqu'à la fin de la journée commerciale ou jusqu'à
   réactivation ; la caisse refuse de l'ajouter à une commande ou
   d'augmenter sa quantité (`product_sold_out`). Journal en ajout seul
-  (`sold_out_log`), transmission à l'inventaire HubRise si l'intégration
-  est activée. Aucun effet fiscal (*PRODUIT_EPUISE_FR.md*).
+  (`sold_out_log`), transmission à pili-api (`PUT /inventory`) si les
+  commandes en ligne sont activées. Aucun effet fiscal (*PRODUIT_EPUISE_FR.md*).
 - **Vente au poids** (option, balance de caisse) : la ligne vient de ce que
   renvoie la balance, signée en `KILOGRAM` ; aucune saisie de poids. Sans
   section `scale`, le produit reste hors vente (*BALANCE_FR.md*).
@@ -244,9 +244,16 @@ Un gérant crée et modifie les catégories, les produits (prix, TVA sur
 place et à emporter, noms en français, néerlandais, anglais et chinois),
 les groupes d'options et les options directement à la caisse, dans
 "Config", panneau "Carte". Rien n'est supprimé (un élément est masqué),
-chaque modification est journalisée en ajout seul (`menu_change_log`),
-l'éditeur est verrouillé tant qu'un catalogue externe (HubRise) gère la
-carte. Aucun effet fiscal : une commande ouverte et un événement signé
+chaque modification est journalisée en ajout seul (`menu_change_log`) ;
+la carte n'est jamais verrouillée et reste modifiable hors ligne. Avec
+la section `pili_api`, elle se synchronise dans les deux sens avec le
+tableau de bord pili-api, commandes en ligne activées ou non : chaque
+champ modifié part, les modifications du tableau de bord (prix et TVA
+compris) sont appliquées avec les contrôles de l'éditeur (TVA parmi A,
+B, C, D, X) et journalisées (`pili-api:<auteur>`), la dernière
+modification d'un champ l'emporte ; le produit « Bon cadeau » n'est
+jamais synchronisé ; panneau « Synchronisation du menu » (Gérant).
+Aucun effet fiscal : une commande ouverte et un événement signé
 gardent le nom, le prix, la TVA et le département d'origine (arrêté
 ministériel, art. 44). Voir *EDITEUR_CARTE_FR.md*.
 
@@ -265,8 +272,8 @@ journal des factures (art. 33) est la vue `v_invoice_journal`. Voir
 
 Les 14 allergènes à déclaration obligatoire (annexe II du règlement (UE) n° 1169/2011) s'affichent sur les
 produits et les options (pastilles numérotées, mode « Allergènes », fiche du produit) et s'impriment sur une fiche
-non fiscale, sans prix, pour un produit ou toute la carte. Listes importées du catalogue HubRise ou saisies par un
-gérant dans l'éditeur de carte ; une absence de déclaration s'affiche « information non disponible », jamais
+non fiscale, sans prix, pour un produit ou toute la carte. Listes saisies par un gérant dans l'éditeur de carte
+(celles qu'un ancien import de catalogue avait posées restent, modifiables) ; une absence de déclaration s'affiche « information non disponible », jamais
 « aucun allergène ». Aucun allergène n'entre dans une demande signée. Voir *ALLERGENES_FR.md*.
 
 ### 2.9 Service en plusieurs temps (cuisine, non fiscal)
@@ -305,25 +312,37 @@ pour expliquer qu'il est hors du périmètre du binaire soumis.
 ## 3. Commandes en ligne (plateformes et webshop)
 
 Présentes dans le binaire certifié, activées par installation
-(`hubrise_enabled` dans `pos.json`, puis un Gérant dans Réglages, chaque
-changement journalisé). Détail : `COMMANDES_EN_LIGNE_FR.md`.
+(`online_orders_enabled`, ancien nom `hubrise_enabled`, dans `pos.json`,
+puis un Gérant dans Réglages, chaque changement journalisé ; liaison par
+la section `pili_api` de `pos.json`). Détail : `COMMANDES_EN_LIGNE_FR.md`.
 
 - Réception des commandes Deliveroo, Uber Eats et du webshop par
-  HubRise ; contrôle contre le menu de la caisse.
+  pili-api, le serveur Pili (qui se relie lui-même à HubRise ; la caisse
+  ne parle ni à HubRise ni aux plateformes), toutes les 30 secondes et
+  sur « Actualiser les commandes » ; contrôle contre le menu de la
+  caisse ; statuts renvoyés à pili-api.
 - Commande payée : N à l'acceptation, paiement `APP` ou `ONLINE`,
   ticket de caisse TVA papier.
 - Commande à payer : P à l'acceptation, N à la remise avec le même
   `costCenter` (FAQ Q203 b).
-- Commande refusée : jamais signée. Annulation après le N :
+- Commande refusée : jamais signée ; le motif (`out_of_stock`,
+  `too_busy`, `closed` ou aucun) part à pili-api. Annulation après le N :
   remboursement confirmé par un Gérant, avec `fdmRef`. Annulation après
   le P : corrections et N à 0,00 EUR.
-- Remises en `priceChanges` ; frais des plateformes exclus par défaut.
+- Remises en `priceChanges` ; frais marqués `kept_by_restaurant: false`
+  (ceux de la plateforme) écartés par la caisse à la réception ; autres
+  frais inclus sur les canaux connus, exclus sur un canal ajouté à la
+  main (« Frais exclus »), réglables canal par canal.
 - Remise à la caisse : pourcentage, montant ou « Offert » sur la commande
   ou sur une ligne, confirmée par le PIN d'un Gérant, signée en
   `priceChanges` (`TILL-DISCOUNT`, `TILL-FREE`, et `TILL-FREE-LINE` pour une ligne offerte, portée LINE) ; le motif reste dans la
   table locale `till_discounts`.
-- Menu de la caisse reflet du catalogue HubRise, verrouillé pendant la
-  connexion.
+- Menu édité à la caisse (même hors ligne) et dans le tableau de bord
+  pili-api, synchronisé dans les deux sens toutes les 30 secondes,
+  intégration activée ou non ; la dernière modification d'un champ
+  l'emporte ; une modification reçue est appliquée et journalisée comme
+  celle d'un Gérant dans l'éditeur, sans effet sur une commande, un
+  événement signé ou un ticket (§2.6, `COMMANDES_EN_LIGNE_FR.md` §8).
 
 ## 3 bis. Fonctionnalités exclues (hors scope cert)
 
@@ -395,7 +414,7 @@ la certification SCE 2.0.
 
 ## 7. Interface Android
 
-L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affiche et transmet, le moteur décide (`DOCUMENT_PROCESSUS_TECHNIQUE_FR.md` §1). Sur les 148 commandes de la build de certification, **10 ne sont appelées par aucun écran**, avec leurs raisons (§7.2) ; aucune n'est en attente. Les commandes de facture, de produit épuisé, d'édition de la carte et de rapport de ventes sont appelées par des écrans.
+L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affiche et transmet, le moteur décide (`DOCUMENT_PROCESSUS_TECHNIQUE_FR.md` §1). Le moteur a 161 commandes, chacune avec son enveloppe, sa fonction du moteur et sa méthode FFI (`scripts/android/check_command_parity.py` : 161/161). Sur les 158 commandes de l'interface Vue (`scripts/android/check_ui_parity.py`), **147 sont appelées par un écran Compose**, **9 ne le sont par aucun**, avec leurs raisons (§7.2), et **2 sont en attente de leur écran** : `catalog_sync_status` et `sync_catalog_now`, le panneau « Synchronisation du menu » (À effectuer, `docs/android/phases/CATALOG_SYNC_KOTLIN.md`), la synchronisation elle-même tournant déjà en tâche de fond. Les liaisons Kotlin sont en attente de régénération (À effectuer) : `catalogSyncStatus`, `syncCatalogNow`, `onlineOrdersStatus` et `pullOnlineOrders` ne figurent pas encore dans `android/pos-core/api/pos-core.api`, si bien que `check_ui_parity.py` échoue aujourd'hui sur ces quatre méthodes (« not-in-ffi »). Les commandes de facture, de produit épuisé, d'édition de la carte et de rapport de ventes sont appelées par des écrans.
 
 ### 7.1 Écrans offerts
 
@@ -403,12 +422,12 @@ L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affic
 - Plan des tables et prise de commande avec modificateurs : §2.1.
 - Encaissement et ticket papier ou e-mail : §1.5, §1.6, §2.2 ; vente sans paiement : §2.2.
 - Rapports X et Z, copie de ticket, remboursement, mouvements de caisse : §1.1, §2.3.
-- Réglages (employés, mode formation, envois de tickets, interrupteur HubRise) : §2.4, §3.
+- Réglages (employés, mode formation, envois de tickets, interrupteur des commandes en ligne) : §2.4, §3.
 - Commandes en ligne : §3. Export nocturne : §1.7.
 - Facturation B2B (choix des ventes, client, aperçu, liste des factures, panneau Peppol) : §2.7. Produit épuisé : §2.1. Édition de la carte : §2.6. Rapport de ventes : §2.3.
 - Allergènes : §2.8. Service en plusieurs temps : §2.9. Bons cadeaux (bouton de commande, méthode d'encaissement, onglet de rapports) : §2.10. Alertes du propriétaire (réglages) : §2.11.
 
-### 7.2 Commandes sans écran (10)
+### 7.2 Commandes sans écran (9)
 
 | Commandes | Raison |
 |---|---|
@@ -417,7 +436,7 @@ L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affic
 | `list_fiscal_events` | Sans appelant dans l'interface |
 | `sign_table_order` | Sans appelant dans l'interface ; `leave_order` enregistre l'événement P |
 | `reprint_course_slip` | Aucun écran dans la version 1.0 : la réimpression en DUPLICATA d'un bon de service en plusieurs temps reste une commande du moteur seul (`SERVICES_CUISINE_FR.md`) |
-| `work_in`, `work_out` | Sans appelant dans l'interface ; la connexion fait entrer et `end_shift` fait sortir ; le Gérant pointe un autre employé avec `clock_in_employee` et `clock_out_employee` |
+| `work_in` | Sans appelant dans l'interface ; la connexion fait entrer ; le Gérant pointe un autre employé avec `clock_in_employee` |
 
 ### 7.3 Assistance à distance absente
 

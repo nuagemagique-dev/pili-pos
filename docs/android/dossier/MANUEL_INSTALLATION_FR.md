@@ -282,7 +282,7 @@ on refait un lot signé et on le réimporte.
 | `printer_paper_mm` | Facultatif. Largeur du rouleau de `printer_address`, en mm : `80` (défaut, 48 colonnes) ou `58` (35 colonnes) ; toute autre valeur refuse la configuration. Tous les documents de cette imprimante (ticket, rapports X et Z, facture, bon cadeau, fiche allergènes) sont mis en page pour cette largeur, sans rien couper : une ligne trop longue passe à la ligne suivante. L'imprimante doit être réglée sur la même largeur : guides de 58 mm posés et largeur du papier réglée à 58 mm dans l'utilitaire Epson ou la page web de l'imprimante. Epson déconseille de revenir au 80 mm après un long usage en 58 mm (usure de la tête). | Configuration imprimante |
 | `kitchen_printer_paper_mm` | Facultatif. Largeur du rouleau de `kitchen_printer_address` : `80` (défaut) ou `58`. Sans imprimante de cuisine, le bon de commande suit `printer_paper_mm`. | Configuration imprimante |
 | `training_mode` | `false` en production, **à ne jamais laisser `true`**. Valeur de départ : un Gérant peut changer le mode dans « Config » (§4.7). | Distributeur |
-| `hubrise_enabled`, `hubrise` | Facultatifs. Commandes en ligne (`COMMANDES_EN_LIGNE_FR.md`) : `hubrise_enabled` à `true` et bloc `hubrise` (`client_id`, `client_secret_file` relatif au lot). Connexion ensuite par un Gérant : « Config », panneau « HubRise », code QR puis code d'autorisation. | Client |
+| `online_orders_enabled`, `pili_api` | Facultatifs. Commandes en ligne (`COMMANDES_EN_LIGNE_FR.md`), reçues par pili-api, le serveur Pili : `online_orders_enabled` à `true` (ancien nom accepté : `hubrise_enabled`) et section `pili_api` : `url` (adresse de base de l'API de la caisse, `https://` obligatoire) et `token_file` (fichier du lot contenant le seul jeton de l'installation, créé par pili-api, chemin relatif au lot). Le jeton n'est jamais dans `pos.json`, la base ou un journal. Rien n'est à connecter à la caisse ; sans la section, aucune commande n'arrive (« Non configuré » dans « Config »). Un jeton refusé s'affiche dans le panneau « Commandes en ligne » : livrer un nouveau lot avec le nouveau jeton. | Client |
 | `peppol` | Facultatif. Envoi des factures B2B sur le réseau Peppol (`FACTURATION_PEPPOL_FR.md`, `DECISION_PEPPOL_AP_FR.md`) : `provider` (`storecove` obligatoire en production), `base_url`, `api_key_file` (fichier du lot contenant la seule clé de l'API, chemin relatif au lot), `legal_entity_id`, `sender_id` (`0208:` et le numéro d'entreprise à 10 chiffres), `supplier_street`, `supplier_postal_code`, `supplier_city`, `supplier_country` (`BE` par défaut). Sans cette section, une facture à un client étranger est établie et imprimée, et une facture à un client dont le numéro de TVA commence par `BE` est refusée (`invoice_peppol_required`). | Client |
 | `table_count` | Nombre de tables du plan de salle, à partir de 1 ; défaut `20`. | Client |
 | `day_end_hour` | Heure belge (0 à 12) de fin de journée commerciale ; défaut `5`. Une journée restée ouverte au-delà est clôturée par un rapport Z automatique (FAQ producteurs Q501). | Client |
@@ -458,7 +458,7 @@ présent jusqu'à ce choix. Un deuxième Gérant reçoit son PIN du premier,
 dans « Config », confirmé par le PIN de ce dernier ; le Serveur et
 l'Apprenti fixent le leur en touchant leur nom. Ne pas créer l'INSZ
 `00000000029` : identité système, qui ne se connecte jamais. Le catalogue
-est livré par la graine ou par HubRise (`MANUEL_PROGRAMMATION_FR.md`).
+est livré par la graine, puis modifié par le Gérant dans l'éditeur de carte (`MANUEL_PROGRAMMATION_FR.md`).
 
 ### 4.4 bis Lecteur de badges (option)
 
@@ -561,8 +561,8 @@ Avant de quitter le site :
 
 Le technicien seul modifie l'identité et le réseau (`pos_id`,
 `restaurant_*`, `fdm_*`, imprimantes, `language`, `day_end_hour`,
-`table_count`, `digital_ticket`, `hubrise`, `peppol`, `export`), par un nouveau lot
-signé. `training_mode` et `hubrise_enabled` ont leur valeur de départ dans
+`table_count`, `digital_ticket`, `pili_api`, `peppol`, `export`), par un nouveau lot
+signé. `training_mode` et `online_orders_enabled` ont leur valeur de départ dans
 le lot, puis le Gérant les change dans « Config » (panneaux « Mode
 Formation » et « Intégrations » ; le premier réglage vaut jusqu'au
 redémarrage, chaque changement du second est journalisé). La langue
@@ -579,7 +579,7 @@ mise à jour (§8).
 
 **Réseau.** Sortant seulement : FDM (HTTPS 443 ou HTTP 80) et imprimante
 (TCP 9100) sur le LAN, `api.scaleway.com` si `digital_ticket`,
-`manager.hubrise.com` et `api.hubrise.com` si HubRise, `api.storecove.com` si `peppol`, le point de
+le serveur Pili (`pili_api.url`) si `pili_api` et les commandes en ligne activées, `api.storecove.com` si `peppol`, le point de
 réception de l'export nocturne si `export`, et l'artefact public de mise
 à jour quand un Gérant la lance. Aucun port en entrée
 (`PLATEFORME_ANDROID_FR.md` §6).

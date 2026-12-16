@@ -8,7 +8,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
 pos-core = { path = "../crates/pos-core" }
 pos-fiscal = { path = "../crates/pos-fiscal" }
 pos-db = { path = "../crates/pos-db" }
@@ -28,11 +27,11 @@ tracing-appender = "0.2"
 [features]
 # Default dev build.
 default = ["hubrise"]
-# The HubRise integration (online orders signed by the FDM, the menu
-# mirrored from the catalog): poller, outbox, the IPC commands. Part of
-# the certified binary; whether it runs is the installation's switch
-# (`hubrise_enabled` in pos.json, then Settings, every change logged),
-# not a build choice. Every shipped build has it.
+# The online orders (pulled from pili-api, signed by the FDM; the menu
+# stays the POS's own): poller, outbox, the IPC commands. Part of the
+# certified binary; whether it runs is the installation's switch
+# (`online_orders_enabled` in pos.json, then Settings, every change
+# logged), not a build choice. Every shipped build has it.
 hubrise = [
     "dep:pos-hubrise",
     "dep:pos-catalog",

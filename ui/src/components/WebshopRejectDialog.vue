@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Refusing an online order (UX audit O1): the refusal goes to the platform
 // and cannot be undone, so the staff member picks a reason first. The red
-// button stays disabled until a reason is chosen. The reason is kept on
-// the till only: HubRise has no reject reason field.
+// button stays disabled until a reason is chosen. The reason goes to
+// pili-api as its code (none for "other").
 import { ref } from 'vue'
 import { useI18n } from '../i18n'
 import { REJECT_REASONS, rejectReasonKey, type RejectReason } from '../utils/webshopRights'

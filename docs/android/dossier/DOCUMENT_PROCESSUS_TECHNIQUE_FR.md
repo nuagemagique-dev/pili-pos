@@ -63,7 +63,7 @@ l'ouverture du moteur (`engine.rs` : base SQLite, migrations, reprise
 après arrêt brutal, chargement de la configuration, verrou exclusif sur
 le fichier `engine.lock` du répertoire de données) et les tâches de
 fond (`background.rs` : Z automatique, file d'envoi des e-mails,
-scrutation et file d'envoi HubRise, présence, verrouillage sur inactivité, suivi du FDM).
+réception des commandes en ligne et file d'envoi vers pili-api, présence, verrouillage sur inactivité, suivi du FDM).
 
 Sur Android, le moteur est enveloppé par deux couches. `android/rust/pos-ffi` est la façade UniFFI : une méthode par commande du moteur, qui appelle la fonction `do_*` correspondante, sans logique fiscale propre (`docs/android/FFI.md`). Elle est compilée avec `pos-engine` (`default-features = false, features = ["cert"]`) en `libpos_ffi.so`, la seule bibliothèque native de l'APK (arm64-v8a). L'interface Kotlin et Compose appelle cette bibliothèque par UniFFI et JNA, uniquement au travers de `EngineGateway`, hors du fil principal. `EngineHolder` possède l'unique moteur du processus et un service au premier plan le garde ouvert tant que la caisse l'est (`docs/android/APP.md` §2). Le `posSwVersion` des événements et des tickets est une valeur que l'application transmet à l'ouverture du moteur ; sur Android elle est `pili-pos-android/` suivi de la version de l'APK. La configuration vient du lot de configuration signé du terminal (`MANUEL_INSTALLATION_FR.md`). Le harnais de tests `crates/pos-engine-testkit` ne fait pas partie de l'APK.
 
@@ -278,15 +278,27 @@ SQLite qui archive l'événement signé, de sorte que :
 
 ## 6ter. Commandes en ligne
 
-- Crates : `crates/pos-hubrise` (réception, file d'envoi, menu reflet),
-  `crates/pos-catalog` (validation et application du catalogue),
-  commandes du moteur `crates/pos-engine/src/commands/webshop.rs`
-  (façade Android : méthodes `webshop_*` et `hubrise_*` de `pos-ffi`).
-- Interrupteur par installation : `hubrise_enabled` dans `pos.json`,
-  puis un Gérant dans Réglages ; journal en ajout seul
-  `integration_switch_log` (migration 25). Coupé : aucune boucle ne
-  contacte HubRise et aucune commande n'est acceptée ; une commande
-  déjà signée reste soldable.
+- Les commandes arrivent par pili-api, le serveur Pili ; la caisse ne
+  parle ni à HubRise ni aux plateformes (contrat
+  `docs/internal/design/EXTERNAL_ORDERS_API.md`).
+- Crates : `crates/pos-pili-api` (client de pili-api : réception toutes
+  les 30 s, file d'envoi des statuts et des produits épuisés,
+  synchronisation de la carte dans les deux sens avec le tableau de
+  bord, `COMMANDES_EN_LIGNE_FR.md` §8), `crates/pos-hubrise` (local, sans réseau :
+  rapprochement d'une commande avec la carte, files locales,
+  interrupteur ; nom historique), `crates/pos-catalog` (forme neutre de
+  la carte exportée), commandes du moteur
+  `crates/pos-engine/src/commands/webshop.rs`, `hubrise.rs`,
+  `menu_sync.rs` et `menu_remote.rs` (façade Android : méthodes
+  `webshop_*`, `hubrise_*`, `online_orders_status`, `pull_online_orders`,
+  `export_catalog`, `catalog_sync_status` et `sync_catalog_now` de
+  `pos-ffi`).
+- Interrupteur par installation : `online_orders_enabled` (ancien nom
+  `hubrise_enabled`) dans `pos.json`, puis un Gérant dans Réglages ;
+  journal en ajout seul `integration_switch_log` (migration 25) ;
+  liaison par la section `pili_api` de `pos.json` (adresse, fichier du
+  jeton). Coupé : aucune boucle ne contacte pili-api et aucune commande
+  n'est acceptée ; une commande déjà signée reste soldable.
 - Chaque commande en ligne se termine par un N signé sur ce terminal,
   au nom de l'employé qui l'accepte (P puis N si elle est payée à la
   remise). Détail : `COMMANDES_EN_LIGNE_FR.md`.
@@ -321,7 +333,7 @@ Quatre fonctions du binaire certifié, toutes éteintes ou inertes par défaut, 
 - **Service en plusieurs temps (cuisine).** Le temps d'une ligne ne vit que dans le panier et la table, jamais dans une
   ligne de commande signée, un nom de produit, un département ni un ticket de T.V.A. ; éteint, les tickets sont
   identiques octet pour octet. Voir *SERVICES_CUISINE_FR.md*.
-- **Allergènes (information).** Listes par produit et par option, importées du catalogue ou saisies par un Gérant,
+- **Allergènes (information).** Listes par produit et par option, saisies par un Gérant dans l'éditeur de carte,
   affichées et imprimées sur un document non fiscal sans prix ; jamais dans une demande signée. Voir
   *ALLERGENES_FR.md*.
 - **Alertes du propriétaire (communication sortante facultative).** Une boucle du moteur envoie un court message

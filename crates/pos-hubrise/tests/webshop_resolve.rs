@@ -26,7 +26,7 @@ fn menu(data: CatalogData) -> Connection {
         created_at: None,
         data: Some(data),
     };
-    let outcome = pos_hubrise::catalog_map::apply(&mut conn, &catalog).unwrap();
+    let outcome = pos_hubrise_mock::catalog_map::apply(&mut conn, &catalog).unwrap();
     assert!(
         matches!(outcome, pos_catalog::ApplyOutcome::Applied { .. }),
         "{outcome:?}"
@@ -163,7 +163,9 @@ fn a_charge_larger_than_the_products_is_split_whole() {
 }
 
 #[test]
-fn platforms_keep_their_charges_by_default() {
+/// Since migration 94 pili-api leaves a platform's own fees out of the
+/// orders it sends, so every channel includes the charges it receives.
+fn every_channel_includes_its_charges() {
     let conn = seeded();
     let body = OrderBuilder::new("Deliveroo", "delivery")
         .item("MAKI-SAUMON-12", "Maki saumon", 1000, 1)
@@ -172,8 +174,8 @@ fn platforms_keep_their_charges_by_default() {
         .build();
     let r = resolve(&conn, &as_order(body)).unwrap();
     assert!(r.is_ok(), "{:?}", r.attention);
-    assert!(charge_lines(&r).is_empty(), "the platform's turnover");
-    assert_eq!(r.channel.unwrap().charge_policy, "exclude");
+    assert!(!charge_lines(&r).is_empty(), "the restaurant's own fee");
+    assert_eq!(r.channel.unwrap().charge_policy, "include");
     let website = pos_hubrise::webshop::channel(&conn, "website")
         .unwrap()
         .unwrap();
@@ -236,7 +238,7 @@ fn an_unknown_product_is_held_until_the_catalog_has_it() {
         created_at: None,
         data: Some(serde_json::from_value(json).unwrap()),
     };
-    pos_hubrise::catalog_map::apply(&mut conn2, &catalog).unwrap();
+    pos_hubrise_mock::catalog_map::apply(&mut conn2, &catalog).unwrap();
     assert_eq!(re_resolve_pending(&conn2).unwrap(), 1);
     let state = load(&conn2, ingested.order_id).unwrap().unwrap();
     assert_eq!(state.resolution, "ok");

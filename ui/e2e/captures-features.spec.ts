@@ -566,7 +566,6 @@ test.describe('Lot 3 - factures, produits épuisés, éditeur de carte, rapport 
   })
 
   const MENU = {
-    managed_by: null,
     languages: ['fr', 'nl', 'en', 'zh'],
     categories: [
       { id: 1, names: { fr: 'Sushi', zh: '寿司' }, sort_order: 1, color: '#E94560', active: true },

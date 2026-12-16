@@ -1,15 +1,14 @@
 //! The on-screen menu editor (V11-D17, V11-D18; feature `hubrise`, which carries the schema of
 //! option groups and of the product code): a manager creates and edits categories, products,
-//! option groups and options at the till, on installations whose menu no external catalog
-//! manages.
+//! option groups and options at the till. The menu is the POS's own: it works offline and no
+//! external catalog overwrites it (pili-api only receives it, by the manual catalog export).
 //!
-//! - Reads (`menu_admin_get`, `list_menu_changes`) work whoever manages the menu, so the screen
-//!   can say who does; every save is refused with `hubrise_menu_managed` while a source
-//!   manages the menu.
 //! - Nothing is deleted: an entry is hidden with `active = false`.
 //! - A save writes the row, its translations and one `menu_change_log` row (append-only: the
 //!   row before and after as JSON, who, when) in one transaction. A save that changes nothing
 //!   writes nothing.
+//! - The same transaction journals each changed field for pili-api (contract v1.1, section 5;
+//!   `pos_pili_api::changes`): the row gets its stable key on its first save.
 //! - Order lines keep a snapshot of name, price, VAT label and department when they are added,
 //!   so an edit never alters an open order or a signed event (AM art. 44). Tests prove it.
 
@@ -19,6 +18,8 @@ use pos_db::queries::menu_admin::{
     self as q, AdminCategory, AdminGroup, AdminOption, AdminProduct, ChangeRow, Names,
 };
 use serde::{Deserialize, Serialize};
+
+use pos_pili_api::keys::Entity as SyncEntity;
 
 use crate::commands::access::{self, Access};
 use crate::commands::errors;
@@ -40,8 +41,6 @@ const SORT_MAX: i32 = 99_999;
 /// The whole menu, hidden entries included, for the editor.
 #[derive(Debug, Clone, Serialize)]
 pub struct MenuAdmin {
-    /// The source that manages the menu (`hubrise`), if any: the editor is then read-only.
-    pub managed_by: Option<String>,
     /// The language codes a name can be given in; the first is the establishment's language,
     /// whose name is required.
     pub languages: Vec<String>,
@@ -102,6 +101,10 @@ pub struct SaveCategoryInput {
     /// `#RRGGBB` or none.
     pub color: Option<String>,
     pub active: bool,
+    /// The category as the form loaded it (`menu_admin_get`); see [`merge_on_base`]. Absent
+    /// (an older client): the input is written whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminCategory>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,6 +132,9 @@ pub struct SaveProductInput {
     pub scale_tare_grams: Option<i64>,
     pub sort_order: i32,
     pub active: bool,
+    /// The product as the form loaded it; see [`merge_on_base`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminProduct>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -140,6 +146,9 @@ pub struct SaveModifierGroupInput {
     pub max_select: i32,
     pub sort_order: i32,
     pub active: bool,
+    /// The group as the form loaded it; see [`merge_on_base`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminGroup>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -150,10 +159,106 @@ pub struct SaveModifierInput {
     pub price_cents: i64,
     pub sort_order: i32,
     pub active: bool,
+    /// The option as the form loaded it; see [`merge_on_base`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<AdminOption>,
 }
 
-fn invalid(field: &str) -> String {
+pub(crate) fn invalid(field: &str) -> String {
     errors::coded(errors::MENU_INVALID, &[("field", &field)])
+}
+
+/// A group or option may not change parent: its sync key belongs to it.
+pub(crate) fn parent_fixed(entity: &str) -> String {
+    errors::coded(errors::MENU_PARENT_FIXED, &[("entity", &entity)])
+}
+
+/// The entry changed since the form loaded it, on a field the form changes too.
+fn changed_meanwhile(entity: &str, field: &str) -> String {
+    errors::coded(
+        errors::MENU_CHANGED_MEANWHILE,
+        &[("entity", &entity), ("field", &field)],
+    )
+}
+
+/// Three-way merge of one JSON field: `base` (what the form loaded), `mine` (what the form
+/// sends), `theirs` (the row now). `Err` names the field both changed differently.
+fn merge_value(
+    path: &str,
+    base: &serde_json::Value,
+    mine: &serde_json::Value,
+    theirs: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    use serde_json::Value;
+    if let (Value::Object(b), Value::Object(m), Value::Object(t)) = (base, mine, theirs) {
+        // Names: language by language.
+        let keys: BTreeSet<&String> = b.keys().chain(m.keys()).chain(t.keys()).collect();
+        let mut out = serde_json::Map::new();
+        for key in keys {
+            let pick = merge_value(
+                &format!("{path}.{key}"),
+                b.get(key).unwrap_or(&Value::Null),
+                m.get(key).unwrap_or(&Value::Null),
+                t.get(key).unwrap_or(&Value::Null),
+            )?;
+            if !pick.is_null() {
+                out.insert(key.clone(), pick);
+            }
+        }
+        return Ok(Value::Object(out));
+    }
+    if mine == base {
+        // The form left it: the row's value stands (a newer dashboard edit included).
+        Ok(theirs.clone())
+    } else if theirs == base || theirs == mine {
+        Ok(mine.clone())
+    } else {
+        Err(path.to_string())
+    }
+}
+
+/// The row to write for an update: `before` (the row now) with only the fields the form changed
+/// from `base` (what it loaded). A field the form changed that also changed in the row since
+/// (a dashboard edit pulled meanwhile) is refused, `menu_changed_meanwhile`. Without a base (an
+/// older client) the form's row is written whole, under the safety net of
+/// [`guard_without_base`].
+pub(crate) fn merge_on_base<T>(
+    entity: &str,
+    base: Option<&T>,
+    after: &T,
+    before: &T,
+) -> Result<T, String>
+where
+    T: Serialize + serde::de::DeserializeOwned,
+{
+    let Some(base) = base else {
+        return serde_json::from_value(serde_json::to_value(after).map_err(errors::internal)?)
+            .map_err(errors::internal);
+    };
+    let as_object = |v: &T| -> Result<serde_json::Map<String, serde_json::Value>, String> {
+        match serde_json::to_value(v).map_err(errors::internal)? {
+            serde_json::Value::Object(map) => Ok(map),
+            _ => Err(errors::internal("an entry that is not an object")),
+        }
+    };
+    let (b, m, t) = (as_object(base)?, as_object(after)?, as_object(before)?);
+    let mut out = serde_json::Map::new();
+    for (field, theirs) in &t {
+        if field == "id" {
+            out.insert(field.clone(), theirs.clone());
+            continue;
+        }
+        let null = serde_json::Value::Null;
+        let value = merge_value(
+            field,
+            b.get(field).unwrap_or(&null),
+            m.get(field).unwrap_or(&null),
+            theirs,
+        )
+        .map_err(|f| changed_meanwhile(entity, &f))?;
+        out.insert(field.clone(), value);
+    }
+    serde_json::from_value(serde_json::Value::Object(out)).map_err(errors::internal)
 }
 
 fn not_found(entity: &str, id: i64) -> String {
@@ -182,14 +287,6 @@ fn languages_of(fiscal: &str) -> Vec<String> {
     out
 }
 
-/// Refuse a save while a source manages the menu.
-fn refuse_if_managed(db: &rusqlite::Connection) -> Result<(), String> {
-    match pos_catalog::apply::managed_by(db).map_err(errors::internal)? {
-        Some(_) => Err(errors::hubrise::MENU_MANAGED.to_string()),
-        None => Ok(()),
-    }
-}
-
 /// Names trimmed, empty ones dropped, only known languages, no control characters, bounded.
 /// The establishment's language is required.
 ///
@@ -197,7 +294,7 @@ fn refuse_if_managed(db: &rusqlite::Connection) -> Result<(), String> {
 /// import or from a German till) is stored, so the editor sends it back unchanged on every save;
 /// it is accepted as long as the code is a language of the `languages` table, and only an
 /// unknown code is refused.
-fn clean_names(input: &Names, fiscal: &str) -> Result<Names, String> {
+pub(crate) fn clean_names(input: &Names, fiscal: &str) -> Result<Names, String> {
     let allowed: BTreeSet<String> = languages_of(fiscal).into_iter().collect();
     let mut out = Names::new();
     for (lang, value) in input {
@@ -219,7 +316,7 @@ fn clean_names(input: &Names, fiscal: &str) -> Result<Names, String> {
     Ok(out)
 }
 
-fn clean_sort(sort_order: i32) -> Result<i32, String> {
+pub(crate) fn clean_sort(sort_order: i32) -> Result<i32, String> {
     if (0..=SORT_MAX).contains(&sort_order) {
         Ok(sort_order)
     } else {
@@ -236,7 +333,7 @@ fn clean_tare(tare_grams: Option<i64>) -> Result<Option<i64>, String> {
     }
 }
 
-fn clean_price(field: &str, cents: i64) -> Result<i64, String> {
+pub(crate) fn clean_price(field: &str, cents: i64) -> Result<i64, String> {
     if (0..=PRICE_MAX).contains(&cents) {
         Ok(cents)
     } else {
@@ -244,7 +341,7 @@ fn clean_price(field: &str, cents: i64) -> Result<i64, String> {
     }
 }
 
-fn clean_vat(field: &str, code: &str) -> Result<String, String> {
+pub(crate) fn clean_vat(field: &str, code: &str) -> Result<String, String> {
     match code {
         "A" | "B" | "C" | "D" | "X" => Ok(code.to_string()),
         _ => Err(invalid(field)),
@@ -265,7 +362,7 @@ fn clean_color(color: Option<&str>) -> Result<Option<String>, String> {
     }
 }
 
-fn clean_code(code: Option<&str>) -> Result<Option<String>, String> {
+pub(crate) fn clean_code(code: Option<&str>) -> Result<Option<String>, String> {
     let Some(code) = code.map(str::trim).filter(|c| !c.is_empty()) else {
         return Ok(None);
     };
@@ -284,7 +381,6 @@ fn read_menu(db: &rusqlite::Connection, fiscal: &str) -> Result<MenuAdmin, Strin
         options.iter().map(|o| o.id),
     )?;
     Ok(MenuAdmin {
-        managed_by: pos_catalog::apply::managed_by(db).map_err(errors::internal)?,
         languages: languages_of(fiscal),
         categories: q::list_categories(db).map_err(errors::internal)?,
         products,
@@ -329,22 +425,52 @@ pub fn do_menu_admin_get(state: &AppState) -> Result<MenuAdmin, String> {
     read_menu(&db, &fiscal)
 }
 
-/// Write one entity and its log row in one transaction; a save that changes nothing writes
-/// nothing. Returns the entity's id.
+/// The write transaction of a save, begun before the entry is read: the order pull writes the
+/// dashboard's changes on its own connection (`poller_db`), so a row read before this lock could
+/// be one the pull changed since, written back here as a newer till change. Under the lock the
+/// entry read, merged and written is the current one.
+fn write_tx(db: &rusqlite::Connection) -> Result<rusqlite::Transaction<'_>, String> {
+    rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)
+        .map_err(errors::internal)
+}
+
+/// Write one entity and its log row in the caller's write transaction ([`write_tx`], which
+/// the caller commits); a save that changes nothing writes nothing. Returns the entity's id.
+///
+/// The same transaction journals the change for pili-api, one change per changed field
+/// (`pos_pili_api::changes`, contract v1.1): the entity gets its stable key on its first save,
+/// a creation is one `_create` change. The author is the manager's name.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one write of the editor: the entity, its two snapshots, who, and how to write it"
+)]
 fn commit<T: Serialize + PartialEq>(
-    db: &rusqlite::Connection,
+    tx: &rusqlite::Connection,
     entity_type: &str,
+    sync: SyncEntity,
     before: Option<&T>,
     after: &T,
-    by: &str,
+    user: &pos_core::user::User,
     write: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<i64>,
     entity_id_if_unchanged: i64,
+    base: Base,
 ) -> Result<i64, String> {
+    #[cfg(feature = "test-hooks")]
+    crate::test_hooks::menu_before_write();
     if before == Some(after) {
         return Ok(entity_id_if_unchanged);
     }
-    let tx = db.unchecked_transaction().map_err(errors::internal)?;
-    let id = write(&tx).map_err(errors::internal)?;
+    let synced_before = match before {
+        Some(_) => pos_pili_api::changes::prepare(tx, sync, entity_id_if_unchanged)
+            .map_err(errors::internal)?,
+        None => None,
+    };
+    let id = write(tx).map_err(errors::internal)?;
+    if base == Base::Missing
+        && let Some(synced_before) = &synced_before
+    {
+        guard_without_base(tx, entity_type, sync, id, synced_before)?;
+    }
     // The "after" snapshot carries the id the row got.
     let mut after_value = serde_json::to_value(after).map_err(errors::internal)?;
     after_value["id"] = id.into();
@@ -354,29 +480,121 @@ fn commit<T: Serialize + PartialEq>(
         .map_err(errors::internal)?;
     let after_json = serde_json::to_string(&after_value).map_err(errors::internal)?;
     q::log_change(
-        &tx,
+        tx,
         entity_type,
         id,
         before_json.as_deref(),
         &after_json,
-        by,
+        &user.insz,
     )
     .map_err(errors::internal)?;
-    tx.commit().map_err(errors::internal)?;
-    tracing::info!(entity_type, id, "menu entry saved");
+    let journalled = match (before, &synced_before) {
+        // An existing row the sync does not know (a system row) is never journalled.
+        (Some(_), None) => 0,
+        _ => pos_pili_api::changes::record(tx, sync, id, synced_before.as_ref(), &user.name)
+            .map_err(errors::internal)?,
+    };
+    tracing::info!(entity_type, id, journalled, "menu entry saved");
     Ok(id)
 }
 
+/// Whether a save carried the entry as its form loaded it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Base {
+    Sent,
+    /// An older client: [`guard_without_base`] applies.
+    Missing,
+}
+
+impl Base {
+    fn of<T>(base: Option<&T>) -> Self {
+        if base.is_some() {
+            Self::Sent
+        } else {
+            Self::Missing
+        }
+    }
+}
+
+/// How recent a dashboard change must be for a save without a base to be
+/// refused on its field ([`guard_without_base`]).
+pub const NO_BASE_WINDOW_SECS: i64 = 10 * 60;
+
+/// The safety net of an update that carries no base (an older client, or
+/// one that does not send it): once the first sync is done, a field the
+/// save changes whose last change is a dashboard edit that reached this POS
+/// less than [`NO_BASE_WINDOW_SECS`] ago is refused,
+/// `menu_changed_meanwhile`, and nothing is written (the caller's
+/// transaction is dropped). Without a base the POS cannot tell an edit from
+/// a stale form, so a fresh dashboard edit is taken to be one the form
+/// never showed; an older one was most likely loaded, and the save stands.
+/// Fields the save leaves as the row holds them are never in question.
+fn guard_without_base(
+    tx: &rusqlite::Connection,
+    entity_type: &str,
+    sync: SyncEntity,
+    id: i64,
+    before: &pos_pili_api::changes::Snapshot,
+) -> Result<(), String> {
+    let baseline = pos_pili_api::catalog_sync::cursor(tx)
+        .map_err(errors::internal)?
+        .baseline;
+    if baseline != pos_pili_api::catalog_sync::Baseline::Done {
+        return Ok(());
+    }
+    let Some(after) = pos_pili_api::changes::prepare(tx, sync, id).map_err(errors::internal)?
+    else {
+        return Ok(());
+    };
+    match pos_pili_api::changes::recent_dashboard_field(tx, before, &after, NO_BASE_WINDOW_SECS)
+        .map_err(errors::internal)?
+    {
+        Some(field) => {
+            tracing::warn!(entity_type, id, %field,
+                "save without a base refused: the dashboard changed the field just before");
+            Err(changed_meanwhile(entity_type, &field))
+        }
+        None => Ok(()),
+    }
+}
+
 fn saved(state: &AppState, id: i64) -> Result<MenuSaved, String> {
+    // The journalled changes go out at once when pili-api is reachable.
+    state.hubrise_outbox_wake.notify_one();
     let fiscal = fiscal_language(state)?;
     let db = state.db.lock().map_err(errors::internal)?;
+    release_waiting_orders(state, &db);
     Ok(MenuSaved {
         id,
         menu: read_menu(&db, &fiscal)?,
     })
 }
 
-/// Create (no `id`) or update a category. Manager only; refused while a source manages the menu.
+/// An online order waiting for review (a product missing from the menu)
+/// is resolved again after each save: the manager adds the product here
+/// and the order can be accepted at once. A failure leaves the orders
+/// waiting, the save stands. Returns how many orders were released.
+pub(crate) fn release_waiting_orders(state: &AppState, db: &rusqlite::Connection) -> usize {
+    match pos_hubrise::webshop::re_resolve_pending(db) {
+        Ok(0) => 0,
+        Ok(released) => {
+            tracing::info!(released, "online orders resolved again");
+            state.events.emit(crate::events::event_for_pull(
+                pos_pili_api::poller::PollReport {
+                    orders: released,
+                    ..Default::default()
+                },
+            ));
+            released
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "online orders not resolved again");
+            0
+        }
+    }
+}
+
+/// Create (no `id`) or update a category. Manager only.
 pub fn do_menu_save_category(
     state: &AppState,
     input: SaveCategoryInput,
@@ -393,29 +611,37 @@ pub fn do_menu_save_category(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        refuse_if_managed(&db)?;
+        let tx = write_tx(&db)?;
         let before = match input.id {
             Some(id) => Some(
-                q::get_category(&db, id)
+                q::get_category(&tx, id)
                     .map_err(errors::internal)?
                     .ok_or_else(|| not_found("category", id))?,
             ),
             None => None,
         };
-        commit(
-            &db,
+        let after = match &before {
+            Some(b) => merge_on_base(q::CATEGORY, input.base.as_ref(), &after, b)?,
+            None => after,
+        };
+        let id = commit(
+            &tx,
             q::CATEGORY,
+            SyncEntity::Category,
             before.as_ref(),
             &after,
-            &user.insz,
+            &user,
             |tx| q::write_category(tx, &after),
             input.id.unwrap_or(0),
-        )?
+            Base::of(input.base.as_ref()),
+        )?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
     saved(state, id)
 }
 
-/// Create (no `id`) or update a product. Manager only; refused while a source manages the menu.
+/// Create (no `id`) or update a product. Manager only.
 pub fn do_menu_save_product(
     state: &AppState,
     input: SaveProductInput,
@@ -453,8 +679,8 @@ pub fn do_menu_save_product(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        refuse_if_managed(&db)?;
-        if q::get_category(&db, input.category_id)
+        let tx = write_tx(&db)?;
+        if q::get_category(&tx, input.category_id)
             .map_err(errors::internal)?
             .is_none()
         {
@@ -462,27 +688,51 @@ pub fn do_menu_save_product(
         }
         let before = match input.id {
             Some(id) => Some(
-                q::get_product(&db, id)
+                q::get_product(&tx, id)
                     .map_err(errors::internal)?
                     .ok_or_else(|| not_found("product", id))?,
             ),
             None => None,
         };
-        commit(
-            &db,
+        let after = match &before {
+            Some(b) => {
+                let mut merged = merge_on_base(q::PRODUCT, input.base.as_ref(), &after, b)?;
+                // The merged row keeps the rules the form's row was checked against.
+                if merged.open_price && merged.sold_by_weight {
+                    return Err(invalid("sold_by_weight"));
+                }
+                if !merged.sold_by_weight {
+                    merged.scale_tare_grams = None;
+                }
+                if q::get_category(&tx, merged.category_id)
+                    .map_err(errors::internal)?
+                    .is_none()
+                {
+                    return Err(not_found("category", merged.category_id));
+                }
+                merged
+            }
+            None => after,
+        };
+        let id = commit(
+            &tx,
             q::PRODUCT,
+            SyncEntity::Item,
             before.as_ref(),
             &after,
-            &user.insz,
+            &user,
             |tx| q::write_product(tx, &after),
             input.id.unwrap_or(0),
-        )?
+            Base::of(input.base.as_ref()),
+        )?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
     saved(state, id)
 }
 
-/// Create (no `id`) or update an option group of a product. Manager only; refused while a
-/// source manages the menu.
+/// Create (no `id`) or update an option group of a product. Manager only. An existing group
+/// stays on its product (`menu_parent_fixed`).
 pub fn do_menu_save_modifier_group(
     state: &AppState,
     input: SaveModifierGroupInput,
@@ -510,8 +760,8 @@ pub fn do_menu_save_modifier_group(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        refuse_if_managed(&db)?;
-        if q::get_product(&db, input.menu_item_id)
+        let tx = write_tx(&db)?;
+        if q::get_product(&tx, input.menu_item_id)
             .map_err(errors::internal)?
             .is_none()
         {
@@ -519,27 +769,47 @@ pub fn do_menu_save_modifier_group(
         }
         let before = match input.id {
             Some(id) => Some(
-                q::get_group(&db, id)
+                q::get_group(&tx, id)
                     .map_err(errors::internal)?
                     .ok_or_else(|| not_found("modifier_group", id))?,
             ),
             None => None,
         };
-        commit(
-            &db,
+        if before
+            .as_ref()
+            .is_some_and(|b| b.menu_item_id != input.menu_item_id)
+        {
+            return Err(parent_fixed("modifier_group"));
+        }
+        let after = match &before {
+            Some(b) => {
+                let merged = merge_on_base(q::GROUP, input.base.as_ref(), &after, b)?;
+                if merged.min_select > merged.max_select {
+                    return Err(invalid("min_select"));
+                }
+                merged
+            }
+            None => after,
+        };
+        let id = commit(
+            &tx,
             q::GROUP,
+            SyncEntity::Group,
             before.as_ref(),
             &after,
-            &user.insz,
+            &user,
             |tx| q::write_group(tx, &after),
             input.id.unwrap_or(0),
-        )?
+            Base::of(input.base.as_ref()),
+        )?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
     saved(state, id)
 }
 
-/// Create (no `id`) or update an option of a group. Manager only; refused while a source
-/// manages the menu.
+/// Create (no `id`) or update an option of a group. Manager only. An existing option stays in
+/// its group (`menu_parent_fixed`).
 pub fn do_menu_save_modifier(
     state: &AppState,
     input: SaveModifierInput,
@@ -557,8 +827,8 @@ pub fn do_menu_save_modifier(
     };
     let id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        refuse_if_managed(&db)?;
-        if q::get_group(&db, input.group_id)
+        let tx = write_tx(&db)?;
+        if q::get_group(&tx, input.group_id)
             .map_err(errors::internal)?
             .is_none()
         {
@@ -566,21 +836,35 @@ pub fn do_menu_save_modifier(
         }
         let before = match input.id {
             Some(id) => Some(
-                q::get_option(&db, id)
+                q::get_option(&tx, id)
                     .map_err(errors::internal)?
                     .ok_or_else(|| not_found("modifier", id))?,
             ),
             None => None,
         };
-        commit(
-            &db,
+        if before
+            .as_ref()
+            .is_some_and(|b| b.group_id != input.group_id)
+        {
+            return Err(parent_fixed("modifier"));
+        }
+        let after = match &before {
+            Some(b) => merge_on_base(q::OPTION, input.base.as_ref(), &after, b)?,
+            None => after,
+        };
+        let id = commit(
+            &tx,
             q::OPTION,
+            SyncEntity::Option,
             before.as_ref(),
             &after,
-            &user.insz,
+            &user,
             |tx| q::write_option(tx, &after),
             input.id.unwrap_or(0),
-        )?
+            Base::of(input.base.as_ref()),
+        )?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
     saved(state, id)
 }

@@ -1,4 +1,5 @@
 /target
+/android/rust/target
 .idea/
 .env
 ui/node_modules/

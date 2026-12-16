@@ -103,7 +103,9 @@ This SHA-1 is the one for the base commit only; any commit that changes the
 shipped Rust or UI sources changes it, so after P1 the value is compared
 for the Linux-frozen parts as defined by the plan, not byte for byte.
 
-## 3. FDM request journals (`scripts/e2e_hubrise.sh` flow)
+## 3. FDM request journals (`scripts/e2e_hubrise.sh` flow, now `scripts/e2e_online_orders.sh`)
+
+Since 2026-12-12 the POS no longer talks to HubRise (orders come from pili-api): the flow was rewritten as `scripts/e2e_online_orders.sh` against the fake pili-api (`pos-pili-api-mock`), and `capture_fdm_journals.sh` now runs that flow. The journals below are those of the earlier HubRise flow (the paths in this section are the ones of that run).
 
 Captured by `scripts/android/capture_fdm_journals.sh`, which runs the same
 flow (real cert binary vs `pos-hubrise-mock`, `pos-fdm-mock`,

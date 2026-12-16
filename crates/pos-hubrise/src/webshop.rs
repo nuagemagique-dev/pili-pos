@@ -22,12 +22,13 @@
 //! needs review.
 
 use pos_core::vat::VatCode;
-use pos_hubrise_types::money::{MAX_AMOUNT_CENTS, parse_cents, parse_quantity};
+use pos_hubrise_types::money::{
+    MAX_AMOUNT_CENTS, parse_cents, parse_quantity, parse_rate_hundredths,
+};
 use pos_hubrise_types::{Order, OrderStatus, ServiceType};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::catalog_map::code_of_rate;
 use crate::errors::Result;
 
 /// The fiscal language of product names on the lines.
@@ -851,6 +852,11 @@ pub fn cancelled_upstream(conn: &Connection, order_id: i64) -> Result<bool> {
 }
 
 /// What was sold: a change after signing is not signed again.
+///
+/// A previous raw without `custom_fields.pili` came from the order hub
+/// itself (an order adopted at the switch to pili-api, `pos-pili-api`
+/// `poller::adopt_hub_order`): its ids and amounts have another shape
+/// than pili-api's, so the first pili-api raw is no change of the order.
 fn content_changed(previous: &str, current: &str) -> bool {
     let (Ok(a), Ok(b)) = (
         serde_json::from_str::<serde_json::Value>(previous),
@@ -858,6 +864,10 @@ fn content_changed(previous: &str, current: &str) -> bool {
     ) else {
         return false;
     };
+    let pili = |v: &serde_json::Value| v.pointer("/custom_fields/pili").is_some();
+    if !pili(&a) && pili(&b) {
+        return false;
+    }
     ["items", "charges", "discounts", "total"]
         .iter()
         .any(|k| a.get(k) != b.get(k))
@@ -971,6 +981,12 @@ pub fn re_resolve_pending(conn: &Connection) -> Result<usize> {
 pub struct WebshopState {
     pub order_id: i64,
     pub hubrise_order_id: String,
+    /// The costCenter reference of every signature of the order: the
+    /// id it had when first stored (an order adopted at the switch to
+    /// pili-api keeps its `HubRise` id here). Engine-only: not sent to
+    /// the screens, whose contract is unchanged.
+    #[serde(skip_serializing)]
+    pub fiscal_reference: String,
     pub channel: String,
     pub channel_kind: Option<String>,
     pub service_type: Option<String>,
@@ -988,7 +1004,8 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
         .query_row(
             "SELECT order_id, hubrise_order_id, channel, channel_kind, service_type,
                     payment_mode, payment_type, fiscal_state, resolution,
-                    attention_json, warnings_json, lines_json
+                    attention_json, warnings_json, lines_json,
+                    COALESCE(fiscal_reference, hubrise_order_id)
              FROM webshop_orders WHERE order_id = ?1",
             params![order_id],
             |r| {
@@ -996,6 +1013,7 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
                     WebshopState {
                         order_id: r.get(0)?,
                         hubrise_order_id: r.get(1)?,
+                        fiscal_reference: r.get(12)?,
                         channel: r.get(2)?,
                         channel_kind: r.get(3)?,
                         service_type: r.get(4)?,
@@ -1021,6 +1039,18 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
     state.warnings = serde_json::from_str(&warnings)?;
     state.lines = serde_json::from_str(&lines)?;
     Ok(Some(state))
+}
+
+/// The VAT code of a `HubRise` tax rate: 21, 12, 6 and 0 % are A, B, C
+/// and D; any other rate has none.
+fn code_of_rate(rate: &str) -> Option<VatCode> {
+    match parse_rate_hundredths(rate)? {
+        2100 => Some(VatCode::A),
+        1200 => Some(VatCode::B),
+        600 => Some(VatCode::C),
+        0 => Some(VatCode::D),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

@@ -2399,9 +2399,9 @@ dependencies = [
  "pos-hubrise-types",
  "pos-mail",
  "pos-peppol",
+ "pos-pili-api",
  "pos-print",
  "pos-scale",
- "qrcode",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2419,6 +2419,8 @@ version = "1.0.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "chrono",
+ "pos-catalog",
  "pos-core",
  "pos-db",
  "pos-eft",
@@ -2427,7 +2429,10 @@ dependencies = [
  "pos-fiscal",
  "pos-hubrise",
  "pos-hubrise-mock",
+ "pos-hubrise-types",
  "pos-mail",
+ "pos-pili-api",
+ "pos-pili-api-mock",
  "pos-print",
  "pos-printer-mock",
  "reqwest",
@@ -2514,8 +2519,10 @@ dependencies = [
  "pos-fdm-mock",
  "pos-fiscal",
  "pos-hubrise",
+ "pos-hubrise-mock",
  "pos-hubrise-types",
  "pos-mail",
+ "pos-pili-api",
  "pos-print",
  "pos-printer-mock",
  "serde",
@@ -2560,23 +2567,13 @@ dependencies = [
 name = "pos-hubrise"
 version = "1.0.0"
 dependencies = [
- "anyhow",
- "base64 0.23.1",
- "bytes",
- "chrono",
- "pos-catalog",
  "pos-core",
  "pos-db",
  "pos-hubrise-types",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "url",
 ]
 
 [[package]]
@@ -2587,7 +2584,10 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "chrono",
+ "pos-catalog",
+ "pos-core",
  "pos-hubrise-types",
+ "rusqlite",
  "serde",
  "serde_json",
  "tokio",
@@ -2636,6 +2636,46 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "pos-pili-api"
+version = "1.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "pos-catalog",
+ "pos-core",
+ "pos-db",
+ "pos-hubrise",
+ "pos-hubrise-types",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "pos-pili-api-mock"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "pos-catalog",
+ "pos-hubrise-mock",
+ "pos-hubrise-types",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
  "uuid",
 ]
 

@@ -61,7 +61,8 @@ pub struct AcceptRequest {
 
 /// The order's cost center: PLATFORM for a platform's order, WEBSHOP
 /// for the restaurant's own webshop; the id names the channel, the
-/// reference is the `HubRise` order, shared by its P and its N.
+/// reference is the order's first id (`fiscal_reference`), shared by
+/// its P and its N, also across the switch to pili-api.
 fn cost_center(state: &WebshopState) -> CostCenterInput {
     let platform = state.channel_kind.as_deref() == Some("platform");
     CostCenterInput {
@@ -71,7 +72,7 @@ fn cost_center(state: &WebshopState) -> CostCenterInput {
         } else {
             CostCenterType::Webshop
         },
-        reference: state.hubrise_order_id.clone(),
+        reference: state.fiscal_reference.clone(),
         cost_center: None,
     }
 }
@@ -533,9 +534,24 @@ pub async fn do_handover_webshop_order(
     }
 }
 
-/// Refuse an order not yet accepted: voided here, `rejected` for
-/// `HubRise`, nothing signed.
-pub fn do_reject_webshop_order(state: &AppState, order_id: i64) -> Result<(), String> {
+/// Longest reason sent with a rejection (contract v1).
+const REJECT_REASON_MAX: usize = 200;
+
+/// The reason staff gave, control characters dropped, trimmed and cut
+/// to [`REJECT_REASON_MAX`] characters; `None` when blank.
+fn reject_reason(reason: Option<&str>) -> Option<String> {
+    let clean: String = reason?.chars().filter(|c| !c.is_control()).collect();
+    let clean = clean.trim();
+    (!clean.is_empty()).then(|| clean.chars().take(REJECT_REASON_MAX).collect())
+}
+
+/// Refuse an order not yet accepted: voided here, `rejected` (with the
+/// reason staff gave, if any) for pili-api, nothing signed.
+pub fn do_reject_webshop_order(
+    state: &AppState,
+    order_id: i64,
+    reason: Option<&str>,
+) -> Result<(), String> {
     crate::commands::integrations::require_hubrise(state)?;
     access::operator(state, Access::Cashier)?;
     let ws = load(state, order_id)?;
@@ -563,7 +579,10 @@ pub fn do_reject_webshop_order(state: &AppState, order_id: i64) -> Result<(), St
         &tx,
         order_id,
         &ws.hubrise_order_id,
-        &json!({ "status": "rejected" }),
+        &match reject_reason(reason) {
+            Some(reason) => json!({ "status": "rejected", "reason": reason }),
+            None => json!({ "status": "rejected" }),
+        },
     )
     .map_err(errors::internal)?;
     tx.commit().map_err(errors::internal)?;

@@ -33,8 +33,16 @@ pub async fn webshop_handover_order(
 }
 
 #[tauri::command(async)]
-pub fn webshop_reject_order(state: State<'_, Managed>, order_id: i64) -> Result<(), String> {
-    pos_engine::commands::webshop::do_reject_webshop_order(state.inner(), order_id)
+pub fn webshop_reject_order(
+    state: State<'_, Managed>,
+    order_id: i64,
+    reason: Option<String>,
+) -> Result<(), String> {
+    pos_engine::commands::webshop::do_reject_webshop_order(
+        state.inner(),
+        order_id,
+        reason.as_deref(),
+    )
 }
 
 #[tauri::command(async)]

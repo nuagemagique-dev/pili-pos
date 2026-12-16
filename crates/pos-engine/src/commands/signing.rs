@@ -235,8 +235,6 @@ pub(crate) enum PendingContext {
         ticket: TicketDraft,
         bar_slip: Option<BarSlip>,
         webshop_order_id: Option<i64>,
-        /// The till sale echoed to `HubRise`.
-        hubrise_echo: Option<String>,
         /// The card payments the linked terminal took that this sale
         /// settles (`eft_payments.id`): marked used with the sale, in
         /// its archive transaction, also when the answer comes late.
@@ -631,7 +629,6 @@ fn apply(
             payments,
             delivery,
             ticket,
-            hubrise_echo,
             eft_payment_ids,
             gift_vouchers_issued,
             gift_voucher_redemptions,
@@ -656,15 +653,6 @@ fn apply(
             let ticket = FiscalTicket::from_draft(ticket, &results[0], identity);
             let delivery_id =
                 delivery::enqueue_in_tx(tx, event_ids[0], &delivery.resolved(), Some(&ticket))?;
-            #[cfg(feature = "hubrise")]
-            if let Some(body) = hubrise_echo
-                && let Err(e) = pos_hubrise::outbox::enqueue(tx, *order_id, body)
-            {
-                // Non-fatal: the sale stands, it only misses the echo.
-                tracing::warn!(%e, "outbox enqueue failed (non-fatal)");
-            }
-            #[cfg(not(feature = "hubrise"))]
-            let _ = hubrise_echo;
             Ok((Some(ticket), delivery_id))
         }
         PendingContext::Refund {
@@ -1276,5 +1264,37 @@ mod work_context_tests {
         let json = serde_json::to_string(&context).unwrap();
         let back: PendingContext = serde_json::from_str(&json).unwrap();
         assert!(matches!(back, PendingContext::Work { by: Some(b), .. } if b == "94060242576"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sale stored before the pili-api move carried `hubrise_echo`
+    /// (the till sale sent to HubRise): its late answer must still be
+    /// applied, the field ignored.
+    #[test]
+    fn a_sale_stored_with_the_old_hubrise_echo_still_reads() {
+        let sale = PendingContext::Sale {
+            order_id: 7,
+            training: false,
+            payments: Vec::new(),
+            cash: true,
+            delivery: StoredDelivery {
+                medium: TicketMedium::Paper,
+                email: None,
+            },
+            ticket: TicketDraft::new(&PosConfig::default(), Vec::new(), Vec::new(), 0.0, "Op"),
+            bar_slip: None,
+            webshop_order_id: None,
+            eft_payment_ids: Vec::new(),
+            gift_vouchers_issued: Vec::new(),
+            gift_voucher_redemptions: Vec::new(),
+        };
+        let mut stored = serde_json::to_value(&sale).expect("serialize");
+        stored["hubrise_echo"] = serde_json::json!({"order_id": 7, "lines": []});
+        let read: PendingContext = serde_json::from_value(stored).expect("old sale reads");
+        assert!(matches!(read, PendingContext::Sale { order_id: 7, .. }));
     }
 }

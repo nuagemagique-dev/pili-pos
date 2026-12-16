@@ -20,6 +20,8 @@ pub mod engine;
 pub mod events;
 pub mod install;
 pub mod state;
+#[cfg(feature = "test-hooks")]
+pub mod test_hooks;
 
 pub use engine::{ConfigSource, Engine, EngineConfig, EnginePaths, EngineTimers};
 pub use events::{EngineEvent, EventSink, NullSink};

@@ -2,6 +2,7 @@ package dev.nuagemagique.pilipos.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import kotlinx.coroutines.flow.Flow
@@ -13,22 +14,17 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import uniffi.pos_ffi.ApplyOutcome
 import uniffi.pos_ffi.Channel
 import uniffi.pos_ffi.PosEvent
 import kotlinx.coroutines.channels.Channel as EffectChannel
 
 /**
- * State holder of the HubRise panel of the settings screen, a port of the script of
- * `ui/src/components/HubriseSettings.vue` and `HubriseConnectDialog.vue`.
+ * State holder of the online orders panel of the settings screen, a port of the script of
+ * `ui/src/components/HubriseSettings.vue`.
  *
  * It only works while `IntegrationsStore.hubriseEnabled` is true: it loads when the switch turns on, forgets
  * everything when it turns off, and every command is ignored while it is off. The engine owns every rule; this
- * calls it through the gateway and keeps what the panel shows. The engine's `qr_svg` is ignored: the screen draws
- * the QR of [HubriseUiState.authorizeUrl] from `EngineHelpers.qrMatrix` (PD218).
- *
- * The catalog events ([PosEvent.CatalogAwaitingAdoption], [PosEvent.CatalogRejected], [PosEvent.CatalogUpdated])
- * reload the health, and [PosEvent.Resync] reloads everything.
+ * calls it through the gateway and keeps what the panel shows. [PosEvent.Resync] reloads everything.
  */
 @Suppress("TooManyFunctions") // One entry per action of the panel, as the script of HubriseSettings.vue.
 internal class HubriseViewModel(
@@ -60,11 +56,7 @@ internal class HubriseViewModel(
         }
         viewModelScope.launch {
             entry.events().events.collect { event ->
-                when (event) {
-                    is PosEvent.CatalogAwaitingAdoption, is PosEvent.CatalogRejected, is PosEvent.CatalogUpdated -> reloadHealth()
-                    is PosEvent.Resync -> reload()
-                    else -> Unit
-                }
+                if (event.refetches) reload()
             }
         }
     }
@@ -73,161 +65,38 @@ internal class HubriseViewModel(
 
     // ── Loading ───────────────────────────────────────────────────
 
-    /** Reads the connection and the health (`onMounted` of the Vue panel). */
+    /** Reads the link; a manager then gets the channels (`loadStatus` of the Vue panel). */
     suspend fun load() {
         if (!enabled) return
-        loadStatus()
-        loadHealth()
+        val status =
+            attempt { entry.gateway().call { engine -> engine.onlineOrdersStatus() } }.getOrElse {
+                fail(it)
+                return
+            }
+        own.update { it.copy(status = status) }
+        if (status.configured && entry.session().isManager.value) loadChannels()
     }
 
     private suspend fun reload() {
         if (enabled) load()
     }
 
-    private suspend fun reloadHealth() {
-        if (enabled) loadHealth()
-    }
+    // ── Orders ────────────────────────────────────────
 
-    private suspend fun loadStatus() {
-        attempt { entry.gateway().call { engine -> engine.hubriseGetConnectionStatus() } }.fold(
-            onSuccess = { status -> own.update { it.copy(status = status) } },
-            onFailure = { fail(it) },
-        )
-    }
-
-    /** Reads the health; a manager then gets the adoption preview and the channels (`loadHealth`). */
-    private suspend fun loadHealth() {
-        val health =
-            attempt { entry.gateway().call { engine -> engine.hubriseStatus() } }.getOrElse {
-                fail(it)
-                return
-            }
-        own.update { it.copy(health = health) }
-        if (!entry.session().isManager.value) return
-        if (health.catalogAwaitingAdoption) loadAdoptions()
-        if (health.health.connected) loadChannels()
-    }
-
-    // ── Connection ────────────────────────────────────────────────
-
-    /**
-     * The connect button: asks the engine for the HubRise login link. The link opens the connect dialog; the kiosk
-     * has no browser, so the screen shows its QR code to open on a phone.
-     */
-    fun connect() {
+    /** "Actualiser les commandes": pulls the online orders from pili-api now. */
+    fun pullNow() {
         if (!enabled) return
-        own.update { it.copy(error = null, loading = true) }
+        own.update { it.copy(pulling = true, error = null) }
         viewModelScope.launch {
-            attempt { entry.gateway().call { engine -> engine.hubriseStartOauthFlow() } }.fold(
-                onSuccess = { link -> own.update { it.copy(authorizeUrl = link.url) } },
-                onFailure = { fail(it) },
-            )
-            own.update { it.copy(loading = false) }
-        }
-    }
-
-    /**
-     * The code HubRise shows once the location is picked (`HubriseConnectDialog.vue`). A blank code is ignored.
-     * On success the connection is stored, the dialog closes and the catalog, which the connection fetched, shows.
-     */
-    fun submitCode(code: String) {
-        val trimmed = code.trim()
-        if (!enabled || trimmed.isEmpty()) return
-        own.update { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
-            attempt { entry.gateway().call { engine -> engine.hubriseCompleteOauth(trimmed) } }.fold(
-                onSuccess = { status ->
-                    own.update { it.copy(status = status, authorizeUrl = null) }
-                    loadHealth()
-                },
-                onFailure = { fail(it) },
-            )
-            own.update { it.copy(loading = false) }
-        }
-    }
-
-    /** The cancel button of the connect dialog. */
-    fun cancelConnect() {
-        own.update { it.copy(authorizeUrl = null, error = null) }
-    }
-
-    /** The disconnect button: asks for a confirmation first. */
-    fun requestDisconnect() {
-        if (enabled) own.update { it.copy(confirmDisconnect = true) }
-    }
-
-    /** The back button of the disconnect confirmation. */
-    fun cancelDisconnect() {
-        own.update { it.copy(confirmDisconnect = false) }
-    }
-
-    /** The confirmed disconnect (`disconnectHubrise`): the engine forgets the connection, then the status is read again. */
-    fun confirmDisconnect() {
-        if (!enabled || !own.value.confirmDisconnect) return
-        own.update { it.copy(confirmDisconnect = false, loading = true) }
-        viewModelScope.launch {
-            attempt { entry.gateway().call { engine -> engine.hubriseDisconnect() } }.fold(
-                onSuccess = { loadStatus() },
-                onFailure = { fail(it) },
-            )
-            own.update { it.copy(loading = false) }
-        }
-    }
-
-    // ── Catalog ───────────────────────────────────────────────────
-
-    /** The sync button: fetches the HubRise catalog now. A refused catalog is an answer, shown as an error toast. */
-    fun syncCatalog() {
-        if (!enabled) return
-        own.update { it.copy(catalogBusy = true, error = null) }
-        viewModelScope.launch {
-            attempt { entry.gateway().call { engine -> engine.hubriseSyncCatalog() } }.fold(
-                onSuccess = { outcome -> showCatalogOutcome(outcome) },
-                onFailure = { failVisibly(it) },
-            )
-            own.update { it.copy(catalogBusy = false) }
-            loadHealth()
-        }
-    }
-
-    /** Ticks or unticks the product [menuItemId] of the adoption list (`toggleAdoption`). */
-    fun toggleAdoption(menuItemId: Long) {
-        own.update { current ->
-            val next = if (menuItemId in current.adopted) current.adopted - menuItemId else current.adopted + menuItemId
-            current.copy(adopted = next)
-        }
-    }
-
-    /** The adopt button: applies the catalog, the ticked products keeping their id (`adoptCatalog`). */
-    fun adoptCatalog() {
-        if (!enabled) return
-        val kept = own.value.adoptedList
-        own.update { it.copy(catalogBusy = true, error = null) }
-        viewModelScope.launch {
-            attempt { entry.gateway().call { engine -> engine.hubriseAdoptCatalog(kept) } }.fold(
-                onSuccess = { outcome ->
-                    own.update { it.copy(adoptions = emptyList(), adopted = emptySet()) }
-                    showCatalogOutcome(outcome)
+            attempt { entry.gateway().call { engine -> engine.pullOnlineOrders() } }.fold(
+                onSuccess = { read ->
+                    entry.toasts().show(text("online_orders_pulled", "count" to read), ToastVariant.Success)
+                    effectChannel.send(HubriseEffect.Pulled(read))
                 },
                 onFailure = { failVisibly(it) },
             )
-            own.update { it.copy(catalogBusy = false) }
-            loadHealth()
-        }
-    }
-
-    private suspend fun loadAdoptions() {
-        attempt { entry.gateway().call { engine -> engine.hubriseAdoptionPreview() } }.fold(
-            onSuccess = { list -> own.update { it.copy(adoptions = list, adopted = list.map { a -> a.menuItemId }.toSet()) } },
-            onFailure = { fail(it) },
-        )
-    }
-
-    private fun showCatalogOutcome(outcome: ApplyOutcome?) {
-        if (outcome is ApplyOutcome.Rejected) {
-            entry.toasts().show(text("hubrise_catalog_rejected"), ToastVariant.Error)
-        } else {
-            entry.toasts().show(text("hubrise_catalog_sync_ok"), ToastVariant.Success)
+            own.update { it.copy(pulling = false) }
+            load()
         }
     }
 
@@ -304,9 +173,8 @@ internal class HubriseViewModel(
     }
 
     /**
-     * A refusal of a button the operator pressed (the sync and the take-over of the menu, for instance refused
-     * while an order is open): the panel's error line sits below the channels, out of sight on a small screen, so
-     * the text is also toasted.
+     * A refusal of a button the operator pressed (the pull): the panel's error line sits below the
+     * channels, out of sight on a small screen, so the text is also toasted.
      */
     private fun failVisibly(error: Throwable) {
         fail(error)

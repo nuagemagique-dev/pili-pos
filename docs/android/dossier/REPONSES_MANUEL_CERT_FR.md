@@ -191,7 +191,7 @@ L'identité bit-à-bit entre la build cert soumise au SPF Finances et la build d
 
 Toute modification du logiciel POS post-certification nécessite une nouvelle demande de certification (mise à jour). Sur la machine de test, la nouvelle version est remise sur clé USB (les trois fichiers de la déclaration : `declared.json`, sa signature minisign et l'APK), puis installée sur place par le Gérant (« Config » > « Mise à jour » > « Depuis une clé USB »). L'outil refuse tout APK dont la signature de la déclaration, les empreintes SHA-1 et SHA-256, le code de version (qui doit être strictement supérieur) ou le certificat de signature ne correspondent pas à la déclaration. Aucune mise à jour automatique en arrière-plan n'est implémentée : c'est une décision explicite de scellement. *Voir : GARANTIE_MAJ_LANGUES_FR.md* §2.
 
-**Correctifs urgents.** La procédure du SPF Finances (Introduction à la certification, 2026-09-03, §4) prévoit : « Les mises à jour ayant un impact sur le volet SCE ne peuvent être installées chez les clients qu'après avoir été certifiées par nos soins. Les corrections urgentes de bugs ou les solutions à des blocages chez des clients constituent une exception à cette règle, mais doivent tout de même nous être signalées. » pili-pos-android s'y conforme : un correctif urgent peut être installé chez un client avant la nouvelle certification, à condition d'être signalé au SPF Finances, et il figure dans la demande de mise à jour suivante ; il suit le même chemin que toute mise à jour (déclaré, puis installé par l'outil de mise à jour). Dans la base, les versions de migrations 12 à 19 sont réservées à ces correctifs certifiés (`crates/pos-db/src/migrate.rs`) ; l'intégration HubRise commence à la version 20.
+**Correctifs urgents.** La procédure du SPF Finances (Introduction à la certification, 2026-09-03, §4) prévoit : « Les mises à jour ayant un impact sur le volet SCE ne peuvent être installées chez les clients qu'après avoir été certifiées par nos soins. Les corrections urgentes de bugs ou les solutions à des blocages chez des clients constituent une exception à cette règle, mais doivent tout de même nous être signalées. » pili-pos-android s'y conforme : un correctif urgent peut être installé chez un client avant la nouvelle certification, à condition d'être signalé au SPF Finances, et il figure dans la demande de mise à jour suivante ; il suit le même chemin que toute mise à jour (déclaré, puis installé par l'outil de mise à jour). Dans la base, les versions de migrations 12 à 19 sont réservées à ces correctifs certifiés (`crates/pos-db/src/migrate.rs`) ; les commandes en ligne commencent à la version 20.
 
 **Solution d'accès à distance pour l'agent SPF :**
 
@@ -202,7 +202,9 @@ Aucune solution d'accès à distance, ni permanente ni à la demande, n'existe s
 - **Mises à jour du système Android.** Elles sont distinctes de celles de l'application et ne changent jamais l'APK déclaré. Comme construit, le propriétaire de l'appareil applique une fenêtre hors des heures de service (de 03:00 à 05:00) ; politique relevée sur le profil émulé avec services Google le 15.10.2026 (EV-13, `evidence/gms/EV13_2026-10-23.md`).
 
 
-Cette absence de solution d'accès à distance permanente est délibérée : pour un terminal de caisse fiscale, ouvrir un canal d'administration distante augmente la surface d'attaque sans bénéfice opérationnel (le producteur n'a pas accès à la caisse du client en service).
+Cette absence de solution d'accès à distance permanente est délibérée : pour un terminal de caisse fiscale, ouvrir un canal d'administration distante augmente la surface d'attaque sans bénéfice opérationnel.
+
+**Liaison avec pili-api.** pili-api est le serveur de l'éditeur. Quand l'installateur configure la section `pili_api` de `pos.json`, la caisse l'interroge elle-même en HTTPS sortant ; aucun port n'écoute sur le terminal. Le compte du tableau de bord pili-api appartient au restaurant. Par ce compte, des modifications de la carte parviennent à la caisse : prix, codes de TVA sur place et à emporter, noms, catégorie, ordre, visibilité, présence à la caisse, envoi en cuisine, prix libre, vente au poids, code de produit, allergènes, groupes et options (*EDITEUR_CARTE_FR.md* §4 bis). Elles passent par les contrôles de l'éditeur de carte et sont journalisées en ajout seul (`menu_change_log`, `allergen_change_log`, `catalog_changes`), mais ne passent par aucun contrôle de droits de la caisse. Ce n'est pas une prise de main : une modification de la carte ne déclenche ni vente, ni événement signé, ni rapport, et ne change aucun réglage de la caisse en dehors de la carte. Les commandes en ligne, reçues par la même liaison, ne sont signées qu'à leur acceptation à la caisse (*COMMANDES_EN_LIGNE_FR.md*). Les personnes de l'éditeur qui peuvent utiliser le tableau de bord d'un restaurant, et sous quel contrôle : à confirmer.
 
 ## §II.F Matériel
 
@@ -240,7 +242,7 @@ Cette absence de solution d'accès à distance permanente est délibérée : pou
 | Distributeur de nourriture | ☐ | ☐ | |
 | Robot | ☐ | ☐ | |
 | **Commande à distance** | ☐ | ☐ | |
-| Boutique en ligne | ☐ | ☑ | Webshop de l'établissement relié par HubRise : chaque commande se termine par un N (FAQ Q203), paiement `ONLINE` si payée en ligne. Présent dans l'APK certifié, activé par installation (coupé par défaut, donc coupé sur la machine de test). *Voir : COMMANDES_EN_LIGNE_FR.md* |
+| Boutique en ligne | ☐ | ☑ | Webshop de l'établissement, reçu par pili-api (le serveur Pili) : chaque commande se termine par un N (FAQ Q203), paiement `ONLINE` si payée en ligne. Présent dans l'APK certifié, activé par installation (coupé par défaut, donc coupé sur la machine de test). *Voir : COMMANDES_EN_LIGNE_FR.md* |
 | Commande en ligne | ☐ | ☑ | Idem, pour les plateformes de livraison (paiement `APP`) |
 | Scanner de code QR | ☐ | ☐ | |
 | **Facturation/paiement** | | | |
@@ -277,9 +279,9 @@ Remarques point I (matériel) : aucune option exotique. Configuration mono-termi
 
 | Item | Réponse |
 |---|---|
-| Le POS nécessite une connexion Internet | ☐ Non par défaut (le POS communique uniquement avec le FDM sur le LAN local). Toutefois, le FDM lui-même nécessite Internet pour communiquer avec SPF Finances. Six connexions sortantes HTTPS (443) sont possibles, chacune seulement quand elle est activée ou lancée : (a) si le ticket numérique par e-mail est configuré (`pos.json::digital_ticket`, §III.H), vers `api.scaleway.com` pour l'envoi des e-mails ; (b) si les commandes en ligne sont activées (`pos.json::hubrise_enabled`, coupé par défaut donc coupé sur la machine de test, §III.M), vers `api.hubrise.com` (commandes reçues, statuts, catalogue, ventes de la caisse sans données de client) et, le temps de l'autorisation du compte HubRise par le Gérant (OAuth), vers `manager.hubrise.com` ; (c) si l'export nocturne est configuré (section `export` de `pos.json`, absente par défaut donc absente sur la machine de test), vers le point de réception propre à l'installation (`export.url`), uniquement pour y envoyer une sauvegarde chiffrée de bout en bout et une copie statistique sans donnée directement identifiante, après chaque rapport Z réel (*EXPORT_NOCTURNE_FR.md*) ; (d) si l'envoi des factures sur Peppol est configuré (section `peppol` de `pos.json`, absente par défaut donc absente sur la machine de test), vers le point d'accès Peppol (`peppol.base_url`, `api.storecove.com`), pour un client belge seulement, sans que l'établissement de la facture dépende de la réussite de l'envoi (*FACTURATION_PEPPOL_FR.md*) ; (e) quand un Gérant lance la mise à jour de l'application, vers le registre public des artefacts déclarés, par un tirage anonyme (*GARANTIE_MAJ_LANGUES_FR.md* §2.1) ; (f) si les alertes du propriétaire sont activées et qu'un jeton de robot est configuré (section `alerts` de `pos.json`, absente par défaut donc absente sur la machine de test), vers `api.telegram.org` pour un court message sans donnée personnelle ni montant, sans que la vente, le ticket ou le Z en dépendent (*ALERTES_PROPRIETAIRE_FR.md*). Les connexions (c), (d) et (f) ne sont jamais nécessaires à une vente ni à un Z. La connexion (c) n'est jamais nécessaire à une vente, à un Z ni à l'accès aux données par le SPF Finances : coupée ou en panne, la caisse fonctionne à l'identique. Sans ces configurations ni mise à jour lancée, aucun trafic sortant n'est initié par le POS lui-même au-delà du FDM. Les racines de confiance TLS sont embarquées dans l'APK (*PLATEFORME_ANDROID_FR.md* §6). |
+| Le POS nécessite une connexion Internet | ☐ Non par défaut (le POS communique uniquement avec le FDM sur le LAN local). Toutefois, le FDM lui-même nécessite Internet pour communiquer avec SPF Finances. Six connexions sortantes HTTPS (443) sont possibles, chacune seulement quand elle est activée ou lancée : (a) si le ticket numérique par e-mail est configuré (`pos.json::digital_ticket`, §III.H), vers `api.scaleway.com` pour l'envoi des e-mails ; (b) si les commandes en ligne sont activées (`pos.json::online_orders_enabled`, ancien nom `hubrise_enabled`, coupé par défaut donc coupé sur la machine de test, §III.M) et la section `pili_api` configurée, vers le serveur Pili (`pili_api.url`, HTTPS uniquement) : commandes reçues, statuts des commandes en ligne, produits épuisés ; la synchronisation de la carte avec le tableau de bord Pili ne dépend que de la section `pili_api` (absente sur la machine de test) et tourne aussi commandes en ligne coupées (*COMMANDES_EN_LIGNE_FR.md* §8) ; ni vente de la caisse ni donnée de client ne part. La caisse ne parle jamais à HubRise ni à une plateforme ; (c) si l'export nocturne est configuré (section `export` de `pos.json`, absente par défaut donc absente sur la machine de test), vers le point de réception propre à l'installation (`export.url`), uniquement pour y envoyer une sauvegarde chiffrée de bout en bout et une copie statistique sans donnée directement identifiante, après chaque rapport Z réel (*EXPORT_NOCTURNE_FR.md*) ; (d) si l'envoi des factures sur Peppol est configuré (section `peppol` de `pos.json`, absente par défaut donc absente sur la machine de test), vers le point d'accès Peppol (`peppol.base_url`, `api.storecove.com`), pour un client belge seulement, sans que l'établissement de la facture dépende de la réussite de l'envoi (*FACTURATION_PEPPOL_FR.md*) ; (e) quand un Gérant lance la mise à jour de l'application, vers le registre public des artefacts déclarés, par un tirage anonyme (*GARANTIE_MAJ_LANGUES_FR.md* §2.1) ; (f) si les alertes du propriétaire sont activées et qu'un jeton de robot est configuré (section `alerts` de `pos.json`, absente par défaut donc absente sur la machine de test), vers `api.telegram.org` pour un court message sans donnée personnelle ni montant, sans que la vente, le ticket ou le Z en dépendent (*ALERTES_PROPRIETAIRE_FR.md*). Les connexions (c), (d) et (f) ne sont jamais nécessaires à une vente ni à un Z. La connexion (c) n'est jamais nécessaire à une vente, à un Z ni à l'accès aux données par le SPF Finances : coupée ou en panne, la caisse fonctionne à l'identique. Sans ces configurations ni mise à jour lancée, aucun trafic sortant n'est initié par le POS lui-même au-delà du FDM. Les racines de confiance TLS sont embarquées dans l'APK (*PLATEFORME_ANDROID_FR.md* §6). |
 | La connexion Internet peut se faire par | ☑ Wi-Fi (préparé au banc avant l'import du lot, pas d'écran de réseau en 1.0.0 : `MANUEL_INSTALLATION_FR.md` §4.3) - ☑ Ethernet (port RJ45 du terminal, fiche du fabricant ; constat : À effectuer (EV-15 : liaison filaire d'un vrai D3 Pro)) |
-| Besoins spécifiques pour la mise en place du réseau | IP statique pour le FDM (réservation DHCP recommandée). Aucun port entrant à ouvrir sur le POS. Le POS ouvre une connexion sortante TCP vers l'IP/port GraphQL du FDM, et, seulement si elles sont activées, des connexions sortantes HTTPS (443) vers `api.scaleway.com` (ticket numérique configuré) et vers `api.hubrise.com` (`hubrise_enabled`, plus `manager.hubrise.com` pour l'autorisation OAuth) vers `api.telegram.org` (alertes du propriétaire activées, jeton configuré) et vers le point de réception de l'export nocturne (section `export` configurée ; l'hôte est propre à l'installation, port 443 ou le port indiqué dans `export.url`). Le registre des artefacts déclarés (mise à jour, §II.E) n'est joint que quand un Gérant lance la mise à jour, jamais en arrière-plan ; aucun outil d'accès distant n'est installé. |
+| Besoins spécifiques pour la mise en place du réseau | IP statique pour le FDM (réservation DHCP recommandée). Aucun port entrant à ouvrir sur le POS. Le POS ouvre une connexion sortante TCP vers l'IP/port GraphQL du FDM, et, seulement si elles sont activées, des connexions sortantes HTTPS (443) vers `api.scaleway.com` (ticket numérique configuré), vers le serveur Pili (`pili_api.url` ; `online_orders_enabled` et section `pili_api`), vers `api.telegram.org` (alertes du propriétaire activées, jeton configuré) et vers le point de réception de l'export nocturne (section `export` configurée ; l'hôte est propre à l'installation, port 443 ou le port indiqué dans `export.url`). Le registre des artefacts déclarés (mise à jour, §II.E) n'est joint que quand un Gérant lance la mise à jour, jamais en arrière-plan ; aucun outil d'accès distant n'est installé. |
 
 ## Configuration du POS - C. Utilisateurs & Mots de Passe
 
@@ -372,7 +374,7 @@ désignée, le remboursement est refusé (code `refund_line_ambiguous`,
 
 | Item | Réponse |
 |---|---|
-| ☑ Le producteur déclare que de telles fonctionnalités (suppression, modification, ajout d'enregistrements déjà enregistrés) ne sont pas disponibles | Déclaration signée *DECLARATION_FONCTIONS_INTERDITES_FR.md* couvrant : pas de DELETE/UPDATE sur fiscal_events, pas d'antidate, pas de manipulation de compteur, pas de bypass FDM, pas d'effacement de logs, pas de réimpression silencieuse, pas de tickets sans QR, pas de multi-user non-traçable, pas de communication directe avec SPF Finances. |
+| ☑ Le producteur déclare que de telles fonctionnalités (suppression, modification, ajout d'enregistrements déjà enregistrés) ne sont pas disponibles | Déclaration signée *DECLARATION_FONCTIONS_INTERDITES_FR.md* couvrant : pas de DELETE/UPDATE sur fiscal_events, pas d'antidate, pas de manipulation de compteur, pas de bypass FDM, pas d'effacement de logs, pas de réimpression silencieuse, pas de tickets sans QR, pas de multi-user non-traçable, pas de communication directe avec SPF Finances. Une modification de la carte reçue du tableau de bord Pili (prix et TVA compris) ne touche aucun enregistrement déjà fait : elle ne vaut que pour les lignes ajoutées ensuite et elle est journalisée (§III.M). |
 
 ## §III.D Fonctions obligatoires
 
@@ -532,7 +534,7 @@ Aucune nouvelle catégorie d'event n'est créée : le badge n'est qu'un déclenc
 | Devise étrangère | ☐ | UC296 | Déclaré : EUR uniquement |
 | Arrondissement des paiements cash | ☑ | Roundings | Obligatoire pour le cash, implémenté (arrondi belge à 5 centimes) |
 | Arrondissement carte EFT | ☐ | Roundings | Optionnel - pas d'arrondi sur paiements EFT |
-| Gestion des livraisons | ☑ | - | Commandes en ligne uniquement (plateformes de livraison et webshop, par HubRise, activé par installation) : livraison ou enlèvement, signées par le FDM (N, ou P puis N à la remise). Aucune livraison n'est saisie à la caisse. *Voir : COMMANDES_EN_LIGNE_FR.md* |
+| Gestion des livraisons | ☑ | - | Commandes en ligne uniquement (plateformes de livraison et webshop, par pili-api, activé par installation) : livraison ou enlèvement, signées par le FDM (N, ou P puis N à la remise). Aucune livraison n'est saisie à la caisse. *Voir : COMMANDES_EN_LIGNE_FR.md* |
 | Réductions | ☑ | UC223 | Remises des commandes en ligne (code promo, réduction du webshop ou de la plateforme) et remise saisie à la caisse par un Gérant avec son code PIN : pourcentage, montant ou « Offert » sur toute la commande ou sur une ligne. Ce sont des `priceChanges` (`crates/pos-engine/src/commands/price_changes.rs`, `crates/pos-fiscal/src/price_change.rs`, migration 30, tests `crates/pos-engine/tests/hubrise_discounts.rs` et `crates/pos-engine/tests/till_discounts.rs`). Le motif reste dans la table locale `till_discounts` (append-only), jamais dans la transaction signée. *Voir : MANUEL_UTILISATEUR_FR.md* §5.3 |
 | Produits composés | ☐ | UC280 | Fixtures parsent, UI non implémentée (Advanced Set) |
 | Modification de prix ligne | ☑ | UC229B | À la caisse, seulement « Offert » sur une ligne entière (portée `LINE`, ligne à 0,00, identifiant `TILL-FREE-LINE`) ; pas de remise partielle sur une ligne. Test `crates/pos-engine/tests/till_discounts.rs` |
@@ -662,10 +664,10 @@ l'implémentation, la table exigence → code → test, et
 
 | Nom | Statut |
 |---|---|
-| Deliveroo | ☑ Oui, par HubRise (activé par installation) |
-| TakeAway.com | ☑ Oui, par HubRise (activé par installation) |
-| Uber Eats | ☑ Oui, par HubRise (activé par installation) |
-| Autres partenaires | ☑ Webshop de l'établissement, par HubRise. Chaque commande se termine par un N signé sur ce terminal ; détail, interrupteur par installation et journal : *COMMANDES_EN_LIGNE_FR.md* |
+| Deliveroo | ☑ Oui, par pili-api, le serveur Pili, qui se relie lui-même à HubRise (activé par installation) |
+| TakeAway.com | ☑ Oui, par pili-api (activé par installation) |
+| Uber Eats | ☑ Oui, par pili-api (activé par installation) |
+| Autres partenaires | ☑ Webshop de l'établissement, par pili-api. Chaque commande se termine par un N signé sur ce terminal ; détail, interrupteur par installation et journal : *COMMANDES_EN_LIGNE_FR.md* |
 
 **Remarque :** Scaleway (Transactional Email, §III.H) n'est pas une
 intégration de plateforme de commande - c'est un sous-traitant
@@ -674,16 +676,45 @@ e-mail, à la demande du client, jamais pour recevoir des commandes.
 *Voir : PROFIL_ENTREPRISE_FR.md* §6 pour le détail RGPD (base légale,
 durée de conservation, localisation).
 
-**Données personnelles des commandes en ligne :** HubRise est la
-source des commandes en ligne et leur concentrateur technique (sous-traitant
-au sens du RGPD pour le transit des commandes). Il transmet à la caisse les
+**Données personnelles des commandes en ligne :** pili-api, le serveur
+Pili exploité par l'éditeur, est un sous-traitant de l'établissement et
+la seule source des commandes en ligne pour la caisse. Le webshop est
+celui de pili-api et ne passe pas par HubRise ; HubRise est le
+sous-traitant ultérieur de pili-api pour les seules commandes des
+plateformes. Hébergement de pili-api : à compléter. Il transmet à la caisse les
 données du client de la commande (nom, téléphone, adresse de livraison, selon la
-commande). La caisse les conserve avec la commande (`orders.raw_hubrise_json`
-et `hubrise_events.payload_json`, JSON reçu de HubRise, sans purge automatique) et
+commande). La caisse les conserve avec la commande (`orders.raw_hubrise_json`,
+nom de colonne historique, sans purge automatique) et
 les imprime sur le bon client non fiscal remis au livreur ou au client
 (`crates/pos-print/src/customer_slip.rs`). Rien de cela n'existe tant que
-`hubrise_enabled` est coupé (valeur par défaut, donc machine de test).
+`online_orders_enabled` est coupé (valeur par défaut, donc machine de test).
 Détail : *COMMANDES_EN_LIGNE_FR.md* §3 bis ; RGPD : *PROFIL_ENTREPRISE_FR.md* §6.
+
+**Modifications de la carte à distance :** avec la section `pili_api`,
+la carte se modifie aussi dans le tableau de bord Pili, y compris les
+prix et les codes de TVA ; les deux côtés se synchronisent, champ par
+champ, la dernière modification l'emportant. Une modification reçue passe
+par les contrôles de l'éditeur de carte (code de TVA parmi A, B, C, D, X ;
+prix de 0 à 999 999 centimes ; nom dans la langue fiscale ; jamais prix
+libre et vente au poids ensemble), mais elle n'est pas autorisée par un
+rôle de la caisse : elle l'est par le compte du restaurant sur le tableau
+de bord pili-api, et son auteur est un texte libre donné par pili-api.
+Elle peut fixer le prix, les codes de TVA, les noms, la présence à la
+caisse, l'envoi en cuisine, le prix libre et la vente au poids d'un
+produit (la liste complète : *EDITEUR_CARTE_FR.md* §4 bis) ; la vente au
+poids change la signature des ventes suivantes du produit (`quantityType`
+`KILOGRAM`). Elle est journalisée en ajout seul (`menu_change_log`,
+auteur `pili-api:<auteur>`, `allergen_change_log` pour les allergènes, et
+`catalog_changes`), et sans effet sur une ligne de commande, un événement
+signé ou un ticket :
+une ligne garde l'instantané de son nom, de son prix, de son étiquette de
+TVA et de son département (AM du 29 avril 2024, art. 44). Ce n'est donc
+ni une modification d'un enregistrement fiscal ni une commande à distance
+de la caisse : aucune vente et aucun événement signé ne peut être
+déclenché depuis le tableau de bord ; seules les données de la carte
+listées ci-dessus changent, pour les lignes ajoutées ensuite. Le produit système « Bon
+cadeau » n'est jamais synchronisé. Détail : *EDITEUR_CARTE_FR.md* §4 bis,
+*COMMANDES_EN_LIGNE_FR.md* §8.
 
 **Remarque :** le point de réception de l'export nocturne (section `export` de `pos.json`, facultative) n'est pas une intégration de plateforme de commande : il ne reçoit que des fichiers que la caisse lui envoie, jamais de commande. *Voir : EXPORT_NOCTURNE_FR.md*.
 
@@ -925,8 +956,8 @@ Recap des réponses clés DAS (extrait, le détail est dans l'annexe) :
 | Date de certification | (à compléter par le SPF Finances) |
 | Agent de certification | (à compléter par le SPF Finances) |
 | SCE basé sur un système Cloud | ☐ Non |
-| Connexion internet requise | ☐ Non par défaut (le POS parle au FDM sur le LAN ; seul le FDM nécessite Internet). Sorties HTTPS (443) optionnelles, seulement si activées : `api.scaleway.com` (ticket numérique), `api.hubrise.com` et `manager.hubrise.com` (commandes en ligne, `hubrise_enabled`), point d'accès Peppol `api.storecove.com` (envoi des factures, section `peppol`), point de réception propre à l'installation (export nocturne, section `export` de `pos.json`), registre public des artefacts déclarés (mise à jour lancée par un Gérant) - §III.B |
-| Connexion avec des logiciels externes (commande en ligne) | ☑ Oui : HubRise, coupé par défaut (`hubrise_enabled`, activé par installation par un Gérant) ; *COMMANDES_EN_LIGNE_FR.md* |
+| Connexion internet requise | ☐ Non par défaut (le POS parle au FDM sur le LAN ; seul le FDM nécessite Internet). Sorties HTTPS (443) optionnelles, seulement si activées : `api.scaleway.com` (ticket numérique), serveur Pili `pili_api.url` (commandes en ligne, `online_orders_enabled` et section `pili_api`), point d'accès Peppol `api.storecove.com` (envoi des factures, section `peppol`), point de réception propre à l'installation (export nocturne, section `export` de `pos.json`), registre public des artefacts déclarés (mise à jour lancée par un Gérant) - §III.B |
+| Connexion avec des logiciels externes (commande en ligne) | ☑ Oui : pili-api, le serveur Pili (qui se relie à HubRise), coupé par défaut (`online_orders_enabled`, activé par installation par un Gérant) ; *COMMANDES_EN_LIGNE_FR.md* |
 | Connexion avec un logiciel interne (statistiques et sauvegarde) | ☑ Oui, facultative et absente par défaut : l'export nocturne (section `export` de `pos.json`) envoie après chaque rapport Z réel une sauvegarde chiffrée de bout en bout et une copie statistique au point de réception propre à l'installation. Les données légales restent locales ; *EXPORT_NOCTURNE_FR.md* |
 | Connexion POS-FDM | ☑ Réseau local (câble sur le port RJ45 du terminal, fiche du fabricant, ou Wi-Fi ; constat de la liaison filaire : À effectuer (EV-15 : liaison filaire d'un vrai D3 Pro)) |
 | Périphériques supplémentaires | ☑ Oui, en option : balance de caisse (*BALANCE_FR.md*) |

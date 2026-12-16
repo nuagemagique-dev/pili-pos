@@ -50,8 +50,8 @@ la ligne suit ensuite le chemin habituel (P, N ou T).
 *FLUX_REMBOURSEMENT_FR.md*.
 
 **Commandes en ligne :** personne ne pèse à distance. Une commande en ligne qui contient un produit vendu au poids est
-retenue et signalée à l'écran des commandes en ligne (*COMMANDES_EN_LIGNE_FR.md*). Une vente pesée à la caisse et renvoyée
-à HubRise garde ses kilos et son prix au kilo.
+retenue et signalée à l'écran des commandes en ligne (*COMMANDES_EN_LIGNE_FR.md*). Une vente pesée à la caisse n'est
+envoyée à aucun serveur.
 
 ## 3. Le protocole
 
@@ -104,8 +104,8 @@ Ces tables sont locales et n'entrent dans aucun message au FDM. Détail : *SCHEM
 
 - UC4112 rejoué champ par champ : `crates/pos-engine/tests/spf_e2e_fixtures.rs`.
 - Moteur contre le simulateur (ligne, refus, double pesée, contrôle, correction, remboursement, Z, X, rapport de ventes,
-  facture, addition, copie à 80 et 58 mm, formation, cuisine, temps de service, transfert de table, ticket mixte, écho
-  HubRise, installation sans balance) : `crates/pos-engine/tests/scale.rs`.
+  facture, addition, copie à 80 et 58 mm, formation, cuisine, temps de service, transfert de table, ticket mixte,
+  installation sans balance) : `crates/pos-engine/tests/scale.rs`.
 - Pilote contre le simulateur, par une vraie connexion (chaque code d'état, 50e pesée, liaison coupée en pleine trame) :
   `crates/pos-scale-mock/tests/dialog.rs`.
 - Propriété : quelle que soit la suite d'octets reçue, pas de pesée sans un enregistrement 02 complet et contrôlé :

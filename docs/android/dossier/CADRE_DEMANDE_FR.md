@@ -55,7 +55,7 @@ Le terminal montre la version à deux endroits : l'écran de connexion, sous les
 
 ## 4. Moteur fiscal
 
-Le moteur fiscal (`crates/pos-engine` et ses crates de la build de certification : `pos-core`, `pos-fiscal`, `pos-db`, `pos-print`, `pos-mail`, `pos-hubrise`, `pos-catalog`, `pos-export`) est compilé dans `libpos_ffi.so`, la bibliothèque native de l'APK, et appelé par l'interface Kotlin au travers de la couche UniFFI. Aucune règle fiscale ou monétaire n'existe côté Kotlin : le moteur seul décide des événements envoyés au FDM, des totaux, des compteurs et des tickets (`PLATEFORME_ANDROID_FR.md` §2).
+Le moteur fiscal (`crates/pos-engine` et ses crates de la build de certification : `pos-core`, `pos-fiscal`, `pos-db`, `pos-print`, `pos-mail`, `pos-hubrise`, `pos-pili-api`, `pos-hubrise-types`, `pos-catalog`, `pos-export`) est compilé dans `libpos_ffi.so`, la bibliothèque native de l'APK, et appelé par l'interface Kotlin au travers de la couche UniFFI. Aucune règle fiscale ou monétaire n'existe côté Kotlin : le moteur seul décide des événements envoyés au FDM, des totaux, des compteurs et des tickets (`PLATEFORME_ANDROID_FR.md` §2).
 
 - Le dossier cite un seul état du moteur : l'étiquette de gel `android-v1.0.0-rc3`, puis l'étiquette finale `android-v1.0.0`. Valeurs de cette étiquette : À effectuer (EV-04 : commit de l'étiquette de gel android-v1.0.0-rc3, puis de l'étiquette finale android-v1.0.0).
 - Le producteur prouve que le moteur ne change pas après le gel par un contrôle : à chaque modification, `scripts/android/check_android_frozen.sh` compare à l'étiquette de gel les chemins qui entrent dans la construction de l'APK (le moteur et ses crates, la façade UniFFI, la configuration de construction et le code de l'application) ; il échoue si l'un d'eux a changé.
@@ -92,7 +92,7 @@ Une fois son certificat reçu, le producteur suit l'article 113 : il communique 
 | Fonction | Déclarée | Annexe |
 |---|---|---|
 | Export nocturne (facultatif) | Oui. Copie chiffrée de la base et copie statistique pseudonymisée envoyées par HTTPS ; c'est une copie, le journal légal reste sur le terminal. Activé seulement si la section export de la configuration est renseignée. | `EXPORT_NOCTURNE_FR.md` |
-| Commandes en ligne (HubRise) | Oui. Interrupteur par installation, coupé par défaut ; chaque commande se termine par un événement N signé par le FDM. | `COMMANDES_EN_LIGNE_FR.md` |
+| Commandes en ligne (par pili-api, le serveur Pili) | Oui. Interrupteur par installation, coupé par défaut ; la caisse ne parle ni à HubRise ni aux plateformes ; chaque commande se termine par un événement N signé par le FDM. | `COMMANDES_EN_LIGNE_FR.md` |
 | Ticket numérique par e-mail | Oui, à la demande du client à la caisse. | `TICKET_NUMERIQUE_FR.md` |
 | Facturation B2B (événement I, Peppol) | Oui. Fait partie de la certification 1.0.0 ; l'envoi Peppol n'a lieu que si l'installation contient une section `peppol`. | `FACTURATION_PEPPOL_FR.md`, `DECISION_PEPPOL_AP_FR.md` |
 | Produit épuisé | Oui. Aucun effet fiscal. | `PRODUIT_EPUISE_FR.md` |

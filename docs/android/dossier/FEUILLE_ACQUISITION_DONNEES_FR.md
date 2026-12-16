@@ -209,8 +209,8 @@ GROUP BY method;
 | Logs applicatifs | 90 fichiers journaliers, puis suppression du plus ancien | Permettre un audit de comportement applicatif a posteriori ; non fiscaux |
 | Journal de la plateforme (`audit.jsonl`, répertoire `platform/`) | Rotation à 1 Mio, 5 fichiers conservés | Trace des règles appliquées, exports et mises à jour ; non fiscal |
 | `payments`, `orders`, `order_lines` | Indéfinie | Données de support nécessaires à la reconstruction d'un ticket |
-| Translations, menu_items, modifier_groups, modifiers | Indéfinie | Données de référence. Le menu est mis à jour en place (y compris par la synchronisation du catalogue, qui désactive sans supprimer) ; l'historique fiscal n'en dépend pas : nom, prix et TVA sont figés dans `order_lines` et `order_entries` |
-| `orders.raw_hubrise_json`, `hubrise_events` (commandes en ligne) | Indéfinie, sans purge automatique | Contiennent des données de clients (§6) |
+| Translations, menu_items, modifier_groups, modifiers | Indéfinie | Données de référence. Le menu est mis à jour en place par l'éditeur de carte, qui masque sans supprimer ; l'historique fiscal n'en dépend pas : nom, prix et TVA sont figés dans `order_lines` et `order_entries` |
+| `orders.raw_hubrise_json`, `pili_api_failed_orders` (commandes en ligne ; `hubrise_events` d'une ancienne version, plus écrite) | Indéfinie, sans purge automatique | Contiennent des données de clients (§6) |
 | `staff_badges`, `badge_log`, `badge_scans` (badges du personnel) | Indéfinie, jamais supprimées (triggers), avec les données de présence | Audit des accès et de la présence ; l'empreinte est inutilisable sans la clé de l'appareil (§1.8) ; un retrait date la ligne sans l'effacer |
 | Exports nocturnes locaux (§1.7), s'ils sont activés | `keep_days` jours (14 par défaut, de 1 à 365), envoyés ou non, puis supprimés automatiquement | Simples copies, ni sources ni archives : la conservation légale est celle de `fiscal_events` (§1.1), que cette suppression ne touche pas. Un export jamais livré qui est supprimé est compté (« Abandonnés ») et journalisé. La durée de conservation chez le récepteur est décidée par le propriétaire de l'établissement (`PROFIL_ENTREPRISE_FR.md` §6.3). |
 
@@ -275,7 +275,7 @@ journaux au-delà de 90 fichiers, exports locaux au-delà de `keep_days`).
   n'enregistrent que son rôle, et aucun filtre de masquage n'est
   nécessaire.
 - Pas de transmission de l'INSZ hors du périmètre POS+FDM (la
-  synchronisation HubRise n'envoie ni INSZ ni nom d'employé). Voir
+  liaison avec pili-api n'envoie ni INSZ ni nom d'employé). Voir
   `PROFIL_ENTREPRISE_FR.md` §GDPR pour le détail des bases légales
   (article 6.1.c GDPR - obligation légale).
 - Adresse e-mail du ticket numérique (§1.5) : donnée personnelle
@@ -288,16 +288,22 @@ journaux au-delà de 90 fichiers, exports locaux au-delà de `keep_days`).
   (`list_ticket_deliveries` n'expose que l'indice masqué). Sous-traité
   à Scaleway (Transactional Email, UE, région `fr-par`) pour l'envoi
   uniquement - aucun usage marketing.
-- Données de clients des commandes en ligne (si l'intégration HubRise
-  est activée pour l'installation, désactivée par défaut) :
-  `orders.raw_hubrise_json` et `hubrise_events.payload_json` conservent
-  la commande telle que reçue, avec nom, téléphone et adresse ; le
-  ticket client non fiscal les imprime ; les ventes de la caisse sont
-  renvoyées à HubRise par `hubrise_outbox` (lignes, totaux, paiements,
-  sans données de client). Aucune purge automatique. Le jeton d'accès
-  HubRise (`hubrise_connection.access_token`) est stocké en clair dans
-  `pos.db` : il est présent dans les sauvegardes et dans la copie de
-  `pos.db` de l'export SPF. Détail dans
+- Données de clients des commandes en ligne (si les commandes en
+  ligne sont activées pour l'installation, désactivées par défaut ;
+  elles arrivent par pili-api, le serveur Pili) :
+  `orders.raw_hubrise_json` (nom historique) conserve la commande
+  reçue, avec nom, téléphone et adresse, et `pili_api_failed_orders`
+  une commande illisible telle quelle ; le ticket client non fiscal les
+  imprime. Les ventes de la caisse ne sont pas envoyées ; seuls partent
+  vers pili-api les statuts des commandes en ligne, les produits épuisés
+  et les changements de la carte (sans données de client ; chacun porte
+  le nom du Gérant qui l'a fait), la carte se synchronisant dès que la
+  section `pili_api` est configurée, commandes en ligne activées ou non
+  (tables `catalog_changes` et suivantes, `SCHEMA_BD_FR.md` §5.7).
+  Aucune purge automatique. Le jeton de pili-api est un fichier
+  (`pili_api.token_file`), jamais dans `pos.db` : il n'est ni dans les
+  sauvegardes ni dans la copie de `pos.db` de l'export SPF ; la
+  migration 94 a vidé l'ancienne connexion HubRise. Détail dans
   `SECURITE_BD_FR.md` §6.
 - Export nocturne (§1.7), si la section `export` est renseignée : la
   sauvegarde complète contient toutes les données personnelles de
@@ -348,8 +354,8 @@ Réponse du producteur aux questions sur les réseaux et les appareils :
 |---|---|
 | Connexion du POS au FDM | Réseau local privé, selon l'installation : GraphQL en HTTPS avec mTLS (port 443) ou en HTTP (port 80). Seul le FDM communique avec le SPF Finances. Le type de liaison du D3 Pro réel : À effectuer (EV-15 : liaison réseau du terminal réel). |
 | Connexion du POS à l'imprimante | Réseau local, imprimante Epson TM-m30III, TCP 9100 (ESC/POS). |
-| Le POS nécessite une connexion Internet | Non par défaut. Quatre sorties HTTPS (443) facultatives, chacune seulement quand elle est configurée ou activée : ticket numérique (`api.scaleway.com`), commandes en ligne (`api.hubrise.com`, `manager.hubrise.com`, par `hubrise_enabled`), envoi des factures B2B (`api.storecove.com`, section `peppol`), et **export nocturne** (point de réception propre à l'installation, section `export` de `pos.json`). Les racines TLS sont embarquées dans l'application. Aucun port n'écoute sur le terminal. |
+| Le POS nécessite une connexion Internet | Non par défaut. Quatre sorties HTTPS (443) facultatives, chacune seulement quand elle est configurée ou activée : ticket numérique (`api.scaleway.com`), commandes en ligne (serveur Pili, `pili_api.url`, par `online_orders_enabled` et la section `pili_api`), envoi des factures B2B (`api.storecove.com`, section `peppol`), et **export nocturne** (point de réception propre à l'installation, section `export` de `pos.json`). Les racines TLS sont embarquées dans l'application. Aucun port n'écoute sur le terminal. |
 | Connexion avec un logiciel interne (statistiques et sauvegarde) | Oui, facultative : l'export nocturne. Une requête HTTPS `PUT` par fichier, après chaque rapport Z réel, avec jeton porteur lu dans un fichier séparé et empreinte SHA-256 de chaque fichier. Contenu : une sauvegarde chiffrée de bout en bout (illisible pour le serveur de réception) et une copie statistique à opérateurs pseudonymisés. Elle n'est jamais nécessaire à une vente ni à un Z ; en son absence ou en cas de panne, la caisse fonctionne à l'identique. `EXPORT_NOCTURNE_FR.md`. |
-| Connexion avec des logiciels externes | HubRise (commandes en ligne), coupé par défaut ; `COMMANDES_EN_LIGNE_FR.md`. |
+| Connexion avec des logiciels externes | pili-api, le serveur Pili (commandes en ligne ; il se relie lui-même à HubRise), coupé par défaut ; `COMMANDES_EN_LIGNE_FR.md`. |
 | Accès distant | Aucun : pas de programme de prise de main à distance sur Android ; le support se fait sur site. Aucun port entrant. |
 | Appareils supplémentaires | Aucun. |

@@ -12,7 +12,7 @@
 
 use pos_engine_testkit as common;
 
-use common::hubrise::{HubriseMock, connected_app, drain_outbox, outbox_due_now, poller};
+use common::pili_api::{PiliApiMock, connected_app, drain_outbox, outbox_due_now, poller};
 use common::{PrinterSink, TestApp};
 use pos_engine::commands::checkout::{CheckoutPaymentMethod, PaymentPart, do_checkout_split};
 use pos_engine::commands::errors;
@@ -20,7 +20,7 @@ use pos_engine::commands::webshop::{
     do_accept_webshop_order, do_complete_webshop_order, do_handover_webshop_order,
     do_reject_webshop_order, recover_webshop_orders,
 };
-use pos_hubrise::poller::{poll_once, start};
+use pos_pili_api::poller::poll_once;
 use serde_json::Value;
 
 const INSZ: &str = "12345678958";
@@ -28,7 +28,7 @@ const INSZ: &str = "12345678958";
 struct World {
     app: TestApp,
     _db: tempfile::TempDir,
-    mock: HubriseMock,
+    mock: PiliApiMock,
     printer: PrinterSink,
 }
 
@@ -37,7 +37,6 @@ async fn world() -> World {
     app.use_admission_mock().await;
     let printer = PrinterSink::start().await;
     app.set_printer(&printer.addr);
-    start(&poller(&app)).await.unwrap();
     app.login_as(INSZ, pos_core::user::UserRole::Cashier);
     World {
         app,
@@ -51,7 +50,17 @@ impl World {
     /// Inject a template and let the POS fetch it: the local order id
     /// and the `HubRise` id.
     async fn order(&self, template: &str) -> (i64, String) {
-        let hr = self.mock.inject(template);
+        self.order_of(
+            pos_hubrise_mock::builders::template(template)
+                .unwrap()
+                .build(),
+        )
+        .await
+    }
+
+    /// Inject an order body and let the POS fetch it.
+    async fn order_of(&self, body: Value) -> (i64, String) {
+        let hr = self.mock.inject_body(body);
         let hr_id = hr["id"].as_str().unwrap().to_owned();
         poll_once(&poller(&self.app)).await.unwrap();
         let id = self
@@ -93,23 +102,10 @@ impl World {
             .collect()
     }
 
-    /// The API path of the location's orders.
-    fn orders_path(&self) -> String {
-        let loc = self
-            .mock
-            .state
-            .inner
-            .lock()
-            .unwrap()
-            .default_location_id
-            .clone();
-        format!("/v1/locations/{loc}/orders")
-    }
-
     /// Statuses the POS has sent `HubRise` for `hr_id`, in order.
     fn patches(&self, hr_id: &str) -> Vec<Value> {
         self.mock
-            .requests("PATCH", &format!("{}/{hr_id}", self.orders_path()))
+            .requests("PATCH", &format!("/orders/{hr_id}"))
             .into_iter()
             .filter_map(|r| r.body)
             .collect()
@@ -182,7 +178,7 @@ async fn a_prepaid_deliveroo_order_is_one_n_paid_by_app() {
     assert_eq!(order["status"], "accepted");
     assert_eq!(order["confirmed_time"], "2026-09-30T12:30:00+02:00");
     // No echo of the sale to HubRise: it came from there.
-    assert!(w.mock.requests("POST", &w.orders_path()).is_empty());
+    assert!(w.mock.requests("POST", "/").is_empty());
     let queued: i64 = w
         .app
         .state
@@ -208,7 +204,7 @@ async fn delivered_food_is_c_and_the_webshop_pays_online() {
     let request = w.request(result.fiscal_event_id);
     assert_eq!(
         cost_center(&request),
-        ("WEBSHOP", "WEBSITE", hr_id.as_str())
+        ("WEBSHOP", "WEBSHOP", hr_id.as_str())
     );
     assert_eq!(payment_types(&request), vec!["ONLINE"]);
     assert_eq!(vat_labels(&request), vec!["C", "A"]);
@@ -271,7 +267,6 @@ async fn a_duplicate_event_or_a_restart_does_not_sign_again() {
         &serde_json::json!({ "customer_notes": "Sonnez deux fois" }),
     );
     poll_once(&poller(&w.app)).await.unwrap();
-    start(&poller(&w.app)).await.unwrap();
     {
         let db = w.app.state.db.lock().unwrap();
         assert_eq!(recover_webshop_orders(&db).unwrap(), 0);
@@ -283,7 +278,15 @@ async fn a_duplicate_event_or_a_restart_does_not_sign_again() {
 #[tokio::test]
 async fn an_order_to_check_cannot_be_accepted() {
     let w = world().await;
-    let (id, _) = w.order("eat_in").await; // unknown channel
+    // A product pili-api could not match to the POS menu.
+    let (id, _) = w
+        .order_of(
+            pos_hubrise_mock::builders::OrderBuilder::new("Deliveroo", "delivery")
+                .item("NOPE-1", "Inconnu", 100, 1)
+                .paid_by("DELIVEROO", "Deliveroo")
+                .build(),
+        )
+        .await;
     assert_eq!(
         do_accept_webshop_order(&w.app.state, id, None)
             .await
@@ -338,12 +341,8 @@ async fn a_hubrise_outage_after_signing_is_caught_up_by_the_outbox() {
     let w = world().await;
     let (id, hr_id) = w.order("deliveroo_prepaid").await;
     drain_outbox(&w.app).await; // the `received` acknowledgement
-    w.mock.fault(
-        "PATCH",
-        &format!("{}/{hr_id}", w.orders_path()),
-        500,
-        Some(1),
-    );
+    w.mock
+        .fault("PATCH", &format!("/orders/{hr_id}"), 500, Some(1));
     do_accept_webshop_order(&w.app.state, id, None)
         .await
         .unwrap();
@@ -366,7 +365,7 @@ async fn an_unpaid_order_is_a_p_then_an_n_at_handover_with_the_same_cost_center(
         .unwrap();
     assert_eq!(accepted.fiscal_state, "signed_p");
     let p = w.request(accepted.fiscal_event_id);
-    assert_eq!(cost_center(&p), ("WEBSHOP", "WEBSITE", hr_id.as_str()));
+    assert_eq!(cost_center(&p), ("WEBSHOP", "WEBSHOP", hr_id.as_str()));
     assert_eq!(w.events(), vec![("P".to_string(), Some(id))]);
     assert_eq!(w.app.order_status(id).as_deref(), Some("open"));
 
@@ -427,7 +426,7 @@ async fn only_an_accepted_unpaid_order_is_collected_and_never_by_app() {
 async fn a_rejected_order_is_never_signed() {
     let w = world().await;
     let (id, hr_id) = w.order("deliveroo_prepaid").await;
-    do_reject_webshop_order(&w.app.state, id).unwrap();
+    do_reject_webshop_order(&w.app.state, id, None).unwrap();
     assert_eq!(w.events().len(), 0);
     assert_eq!(w.state_of(id).fiscal_state, "rejected");
     assert_eq!(w.app.order_status(id).as_deref(), Some("voided"));
@@ -444,9 +443,39 @@ async fn a_rejected_order_is_never_signed() {
 #[tokio::test]
 async fn an_order_to_check_can_be_rejected() {
     let w = world().await;
-    let (id, _) = w.order("eat_in").await;
-    do_reject_webshop_order(&w.app.state, id).unwrap();
+    let (id, _) = w
+        .order_of(
+            pos_hubrise_mock::builders::OrderBuilder::new("Deliveroo", "delivery")
+                .item("NOPE-1", "Inconnu", 100, 1)
+                .paid_by("DELIVEROO", "Deliveroo")
+                .build(),
+        )
+        .await;
+    do_reject_webshop_order(&w.app.state, id, None).unwrap();
     assert_eq!(w.state_of(id).fiscal_state, "rejected");
+}
+
+#[tokio::test]
+async fn a_rejection_sends_the_reason_staff_gave() {
+    let w = world().await;
+    let (id, hr_id) = w.order("deliveroo_prepaid").await;
+    let long = format!("  {}  ", "x".repeat(250));
+    do_reject_webshop_order(&w.app.state, id, Some(&long)).unwrap();
+    drain_outbox(&w.app).await;
+    let sent = w.patches(&hr_id);
+    let rejected = sent.iter().find(|p| p["status"] == "rejected").unwrap();
+    assert_eq!(rejected["reason"].as_str().unwrap(), "x".repeat(200));
+    assert_eq!(w.mock.order(&hr_id)["reject_reason"], "x".repeat(200));
+
+    let (other, other_hr) = w.order("deliveroo_prepaid").await;
+    do_reject_webshop_order(&w.app.state, other, Some("   ")).unwrap();
+    drain_outbox(&w.app).await;
+    let sent = w.patches(&other_hr);
+    let rejected = sent.iter().find(|p| p["status"] == "rejected").unwrap();
+    assert!(
+        rejected.get("reason").is_none(),
+        "a blank reason is not sent"
+    );
 }
 
 #[tokio::test]
@@ -467,7 +496,7 @@ async fn not_in_training_mode_and_not_by_a_waiter() {
             .await
             .is_err()
     );
-    assert!(do_reject_webshop_order(&w.app.state, id).is_err());
+    assert!(do_reject_webshop_order(&w.app.state, id, None).is_err());
     assert_eq!(w.events().len(), 0);
 }
 

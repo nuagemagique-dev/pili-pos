@@ -49,6 +49,7 @@ fn category(id: Option<i64>, fr: &str) -> SaveCategoryInput {
         sort_order: 1,
         color: Some("#c0392b".into()),
         active: true,
+        base: None,
     }
 }
 
@@ -67,6 +68,7 @@ fn product(id: Option<i64>, category_id: i64, fr: &str, price: i64) -> SaveProdu
         scale_tare_grams: None,
         sort_order: 1,
         active: true,
+        base: None,
     }
 }
 
@@ -79,6 +81,7 @@ fn group(id: Option<i64>, product: i64, fr: &str) -> SaveModifierGroupInput {
         max_select: 2,
         sort_order: 1,
         active: true,
+        base: None,
     }
 }
 
@@ -90,6 +93,7 @@ fn option(id: Option<i64>, group: i64, fr: &str, price: i64) -> SaveModifierInpu
         price_cents: price,
         sort_order: 1,
         active: true,
+        base: None,
     }
 }
 
@@ -384,6 +388,42 @@ async fn unknown_parents_and_entries_are_not_found() {
 }
 
 #[tokio::test]
+async fn a_group_or_an_option_never_moves_to_another_parent() {
+    let app = app().await;
+    let cat = do_menu_save_category(&app.state, category(None, "Sushi"))
+        .unwrap()
+        .id;
+    let a = do_menu_save_product(&app.state, product(None, cat, "Maki", 650))
+        .unwrap()
+        .id;
+    let b = do_menu_save_product(&app.state, product(None, cat, "Nigiri", 450))
+        .unwrap()
+        .id;
+    let ga = do_menu_save_modifier_group(&app.state, group(None, a, "Sauce"))
+        .unwrap()
+        .id;
+    let gb = do_menu_save_modifier_group(&app.state, group(None, b, "Sauce"))
+        .unwrap()
+        .id;
+    let opt = do_menu_save_modifier(&app.state, option(None, ga, "Soja", 0))
+        .unwrap()
+        .id;
+    let before = log_count(&app);
+    let fixed = |entity: &str| errors::coded(errors::MENU_PARENT_FIXED, &[("entity", &entity)]);
+    assert_eq!(
+        do_menu_save_modifier_group(&app.state, group(Some(ga), b, "Sauce")).unwrap_err(),
+        fixed("modifier_group")
+    );
+    assert_eq!(
+        do_menu_save_modifier(&app.state, option(Some(opt), gb, "Soja", 0)).unwrap_err(),
+        fixed("modifier")
+    );
+    assert_eq!(log_count(&app), before, "a refused move writes nothing");
+    // An edit in place still works.
+    do_menu_save_modifier(&app.state, option(Some(opt), ga, "Soja sucré", 20)).unwrap();
+}
+
+#[tokio::test]
 async fn every_save_is_logged_with_before_and_after_and_the_log_is_immutable() {
     let app = app().await;
     let cat = do_menu_save_category(&app.state, category(None, "Sushi"))
@@ -453,8 +493,11 @@ async fn every_save_is_logged_with_before_and_after_and_the_log_is_immutable() {
     }
 }
 
+/// The menu is the POS's own: a menu an earlier version mirrored from
+/// `HubRise` (a `catalog_sync_state` row still marked as managing it) is
+/// edited at the till like any other.
 #[tokio::test]
-async fn saves_are_refused_while_a_source_manages_the_menu_but_reads_work() {
+async fn a_menu_once_mirrored_from_a_catalog_is_edited_at_the_till() {
     let app = app().await;
     let cat = do_menu_save_category(&app.state, category(None, "Sushi"))
         .unwrap()
@@ -469,35 +512,17 @@ async fn saves_are_refused_while_a_source_manages_the_menu_but_reads_work() {
             [],
         )
         .unwrap();
-    let locked = errors::hubrise::MENU_MANAGED.to_string();
-    assert_eq!(
-        do_menu_save_category(&app.state, category(None, "X")).unwrap_err(),
-        locked
-    );
-    assert_eq!(
-        do_menu_save_category(&app.state, category(Some(cat), "Y")).unwrap_err(),
-        locked
-    );
-    assert_eq!(
-        do_menu_save_product(&app.state, product(None, cat, "X", 1)).unwrap_err(),
-        locked
-    );
-    assert_eq!(
-        do_menu_save_modifier_group(&app.state, group(None, 1, "X")).unwrap_err(),
-        locked
-    );
-    assert_eq!(
-        do_menu_save_modifier(&app.state, option(None, 1, "X", 1)).unwrap_err(),
-        locked
-    );
+    do_menu_save_category(&app.state, category(Some(cat), "Sushi bar")).unwrap();
+    let item = do_menu_save_product(&app.state, product(None, cat, "Maki", 650))
+        .unwrap()
+        .id;
+    let g = do_menu_save_modifier_group(&app.state, group(None, item, "Sauce"))
+        .unwrap()
+        .id;
+    do_menu_save_modifier(&app.state, option(None, g, "Soja", 0)).unwrap();
     let menu = do_menu_admin_get(&app.state).unwrap();
-    assert_eq!(menu.managed_by.as_deref(), Some("hubrise"));
     assert_eq!(menu.categories.len(), 1);
-    assert_eq!(do_list_menu_changes(&app.state, None).unwrap().len(), 1);
-    // Released: editing is allowed again.
-    pos_catalog::apply::release(&app.state.db.lock().unwrap(), "hubrise").unwrap();
-    assert!(do_menu_save_category(&app.state, category(Some(cat), "Z")).is_ok());
-    assert_eq!(do_menu_admin_get(&app.state).unwrap().managed_by, None);
+    assert_eq!(do_list_menu_changes(&app.state, None).unwrap().len(), 5);
 }
 
 #[tokio::test]
@@ -788,4 +813,47 @@ async fn a_product_sold_by_weight_keeps_its_tare_and_refuses_a_typed_price() {
     piece.scale_tare_grams = Some(30);
     let saved = do_menu_save_product(&app.state, piece).unwrap();
     assert_eq!(saved.menu.products[0].scale_tare_grams, None);
+}
+
+/// Review of the menu sync, item 6: the order pull writes the dashboard's changes on its own
+/// connection. A save reads its entry inside its write transaction, so a dashboard change written
+/// between the editor's read and its write is never reverted (nor journalled as a newer till
+/// change): the other connection cannot write in between, and the save then merges on it.
+#[tokio::test]
+async fn a_dashboard_write_during_a_save_is_never_reverted() {
+    let (app, _dir) = TestApp::with_shared_db().await;
+    app.use_admission_mock().await;
+    app.login_as(MANAGER, UserRole::Admin);
+    let cat = do_menu_save_category(&app.state, category(None, "Sushi")).unwrap();
+    let prod = do_menu_save_product(&app.state, product(None, cat.id, "Maki", 650)).unwrap();
+    let loaded = prod.menu.products[0].clone();
+
+    // The pull's write, on the other connection, lands while the save is under way.
+    let poller = std::sync::Arc::clone(&app.state.poller_db);
+    let remote = move || {
+        let c = poller.lock().unwrap();
+        c.busy_timeout(std::time::Duration::ZERO).unwrap();
+        c.execute(
+            "UPDATE menu_items SET price_cents = 4242 WHERE id = ?1",
+            [loaded.id],
+        )
+        .map(|_| ())
+    };
+    let in_between = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let seen = std::rc::Rc::clone(&in_between);
+    let during = remote.clone();
+    pos_engine::test_hooks::on_menu_before_write(move || {
+        *seen.borrow_mut() = Some(during());
+    });
+    let mut renamed = product(Some(prod.id), cat.id, "Maki saumon", 650);
+    renamed.base = Some(prod.menu.products[0].clone());
+    do_menu_save_product(&app.state, renamed).unwrap();
+    let in_between = in_between.borrow_mut().take().expect("the hook ran");
+    if in_between.is_err() {
+        // Held off by the save's write lock: it lands once the save is done.
+        remote().unwrap();
+    }
+    let now = do_menu_admin_get(&app.state).unwrap().products[0].clone();
+    assert_eq!(now.names["fr"], "Maki saumon", "the till's change");
+    assert_eq!(now.price_cents, 4242, "the dashboard's change stands");
 }

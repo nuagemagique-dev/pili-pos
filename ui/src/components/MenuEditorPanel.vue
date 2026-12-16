@@ -1,44 +1,23 @@
 <script setup lang="ts">
-// Settings panel "Carte" (managers): opens the menu editor, or says that a catalog manages the
-// menu and it is edited there. The engine decides (`menu_admin_get` answers `managed_by`).
-import { onMounted, ref } from 'vue'
+// Settings panel "Carte" (managers): opens the menu editor. The menu is the POS's own.
 import { useRouter } from 'vue-router'
-import * as ipc from '../api/ipc'
 import { useI18n } from '../i18n'
 
 const { t } = useI18n()
 const router = useRouter()
-const managedBy = ref<string | null>(null)
-const loaded = ref(false)
-
-onMounted(async () => {
-  try {
-    managedBy.value = (await ipc.menuAdminGet()).managed_by
-  } catch {
-    // The panel then offers the editor, which shows the real error.
-  } finally {
-    loaded.value = true
-  }
-})
 </script>
 
 <template>
   <section class="menu-editor-panel" data-testid="menu-editor-panel">
     <h2>{{ t('menu_editor_title') }}</h2>
-    <p v-if="managedBy" class="locked" data-testid="menu-editor-locked">
-      {{ t('menu_editor_locked', { source: managedBy === 'hubrise' ? 'HubRise' : managedBy }) }}
-    </p>
-    <template v-else>
-      <p class="note">{{ t('menu_editor_note') }}</p>
-      <button
-        class="open-btn"
-        data-testid="menu-editor-open"
-        :disabled="!loaded"
-        @click="router.push({ name: 'menu-editor' })"
-      >
-        {{ t('menu_editor_open') }}
-      </button>
-    </template>
+    <p class="note">{{ t('menu_editor_note') }}</p>
+    <button
+      class="open-btn"
+      data-testid="menu-editor-open"
+      @click="router.push({ name: 'menu-editor' })"
+    >
+      {{ t('menu_editor_open') }}
+    </button>
   </section>
 </template>
 
@@ -57,11 +36,6 @@ onMounted(async () => {
 .note {
   font-size: 16px;
   color: var(--text-secondary);
-}
-.locked {
-  font-size: 17px;
-  color: var(--accent-warning);
-  font-weight: var(--font-weight-bold);
 }
 .open-btn {
   height: 64px;

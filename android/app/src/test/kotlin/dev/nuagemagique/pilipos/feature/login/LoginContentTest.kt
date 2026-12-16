@@ -408,7 +408,7 @@ class LoginContentTest {
         compose.onNodeWithTag("login_check_text_hubrise").assertTextEquals("non connecté")
         compose.onNodeWithTag("login_check_text_mail").assertTextEquals("joignable")
         compose.onNodeWithText("FDM").assertIsDisplayed()
-        compose.onNodeWithText("HubRise").assertIsDisplayed()
+        compose.onNodeWithText("Commandes en ligne").assertIsDisplayed()
         compose.onNodeWithText("Imprimante ticket").assertIsDisplayed()
     }
 

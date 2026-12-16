@@ -141,7 +141,7 @@ FDM pour effectuer des ventes "hors-fiscalité".
 - Aucune option de compilation ni de configuration ne permet de
   contourner cette règle : le code ne contient aucun chemin qui archive
   ou imprime une vente non signée, dans aucune build. Les commandes en
-  ligne reçues par HubRise ne font pas exception : chacune se termine
+  ligne reçues par pili-api, le serveur Pili, ne font pas exception : chacune se termine
   par un événement N signé par le FDM sur ce terminal
   (*COMMANDES_EN_LIGNE_FR.md*). Le développement
   et les tests utilisent le FDM simulé (`pos-fdm-mock`). Les tests

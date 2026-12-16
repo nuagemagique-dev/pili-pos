@@ -59,14 +59,18 @@ Accès complet. Concrètement, peut :
   commande de formation encaissée comme une vente réelle.
 - Clôturer une vente sans paiement (client parti sans payer, événement
   N sans paiement), en confirmant avec son PIN.
-- Activer ou couper HubRise (les commandes en ligne), connecter HubRise,
-  reprendre le catalogue et régler les canaux ; rembourser une commande
-  en ligne annulée. Chaque changement de l'interrupteur HubRise est
-  journalisé.
+- Activer ou couper les commandes en ligne (reçues par pili-api, le
+  serveur Pili), synchroniser la carte avec pili-api (« Exporter le
+  catalogue », « Synchroniser le menu ») et régler les canaux ; rembourser une commande en ligne
+  annulée. Chaque changement de l'interrupteur est journalisé.
 - Éditer la carte à l'écran (catégories, produits, groupes d'options,
   options ; rien ne se supprime ; chaque modification est journalisée en
   ajout seul), tirer le rapport de ventes non fiscal, consulter le
-  panneau Peppol et relancer un envoi bloqué.
+  panneau Peppol et relancer un envoi bloqué. Avec la section `pili_api`,
+  la carte change aussi par le tableau de bord pili-api : ces
+  modifications passent par les contrôles de l'éditeur, mais aucun rôle
+  de la caisse ne les autorise ; elles le sont par le compte du
+  restaurant sur le tableau de bord (*EDITEUR_CARTE_FR.md* §4 bis).
 - Accéder à l'écran de paramètres par le bouton "Config" de l'en-tête (les
   boutons "Rapports" et "Config" ne sont présentés qu'au Gérant) et à la vue
   "Rapports". Le panneau "Autres réglages" de cet écran liste les entrées de
@@ -232,7 +236,7 @@ L'enforcement vit à deux niveaux :
    |---|---|---|
    | Personnel | Gérant, Serveur, Apprenti | pointage (S), commandes et lignes, enregistrement de commande (P), commandes en ligne : préparation, "Prête" et retard |
    | Encaissement | Gérant, Serveur | addition (P), vente (N), impression d'un original manquant, commandes en ligne : acceptation, refus, remise, encaissement et clôture |
-   | Gestion | Gérant | remboursement, copie (C), mouvements de caisse et tiroir (F), rapports X/Z (R), mode formation, utilisateurs (création, désactivation, PIN des autres), pointage d'un autre employé (S), retrait d'un badge, réglages du lecteur de badges, remboursement d'une commande en ligne, interrupteur, catalogue et canaux HubRise, sauvegarde |
+   | Gestion | Gérant | remboursement, copie (C), mouvements de caisse et tiroir (F), rapports X/Z (R), mode formation, utilisateurs (création, désactivation, PIN des autres), pointage d'un autre employé (S), retrait d'un badge, réglages du lecteur de badges, remboursement d'une commande en ligne, interrupteur des commandes en ligne, export du catalogue et canaux, sauvegarde |
    | Plateforme Android | Gérant | export SPF, mise à jour de l'application, export nocturne (export SPF et mise à jour contrôlés par les écrans de l'application, `UpdatePreconditions` et `managerOnly` ; export nocturne contrôlé par le moteur lui-même, qui refuse un opérateur non administrateur) |
    | Gestion avec PIN | Gérant, PIN de l'opérateur confirmé | remise ou article offert à la caisse (et son retrait), vente clôturée sans paiement, création d'un Gérant, PIN d'un autre employé, lien d'un badge à un employé |
 

@@ -206,39 +206,6 @@ fn webshop_order_updated() {
 }
 
 #[test]
-fn catalog_updated() {
-    let payload = callback();
-    let event = from_engine(EngineEvent::CatalogUpdated(payload.clone()));
-    assert_eq!(event.topic(), "catalog-updated");
-    let PosEvent::CatalogUpdated { event } = event else {
-        panic!("a catalog updated event");
-    };
-    assert_callback(&event, &payload);
-}
-
-#[test]
-fn catalog_rejected() {
-    let payload = callback();
-    let event = from_engine(EngineEvent::CatalogRejected(payload.clone()));
-    assert_eq!(event.topic(), "catalog-rejected");
-    let PosEvent::CatalogRejected { event } = event else {
-        panic!("a catalog rejected event");
-    };
-    assert_callback(&event, &payload);
-}
-
-#[test]
-fn catalog_awaiting_adoption() {
-    let payload = callback();
-    let event = from_engine(EngineEvent::CatalogAwaitingAdoption(payload.clone()));
-    assert_eq!(event.topic(), "catalog-awaiting-adoption");
-    let PosEvent::CatalogAwaitingAdoption { event } = event else {
-        panic!("a catalog awaiting adoption event");
-    };
-    assert_callback(&event, &payload);
-}
-
-#[test]
 fn resync_has_its_own_topic() {
     assert_eq!(PosEvent::Resync { missed: 3 }.topic(), "resync");
 }
@@ -261,11 +228,8 @@ fn every_engine_topic_survives_the_conversion() {
         }),
         EngineEvent::WebshopOrderReceived(callback()),
         EngineEvent::WebshopOrderUpdated(callback()),
-        EngineEvent::CatalogUpdated(callback()),
-        EngineEvent::CatalogRejected(callback()),
-        EngineEvent::CatalogAwaitingAdoption(callback()),
     ];
-    assert_eq!(all.len(), 10, "the ten topics of the engine");
+    assert_eq!(all.len(), 7, "the seven topics of the engine");
     for event in all {
         let topic = event.topic();
         assert_eq!(from_engine(event).topic(), topic);
@@ -287,7 +251,7 @@ async fn the_sink_delivers_converted_events_in_order() {
     let (sink, stream) = FfiSink::with_stream(16);
     sink.emit(EngineEvent::FdmSignMessages(sign_messages()));
     sink.emit(EngineEvent::FdmStatus(health()));
-    sink.emit(EngineEvent::CatalogUpdated(callback()));
+    sink.emit(EngineEvent::WebshopOrderUpdated(callback()));
     sink.emit(EngineEvent::PresenceFailed(EnginePresenceFailed {
         insz: "1".into(),
         clock_in: true,
@@ -295,7 +259,7 @@ async fn the_sink_delivers_converted_events_in_order() {
     }));
     assert_eq!(next(&stream).await.topic(), "fdm-sign-messages");
     assert_eq!(next(&stream).await.topic(), "fdm-status");
-    assert_eq!(next(&stream).await.topic(), "catalog-updated");
+    assert_eq!(next(&stream).await.topic(), "webshop-order-updated");
     assert_eq!(next(&stream).await.topic(), "presence-failed");
 }
 

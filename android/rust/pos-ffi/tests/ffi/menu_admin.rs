@@ -74,6 +74,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             sort_order: 1,
             color: Some("#E94560".into()),
             active: true,
+            base: None,
         },
     )
     .unwrap();
@@ -93,6 +94,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             scale_tare_grams: None,
             sort_order: 1,
             active: true,
+            base: None,
         },
     )
     .unwrap();
@@ -106,6 +108,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             max_select: 2,
             sort_order: 1,
             active: true,
+            base: None,
         },
     )
     .unwrap();
@@ -118,6 +121,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             price_cents: 50,
             sort_order: 1,
             active: false,
+            base: None,
         },
     )
     .unwrap();
@@ -128,7 +132,6 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
     assert_eq!(saved.menu.options.len(), 1);
     let menu: rec::MenuAdmin = out_equal(&eng::do_menu_admin_get(&app.state).unwrap());
     assert_eq!(menu.languages[0], "fr");
-    assert_eq!(menu.managed_by, None);
     let changes: Vec<rec::MenuChange> =
         out_equal(&eng::do_list_menu_changes(&app.state, None).unwrap());
     assert_eq!(changes.len(), 4);
@@ -151,6 +154,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
             scale_tare_grams: None,
             sort_order: 2,
             active: true,
+            base: None,
         },
     )
     .unwrap();
@@ -164,7 +168,6 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
     assert!(product.vat_code_takeaway.is_none() && product.code.is_none());
     let mut no_color = eng::do_menu_admin_get(&app.state).unwrap();
     no_color.categories[0].color = None;
-    no_color.managed_by = Some("hubrise".into());
     let _: rec::MenuAdmin = out_equal(&no_color);
 
     // Inputs: an FFI value with every field set converts to the engine's.
@@ -174,6 +177,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
         sort_order: 4,
         color: Some("#00D4FF".into()),
         active: false,
+        base: None,
     };
     let e: eng::SaveCategoryInput = in_equal(&cat_in);
     assert_eq!((e.id, e.sort_order, e.active), (Some(3), 4, false));
@@ -192,6 +196,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
         scale_tare_grams: None,
         sort_order: 9,
         active: true,
+        base: None,
     };
     let e: eng::SaveProductInput = in_equal(&prod_in);
     assert_eq!(
@@ -206,6 +211,7 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
         max_select: 3,
         sort_order: 2,
         active: true,
+        base: None,
     };
     let e: eng::SaveModifierGroupInput = in_equal(&grp_in);
     assert_eq!((e.min_select, e.max_select), (1, 3));
@@ -216,9 +222,39 @@ async fn the_menu_records_are_the_engines_types_field_by_field() {
         price_cents: 75,
         sort_order: 3,
         active: true,
+        base: None,
     };
     let e: eng::SaveModifierInput = in_equal(&opt_in);
     assert_eq!(e.price_cents, 75);
+
+    // The form's base (catalog sync): the entry as loaded travels to the engine's.
+    let with_base = rec::SaveCategoryInput {
+        base: Some(menu.categories[0].clone()),
+        ..cat_in.clone()
+    };
+    let e: eng::SaveCategoryInput = in_equal(&with_base);
+    assert_eq!(e.base.map(|b| b.id), Some(menu.categories[0].id));
+    let with_base = rec::SaveProductInput {
+        base: Some(menu.products[0].clone()),
+        ..prod_in
+    };
+    let e: eng::SaveProductInput = in_equal(&with_base);
+    assert_eq!(
+        e.base.map(|b| b.price_cents),
+        Some(menu.products[0].price_cents)
+    );
+    let with_base = rec::SaveModifierGroupInput {
+        base: Some(menu.groups[0].clone()),
+        ..grp_in
+    };
+    let e: eng::SaveModifierGroupInput = in_equal(&with_base);
+    assert_eq!(e.base.map(|b| b.id), Some(menu.groups[0].id));
+    let with_base = rec::SaveModifierInput {
+        base: Some(menu.options[0].clone()),
+        ..opt_in
+    };
+    let e: eng::SaveModifierInput = in_equal(&with_base);
+    assert_eq!(e.base.map(|b| b.id), Some(menu.options[0].id));
 
     // The records refuse a field the engine does not have.
     let mut value = json_of(&cat_in);
@@ -245,6 +281,7 @@ fn category(fr: &str) -> rec::SaveCategoryInput {
         sort_order: 1,
         color: None,
         active: true,
+        base: None,
     }
 }
 
@@ -257,7 +294,6 @@ async fn a_manager_edits_the_menu_through_the_facade() {
         .expect("login");
 
     let before = e.menu_admin_get().await.expect("menu_admin_get");
-    assert_eq!(before.managed_by, None);
     assert_eq!(before.languages[0], "fr");
 
     let cat = e
@@ -280,6 +316,7 @@ async fn a_manager_edits_the_menu_through_the_facade() {
             scale_tare_grams: None,
             sort_order: 1,
             active: true,
+            base: None,
         })
         .await
         .expect("product");
@@ -292,6 +329,7 @@ async fn a_manager_edits_the_menu_through_the_facade() {
             max_select: 1,
             sort_order: 1,
             active: true,
+            base: None,
         })
         .await
         .expect("group");
@@ -302,6 +340,7 @@ async fn a_manager_edits_the_menu_through_the_facade() {
         price_cents: 0,
         sort_order: 1,
         active: true,
+        base: None,
     })
     .await
     .expect("option");
@@ -332,6 +371,7 @@ async fn a_manager_edits_the_menu_through_the_facade() {
             scale_tare_grams: None,
             sort_order: 1,
             active: true,
+            base: None,
         })
         .await
         .unwrap_err();

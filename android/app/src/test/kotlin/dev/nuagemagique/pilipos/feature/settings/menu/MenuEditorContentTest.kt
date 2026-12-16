@@ -65,6 +65,7 @@ class MenuEditorContentTest {
             onMin = { calls += "min:$it" },
             onMax = { calls += "max:$it" },
             onToggleFavourite = { calls += "star:$it" },
+            onReloadForm = { calls += "reload" },
         )
 
     private fun show(state: MenuEditorUiState) {
@@ -113,16 +114,6 @@ class MenuEditorContentTest {
 
         compose.onNodeWithTag("menu_ed_add_product").assertIsNotEnabled()
         compose.onNodeWithTag("menu_ed_empty_products").assertIsDisplayed()
-    }
-
-    @Test
-    fun aCatalogThatManagesTheMenuShowsTheNoticeAndNoAddButtons() {
-        show(base.copy(menu = adminMenu(managedBy = "hubrise")))
-
-        compose.onNodeWithTag("menu_ed_locked").assertTextContains("La carte est gérée par HubRise", substring = true)
-        compose.onNodeWithTag("menu_ed_add_category").assertDoesNotExist()
-        compose.onNodeWithTag("menu_ed_add_product").assertDoesNotExist()
-        compose.onNodeWithTag("menu_ed_product_10").assertIsDisplayed()
     }
 
     @Test
@@ -295,12 +286,32 @@ class MenuEditorContentTest {
         assertEquals(listOf("star:10", "star:11"), calls)
     }
 
+    // ── Changes made elsewhere ────────────────────────────────────
+
     @Test
-    fun theStarStaysUsableWhileACatalogLocksTheEditor() {
-        show(base.copy(menu = adminMenu(managedBy = "hubrise")))
+    fun anEditedFormWithADashboardChangeShowsTheNoticeAndItsReload() {
+        val edited = base.withForm(formOf(makiProduct)).let { it.copy(form = it.form?.copy(priceCents = 990L), remotePending = true) }
+        show(edited)
 
-        compose.onNodeWithTag("menu_ed_star_10").performClick()
+        compose.onNodeWithText(catalog.text("menu_ed_remote_notice", AppLanguage.FR)).assertExists()
+        compose.onNodeWithTag("menu_ed_remote").assertExists()
+        compose.onNodeWithTag("menu_ed_remote_reload").performClick()
+        assertEquals(listOf("reload"), calls)
+    }
 
-        assertEquals(listOf("star:10"), calls)
+    @Test
+    fun aNewEntrysNoticeHasNoReload() {
+        show(base.withForm(MenuForm(FormKind.Product, parentId = 1L)).copy(remotePending = true))
+
+        compose.onNodeWithText(catalog.text("menu_ed_remote_notice_new", AppLanguage.FR)).assertExists()
+        compose.onNodeWithTag("menu_ed_remote").assertExists()
+        compose.onNodeWithTag("menu_ed_remote_reload").assertDoesNotExist()
+    }
+
+    @Test
+    fun anUntouchedFormShowsNoNotice() {
+        show(base.withForm(formOf(makiProduct)).copy(remotePending = true))
+
+        compose.onNodeWithTag("menu_ed_remote").assertDoesNotExist()
     }
 }

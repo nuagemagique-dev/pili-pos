@@ -384,14 +384,13 @@ impl Engine {
         #[cfg(feature = "hubrise")]
         let hubrise_on = pos_db::queries::integrations::hubrise_at_start(
             &conn,
-            pos_db::queries::integrations::State::from(config.hubrise_enabled),
+            pos_db::queries::integrations::State::from(config.online_orders_enabled),
         )?;
         #[cfg(feature = "hubrise")]
         tracing::info!(enabled = hubrise_on, "hubrise integration switch");
 
         #[cfg(feature = "hubrise")]
-        let shared_http = http_tls
-            .client_builder()?
+        let shared_http = pos_pili_api::client::http_builder(http_tls.client_builder()?)
             .timeout(std::time::Duration::from_secs(15))
             .build()?;
 
@@ -412,6 +411,10 @@ impl Engine {
                 hubrise_outbox_wake: Arc::new(tokio::sync::Notify::new()),
                 #[cfg(feature = "hubrise")]
                 hubrise_switch: pos_hubrise::switch::Switch::new(hubrise_on),
+                #[cfg(feature = "hubrise")]
+                pili_api_pull: Arc::new(tokio::sync::Mutex::new(())),
+                #[cfg(feature = "hubrise")]
+                catalog_put: Arc::new(tokio::sync::Mutex::new(())),
                 shutdown_token: CancellationToken::new(),
                 events,
                 timers,

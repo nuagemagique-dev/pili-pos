@@ -345,39 +345,27 @@ impl Engine {
         // alerts on in Settings works without a restart.
         spawned.push(rt.spawn(crate::alerts::run_owner_alerts(Arc::clone(&state))));
 
-        // The HubRise poller and outbox; a build without the `hubrise`
-        // feature has no background HTTP workers at all.
+        // The pili-api order pull and status push; a build without the
+        // `hubrise` feature has no background HTTP workers at all. Each
+        // run_loop returns when the shutdown token is cancelled.
         #[cfg(feature = "hubrise")]
         {
             use std::sync::Arc;
 
-            // The crate's run_loop returns when the shutdown token is
-            // cancelled.
             let mut poller_ctx = commands::hubrise::poller_ctx(&state);
             let sink = Arc::clone(&state.events);
-            poller_ctx.on_outcome = Some(Arc::new(move |outcome, event| {
-                if let Some(event) = crate::events::event_for_outcome(outcome, event) {
-                    sink.emit(event);
-                }
+            poller_ctx.on_orders = Some(Arc::new(move |report| {
+                sink.emit(crate::events::event_for_pull(report));
             }));
             let poller_cancel = state.shutdown_token.clone();
             spawned.push(rt.spawn(async move {
-                pos_hubrise::poller::run_loop(poller_ctx, poller_cancel).await;
+                pos_pili_api::poller::run_loop(poller_ctx, poller_cancel).await;
             }));
 
-            // Outbox worker: drains POS to HubRise order pushes that
-            // were enqueued by checkout. Same pattern as the poller:
-            // background loop, short DB locks, async HTTP, graceful
-            // shutdown via the shared CancellationToken.
-            let outbox_ctx = pos_hubrise::outbox::OutboxCtx {
-                http: state.shared_http.clone(),
-                db: Arc::clone(&state.poller_db),
-                wake: Arc::clone(&state.hubrise_outbox_wake),
-                enabled: state.hubrise_switch.clone(),
-            };
+            let outbox_ctx = commands::hubrise::outbox_ctx(&state);
             let outbox_cancel = state.shutdown_token.clone();
             spawned.push(rt.spawn(async move {
-                pos_hubrise::outbox::run_loop(outbox_ctx, outbox_cancel).await;
+                pos_pili_api::outbox::run_loop(outbox_ctx, outbox_cancel).await;
             }));
         }
 

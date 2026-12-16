@@ -5,9 +5,9 @@ export const webshopMessages: Messages = {
   // Settings, the integration switch.
   integrations_title: { fr: 'Intégrations', en: 'Integrations', zh: '集成' },
   integrations_hubrise_text: {
-    fr: 'Commandes en ligne (Deliveroo, Uber Eats, webshop) signées par la caisse, menu repris du catalogue.',
-    en: 'Online orders (Deliveroo, Uber Eats, webshop) signed by the till, menu taken from the catalog.',
-    zh: '线上订单（Deliveroo、Uber Eats、网店）由收银机签署，菜单取自目录。',
+    fr: 'Commandes en ligne (Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par la caisse ; la carte reste celle de la caisse.',
+    en: 'Online orders (Deliveroo, Uber Eats, webshop) received through the Pili server and signed by the till; the menu stays the till’s own.',
+    zh: '线上订单（Deliveroo、Uber Eats、网店）经 Pili 服务器接收并由收银机签署；菜单仍以收银机为准。',
   },
   integrations_on: { fr: 'Activé', en: 'On', zh: '已开启' },
   integrations_off: { fr: 'Désactivé', en: 'Off', zh: '已关闭' },
@@ -25,7 +25,7 @@ export const webshopMessages: Messages = {
     en: '{count} online order(s) to settle.',
     zh: '{count} 个线上订单待处理。',
   },
-  // Settings, HubRise panel.
+  // Settings, online orders panel.
   settings_hubrise_pending: {
     fr: '{count} en attente',
     en: '{count} pending',
@@ -136,41 +136,53 @@ export const webshopMessages: Messages = {
     zh: '未配置打印机',
   },
   status_orders: { fr: 'Commandes', en: 'Orders', zh: '订单' },
-  // SettingsView - HubRise section
-  hubrise_section_help: {
-    fr: 'Toutes les commandes (sur place, à emporter, en ligne) transitent par HubRise pour les rapports centralisés.',
-    en: 'All orders (dine-in, takeaway, online) go through HubRise for centralized reporting.',
-    zh: '所有订单（堂食、外带、在线）均通过HubRise进行集中报表。',
+  // SettingsView - online orders section (through pili-api)
+  online_orders_title: { fr: 'Commandes en ligne', en: 'Online orders', zh: '线上订单' },
+  online_orders_not_set_up: { fr: 'Non configuré', en: 'Not set up', zh: '未设置' },
+  online_orders_link_ok: { fr: 'Liaison OK', en: 'Link OK', zh: '连接正常' },
+  online_orders_link_problem: { fr: 'Problème de liaison', en: 'Link problem', zh: '连接有问题' },
+  online_orders_setup_help: {
+    fr: "Les commandes en ligne arrivent par le serveur Pili. L'installateur doit l'ajouter à la configuration de la caisse.",
+    en: 'Online orders come through the Pili server. The installer has to add it to the till configuration.',
+    zh: '线上订单通过 Pili 服务器送达。需要安装人员把它加入收银机的配置。',
   },
-  hubrise_status_label: { fr: 'Statut', en: 'Status', zh: '状态' },
-  hubrise_connected: { fr: 'Connecté', en: 'Connected', zh: '已连接' },
-  hubrise_disconnected: { fr: 'Déconnecté', en: 'Disconnected', zh: '未连接' },
-  hubrise_account_label: { fr: 'Compte', en: 'Account', zh: '账户' },
-  hubrise_location_label: { fr: 'Établissement', en: 'Location', zh: '店铺' },
-  hubrise_catalog_label: { fr: 'Catalogue', en: 'Catalog', zh: '菜单' },
-  hubrise_disconnect_action: { fr: 'Déconnecter', en: 'Disconnect', zh: '断开' },
-  hubrise_open_authorize_url: {
-    fr: 'Se connecter à HubRise',
-    en: 'Connect to HubRise',
-    zh: '连接 HubRise',
+  online_orders_last_pull: {
+    fr: 'Dernière réception',
+    en: 'Last received',
+    zh: '最近接收',
   },
-  hubrise_authorize_scan: {
-    fr: "Scannez ce code avec un téléphone, connectez-vous à HubRise et choisissez l'établissement, puis tapez ci-dessous le code affiché.",
-    en: 'Scan this code with a phone, log in to HubRise and pick the location, then type the code it shows below.',
-    zh: '用手机扫描此二维码，登录 HubRise 并选择门店，然后在下方输入显示的代码。',
+  online_orders_never: { fr: 'Jamais', en: 'Never', zh: '从未' },
+  online_orders_auth: {
+    fr: "Le serveur Pili refuse la clé de cette caisse : l'installateur doit la remplacer.",
+    en: 'The Pili server refuses this till’s key: the installer has to replace it.',
+    zh: 'Pili 服务器拒绝了本收银机的密钥：需要安装人员更换。',
   },
-  hubrise_code_placeholder: { fr: "Code d'autorisation", en: 'Authorization code', zh: '授权码' },
-  hubrise_complete_connection: {
-    fr: 'Valider la connexion',
-    en: 'Complete connection',
-    zh: '完成连接',
+  online_orders_pull_failed: {
+    fr: 'La dernière réception a échoué, la caisse réessaie toute seule.',
+    en: 'The last pull failed, the till tries again by itself.',
+    zh: '最近一次接收失败，收银机会自动重试。',
   },
-  // Backend error codes of the HubRise integration (commands/errors.rs,
+  online_orders_failed: {
+    fr: '{count} commande(s) illisible(s) mise(s) de côté : prévenez le support.',
+    en: '{count} unreadable order(s) set aside: tell support.',
+    zh: '{count} 个无法读取的订单已搁置：请联系技术支持。',
+  },
+  online_orders_pull: {
+    fr: 'Actualiser les commandes',
+    en: 'Refresh orders',
+    zh: '刷新订单',
+  },
+  online_orders_pulled: {
+    fr: '{count} commande(s) reçue(s)',
+    en: '{count} order(s) received',
+    zh: '收到 {count} 个订单',
+  },
+  // Backend error codes of the online orders integration (commands/errors.rs,
   // module `hubrise`).
   err_hubrise_not_connected: {
-    fr: "HubRise n'est pas connecté.",
-    en: 'HubRise is not connected.',
-    zh: 'HubRise未连接。',
+    fr: "Le serveur Pili refuse la clé de cette caisse : l'installateur doit la remplacer.",
+    en: 'The Pili server refuses this till’s key: the installer has to replace it.',
+    zh: 'Pili 服务器拒绝了本收银机的密钥：需要安装人员更换。',
   },
   err_hubrise_order_unknown: {
     fr: 'Commande en ligne inconnue.',
@@ -183,16 +195,6 @@ export const webshopMessages: Messages = {
     zh: '此处不能设置该状态。',
   },
   err_hubrise_time_invalid: { fr: 'Heure non valable.', en: 'Invalid time.', zh: '时间无效。' },
-  err_hubrise_menu_managed: {
-    fr: 'Le menu est géré par HubRise : modifiez-le là.',
-    en: 'The menu is managed in HubRise: edit it there.',
-    zh: '菜单由HubRise管理，请在那里修改。',
-  },
-  err_hubrise_open_orders: {
-    fr: "Clôturez d'abord toutes les commandes ouvertes.",
-    en: 'Close every open order first.',
-    zh: '请先结清所有未结订单。',
-  },
   err_webshop_training: {
     fr: 'Pas de commande en ligne en mode formation.',
     en: 'No online orders in training mode.',
@@ -227,11 +229,6 @@ export const webshopMessages: Messages = {
     fr: 'Réglage de canal non valable.',
     en: 'Invalid channel setting.',
     zh: '渠道设置无效。',
-  },
-  err_hubrise_nothing_pending: {
-    fr: 'Aucun catalogue en attente.',
-    en: 'No catalog is waiting.',
-    zh: '没有待处理的菜单。',
   },
   // Fiscal side of an online order (signed by the FDM).
   webshop_badge_prepaid: { fr: 'Payée', en: 'Paid', zh: '已付款' },
@@ -329,33 +326,7 @@ export const webshopMessages: Messages = {
     en: 'Payment unclear.',
     zh: '付款情况不明。',
   },
-  // Settings: the HubRise catalog and channels.
-  hubrise_menu_managed_banner: {
-    fr: 'Menu géré par HubRise : les produits se modifient dans HubRise.',
-    en: 'Menu managed by HubRise: edit products in HubRise.',
-    zh: '菜单由HubRise管理：请在HubRise中修改产品。',
-  },
-  hubrise_catalog_title: { fr: 'Catalogue', en: 'Catalog', zh: '菜单' },
-  hubrise_catalog_synced: { fr: 'Synchronisé {time}', en: 'Synced {time}', zh: '{time} 已同步' },
-  hubrise_catalog_never: { fr: 'Jamais synchronisé', en: 'Never synced', zh: '从未同步' },
-  hubrise_catalog_rejected: {
-    fr: 'Catalogue refusé : le menu précédent reste en place.',
-    en: 'Catalog refused: the previous menu stays.',
-    zh: '菜单被拒绝：保留原菜单。',
-  },
-  hubrise_catalog_sync_ok: { fr: 'Catalogue synchronisé', en: 'Catalog synced', zh: '菜单已同步' },
-  hubrise_adoption_title: { fr: 'Reprise du menu', en: 'Menu take-over', zh: '接管菜单' },
-  hubrise_adoption_help: {
-    fr: 'HubRise va remplacer le menu. Les produits cochés gardent leur historique ; les autres sont désactivés.',
-    en: 'HubRise will replace the menu. Ticked products keep their history; the others are deactivated.',
-    zh: 'HubRise将替换菜单。勾选的产品保留历史，其余将停用。',
-  },
-  hubrise_adoption_none: {
-    fr: 'Aucun produit local ne correspond (même nom et même prix).',
-    en: 'No local product matches (same name and price).',
-    zh: '没有匹配的本地产品（名称和价格相同）。',
-  },
-  hubrise_adoption_action: { fr: 'Reprendre le menu', en: 'Take over the menu', zh: '接管菜单' },
+  // Settings: the channels and how each is signed.
   hubrise_channels_title: { fr: 'Canaux', en: 'Channels', zh: '渠道' },
   hubrise_channel_platform: { fr: 'Plateforme', en: 'Platform', zh: '平台' },
   hubrise_channel_webshop: { fr: 'Webshop', en: 'Webshop', zh: '网店' },
@@ -368,20 +339,15 @@ export const webshopMessages: Messages = {
     en: 'Channel saved ({count} order(s) released)',
     zh: '渠道已保存（{count} 个订单已放行）',
   },
-  hubrise_health_auth: {
-    fr: 'HubRise refuse la connexion : reconnectez-vous.',
-    en: 'HubRise refuses the connection: reconnect.',
-    zh: 'HubRise拒绝连接：请重新连接。',
-  },
   hubrise_health_outbox: {
-    fr: '{count} envoi(s) vers HubRise en attente',
-    en: '{count} update(s) waiting for HubRise',
-    zh: '{count} 个更新等待发送到HubRise',
+    fr: '{count} envoi(s) vers le serveur Pili en attente',
+    en: '{count} update(s) waiting for the Pili server',
+    zh: '{count} 个更新等待发送到 Pili 服务器',
   },
   hubrise_health_parked: {
-    fr: '{count} message(s) HubRise non traité(s)',
-    en: '{count} HubRise message(s) not handled',
-    zh: '{count} 条HubRise消息未处理',
+    fr: '{count} envoi(s) refusé(s) par le serveur Pili',
+    en: '{count} update(s) refused by the Pili server',
+    zh: '{count} 个更新被 Pili 服务器拒绝',
   },
   webshop_stale_alarm: {
     fr: '{count} commande(s) en ligne attendent depuis plus de 5 minutes',
@@ -400,50 +366,6 @@ export const webshopMessages: Messages = {
     zh: '有 {count} 个在线订单已等待超过5分钟',
   },
   online_late_view: { fr: 'Voir', en: 'View', zh: '查看' },
-  // A refused catalog's issues.
-  catalog_issue_empty_key: { fr: 'Référence vide', en: 'Empty reference', zh: '编号为空' },
-  catalog_issue_duplicate_key: {
-    fr: 'Référence en double',
-    en: 'Duplicate reference',
-    zh: '编号重复',
-  },
-  catalog_issue_unknown_category: {
-    fr: 'Catégorie inconnue',
-    en: 'Unknown category',
-    zh: '未知类别',
-  },
-  catalog_issue_missing_name: { fr: 'Nom manquant', en: 'Missing name', zh: '缺少名称' },
-  catalog_issue_name_too_long: { fr: 'Nom trop long', en: 'Name too long', zh: '名称过长' },
-  catalog_issue_unknown_language: { fr: 'Langue inconnue', en: 'Unknown language', zh: '未知语言' },
-  catalog_issue_negative_price: { fr: 'Prix négatif', en: 'Negative price', zh: '价格为负' },
-  catalog_issue_min_above_max: {
-    fr: 'Minimum au-dessus du maximum',
-    en: 'Minimum above maximum',
-    zh: '最小值大于最大值',
-  },
-  catalog_issue_nothing_to_sell: { fr: 'Rien à vendre', en: 'Nothing to sell', zh: '没有可售商品' },
-  catalog_issue_bad_price: { fr: 'Prix illisible', en: 'Unreadable price', zh: '价格无法识别' },
-  catalog_issue_unknown_vat_rate: {
-    fr: 'Taux de TVA inconnu',
-    en: 'Unknown VAT rate',
-    zh: '未知增值税率',
-  },
-  catalog_issue_vat_mismatch: {
-    fr: 'TVA livraison et emporter différentes',
-    en: 'Delivery and collection VAT differ',
-    zh: '外送与自取增值税不同',
-  },
-  catalog_issue_missing_vat: { fr: 'TVA manquante', en: 'Missing VAT', zh: '缺少增值税' },
-  catalog_issue_unknown_option_list: {
-    fr: "Liste d'options inconnue",
-    en: 'Unknown option list',
-    zh: '未知选项列表',
-  },
-  catalog_issue_unknown_allergen: {
-    fr: 'Allergène inconnu (une étiquette allergen: ou traces: est mal écrite)',
-    en: 'Unknown allergen (an allergen: or traces: tag is misspelt)',
-    zh: '未知过敏原（allergen: 或 traces: 标签拼写有误）',
-  },
   // Option picker on the order screen.
   modifier_title: { fr: 'Options', en: 'Options', zh: '选项' },
   modifier_required: { fr: 'Choisir {min}', en: 'Pick {min}', zh: '请选 {min} 项' },
@@ -464,24 +386,39 @@ export const webshopMessages: Messages = {
     zh: '「{group}」：请选 {min} 至 {max} 项。',
   },
   err_hubrise_disabled: {
-    fr: 'HubRise est désactivé sur cette caisse.',
-    en: 'HubRise is switched off on this till.',
-    zh: '此收银机已关闭 HubRise。',
+    fr: 'Les commandes en ligne sont désactivées sur cette caisse.',
+    en: 'Online orders are switched off on this till.',
+    zh: '此收银机已关闭线上订单。',
   },
   err_hubrise_not_configured: {
-    fr: "HubRise n'est pas configuré sur cette caisse : ajoutez la section « hubrise » de pos.json.",
-    en: 'HubRise is not set up on this till: add the "hubrise" section of pos.json.',
-    zh: '此收银机未配置 HubRise：请在 pos.json 中添加 “hubrise” 部分。',
+    fr: 'Les commandes en ligne ne sont pas configurées sur cette caisse : ajoutez la section « pili_api » de pos.json.',
+    en: 'Online orders are not set up on this till: add the "pili_api" section of pos.json.',
+    zh: '此收银机未配置线上订单：请在 pos.json 中添加 “pili_api” 部分。',
   },
-  err_hubrise_secret_unreadable: {
-    fr: 'Le secret HubRise est illisible : vérifiez hubrise.client_secret_file dans pos.json.',
-    en: 'The HubRise secret cannot be read: check hubrise.client_secret_file in pos.json.',
-    zh: '无法读取 HubRise 密钥：请检查 pos.json 中的 hubrise.client_secret_file。',
+  err_hubrise_unreachable: {
+    fr: 'Le serveur des commandes en ligne ne répond pas : la caisse continue sans lui, réessayez plus tard. Détail : {detail}',
+    en: 'The online orders server does not answer: the till carries on without it, try again later. Detail: {detail}',
+    zh: '线上订单服务器没有响应：收银机照常工作，请稍后重试。详情：{detail}',
   },
-  err_hubrise_oauth_failed: {
-    fr: 'HubRise a refusé ce code ou ne répond pas : vérifiez le code et la connexion, puis réessayez. Détail : {detail}',
-    en: 'HubRise refused this code or did not answer: check the code and the connection, then try again. Detail: {detail}',
-    zh: 'HubRise 拒绝了此代码或没有响应：请检查代码和网络后重试。详情：{detail}',
+  err_hubrise_refused: {
+    fr: "Le serveur des commandes en ligne a refusé l'envoi. Détail : {detail}",
+    en: 'The online orders server refused what was sent. Detail: {detail}',
+    zh: '线上订单服务器拒绝了发送的内容。详情：{detail}',
+  },
+  err_catalog_sync_refused: {
+    fr: 'Le serveur Pili a refusé les modifications du menu : elles attendent une correction, la carte de la caisse reste utilisable. Détail : {detail}',
+    en: 'The Pili server refused the menu changes: they wait for a fix, the till’s menu stays usable. Detail: {detail}',
+    zh: 'Pili 服务器拒绝了菜单修改：需要修正后再发送，收银机菜单照常可用。详情：{detail}',
+  },
+  err_catalog_sync_held: {
+    fr: 'Synchronisation du menu en pause : le serveur Pili demande d’attendre, elle reprendra d’elle-même. Détail : {detail}',
+    en: 'Menu sync paused: the Pili server asks to wait, it will resume by itself. Detail: {detail}',
+    zh: '菜单同步已暂停：Pili 服务器要求稍候，稍后会自动继续。详情：{detail}',
+  },
+  err_catalog_sync_failed: {
+    fr: 'La synchronisation du menu a échoué : la carte de la caisse reste utilisable, réessayez plus tard. Détail : {detail}',
+    en: 'The menu sync failed: the till’s menu stays usable, try again later. Detail: {detail}',
+    zh: '菜单同步失败：收银机菜单照常可用，请稍后重试。详情：{detail}',
   },
   err_hubrise_online_orders_open: {
     fr: "Terminez d'abord les {count} commande(s) en ligne en cours.",

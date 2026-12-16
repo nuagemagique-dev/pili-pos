@@ -297,6 +297,30 @@ pub fn get_product(conn: &Connection, id: i64) -> rusqlite::Result<Option<AdminP
     .transpose()
 }
 
+/// A product row whatever its kind and `on_pos` flag (a charge, a product sold online only),
+/// with that flag; the POS's own rows (`pili:%`) still answer `None`. For the changes pulled
+/// from pili-api, which also reach the rows the editor does not show.
+pub fn get_product_row(
+    conn: &Connection,
+    id: i64,
+) -> rusqlite::Result<Option<(AdminProduct, bool)>> {
+    let row = conn
+        .query_row(
+            &format!(
+                "SELECT {PRODUCT_COLUMNS}, m.on_pos FROM menu_items m
+                 WHERE m.id = ?1 AND {NOT_SYSTEM_M}"
+            ),
+            params![id],
+            |r| Ok((map_product(r)?, r.get::<_, i32>(12)? != 0)),
+        )
+        .optional()?;
+    row.map(|(mut p, on_pos)| {
+        p.names = names_of(conn, PRODUCT, id)?;
+        Ok((p, on_pos))
+    })
+    .transpose()
+}
+
 pub fn get_group(conn: &Connection, id: i64) -> rusqlite::Result<Option<AdminGroup>> {
     let row = conn
         .query_row(

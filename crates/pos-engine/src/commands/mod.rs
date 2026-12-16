@@ -21,13 +21,15 @@ pub mod gift_vouchers;
 #[cfg(feature = "hubrise")]
 pub mod hubrise;
 #[cfg(feature = "hubrise")]
-pub mod hubrise_push;
-#[cfg(feature = "hubrise")]
 pub mod integrations;
 pub mod invoice;
 pub mod menu;
 #[cfg(feature = "hubrise")]
 pub mod menu_admin;
+#[cfg(feature = "hubrise")]
+pub(crate) mod menu_remote;
+#[cfg(feature = "hubrise")]
+pub mod menu_sync;
 #[cfg(feature = "hubrise")]
 pub mod modifiers;
 pub mod order;

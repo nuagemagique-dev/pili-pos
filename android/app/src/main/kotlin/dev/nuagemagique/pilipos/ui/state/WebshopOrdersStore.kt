@@ -4,6 +4,7 @@ import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.engine.EngineHelpers
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.ui.feedback.ERROR_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
@@ -22,7 +23,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import uniffi.pos_ffi.AcceptRequest
-import uniffi.pos_ffi.ApplyOutcome
 import uniffi.pos_ffi.CheckoutResult
 import uniffi.pos_ffi.HandoverRequest
 import uniffi.pos_ffi.PatchStatusRequest
@@ -166,9 +166,11 @@ class WebshopOrdersStore
             }
         }
 
-        /** Refuses [order]. */
-        suspend fun rejectOrder(order: WebshopOrderSummary): Boolean =
-            run(order.id) { gateway.call { engine -> engine.webshopRejectOrder(order.id) } }
+        /** Refuses [order]; [reason] (a code, or null) goes to pili-api. */
+        suspend fun rejectOrder(
+            order: WebshopOrderSummary,
+            reason: String? = null,
+        ): Boolean = run(order.id) { gateway.call { engine -> engine.webshopRejectOrder(order.id, reason) } }
 
         /** The kitchen starts on the order of HubRise id [hubriseOrderId]. */
         suspend fun startPreparation(hubriseOrderId: String): Boolean = patchStatus(hubriseOrderId, STATUS_IN_PREPARATION)
@@ -266,17 +268,11 @@ class WebshopOrdersStore
         /** Reprints the customer ticket of the order [orderId]. */
         suspend fun printCustomer(orderId: Long): Boolean = print { gateway.call { engine -> engine.printWebshopCustomer(orderId) } }
 
-        /** Fetches the HubRise catalog again, then the orders it resolves. A refused catalog is reported. */
-        suspend fun resync(): Boolean =
-            run(null) {
-                val outcome = gateway.call { engine -> engine.hubriseSyncCatalog() }
-                if (outcome is ApplyOutcome.Rejected) {
-                    toasts.show(text("hubrise_catalog_rejected"), ToastVariant.Error, ERROR_TOAST_TTL_MS)
-                }
-            }
+        /** Pulls the online orders from pili-api now; the orders waiting for review are resolved again. */
+        suspend fun resync(): Boolean = run(null) { gateway.call { engine -> engine.pullOnlineOrders() } }
 
         private suspend fun onEvent(event: PosEvent) {
-            val concerned = event is PosEvent.WebshopOrderReceived || event is PosEvent.WebshopOrderUpdated || event is PosEvent.Resync
+            val concerned = event is PosEvent.WebshopOrderReceived || event is PosEvent.WebshopOrderUpdated || event.refetches
             if (concerned && active.value) fetchOrders()
         }
 
