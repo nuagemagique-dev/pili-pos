@@ -1252,13 +1252,6 @@ internal object VueStringIds {
         this["online_orders_failed"] = R.string.online_orders_failed
         this["online_orders_pull"] = R.string.online_orders_pull
         this["online_orders_pulled"] = R.string.online_orders_pulled
-        this["catalog_export_title"] = R.string.catalog_export_title
-        this["catalog_export_help"] = R.string.catalog_export_help
-        this["catalog_export_last"] = R.string.catalog_export_last
-        this["catalog_export_action"] = R.string.catalog_export_action
-        this["catalog_export_done"] = R.string.catalog_export_done
-        this["catalog_export_failed"] = R.string.catalog_export_failed
-        this["catalog_export_issues"] = R.string.catalog_export_issues
         this["err_hubrise_not_connected"] = R.string.err_hubrise_not_connected
         this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
         this["err_hubrise_status_not_allowed"] = R.string.err_hubrise_status_not_allowed
@@ -1278,9 +1271,6 @@ internal object VueStringIds {
         this["webshop_action_collect_card"] = R.string.webshop_action_collect_card
         this["webshop_action_refund"] = R.string.webshop_action_refund
         this["webshop_action_close_cancelled"] = R.string.webshop_action_close_cancelled
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["webshop_cancelled_refund"] = R.string.webshop_cancelled_refund
         this["webshop_cancelled_close"] = R.string.webshop_cancelled_close
         this["webshop_manager_needed"] = R.string.webshop_manager_needed
@@ -1288,6 +1278,9 @@ internal object VueStringIds {
         this["webshop_changed_after_signing"] = R.string.webshop_changed_after_signing
         this["webshop_attention_unknown_channel"] = R.string.webshop_attention_unknown_channel
         this["webshop_attention_missing_service_type"] = R.string.webshop_attention_missing_service_type
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["webshop_attention_no_items"] = R.string.webshop_attention_no_items
         this["webshop_attention_item_without_ref"] = R.string.webshop_attention_item_without_ref
         this["webshop_attention_unknown_product"] = R.string.webshop_attention_unknown_product

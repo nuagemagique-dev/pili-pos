@@ -4,6 +4,7 @@ import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.engine.EngineHelpers
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.ui.feedback.ERROR_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
@@ -271,7 +272,7 @@ class WebshopOrdersStore
         suspend fun resync(): Boolean = run(null) { gateway.call { engine -> engine.pullOnlineOrders() } }
 
         private suspend fun onEvent(event: PosEvent) {
-            val concerned = event is PosEvent.WebshopOrderReceived || event is PosEvent.WebshopOrderUpdated || event is PosEvent.Resync
+            val concerned = event is PosEvent.WebshopOrderReceived || event is PosEvent.WebshopOrderUpdated || event.refetches
             if (concerned && active.value) fetchOrders()
         }
 

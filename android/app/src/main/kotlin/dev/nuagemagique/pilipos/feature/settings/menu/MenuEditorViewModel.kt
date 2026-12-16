@@ -17,6 +17,8 @@ import uniffi.pos_ffi.CategoryCourse
 import uniffi.pos_ffi.CourseSettings
 import uniffi.pos_ffi.MenuAdmin
 import uniffi.pos_ffi.MenuSaved
+import uniffi.pos_ffi.PosEvent
+import uniffi.pos_ffi.PosException
 import uniffi.pos_ffi.SaveCategoryInput
 import uniffi.pos_ffi.SaveModifierGroupInput
 import uniffi.pos_ffi.SaveModifierInput
@@ -32,6 +34,9 @@ private const val SAVED_TOAST_MS: Long = 2500L
 /** Lifetime of the toast of a refused save, in milliseconds. */
 private const val ERROR_TOAST_MS: Long = 5000L
 
+/** The refusal of a save whose fields were changed in the dashboard meanwhile (catalog sync). */
+private const val MENU_CHANGED_MEANWHILE: String = "menu_changed_meanwhile"
+
 /**
  * State holder of the menu editor, a port of the script of `ui/src/views/MenuEditorView.vue` (V11-D17).
  *
@@ -40,6 +45,10 @@ private const val ERROR_TOAST_MS: Long = 5000L
  * puts a refusal on screen. Nothing is deleted: "visible" off hides an entry. A category also carries its kitchen
  * course (`set_course_settings`), a product or an option its allergen list (`set_allergens`); the same Enregistrer
  * writes them after the entry.
+ *
+ * The menu is also edited in the Pili dashboard (catalog sync): a save sends the entry as it was opened (`base`), and
+ * a dashboard change ([PosEvent.MenuChanged] with changes applied) reloads the editor when the open form holds no
+ * edit; with an edit the form is kept and a notice says the menu changed elsewhere.
  */
 @Suppress("TooManyFunctions") // One function per tap of the editor.
 internal class MenuEditorViewModel(
@@ -52,7 +61,55 @@ internal class MenuEditorViewModel(
         combine(own, entry.session().isManager) { base, manager -> base.copy(isManager = manager) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, own.value.copy(isManager = entry.session().isManager.value))
 
+    init {
+        viewModelScope.launch {
+            entry.events().events.collect { event ->
+                when (event) {
+                    is PosEvent.MenuChanged -> if (event.applied > 0L) onRemoteChange(notify = true)
+                    is PosEvent.Resync -> onRemoteChange(notify = false)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
     private fun language(): AppLanguage = entry.settings().language.value
+
+    // ── Changes made elsewhere ────────────────────────────────────
+
+    /**
+     * The menu changed outside the editor (`menu-changed`, or a resync that may hide one): read again and reopen the
+     * form when it holds no edit; with an edit or a save running, keep the form and, for a dashboard change, say so.
+     * Sold-outs alone ([PosEvent.MenuChanged] with nothing applied) never reach here.
+     */
+    private suspend fun onRemoteChange(notify: Boolean) {
+        if (!entry.session().isManager.value) return
+        val s = own.value
+        if (s.dirty || s.busy) {
+            if (notify) own.update { it.copy(remotePending = true) }
+            return
+        }
+        load()
+        // An edit typed while the menu was read stays.
+        own.update { if (it.dirty) it else it.reopened() }
+    }
+
+    /** The form closed or another one opened while a dashboard change waits: read the menu now. */
+    private fun afterFormChange() {
+        if (!own.value.remotePending) return
+        viewModelScope.launch {
+            load()
+            own.update { if (it.dirty) it else it.reopened() }
+        }
+    }
+
+    /** "Recharger la fiche" of the notice: the edit is dropped, the form shows the entry as the menu now holds it. */
+    fun reloadForm() {
+        viewModelScope.launch {
+            load()
+            own.update { it.reopened() }
+        }
+    }
 
     // ── Loading ───────────────────────────────────────────────────
 
@@ -64,7 +121,7 @@ internal class MenuEditorViewModel(
         if (!entry.session().isManager.value) return
         val gateway = entry.gateway()
         attempt { gateway.call { engine -> engine.menuAdminGet() } }.fold(
-            onSuccess = { menu -> own.update { it.withMenu(menu).copy(loaded = true, error = null) } },
+            onSuccess = { menu -> own.update { it.withMenu(menu).copy(loaded = true, error = null, remotePending = false) } },
             onFailure = { failure -> own.update { it.copy(loaded = true, error = entry.errors().text(failure, language())) } },
         )
         attempt { gateway.call { engine -> engine.getFavouritesSettings() } }.onSuccess { f ->
@@ -72,7 +129,8 @@ internal class MenuEditorViewModel(
         }
         attempt { gateway.call { engine -> engine.listAllergens() } }.onSuccess { list -> own.update { it.copy(legend = list) } }
         attempt { gateway.call { engine -> engine.getCourseSettings() } }.onSuccess { s ->
-            own.update { it.copy(courseSettings = s).withForm(it.form) }
+            // A form that holds an edit keeps its drafts; an untouched one takes the stored course.
+            own.update { if (it.dirty) it.copy(courseSettings = s) else it.copy(courseSettings = s).withForm(it.form) }
         }
     }
 
@@ -107,6 +165,7 @@ internal class MenuEditorViewModel(
                 .copy(selectedCategoryId = id, showHistory = false, error = null)
                 .withForm(if (category == null) null else formOf(category))
         }
+        afterFormChange()
     }
 
     fun newCategory() = openForm { s -> MenuForm(FormKind.Category, sortOrder = s.categories.size + 1) }
@@ -136,6 +195,7 @@ internal class MenuEditorViewModel(
                 else -> s.copy(showHistory = false, error = null).withForm(form)
             }
         }
+        afterFormChange()
     }
 
     /** From a group or an option back to its product (or group). */
@@ -150,7 +210,10 @@ internal class MenuEditorViewModel(
     }
 
     /** Closes the form without saving. */
-    fun cancel() = own.update { it.copy(form = null, error = null) }
+    fun cancel() {
+        own.update { it.copy(form = null, error = null) }
+        afterFormChange()
+    }
 
     // ── Editing the form ──────────────────────────────────────────
 
@@ -207,8 +270,7 @@ internal class MenuEditorViewModel(
     fun cycleAllergen(code: String) = own.update { s -> s.copy(allergenDraft = s.allergenDraft.cycled(code)) }
 
     /** The "Liste déclarée" switch: a declared list, or back to "no information". */
-    fun toggleAllergensDeclared() =
-        own.update { s -> s.copy(allergenDraft = s.allergenDraft.copy(declared = !s.allergenDraft.declared)) }
+    fun toggleAllergensDeclared() = own.update { s -> s.copy(allergenDraft = s.allergenDraft.copy(declared = !s.allergenDraft.declared)) }
 
     /** The minimum never passes the maximum, and the maximum is at least 1 (`stepSelect`). */
     fun stepMin(delta: Int) =
@@ -233,10 +295,20 @@ internal class MenuEditorViewModel(
         own.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             attempt { send(form).let { saved -> saved.copy(menu = sendKitchenAndAllergens(form, saved, s)) } }.fold(
-                onSuccess = { saved -> afterSave(form, saved) },
+                onSuccess = { saved ->
+                    afterSave(form, saved)
+                    // A dashboard change that came during the save: the menu is read again now.
+                    afterFormChange()
+                },
                 onFailure = { failure ->
                     val text = entry.errors().text(failure, language())
-                    own.update { it.copy(busy = false, error = text) }
+                    own.update { it.copy(busy = false) }
+                    if (failure is PosException.Coded && failure.code == MENU_CHANGED_MEANWHILE) {
+                        // Changed in the dashboard meanwhile: the form shows the entry as it is now.
+                        load()
+                        own.update { it.reopened() }
+                    }
+                    own.update { it.copy(error = text) }
                     entry.toasts().show(text, ToastVariant.Error, ERROR_TOAST_MS)
                 },
             )
@@ -253,27 +325,7 @@ internal class MenuEditorViewModel(
                         SaveCategoryInput(form.id, names, form.sortOrder, form.color, form.active, base = form.baseCategory),
                     )
                 }
-            FormKind.Product ->
-                gateway.call { engine ->
-                    engine.menuSaveProduct(
-                        SaveProductInput(
-                            form.id,
-                            form.parentId,
-                            names,
-                            form.priceCents,
-                            form.vatCode,
-                            form.vatCodeTakeaway,
-                            form.kitchenPrinter,
-                            form.code?.trim()?.takeIf { it.isNotEmpty() },
-                            form.openPrice,
-                            form.soldByWeight,
-                            form.scaleTareGrams,
-                            form.sortOrder,
-                            form.active,
-                            base = form.baseProduct,
-                        ),
-                    )
-                }
+            FormKind.Product -> gateway.call { engine -> engine.menuSaveProduct(productInput(form, names)) }
             FormKind.Group ->
                 gateway.call { engine ->
                     engine.menuSaveModifierGroup(
@@ -305,6 +357,28 @@ internal class MenuEditorViewModel(
                 }
         }
     }
+
+    /** The product save of [form] with its trimmed [names]; [MenuForm.baseProduct] is sent as the base. */
+    private fun productInput(
+        form: MenuForm,
+        names: Map<String, String>,
+    ): SaveProductInput =
+        SaveProductInput(
+            form.id,
+            form.parentId,
+            names,
+            form.priceCents,
+            form.vatCode,
+            form.vatCodeTakeaway,
+            form.kitchenPrinter,
+            form.code?.trim()?.takeIf { it.isNotEmpty() },
+            form.openPrice,
+            form.soldByWeight,
+            form.scaleTareGrams,
+            form.sortOrder,
+            form.active,
+            base = form.baseProduct,
+        )
 
     /**
      * After the entry: the course of a category, the allergens of a product or an option, each only when it changed.
@@ -348,7 +422,9 @@ internal class MenuEditorViewModel(
         val type = if (kind == FormKind.Product) ALLERGEN_PRODUCT else ALLERGEN_OPTION
         val draft = before.allergenDraft
         val stored = before.copy(menu = saved.menu).storedAllergens(type, saved.id)
-        if (draft.sameAs(stored)) return false
+        // An untouched list is never written: a dashboard change made meanwhile stays.
+        val untouched = before.form?.isNew == false && draft.sameAs(before.loadedAllergens)
+        if (untouched || draft.sameAs(stored)) return false
         val contains = if (draft.declared) draft.contains else emptyList()
         val traces = if (draft.declared) draft.mayContain else emptyList()
         entry.gateway().call { engine -> engine.setAllergens(SetAllergensInput(type, saved.id, draft.declared, contains, traces)) }
@@ -385,6 +461,7 @@ internal class MenuEditorViewModel(
     /** The Historique button: the log, newest first. */
     fun openHistory() {
         own.update { it.copy(showHistory = true, form = null, error = null) }
+        afterFormChange()
         viewModelScope.launch {
             attempt { entry.gateway().call { engine -> engine.listMenuChanges(CHANGES_LIMIT) } }.fold(
                 onSuccess = { list -> own.update { it.copy(changes = list) } },

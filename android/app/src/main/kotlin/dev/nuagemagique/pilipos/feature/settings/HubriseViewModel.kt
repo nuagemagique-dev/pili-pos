@@ -2,6 +2,7 @@ package dev.nuagemagique.pilipos.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import kotlinx.coroutines.flow.Flow
@@ -55,7 +56,7 @@ internal class HubriseViewModel(
         }
         viewModelScope.launch {
             entry.events().events.collect { event ->
-                if (event is PosEvent.Resync) reload()
+                if (event.refetches) reload()
             }
         }
     }
@@ -80,7 +81,7 @@ internal class HubriseViewModel(
         if (enabled) load()
     }
 
-    // ── Orders and catalog ────────────────────────────────────────
+    // ── Orders ────────────────────────────────────────
 
     /** "Actualiser les commandes": pulls the online orders from pili-api now. */
     fun pullNow() {
@@ -95,26 +96,6 @@ internal class HubriseViewModel(
                 onFailure = { failVisibly(it) },
             )
             own.update { it.copy(pulling = false) }
-            load()
-        }
-    }
-
-    /** "Exporter le catalogue" (managers): sends the menu to pili-api. Never sent by itself. */
-    fun exportCatalog() {
-        if (!enabled) return
-        own.update { it.copy(exporting = true, error = null, lastExport = null) }
-        viewModelScope.launch {
-            attempt { entry.gateway().call { engine -> engine.exportCatalog() } }.fold(
-                onSuccess = { outcome ->
-                    own.update { it.copy(lastExport = outcome) }
-                    entry.toasts().show(
-                        text("catalog_export_done", "products" to outcome.products, "categories" to outcome.categories),
-                        if (outcome.issueCount > 0) ToastVariant.Error else ToastVariant.Success,
-                    )
-                },
-                onFailure = { failVisibly(it) },
-            )
-            own.update { it.copy(exporting = false) }
             load()
         }
     }
@@ -192,7 +173,7 @@ internal class HubriseViewModel(
     }
 
     /**
-     * A refusal of a button the operator pressed (the pull or the export): the panel's error line sits below the
+     * A refusal of a button the operator pressed (the pull): the panel's error line sits below the
      * channels, out of sight on a small screen, so the text is also toasted.
      */
     private fun failVisibly(error: Throwable) {

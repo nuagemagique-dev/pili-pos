@@ -1,6 +1,5 @@
 package dev.nuagemagique.pilipos.feature.settings
 
-import uniffi.pos_ffi.CatalogExportOutcome
 import uniffi.pos_ffi.Channel
 import uniffi.pos_ffi.OnlineOrdersStatus
 
@@ -37,13 +36,13 @@ internal enum class LinkState { OFF, OK, WARN, ERR }
 
 /**
  * Everything the online orders panel of the settings screen draws. The orders come through pili-api (`pos.json`
- * section `pili_api`, set up by the installer): the POS never talks to HubRise itself. The menu stays the POS's own;
- * a manager sends it with the export button.
+ * section `pili_api`, set up by the installer): the POS never talks to HubRise itself. The menu is synchronised in
+ * its own panel.
  */
 internal data class HubriseUiState(
     /** True while the integration is switched on; the panel is inert otherwise. */
     val active: Boolean = false,
-    /** True for a manager: only a manager sees the catalog export and the channels. */
+    /** True for a manager: only a manager sees the channels. */
     val isManager: Boolean = false,
     /** The link (`online_orders_status`); null until the first answer. */
     val status: OnlineOrdersStatus? = null,
@@ -51,10 +50,6 @@ internal data class HubriseUiState(
     val error: String? = null,
     /** True while "Actualiser les commandes" runs. */
     val pulling: Boolean = false,
-    /** True while the catalog export runs. */
-    val exporting: Boolean = false,
-    /** The answer of the last export pressed on this screen, for its issues. */
-    val lastExport: CatalogExportOutcome? = null,
     val channels: List<Channel> = emptyList(),
     /** The text of the new channel field. */
     val newChannel: String = "",

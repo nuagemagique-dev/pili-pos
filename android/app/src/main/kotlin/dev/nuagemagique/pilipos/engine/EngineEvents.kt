@@ -98,3 +98,9 @@ class EngineEvents
             const val EVENT_BUFFER = 64
         }
     }
+
+/**
+ * True for an event after which a screen re-fetches its state: [PosEvent.Resync], and [PosEvent.MenuChanged] (a menu
+ * sync pass wrote the menu or its sold-outs), which was a `Resync` before the FFI gave it a variant of its own.
+ */
+val PosEvent.refetches: Boolean get() = this is PosEvent.Resync || this is PosEvent.MenuChanged

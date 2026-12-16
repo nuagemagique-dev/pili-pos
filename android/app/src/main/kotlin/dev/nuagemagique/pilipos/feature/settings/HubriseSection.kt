@@ -31,7 +31,6 @@ private val ControlHeight = 56.dp
 /** Everything the operator can do in the online orders panel. */
 internal data class HubriseCallbacks(
     val onPull: () -> Unit = {},
-    val onExport: () -> Unit = {},
     val onChannelKind: (Channel, String) -> Unit = { _, _ -> },
     val onChannelCharge: (Channel, String) -> Unit = { _, _ -> },
     val onNewChannel: (String) -> Unit = {},
@@ -41,12 +40,11 @@ internal data class HubriseCallbacks(
 /**
  * The online orders panel of the settings screen (`HubriseSettings.vue`), shown while the integration is on or
  * online orders are still to settle. The orders come through pili-api; the POS never talks to HubRise itself.
- * Set up: the last pull, the health banners, "Actualiser les commandes", the catalog export (manager) and the
- * channels (manager). Not set up: the installer's note. [pendingCount] is the online orders still waiting for
+ * Set up: the last pull, the health banners, "Actualiser les commandes" and the channels (manager); the menu has
+ * its own panel ("Synchronisation du menu"). Not set up: the installer's note. [pendingCount] is the online orders still waiting for
  * staff (the header's "En ligne" counter). Test tags: `hubrise_section`, `hubrise_status`, `hubrise_pending`,
  * `hubrise_help`, `hubrise_last_pull`, `hubrise_auth_error`, `hubrise_pull_error`, `hubrise_parked`,
- * `hubrise_outbox`, `hubrise_failed`, `hubrise_pull`, `catalog_exported_at`, `catalog_export_error`,
- * `catalog_export_issues`, `catalog_export`, `hubrise_channels`, `channel_<name>`, `channel_<name>_kind_<kind>`,
+ * `hubrise_outbox`, `hubrise_failed`, `hubrise_pull`, `hubrise_channels`, `channel_<name>`, `channel_<name>_kind_<kind>`,
  * `channel_<name>_charge_<policy>`, `hubrise_new_channel`, `hubrise_add_channel`, `hubrise_error`.
  */
 @Composable
@@ -107,10 +105,7 @@ private fun LinkBody(
         Modifier.fillMaxWidth().heightIn(min = ControlHeight).testTag("hubrise_pull"),
         enabled = !state.pulling,
     )
-    if (state.isManager) {
-        CatalogExportBlock(state, status, callbacks)
-        ChannelsBlock(state, callbacks)
-    }
+    if (state.isManager) ChannelsBlock(state, callbacks)
 }
 
 /** The health notes of the link: token refused, last pull failed, refused updates, backlog, unreadable orders. */
@@ -150,56 +145,6 @@ private fun Banner(
                 .background(colors.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusSm))
                 .padding(PiliTheme.dimens.spaceSm)
                 .testTag(tag),
-    )
-}
-
-/** The catalog export (manager): sent by hand only, the menu stays the POS's own. */
-@Composable
-private fun CatalogExportBlock(
-    state: HubriseUiState,
-    status: OnlineOrdersStatus,
-    callbacks: HubriseCallbacks,
-) {
-    SectionLabel(vueText("catalog_export_title"))
-    PanelText(vueText("catalog_export_help"))
-    val exportedAt = status.sync.catalogExportedAt
-    Column(Modifier.fillMaxWidth().testTag("catalog_exported_at")) {
-        InfoRow(
-            vueText("catalog_export_last"),
-            if (exportedAt != null) PosDateTime.formatTimestamp(exportedAt, PosDateTime::formatDayTime) else vueText("online_orders_never"),
-        )
-    }
-    status.sync.catalogExportError?.let {
-        Banner(vueText("catalog_export_failed") + " · " + it, error = true, tag = "catalog_export_error")
-    }
-    val last = state.lastExport
-    if (last != null && last.issueCount > 0L) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(PiliTheme.colors.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusSm))
-                .padding(PiliTheme.dimens.spaceSm)
-                .testTag("catalog_export_issues"),
-        ) {
-            Text(
-                vueText("catalog_export_issues", "count" to last.issueCount),
-                style = PiliTheme.typography.body,
-                color = PiliTheme.colors.textPrimary,
-            )
-            last.issues.forEach { issue ->
-                Text(
-                    issue.message + (issue.key?.let { " · $it" } ?: ""),
-                    style = PiliTheme.typography.figure,
-                    color = PiliTheme.colors.textSecondary,
-                )
-            }
-        }
-    }
-    ActionButton(
-        vueText("catalog_export_action"),
-        callbacks.onExport,
-        Modifier.fillMaxWidth().heightIn(min = ControlHeight).testTag("catalog_export"),
-        enabled = !state.exporting,
     )
 }
 

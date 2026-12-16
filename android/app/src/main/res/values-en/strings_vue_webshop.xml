@@ -66,13 +66,6 @@
     <string name="online_orders_failed">{count} unreadable order(s) set aside: tell support.</string>
     <string name="online_orders_pull">Refresh orders</string>
     <string name="online_orders_pulled">{count} order(s) received</string>
-    <string name="catalog_export_title">Catalog</string>
-    <string name="catalog_export_help">The menu is edited on the till and in the Pili dashboard. Both sync by themselves every 30 seconds; this button runs a sync now.</string>
-    <string name="catalog_export_last">Last sent</string>
-    <string name="catalog_export_action">Export the catalog</string>
-    <string name="catalog_export_done">Catalog sent: {products} product(s), {categories} category(ies)</string>
-    <string name="catalog_export_failed">The last catalog export failed.</string>
-    <string name="catalog_export_issues">{count} item(s) refused by the server, the rest went through:</string>
     <string name="webshop_badge_prepaid">Paid</string>
     <string name="webshop_badge_unpaid">To collect</string>
     <string name="webshop_review_title">To check</string>

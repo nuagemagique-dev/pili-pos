@@ -66,13 +66,6 @@
     <string name="online_orders_failed">{count} commande(s) illisible(s) mise(s) de côté : prévenez le support.</string>
     <string name="online_orders_pull">Actualiser les commandes</string>
     <string name="online_orders_pulled">{count} commande(s) reçue(s)</string>
-    <string name="catalog_export_title">Catalogue</string>
-    <string name="catalog_export_help">La carte se modifie sur la caisse et dans le tableau de bord Pili. Les deux se synchronisent seuls toutes les 30 secondes ; ce bouton lance une synchronisation tout de suite.</string>
-    <string name="catalog_export_last">Dernier envoi</string>
-    <string name="catalog_export_action">Exporter le catalogue</string>
-    <string name="catalog_export_done">Catalogue envoyé : {products} produit(s), {categories} catégorie(s)</string>
-    <string name="catalog_export_failed">Le dernier envoi du catalogue a échoué.</string>
-    <string name="catalog_export_issues">{count} point(s) refusé(s) par le serveur, le reste est passé :</string>
     <string name="webshop_badge_prepaid">Payée</string>
     <string name="webshop_badge_unpaid">À encaisser</string>
     <string name="webshop_review_title">À vérifier</string>

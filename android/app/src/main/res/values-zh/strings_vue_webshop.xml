@@ -66,13 +66,6 @@
     <string name="online_orders_failed">{count} 个无法读取的订单已搁置：请联系技术支持。</string>
     <string name="online_orders_pull">刷新订单</string>
     <string name="online_orders_pulled">收到 {count} 个订单</string>
-    <string name="catalog_export_title">菜单</string>
-    <string name="catalog_export_help">菜单可在收银机和 Pili 后台修改。两边每 30 秒自动同步一次；此按钮立即同步。</string>
-    <string name="catalog_export_last">最近发送</string>
-    <string name="catalog_export_action">导出菜单</string>
-    <string name="catalog_export_done">菜单已发送：{products} 个商品，{categories} 个分类</string>
-    <string name="catalog_export_failed">最近一次菜单发送失败。</string>
-    <string name="catalog_export_issues">服务器拒绝了 {count} 项，其余已发送：</string>
     <string name="webshop_badge_prepaid">已付款</string>
     <string name="webshop_badge_unpaid">待收款</string>
     <string name="webshop_review_title">需核对</string>

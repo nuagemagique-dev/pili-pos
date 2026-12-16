@@ -2,6 +2,7 @@ package dev.nuagemagique.pilipos.feature.order
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.GIFT_VOUCHER_DEPARTMENT
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
@@ -308,7 +309,7 @@ internal class MenuViewModel(
         }
         viewModelScope.launch {
             entry.events().events.collect { event ->
-                if (event is PosEvent.Resync) reload.update { it + 1 }
+                if (event.refetches) reload.update { it + 1 }
                 if (event is PosEvent.ScaleProgress) weighing.progress(event.progress.stage)
             }
         }

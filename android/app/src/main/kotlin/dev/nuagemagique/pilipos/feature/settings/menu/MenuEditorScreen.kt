@@ -116,6 +116,7 @@ internal data class MenuEditorCallbacks(
     val onAllergen: (String) -> Unit = {},
     val onAllergensDeclared: () -> Unit = {},
     val onToggleFavourite: (Long) -> Unit = {},
+    val onReloadForm: () -> Unit = {},
 )
 
 /**
@@ -166,6 +167,7 @@ internal fun MenuEditorRoute(
             onAllergen = model::cycleAllergen,
             onAllergensDeclared = model::toggleAllergensDeclared,
             onToggleFavourite = model::toggleFavourite,
+            onReloadForm = model::reloadForm,
         )
     PosScaffold(HeaderArea.SETTINGS, navigator, modifier = Modifier.testTag("menu_editor_root")) {
         MenuEditorContent(state, callbacks)
@@ -179,7 +181,8 @@ internal fun MenuEditorRoute(
  * `menu_ed_form`, `menu_ed_form_title`, `menu_ed_name_<lang>`, `menu_ed_price`, `menu_ed_code`, `menu_ed_vat_<code>`,
  * `menu_ed_vat_takeaway_<code|same>`, `menu_ed_kitchen`, `menu_ed_open_price`, `menu_ed_active`, `menu_ed_pos_minus`,
  * `menu_ed_pos_plus`, `menu_ed_min_*`, `menu_ed_max_*`, `menu_ed_group_<id>`, `menu_ed_option_<id>`,
- * `menu_ed_add_group`, `menu_ed_add_option`, `menu_ed_parent`, `menu_ed_save`, `menu_ed_cancel`, `menu_ed_error`,
+ * `menu_ed_add_group`, `menu_ed_add_option`, `menu_ed_parent`, `menu_ed_save`, `menu_ed_cancel`, `menu_ed_remote`,
+ * `menu_ed_remote_reload`, `menu_ed_error`,
  * `menu_ed_history_row_<id>`, `menu_ed_history_empty`, `menu_ed_hint`, and for lane 4 `menu_ed_course_<n>`,
  * `menu_ed_course_off`, `menu_ed_allergens`, `menu_ed_allergens_declared`, `menu_ed_allergens_unknown`,
  * `menu_ed_allergens_none`, `menu_ed_allergens_save_first`, `menu_ed_allergen_<code>`, and for the favourites
@@ -504,13 +507,14 @@ private fun ColumnScope.FormBody(
             }
             FormKind.Product -> ProductFields(state, form, callbacks)
             FormKind.Group -> GroupFields(form, callbacks)
-            FormKind.Option -> PriceField(form, state)
+            FormKind.Option -> PriceField(form)
         }
         Stepper(vueText("menu_ed_position"), form.sortOrder, "menu_ed_pos", { callbacks.onPosition(-1) }, { callbacks.onPosition(1) })
         ToggleRow(vueText("menu_ed_active"), form.active, "menu_ed_active", callbacks.onActive)
         AllergenSection(state, form, callbacks)
         SubEntries(state, form, callbacks)
     }
+    if (state.remoteNotice) RemoteNotice(form.isNew, callbacks.onReloadForm)
     if (state.error != null) {
         Text(
             state.error,
@@ -530,6 +534,44 @@ private fun ColumnScope.FormBody(
         )
     }
 }
+
+/**
+ * The notice of a menu change made elsewhere while the form holds an edit (`remoteNotice` of `MenuEditorView.vue`):
+ * an existing entry offers to reload it (the edit is dropped), a new one says when the menu will be read.
+ */
+@Composable
+private fun RemoteNotice(
+    isNew: Boolean,
+    onReload: () -> Unit,
+) {
+    val colors = PiliTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusSm))
+            .padding(PiliTheme.dimens.spaceSm)
+            .testTag("menu_ed_remote"),
+        horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            vueText(if (isNew) "menu_ed_remote_notice_new" else "menu_ed_remote_notice"),
+            style = PiliTheme.typography.body,
+            color = colors.accentWarning,
+            modifier = Modifier.weight(1f),
+        )
+        if (!isNew) {
+            ActionButton(
+                vueText("menu_ed_remote_reload"),
+                onReload,
+                Modifier.heightIn(min = RemoteReloadHeight).testTag("menu_ed_remote_reload"),
+            )
+        }
+    }
+}
+
+/** Height of the reload button of the remote change notice. */
+private val RemoteReloadHeight = 48.dp
 
 private fun newTitleKey(kind: FormKind): String =
     when (kind) {
@@ -604,7 +646,7 @@ private fun ProductFields(
             Chip(labelOf(c.names, state.languages), form.parentId == c.id, "menu_ed_cat_${c.id}") { callbacks.onCategory(c.id) }
         }
     }
-    PriceField(form, state)
+    PriceField(form)
     FieldLabel(vueText("menu_ed_vat"))
     ChipRow {
         VAT_CODES.forEach {
@@ -657,10 +699,7 @@ private fun GroupFields(
 
 /** The price field: a tap opens the amount pad on the current price (`NumPad` of `MenuEditorView.vue`). */
 @Composable
-private fun PriceField(
-    form: MenuForm,
-    state: MenuEditorUiState,
-) {
+private fun PriceField(form: MenuForm) {
     val openPad = LocalOpenPrice.current
     FieldLabel(vueText("menu_ed_price"))
     Box(

@@ -48,6 +48,9 @@ import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesSection
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesUiState
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesViewModel
+import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncCallbacks
+import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncSection
+import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncViewModel
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesSection
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesUiState
@@ -158,6 +161,7 @@ internal fun SettingsRoute(
     val hubriseModel = viewModel { HubriseViewModel(entry) }
     val peppolModel = viewModel { PeppolViewModel(entry) }
     val alertsModel = viewModel { OwnerAlertsViewModel(entry) }
+    val menuSyncModel = viewModel { MenuSyncViewModel(entry) }
     val coursesModel = viewModel { CoursesViewModel(entry) }
     val vouchersModel = viewModel { GiftVoucherViewModel(entry) }
     val quickNotesModel = viewModel { QuickNotesViewModel(entry) }
@@ -166,6 +170,7 @@ internal fun SettingsRoute(
     val hubrise by hubriseModel.state.collectAsState()
     val peppol by peppolModel.state.collectAsState()
     val alerts by alertsModel.state.collectAsState()
+    val menuSync by menuSyncModel.state.collectAsState()
     val courses by coursesModel.state.collectAsState()
     val vouchers by vouchersModel.state.collectAsState()
     val quickNotes by quickNotesModel.state.collectAsState()
@@ -190,6 +195,11 @@ internal fun SettingsRoute(
     val quickNotesCallbacks = quickNotesCallbacksOf(quickNotesModel)
     val favouritesCallbacks = FavouritesCallbacks(onMode = favouritesModel::setMode, onRemove = favouritesModel::remove)
     LaunchedEffect(model) { entry.delivery().refreshMailStatus() }
+    // The menu sync status is read every 30 s while its panel is shown, and no longer once it is left.
+    DisposableEffect(menuSyncModel, menuSync.shown) {
+        if (menuSync.shown) menuSyncModel.startPolling()
+        onDispose { menuSyncModel.stopPolling() }
+    }
     // The panel is read every 30 s while the screen is shown, and no longer once it is left.
     DisposableEffect(peppolModel, peppol.isManager) {
         if (peppol.isManager) peppolModel.startPolling()
@@ -218,6 +228,9 @@ internal fun SettingsRoute(
             hubriseSection = { HubriseSection(hubrise, pending, hubriseCallbacks) },
             peppolSection = { PeppolSection(peppol, PeppolCallbacks(onRetry = peppolModel::retry)) },
             alertsSection = { OwnerAlertsSection(alerts, alertsCallbacks) },
+            menuSyncSection = {
+                if (menuSync.shown) MenuSyncSection(menuSync, MenuSyncCallbacks(menuSyncModel::syncNow, menuSyncModel::retry))
+            },
             coursesSection = {
                 ManagerPanels(
                     courses,
@@ -361,7 +374,6 @@ private fun alertsActionsOf(model: OwnerAlertsViewModel): NumberEntryActions =
 private fun hubriseCallbacksOf(model: HubriseViewModel): HubriseCallbacks =
     HubriseCallbacks(
         onPull = model::pullNow,
-        onExport = model::exportCatalog,
         onChannelKind = model::setChannelKind,
         onChannelCharge = model::setChannelChargePolicy,
         onNewChannel = model::setNewChannel,
@@ -384,12 +396,13 @@ internal fun SettingsContent(
     peppolSection: @Composable () -> Unit = {},
     alertsSection: @Composable () -> Unit = {},
     coursesSection: (@Composable () -> Unit)? = null,
+    menuSyncSection: @Composable () -> Unit = {},
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(PiliTheme.colors.bgPrimary).testTag("settings_content")) {
         if (maxWidth >= WideLayoutMin) {
-            WideLayout(state, callbacks, hubriseSection, peppolSection, alertsSection, coursesSection)
+            WideLayout(state, callbacks, ManagerSlots(hubriseSection, peppolSection, alertsSection, coursesSection, menuSyncSection))
         } else {
-            NarrowLayout(state, callbacks, hubriseSection, peppolSection, alertsSection, coursesSection)
+            NarrowLayout(state, callbacks, ManagerSlots(hubriseSection, peppolSection, alertsSection, coursesSection, menuSyncSection))
         }
     }
 }
@@ -398,10 +411,7 @@ internal fun SettingsContent(
 private fun WideLayout(
     state: SettingsUiState,
     callbacks: SettingsCallbacks,
-    hubriseSection: @Composable () -> Unit,
-    peppolSection: @Composable () -> Unit,
-    alertsSection: @Composable () -> Unit,
-    coursesSection: (@Composable () -> Unit)?,
+    slots: ManagerSlots,
 ) {
     val gap = PiliTheme.dimens.spaceLg
     Row(Modifier.fillMaxSize().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -415,7 +425,7 @@ private fun WideLayout(
         if (state.isManager) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                 EmployeesPanel(state, callbacks, Modifier.weight(1f), scrollList = true)
-                if (coursesSection != null) CoursesSlot(coursesSection)
+                slots.courses?.let { CoursesSlot(it) }
             }
         }
         Column(
@@ -424,11 +434,12 @@ private fun WideLayout(
         ) {
             if (state.isManager) TablePlanPanel(state.tablePlan, state.takeawayFirst, callbacks)
             if (state.isManager) BadgePanel(state.badge, callbacks.badge)
-            if (state.isManager) alertsSection()
+            if (state.isManager) slots.menuSync()
+            if (state.isManager) slots.alerts()
             InfoPanel(state.info)
             IntegrationPanel(state.hubrise, callbacks.onToggleHubrise)
-            if (state.hubrise.visible) hubriseSection()
-            peppolSection()
+            if (state.hubrise.visible) slots.hubrise()
+            slots.peppol()
             DeliveriesPanel(state.deliveries, state.deliveriesLoading, state.mailStatus, callbacks.onReloadDeliveries)
         }
     }
@@ -438,10 +449,7 @@ private fun WideLayout(
 private fun NarrowLayout(
     state: SettingsUiState,
     callbacks: SettingsCallbacks,
-    hubriseSection: @Composable () -> Unit,
-    peppolSection: @Composable () -> Unit,
-    alertsSection: @Composable () -> Unit,
-    coursesSection: (@Composable () -> Unit)?,
+    slots: ManagerSlots,
 ) {
     val gap = PiliTheme.dimens.spaceMd
     Column(
@@ -455,16 +463,26 @@ private fun NarrowLayout(
         AddBeepPanel(state.addBeep, callbacks.onAddBeep)
         if (state.isManager) TablePlanPanel(state.tablePlan, state.takeawayFirst, callbacks)
         if (state.isManager) BadgePanel(state.badge, callbacks.badge)
-        if (state.isManager) alertsSection()
+        if (state.isManager) slots.menuSync()
+        if (state.isManager) slots.alerts()
         if (state.isManager) EmployeesPanel(state, callbacks, Modifier, scrollList = false)
-        if (state.isManager && coursesSection != null) coursesSection()
+        if (state.isManager) slots.courses?.invoke()
         InfoPanel(state.info)
         IntegrationPanel(state.hubrise, callbacks.onToggleHubrise)
-        if (state.hubrise.visible) hubriseSection()
-        peppolSection()
+        if (state.hubrise.visible) slots.hubrise()
+        slots.peppol()
         DeliveriesPanel(state.deliveries, state.deliveriesLoading, state.mailStatus, callbacks.onReloadDeliveries)
     }
 }
+
+/** The panels other view models draw, slotted into the layouts of [SettingsContent]. */
+private class ManagerSlots(
+    val hubrise: @Composable () -> Unit,
+    val peppol: @Composable () -> Unit,
+    val alerts: @Composable () -> Unit,
+    val courses: (@Composable () -> Unit)?,
+    val menuSync: @Composable () -> Unit,
+)
 
 /** The courses panel under the employees: at most half of the column, scrolling inside when it needs more. */
 @Composable
