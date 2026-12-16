@@ -228,7 +228,7 @@ Le jeton du robot des alertes n'est ni dans la base ni dans un journal : c'est u
 au même régime de permissions que les autres fichiers secrets de la configuration (§3.1). Un test automatique
 cherche ce jeton dans les journaux, les erreurs renvoyées à l'écran et les lignes de `owner_alert_log`.
 
-### 2.7 Synchronisation de la carte (migrations 95 à 99)
+### 2.7 Synchronisation de la carte (migrations 95 à 100)
 
 Le journal des changements de la carte est en ajout seul, par déclencheurs SQLite :
 
@@ -236,10 +236,12 @@ Le journal des changements de la carte est en ajout seul, par déclencheurs SQLi
 |---|---|---|
 | `catalog_changes` | `catalog_changes_no_replace`, `catalog_changes_no_update`, `catalog_changes_no_delete` | chaque changement d'un champ de la carte, fait à la caisse ou reçu du tableau de bord pili-api (origine, auteur, champ, valeur, date) ; une insertion sur un identifiant existant est refusée, donc `INSERT OR REPLACE` aussi |
 | `catalog_change_state` | `catalog_change_state_starts_pending`, `catalog_change_state_final`, `catalog_change_state_no_delete` | l'état d'un changement naît `pending`, une seule fois ; un état final (`applied`, `superseded`, `invalid`, `baseline`, `carried`) ne change plus ; aucune suppression |
+| `catalog_publish_requests` | `catalog_publish_requests_no_delete` | chaque demande de publication de la carte vers les plateformes (migration 100) : la ligne est mise à jour à chaque nouvel état, jamais supprimée |
 
-Contraintes `CHECK` : `origin` parmi `pos` et `dashboard`, `entity` parmi `category`, `item`, `group` et `option`,
-`state` parmi les six états, `catalog_sync_cursor.baseline` parmi `none`, `done` et `pending_pull`, une seule ligne
-de curseur (`id = 1`).
+Contraintes `CHECK` : `origin` parmi `pos` et `dashboard`, `entity` parmi `category`, `item`, `group` et `option`
+(aussi dans `catalog_pending_keys`), `state` parmi les six états, `catalog_sync_cursor.baseline` parmi `none`,
+`done` et `pending_pull`, une seule ligne de curseur (`id = 1`), `catalog_publish_requests.state` parmi `sending`,
+`queued`, `held`, `published` et `failed`.
 
 Un changement reçu du tableau de bord n'a aucun accès propre à la base : il est écrit par le code de l'éditeur de
 carte (`crates/pos-engine/src/commands/menu_remote.rs`), avec ses contrôles (nom dans la langue fiscale, prix de 0 à

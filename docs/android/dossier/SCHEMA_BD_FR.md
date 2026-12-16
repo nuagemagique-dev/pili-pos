@@ -978,8 +978,13 @@ voir `SECURITE_BD_FR.md` §6).
 | `catalog_export_error` | TEXT (nullable) | Erreur du dernier export manqué |
 
 **`pili_api_failed_orders`** : commande envoyée par pili-api que la
-caisse n'a pu lire ni enregistrer, gardée avec sa raison pour que le
-curseur avance et qu'une personne la regarde. Jamais signée.
+caisse ne peut pas lire, ou qu'elle refuse telle quelle (la même commande
+HubRise déjà détenue sous un autre identifiant pili-api), gardée avec sa
+raison pour que le curseur avance et qu'une personne la regarde. Jamais
+signée. Une erreur locale (base de données) n'y mène pas : la page de
+commandes est annulée en entier, le curseur ne bouge pas et la même page
+est relue au passage suivant. Le nombre de lignes est affiché dans l'état
+des commandes en ligne.
 
 | Colonne | Type | Description |
 |---|---|---|
@@ -1054,7 +1059,7 @@ La migration 21 ajoute aussi `categories.hidden`, `menu_items.kind`,
 `modifiers.active` (§1.3 à 1.6). L'historique fiscal est figé dans
 `order_lines` et `order_entries`.
 
-### 5.7 Synchronisation de la carte (migrations `095` à `099`)
+### 5.7 Synchronisation de la carte (migrations `095` à `100`)
 
 `crates/pos-db/src/schema_menu_sync.rs`, présentes sur toute installation
 (pas de fonctionnalité de compilation). `catalog_changes` (`origin = 'pos'`),
@@ -1063,8 +1068,10 @@ enregistrement de l'éditeur de carte et à chaque saisie d'allergènes, sur
 toute installation, avec ou sans la section `pili_api` ; elles ne sont
 **envoyées** à pili-api qu'avec cette section (*COMMANDES_EN_LIGNE_FR.md*
 §8). Les changements reçus (`origin = 'dashboard'`), `catalog_known_keys`,
-`catalog_sync_cursor` et `catalog_sent_exports` ne sont écrits que par la
-synchronisation, donc avec la section `pili_api`. Données de carte locales,
+`catalog_sync_cursor`, `catalog_sent_exports`, `catalog_pending_keys` et
+`catalog_publish_requests` ne sont écrits que par la synchronisation (ou,
+pour `catalog_publish_requests`, par la demande de publication d'un Gérant
+qui la suit), donc avec la section `pili_api`. Données de carte locales,
 jamais fiscales : aucune n'est lue par la signature, un ticket ou un
 rapport.
 
@@ -1103,7 +1110,9 @@ Index : `idx_catalog_changes_field(entity, key, field)`,
 | `message` | TEXT (nullable) | Motif d'un refus |
 | `attempts` / `last_attempt_at` | INTEGER / TEXT | Tentatives d'envoi |
 | `settled_at` | TEXT (nullable) | Date de l'état final |
-| `retry_at` | TEXT (nullable, migration 99) | Prochain envoi d'un changement en attente d'une liaison manuelle dans le tableau de bord |
+| `retry_at` | TEXT (nullable, migration 99) | Plus utilisé depuis l'étape 6b (migration 100) : la colonne reste, rien ne l'écrit ni ne la lit |
+| `held_reason` | TEXT (nullable, migration 100) | Changement `pending` mis de côté : `manual_link` (pili-api a répondu `held`, ou la caisse le retient elle-même avant l'envoi parce qu'il touche une clé en attente de liaison manuelle ou un élément sous elle) ; NULL sinon |
+| `held_entity` / `held_key` | TEXT (nullable, migration 100) | Élément et clé en attente dont le changement dépend ; le changement repart, même `change_id` et même `changed_at`, quand cette clé n'est plus en attente |
 
 Index : `idx_catalog_change_state_state(state)`. Déclencheurs :
 `catalog_change_state_starts_pending` (une ligne naît `pending`, une seule
@@ -1135,6 +1144,8 @@ synchronisation.
 | `last_pull_at` / `pull_error` / `pull_error_code` | TEXT (nullable ; migrations 96 et 97) | Dernière réception réussie, dernière erreur de réception et sa nature |
 | `sent_export_id` / `sent_sha256` | TEXT (nullable, migration 98) | `export_id` et empreinte SHA-256 de la première carte envoyée |
 | `reset_epoch` | INTEGER (défaut 0, migration 99) | Nombre de remises à zéro du flux (pili-api restauré) |
+| `pending_keys_at` | TEXT (nullable, migration 100) | Dernière lecture de la liste des clés en attente (`pending_keys` de `GET /catalog`) |
+| `restoring` | INTEGER (défaut 0, migration 100) | 1 pendant la fusion qui suit une remise à zéro du flux : chaque champ local plus récent est renvoyé, quel qu'en soit l'auteur |
 
 **`catalog_sent_exports`** (migration 99) : chaque carte envoyée
 (`PUT /catalog`) tant que la première synchronisation n'est pas faite,
@@ -1149,6 +1160,41 @@ synchronisation faite.
 | `catalog` | TEXT NOT NULL | Carte envoyée |
 | `mark` | INTEGER NOT NULL | Dernier changement du journal lu pour la composer |
 | `sent_at` | TEXT NOT NULL | Date de l'envoi |
+
+**`catalog_pending_keys`** (migration 100) : les clés de la caisse que
+pili-api donne dans `pending_keys` (réponse de la première carte envoyée,
+`GET /catalog`), en attente d'une liaison manuelle par le propriétaire
+dans le tableau de bord. Cache, remplacé à chaque lecture de la liste ;
+une clé en sort quand un changement d'elle arrive dans le flux, quand un
+changement d'elle est appliqué ou dépassé, ou quand une liste plus
+récente ne la contient plus.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `entity` / `key` | TEXT NOT NULL (clé primaire) | Élément (`category`, `item`, `group`, `option` ; contrainte) et sa clé |
+| `reason` | TEXT NOT NULL (défaut `manual_link`) | Motif donné par pili-api |
+| `message` | TEXT (nullable) | Message de pili-api |
+| `listed_at` | TEXT NOT NULL (défaut l'instant, UTC) | Date d'inscription |
+
+**`catalog_publish_requests`** (migration 100) : chaque publication de la
+carte fusionnée vers les plateformes demandée par un Gérant
+(`POST /catalog/publish`, après un passage de synchronisation complet
+demandé par « Synchroniser le menu » ou « Exporter le catalogue »). Une
+ligne par demande, mise à jour à chaque nouvel état ; jamais supprimée.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Identifiant |
+| `request_id` | TEXT NOT NULL UNIQUE | Identifiant de la demande (UUID), écrit avant l'envoi ; renvoyé tel quel seulement pour une demande restée sans réponse, dans les 24 heures |
+| `requested_by` | TEXT NOT NULL | Nom du Gérant qui a demandé (le dernier, pour une demande renvoyée) |
+| `requested_at` | TEXT NOT NULL (défaut l'instant, UTC) | Date de la demande |
+| `state` | TEXT NOT NULL (défaut `sending`) | `sending` (pas encore de réponse), `queued`, `held`, `published`, `failed` ; contrainte |
+| `publish_id` / `reason` / `changes_version` | TEXT / TEXT / INTEGER (nullable) | Réponse de pili-api : identifiant de la publication, motif (`held`, `failed`), version du flux publiée |
+| `server_requested_at` / `published_at` | TEXT (nullable) | Dates données par pili-api |
+| `error` / `error_code` | TEXT (nullable) | Dernière erreur de l'envoi ou de la relecture et sa nature |
+| `checked_at` | TEXT (nullable) | Date de la dernière réponse ou erreur |
+
+Déclencheur : `catalog_publish_requests_no_delete`.
 
 Une modification reçue du tableau de bord est écrite dans `categories`,
 `menu_items`, `modifier_groups`, `modifiers` et `translations` par les
@@ -1283,7 +1329,8 @@ table `_migrations_applied` (`version`, `name`, `applied_at`) :
 | 96 | `catalog-pull` | Colonnes `last_pull_at`, `pull_error` de `catalog_sync_cursor`, index `idx_catalog_changes_origin` (§5.7). |
 | 97 | `catalog-error-codes` | Colonnes `last_error_code`, `pull_error_code` de `catalog_sync_cursor` (§5.7). |
 | 98 | `catalog-export-id` | Colonnes `sent_export_id`, `sent_sha256` de `catalog_sync_cursor` (§5.7). |
-| 99 | `catalog-sent-exports` | `catalog_sent_exports` (reprend la carte déjà envoyée d'une base antérieure), colonnes `catalog_sync_cursor.reset_epoch` et `catalog_change_state.retry_at` (§5.7). |
+| 99 | `catalog-sent-exports` | `catalog_sent_exports` (reprend la carte déjà envoyée d'une base antérieure), colonnes `catalog_sync_cursor.reset_epoch` et `catalog_change_state.retry_at` (plus utilisée depuis l'étape 6b) (§5.7). |
+| 100 | `catalog-holds-publish` | `catalog_pending_keys`, colonnes `held_reason`, `held_entity`, `held_key` de `catalog_change_state`, colonnes `pending_keys_at`, `restoring` de `catalog_sync_cursor`, `catalog_publish_requests` et son déclencheur `catalog_publish_requests_no_delete` (§5.7). Données locales. |
 
 Chaque migration s'exécute dans sa propre transaction `BEGIN
 IMMEDIATE` ; un échec entraîne un `ROLLBACK` complet de cette

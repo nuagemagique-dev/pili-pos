@@ -29,6 +29,11 @@ Leaves the POS (moves to pili-api):
 
 - `pos.json`: `pili_api.url` is the whole base URL (pili-api serves it
   as `https://<host>/api/v1/pos/v1`), TLS only; the paths below follow it.
+  A plain `http://` URL to another host than the loopback (127.0.0.1,
+  localhost, [::1], 10.0.2.2: the mock of the tests and the end to end)
+  gives no client: no request is sent and the pull records the problem.
+  The POS never follows a redirect (a 3xx is an error), so the token only
+  goes to the configured URL.
 - `Authorization: Bearer <token>`: one token per POS installation. pili-api
   creates it (shown once, only its SHA-256 kept, revocable); one deployment
   is one restaurant, so the token names the location. The POS reads it
@@ -230,9 +235,15 @@ applies the entries of origin `dashboard` to its own sold-out tables
   x `quantity`; `total_cents` = lines - discounts + charges.
 - `hubrise_id`: the order hub's id of the order, when it came through
   the hub. The POS may already hold the order under that id (from before
-  the switch to pili-api): it is then the same order, never a second one.
-- One order the POS cannot read or store is set aside with its reason
-  (`pili_api_failed_orders`); the cursor moves on.
+  the switch to pili-api): it is then the same order, never a second one,
+  and the status changes queued under the hub id and not sent yet go to
+  the pili-api id. The POS keeps the `hubrise_id` with the order: the same
+  hub order under a second pili-api id is set aside
+  (`pili_api_failed_orders`), never stored or signed twice.
+- One order the POS cannot read, or refuses as it is, is set aside with
+  its reason (`pili_api_failed_orders`); the cursor moves on. A local
+  fault (the database) rolls the whole page back: the cursor stays and
+  the page is read again on the next pass.
 - `payments.method`: `online` (prepaid), `cash`, `card` (paid at
   handover).
 - `kept_by_restaurant`: true for the restaurant's own delivery fee

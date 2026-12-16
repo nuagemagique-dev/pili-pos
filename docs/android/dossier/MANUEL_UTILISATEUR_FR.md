@@ -1371,7 +1371,7 @@ L'avancement d'une commande suit ces boutons :
 - **"Réimprimer"** ouvre "Ticket cuisine" et "Ticket client" pour
   réimprimer les bons ("Ticket envoyé à l'imprimante").
 - **"À vérifier"** : la commande ne correspond pas au menu (produit
-  absent, TVA différente, total incohérent...) ; elle ne peut pas être
+  absent, total incohérent...) ; elle ne peut pas être
   acceptée. Corriger la carte (§12 bis) ou le canal (§12.7), puis
   "Resynchroniser" : la caisse relit les commandes et les rapproche à
   nouveau du menu. Sinon, la refuser.

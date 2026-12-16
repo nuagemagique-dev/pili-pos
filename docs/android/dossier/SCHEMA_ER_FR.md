@@ -112,11 +112,12 @@ La base est organisée en 20 domaines logiques, plus la vente au poids (§6 bis)
 +-------------------------------+   +--------------------------------+
 
 +----------------------------------------------------+
-|  SYNCHRONISATION DE LA CARTE (migrations 95 à 99)  |
+|  SYNCHRONISATION DE LA CARTE (migrations 95 à 100) |
 |  catalog_changes (ajout seul), catalog_change_state|
 |  (état final figé), catalog_field_clock,           |
 |  catalog_known_keys, catalog_sync_cursor,          |
-|  catalog_sent_exports                              |
+|  catalog_sent_exports, catalog_pending_keys,       |
+|  catalog_publish_requests (jamais supprimée)       |
 +----------------------------------------------------+
 ```
 
@@ -557,7 +558,7 @@ Les commandes arrivent par pili-api, le serveur Pili. Le préfixe
                                 (ajout seul, par déclencheurs)
 ```
 
-### 2.7 ter Synchronisation de la carte (migrations 95 à 99)
+### 2.7 ter Synchronisation de la carte (migrations 95 à 100)
 
 ```
 +---------------------------+  1   1  +---------------------------+
@@ -569,9 +570,12 @@ Les commandes arrivent par pili-api, le serveur Pili. Le préfixe
 | author                    |         |   baseline|carried        |
 | entity category|item|     |         | remote_version, message   |
 |   group|option            |         | attempts, last_attempt_at |
-| key, field, value_json    |         | settled_at, retry_at (99) |
-| changed_at, recorded_at   |         +---------------------------+
-+---------------------------+         (naît pending ; état final figé ;
+| key, field, value_json    |         | settled_at, retry_at (99, |
+| changed_at, recorded_at   |         |   plus utilisé)           |
++---------------------------+         | held_reason, held_entity, |
+                                      |   held_key (100)          |
+                                      +---------------------------+
+                                      (naît pending ; état final figé ;
 (ajout seul, par déclencheurs)          jamais supprimée)
 
 +---------------------------+  +---------------------------+
@@ -598,7 +602,28 @@ Les commandes arrivent par pili-api, le serveur Pili. Le préfixe
 | sent_export_id,           |
 |   sent_sha256 (98)        |
 | reset_epoch (99)          |
+| pending_keys_at,          |
+|   restoring (100)         |
 +---------------------------+
+
++---------------------------+  +---------------------------+
+|    catalog_pending_keys   |  |  catalog_publish_requests |
+|---------------------------|  |---------------------------|
+| entity, key (PK)          |  | id INT PK                 |
+| reason, message           |  | request_id UNIQUE         |
+| listed_at                 |  | requested_by,             |
++---------------------------+  |   requested_at            |
+(100 ; cache remplacé à        | state sending|queued|     |
+ chaque lecture de la liste)   |   held|published|failed   |
+                               | publish_id, reason,       |
+                               |   changes_version         |
+                               | server_requested_at,      |
+                               |   published_at            |
+                               | error, error_code,        |
+                               |   checked_at              |
+                               +---------------------------+
+                               (100 ; mise à jour en place,
+                                jamais supprimée)
 ```
 
 Aucune clé étrangère vers la carte, `orders` ou `fiscal_events` : `entity`
@@ -857,8 +882,9 @@ Les tables ci-dessous sont protégées **au niveau de la base** par des triggers
 | `gift_voucher_prints` | `gift_voucher_prints_no_update`, `gift_voucher_prints_no_delete` | Ni DELETE, ni UPDATE |
 | `catalog_changes` | `catalog_changes_no_replace`, `catalog_changes_no_update`, `catalog_changes_no_delete` | Ni DELETE, ni UPDATE, ni INSERT sur une ligne existante (donc pas de `INSERT OR REPLACE`) |
 | `catalog_change_state` | `catalog_change_state_starts_pending`, `catalog_change_state_final`, `catalog_change_state_no_delete` | Une ligne naît `pending`, une fois ; un état final ne change plus ; pas de DELETE |
+| `catalog_publish_requests` | `catalog_publish_requests_no_delete` | Pas de DELETE (une ligne est mise à jour à chaque nouvel état) |
 
-Soit 71 triggers, tous ceux que crée `crates/pos-db` (`CREATE TRIGGER`), sur 30 tables.
+Soit 72 triggers, tous ceux que crée `crates/pos-db` (`CREATE TRIGGER`), sur 31 tables.
 
 Pour les autres tables (catalogue, commandes en cours, paiements, utilisateurs, `staff_shifts`, tables des commandes en ligne hors journal) les opérations UPDATE/DELETE sont autorisées via la couche commandes. Les `orders` sont marquées `status='closed'` ou `status='voided'` plutôt que supprimées. L'éditeur de carte met à jour ses lignes en place ; l'historique fiscal ne dépend pas de ces lignes (nom et prix sont figés dans `order_lines` / `order_entries`).
 
@@ -948,15 +974,17 @@ l'interrupteur, qui reçoit au moins la valeur de départ.
 Aucune de ces données n'entre dans une requête au FDM. Détail :
 `SCHEMA_BD_FR.md` §2.4, §2.10 à §2.12, §5.3 bis, §5 ter.3.
 
-## 6 quater. Synchronisation de la carte (migrations 95 à 99)
+## 6 quater. Synchronisation de la carte (migrations 95 à 100)
 
 Tables locales de la synchronisation avec le tableau de bord pili-api
 (§2.7 ter, `SCHEMA_BD_FR.md` §5.7). `catalog_changes`, `catalog_change_state`
 et `catalog_field_clock` sont écrites à chaque enregistrement de l'éditeur
 et à chaque saisie d'allergènes, sur toute installation ; elles ne sont
 envoyées qu'avec la section `pili_api`, commandes en ligne activées ou non.
-Les changements reçus, `catalog_known_keys`, `catalog_sync_cursor` et
-`catalog_sent_exports` ne sont écrits que par la synchronisation. `catalog_change_state.change_id`
+Les changements reçus, `catalog_known_keys`, `catalog_sync_cursor`,
+`catalog_sent_exports` et `catalog_pending_keys` ne sont écrits que par la
+synchronisation, `catalog_publish_requests` par la demande de publication
+d'un Gérant et la relecture de son état. `catalog_change_state.change_id`
 → `catalog_changes.change_id` (1 → 1) ; les autres tables n'ont pas de clé
 étrangère. Aucune de ces données n'entre dans une requête au FDM, un
 ticket ou un rapport.
@@ -965,8 +993,8 @@ ticket ou un rapport.
 
 Le schéma est versionné via `pos-db::migrate::run_migrations`. La table `_migrations_applied` enregistre chaque migration appliquée (`version`, `name`, `applied_at`). Aucune modification de schéma post-cert n'est possible sans une nouvelle demande de certification (Article 109 du manuel).
 
-Version actuelle du schéma : migrations `1` à `11`, `20` à `28`, `30` et `31`, `40` à `42`, `60` à `63`, `70`, `80` et `81`, puis `90` à `99`
-(quarante-deux migrations ; 12 à 19 sont réservées aux correctifs du moteur
+Version actuelle du schéma : migrations `1` à `11`, `20` à `28`, `30` et `31`, `40` à `42`, `60` à `63`, `70`, `80` et `81`, puis `90` à `100`
+(quarante-trois migrations ; 12 à 19 sont réservées aux correctifs du moteur
 certifié) : `initial-schema`, `catalogue-fiscal-fields`,
 `booking-periods`, `fiscal-archive-append-only`, `ticket-deliveries`,
 `original-prints`, `german-language`, `meal-voucher-payments`,
@@ -978,7 +1006,8 @@ certifié) : `initial-schema`, `catalogue-fiscal-fields`,
 `allergens`, `courses`, `gift-vouchers`, `staff-badges`, `sale-by-weight`, `bowl-options`,
 `takeaway-tags`, `table-zones-covers`, `favourites-cache`,
 `till-discount-pin-reuse`, `pili-api`, `catalog-changes`, `catalog-pull`,
-`catalog-error-codes`, `catalog-export-id`, `catalog-sent-exports` - liste exacte dans
+`catalog-error-codes`, `catalog-export-id`, `catalog-sent-exports`,
+`catalog-holds-publish` - liste exacte dans
 `SCHEMA_BD_FR.md` §6 et `crates/pos-db/src/migrate.rs` (fonction
 `registry` : `MIGRATIONS`, `EFT_MIGRATIONS`, `TILL_MIGRATIONS`,
 `INVOICING_MIGRATIONS`, `OWNER_MIGRATIONS`, `WEIGHT_MIGRATIONS`,

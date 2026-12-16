@@ -36,7 +36,7 @@ build.
 | Changement | Un Gérant (rôle `admin`), connecté avec son PIN, dans Réglages > Intégrations. Un Serveur ou un Apprenti ne peut pas. |
 | Priorité | Le dernier changement l'emporte. Une nouvelle valeur de `pos.json`, lue au démarrage du moteur (donc après l'import d'un nouveau lot), compte comme un changement. |
 | Journal | Chaque changement est inscrit dans `integration_switch_log` (date, valeur, source `config` ou `admin`, INSZ du Gérant). Table en ajout seul : des déclencheurs SQLite refusent toute modification ou suppression. Le journal est affiché dans Réglages. |
-| Liaison pili-api | Section `pili_api` de `pos.json` : adresse du serveur (`url`, HTTPS) et fichier du jeton de l'installation (`token_file`), qui voyage dans le lot signé (`MANUEL_INSTALLATION_FR.md` §4.2). Le jeton n'est jamais dans la base, un journal ou `pos.json`. Sans cette section, aucune commande n'arrive. |
+| Liaison pili-api | Section `pili_api` de `pos.json` : adresse du serveur (`url`, HTTPS) et fichier du jeton de l'installation (`token_file`), qui voyage dans le lot signé (`MANUEL_INSTALLATION_FR.md` §4.2). Le jeton n'est jamais dans la base, un journal ou `pos.json`. Sans cette section, aucune commande n'arrive. Une adresse en `http://` vers une autre machine que la machine elle-même (127.0.0.1, localhost, [::1], 10.0.2.2) est refusée : aucune requête n'est envoyée et l'état de la liaison affiche le problème. Une redirection de pili-api n'est jamais suivie : le jeton ne part qu'à l'adresse configurée. |
 | Coupure refusée | Tant qu'une commande en ligne n'est pas soldée (en attente, en signature, enregistrée P, remboursement ou clôture à faire), la coupure est refusée avec le nombre de commandes concernées. |
 
 Intégration coupée :
@@ -62,20 +62,24 @@ Code : `crates/pos-engine/src/commands/integrations.rs` (`require_hubrise`,
 1. La caisse tire la commande de pili-api (toutes les 30 secondes, ou
    sur « Actualiser les commandes ») ; elle l'enregistre comme commande
    en attente (table `webshop_orders`, état `pending`) et répond
-   `received`. Rien n'est signé à ce stade.
+   `received`. Rien n'est signé à ce stade. « Actualiser les commandes »
+   lance aussi un passage de synchronisation de la carte (§8), mais
+   n'attend pas plus de 3 secondes avant de tirer les commandes ; le
+   passage continue seul et, s'il écrit la carte, rapproche à nouveau
+   les commandes « à vérifier ».
 2. Chaque article, option et frais est rapproché du menu de la caisse
    (le menu est celui de la caisse, §8). Le
-   taux de TVA vient du menu de la caisse (sur place, ou à emporter
-   pour la livraison et l'enlèvement) et doit correspondre à celui de
-   la commande. La somme des lignes doit égaler le total de la
-   commande.
+   taux de TVA vient toujours du menu de la caisse (sur place, ou à
+   emporter pour la livraison et l'enlèvement) : une commande de
+   pili-api ne porte pas de taux de TVA. La somme des lignes doit
+   égaler le total de la commande.
 3. Le mode de paiement est classé :
    - **payée** : les paiements couvrent le total et aucun n'est en
      espèces ;
    - **à payer** : aucun paiement, ou paiement en espèces à la
      livraison ou à l'enlèvement.
-4. Tout écart (article inconnu, TVA différente, total incohérent,
-   paiement ambigu, canal inconnu) place la commande « à vérifier » :
+4. Tout écart (article inconnu, total incohérent, paiement ambigu,
+   canal inconnu) place la commande « à vérifier » :
    elle ne peut pas être acceptée, seulement refusée. Elle est
    rapprochée à nouveau après chaque modification de la carte et à
    chaque « Actualiser les commandes ».
@@ -94,7 +98,8 @@ Intégration activée, le POS traite des données de clients (voir
   des commandes HubRise, `crates/pos-pili-api/src/convert.rs`) et
   conservée sous cette forme (`orders.raw_hubrise_json`), avec le nom,
   le téléphone et l'adresse du client ; aucune purge automatique. Seule
-  une commande illisible garde ce qui a été reçu, tel quel
+  une commande mise de côté (illisible, ou refusée telle quelle) garde
+  ce qui a été reçu, tel quel
   (`pili_api_failed_orders.raw_json`) ;
 - le ticket client non fiscal (`pos_print::customer_slip`) imprime le
   nom, le téléphone et l'adresse ; le ticket cuisine
@@ -195,6 +200,19 @@ le dernier curseur lu (`pili_api_sync.order_seq`).
   restée en `signing` est marquée signée si l'archive fiscale contient
   son événement, sinon elle revient en attente. Un remboursement ou une
   clôture interrompus sont terminés ou proposés à nouveau.
+- **Erreur locale à la réception** (base de données) : la page de
+  commandes reçue est annulée en entier et le curseur ne bouge pas ; la
+  même page est relue au passage suivant. Seule une commande illisible,
+  ou refusée telle quelle, est mise de côté (`pili_api_failed_orders`) ;
+  leur nombre est affiché dans l'état des commandes en ligne.
+- **Même commande HubRise sous un second identifiant pili-api** : une
+  commande que la caisse détient déjà sous son identifiant HubRise (reçue
+  avant le passage à pili-api, ou déjà reprise par pili-api) n'est jamais
+  enregistrée une seconde fois : elle est mise de côté avec sa raison, et
+  aucun second événement n'est signé. À la reprise d'une commande reçue
+  par HubRise, les statuts pas encore envoyés passent sous l'identifiant
+  pili-api, et le premier contenu reçu de pili-api n'est pas pris pour
+  une modification après signature.
 - **pili-api injoignable** : la caisse continue de vendre (elle marche
   entièrement hors ligne) ; après une signature, la vente reste signée,
   le statut à envoyer attend dans une file locale (`hubrise_outbox`) et
@@ -247,7 +265,7 @@ D. Le taux sur place fixe la TVA d'une consommation sur place, le taux
 
 ## 9. Schéma
 
-Migrations 20 à 25, 94 et 95 à 99 (`crates/pos-db/src/schema_hubrise.rs`,
+Migrations 20 à 25, 94 et 95 à 100 (`crates/pos-db/src/schema_hubrise.rs`,
 `crates/pos-db/src/schema_catalog.rs`, `crates/pos-db/src/schema_menu_sync.rs`), détaillées dans
 `SCHEMA_BD_FR.md` §5 :
 
@@ -259,12 +277,13 @@ Migrations 20 à 25, 94 et 95 à 99 (`crates/pos-db/src/schema_hubrise.rs`,
 | 23 | `order_price_changes` (ajout seul) |
 | 24 | Frais des plateformes exclus par défaut (remis à inclus par la migration 94) |
 | 25 | `integration_switches`, `integration_switch_log` (ajout seul) |
-| 94 | Liaison pili-api : `pili_api_sync` (curseur, état de la liaison, dernier export de la carte), `pili_api_failed_orders` (commandes illisibles mises de côté) ; vide l'ancienne connexion HubRise, met de côté ce qui lui était destiné et libère le menu |
+| 94 | Liaison pili-api : `pili_api_sync` (curseur, état de la liaison, dernier export de la carte), `pili_api_failed_orders` (commandes illisibles ou refusées, mises de côté ; une erreur locale fait relire la page) ; vide l'ancienne connexion HubRise, met de côté ce qui lui était destiné et libère le menu |
 | 95 | Synchronisation de la carte : `catalog_changes` (journal, ajout seul), `catalog_change_state`, `catalog_field_clock`, `catalog_known_keys`, `catalog_sync_cursor` |
 | 96 | Réception des changements du tableau de bord : état de la réception dans `catalog_sync_cursor` |
 | 97 | Nature de la dernière erreur de synchronisation |
 | 98 | `export_id` et empreinte SHA-256 de la carte envoyée à la première synchronisation |
-| 99 | `catalog_sent_exports` (cartes envoyées avant la fin de la première synchronisation), compteur des remises à zéro du flux, reprise d'un changement en attente d'une liaison manuelle |
+| 99 | `catalog_sent_exports` (cartes envoyées avant la fin de la première synchronisation), compteur des remises à zéro du flux ; colonne `retry_at`, plus utilisée depuis l'étape 6b |
+| 100 | Étape 6b de pili-api : `catalog_pending_keys` (clés en attente d'une liaison manuelle dans le tableau de bord), changements mis de côté pour elles (`catalog_change_state.held_reason`, `held_entity`, `held_key`), date de lecture de la liste et fusion après une remise à zéro du flux (`catalog_sync_cursor.pending_keys_at`, `restoring`), `catalog_publish_requests` (demandes de publication de la carte, jamais supprimées, mises à jour à chaque nouvel état) |
 
 ## 10. Preuves
 
