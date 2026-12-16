@@ -10,8 +10,7 @@
 //!   the request sent, the archived request and the FDM's echo hold only
 //!   printable ASCII, with the folded names;
 //! - the receipt prints the folded names, never the accented ones;
-//! - a name with no ASCII form (Chinese) is signed and printed with `?`
-//!   in the same places;
+//! - a Chinese name is signed and printed in pinyin, the same in both;
 //! - the order (P) and pre-bill events of a table are folded too.
 
 #![expect(
@@ -145,7 +144,10 @@ async fn a_sale_is_signed_and_printed_without_accents() {
     assert!(is_plain(&sent[0].body), "{}", sent[0].body);
     assert!(!sent[0].body.contains("\\u"), "{}", sent[0].body);
     let names = product_names(&sent[0].variables());
-    assert_eq!(names, ["Creme brulee", "Boeuf \" teriyaki \"", "Gyoza ??"]);
+    assert_eq!(
+        names,
+        ["Creme brulee", "Boeuf \" teriyaki \"", "Gyoza Jiao Zi"]
+    );
     let mut texts = Vec::new();
     strings(&sent[0].variables(), &mut texts);
     assert!(texts.iter().all(|t| is_plain(t)), "{texts:?}");

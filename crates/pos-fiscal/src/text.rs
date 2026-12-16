@@ -24,9 +24,12 @@
 //!   `"`, `–` → `-`, `…` → `...`), special spaces become a space, `€`
 //!   becomes `EUR`.
 //! - Control characters are dropped (a tab becomes a space).
-//! - Anything else (Chinese, Japanese, Greek, emoji...) has no ASCII
-//!   form and becomes [`UNKNOWN`], the `?` the CP858 printer already
-//!   prints for it, so the ticket and the signature still agree.
+//! - Any other script is transliterated with `deunicode`: Chinese in
+//!   pinyin without tones, one word per character (`餃子` → `Jiao Zi`,
+//!   decision of Bruno, 2026-12-16), Japanese kana and Greek in Latin
+//!   letters. A transliterated word is kept apart from the next letter or
+//!   digit by one space (`Gyoza 餃子2` → `Gyoza Jiao Zi 2`).
+//! - What has no transliteration at all becomes [`UNKNOWN`].
 
 use serde::Serializer;
 
@@ -132,24 +135,58 @@ pub fn fdm_text(text: &str) -> String {
         return text.to_string();
     }
     let mut out = String::with_capacity(text.len());
+    // A transliterated word was just written: a space goes before the
+    // next letter or digit.
+    let mut gap = false;
     for ch in text.chars() {
-        if (' '..='~').contains(&ch) {
-            out.push(ch);
+        let piece = if (' '..='~').contains(&ch) {
+            Piece::Plain(ch)
+        } else if let Some(plain) = fold_char(ch) {
+            Piece::Folded(plain)
         } else {
-            match fold_char(ch) {
-                Some(plain) => out.push_str(plain),
-                None => out.push(UNKNOWN),
+            match transliterate(ch) {
+                Some(word) => Piece::Word(word),
+                None => Piece::Plain(UNKNOWN),
             }
+        };
+        let (s, ends_word): (std::borrow::Cow<'_, str>, bool) = match piece {
+            Piece::Plain(c) => (c.to_string().into(), false),
+            Piece::Folded(s) => (s.into(), false),
+            Piece::Word(w) => {
+                let trimmed = w.trim_end();
+                let ends = trimmed.len() != w.len();
+                (trimmed.to_string().into(), ends)
+            }
+        };
+        if gap && s.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            out.push(' ');
         }
+        if !s.is_empty() {
+            gap = false;
+        }
+        out.push_str(&s);
+        gap |= ends_word;
     }
     out
 }
 
-/// Whether `text` has a character with no ASCII form, which
-/// [`fdm_text`] would turn into [`UNKNOWN`] (a Chinese name).
+enum Piece {
+    Plain(char),
+    Folded(&'static str),
+    Word(&'static str),
+}
+
+/// The Latin form `deunicode` gives `ch`, when it is printable ASCII.
+fn transliterate(ch: char) -> Option<&'static str> {
+    deunicode::deunicode_char(ch).filter(|w| w.bytes().all(|b| (0x20..0x7F).contains(&b)))
+}
+
+/// Whether `text` has a character with no ASCII form at all, which
+/// [`fdm_text`] turns into [`UNKNOWN`].
 pub fn has_unknown(text: &str) -> bool {
-    text.chars()
-        .any(|ch| !(' '..='~').contains(&ch) && fold_char(ch).is_none())
+    text.chars().any(|ch| {
+        !(' '..='~').contains(&ch) && fold_char(ch).is_none() && transliterate(ch).is_none()
+    })
 }
 
 /// `serialize_with` for a text field of an FDM input.
@@ -219,11 +256,39 @@ mod tests {
     }
 
     #[test]
-    fn non_latin_becomes_unknown() {
-        assert_eq!(fdm_text("Gyoza 餃子"), "Gyoza ??");
-        assert!(has_unknown("Gyoza 餃子"));
-        assert!(!has_unknown("Crème brûlée"));
-        assert_eq!(fdm_text("🍣"), "?");
+    fn chinese_is_written_in_pinyin() {
+        assert_eq!(fdm_text("Gyoza 餃子"), "Gyoza Jiao Zi");
+        assert_eq!(fdm_text("餃子"), "Jiao Zi");
+        assert_eq!(fdm_text("北京烤鸭"), "Bei Jing Kao Ya");
+        assert_eq!(fdm_text("味噌汤2"), "Wei Cheng Tang 2");
+        assert_eq!(fdm_text("寿司 (x8)"), "Shou Si (x8)");
+        assert_eq!(fdm_text("饺子,煎"), "Jiao Zi,Jian");
+        assert!(!has_unknown("Gyoza 餃子"));
+    }
+
+    #[test]
+    fn other_scripts_are_transliterated() {
+        assert_eq!(fdm_text("ラーメン"), "ramen");
+        assert_eq!(fdm_text("Ελλάδα"), "Ellada");
+    }
+
+    #[test]
+    fn what_has_no_latin_form_becomes_unknown() {
+        // A private-use character has no transliteration.
+        assert!(has_unknown("\u{E000}"));
+        assert_eq!(fdm_text("A\u{E000}B"), "A?B");
+    }
+
+    #[test]
+    fn the_output_is_always_printable_ascii() {
+        for text in [
+            "Gyoza 餃子 🍣",
+            "ラーメン・寿司",
+            "Ελλάδα — ½ €",
+            "\u{E000}餃\u{0301}",
+        ] {
+            assert!(is_plain(&fdm_text(text)), "{text}: {:?}", fdm_text(text));
+        }
     }
 
     #[test]
