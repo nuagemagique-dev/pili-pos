@@ -696,48 +696,6 @@
       "zh": "已记录 · 钱箱已打开",
       "area": "core"
     },
-    "catalog_export_action": {
-      "fr": "Exporter le catalogue",
-      "en": "Export the catalog",
-      "zh": "导出菜单",
-      "area": "webshop"
-    },
-    "catalog_export_done": {
-      "fr": "Catalogue envoyé : {products} produit(s), {categories} catégorie(s)",
-      "en": "Catalog sent: {products} product(s), {categories} category(ies)",
-      "zh": "菜单已发送：{products} 个商品，{categories} 个分类",
-      "area": "webshop"
-    },
-    "catalog_export_failed": {
-      "fr": "Le dernier envoi du catalogue a échoué.",
-      "en": "The last catalog export failed.",
-      "zh": "最近一次菜单发送失败。",
-      "area": "webshop"
-    },
-    "catalog_export_help": {
-      "fr": "La carte se modifie sur la caisse et dans le tableau de bord Pili. Les deux se synchronisent seuls toutes les 30 secondes ; ce bouton lance une synchronisation tout de suite.",
-      "en": "The menu is edited on the till and in the Pili dashboard. Both sync by themselves every 30 seconds; this button runs a sync now.",
-      "zh": "菜单可在收银机和 Pili 后台修改。两边每 30 秒自动同步一次；此按钮立即同步。",
-      "area": "webshop"
-    },
-    "catalog_export_issues": {
-      "fr": "{count} point(s) refusé(s) par le serveur, le reste est passé :",
-      "en": "{count} item(s) refused by the server, the rest went through:",
-      "zh": "服务器拒绝了 {count} 项，其余已发送：",
-      "area": "webshop"
-    },
-    "catalog_export_last": {
-      "fr": "Dernier envoi",
-      "en": "Last sent",
-      "zh": "最近发送",
-      "area": "webshop"
-    },
-    "catalog_export_title": {
-      "fr": "Catalogue",
-      "en": "Catalog",
-      "zh": "菜单",
-      "area": "webshop"
-    },
     "change": {
       "fr": "Rendu",
       "en": "Change",

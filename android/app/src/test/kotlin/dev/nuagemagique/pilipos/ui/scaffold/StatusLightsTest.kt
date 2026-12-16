@@ -264,7 +264,7 @@ class StatusLightsTest {
         show(hubriseVisible = true)
 
         compose.onNodeWithText("TICKET").assertIsDisplayed()
-        compose.onNodeWithText("HUBRISE", ignoreCase = true).assertIsDisplayed()
+        compose.onNodeWithText(catalog.text("online_orders_title", AppLanguage.FR), ignoreCase = true).assertIsDisplayed()
     }
 
     // ── Card terminal ─────────────────────────────────────────────

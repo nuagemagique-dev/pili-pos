@@ -80,6 +80,13 @@ class MenuEditorScreenshotTest {
     fun productForm() = capture(base.withForm(formOf(makiProduct)), "menu_editor_product")
 
     @Test
+    fun productFormWithTheRemoteNotice() =
+        capture(
+            base.withForm(formOf(makiProduct)).let { it.copy(form = it.form?.copy(priceCents = 990L), remotePending = true) },
+            "menu_editor_product_remote",
+        )
+
+    @Test
     fun productAllergens() = capture(base.withForm(formOf(makiProduct)), "menu_editor_product_allergens", "menu_ed_allergen_molluscs")
 
     @Test

@@ -21,7 +21,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import uniffi.pos_ffi.CatalogIssue
 import uniffi.pos_ffi.Channel
 
 @RunWith(RobolectricTestRunner::class)
@@ -36,7 +35,6 @@ class HubriseSectionTest {
     private val callbacks =
         HubriseCallbacks(
             onPull = { calls += "pull" },
-            onExport = { calls += "export" },
             onChannelKind = { c, kind -> calls += "kind:${c.channel}:$kind" },
             onChannelCharge = { c, policy -> calls += "charge:${c.channel}:$policy" },
             onNewChannel = { calls += "new:$it" },
@@ -68,7 +66,6 @@ class HubriseSectionTest {
         compose.onNodeWithTag("hubrise_help").assertIsDisplayed()
         compose.onNodeWithTag("hubrise_pending").assertDoesNotExist()
         compose.onNodeWithTag("hubrise_pull").assertDoesNotExist()
-        compose.onNodeWithTag("catalog_export").assertDoesNotExist()
         compose.onNodeWithTag("hubrise_channels").assertDoesNotExist()
     }
 
@@ -143,52 +140,22 @@ class HubriseSectionTest {
         compose.onNodeWithTag("hubrise_status").assertTextEquals(text("online_orders_link_ok"))
     }
 
-    // ── Catalog export (manager) ──────────────────────────────────
+    // ── The menu has its own panel ────────────────────────────────
 
     @Test
-    fun aManagerExportsTheCatalogByHand() {
+    fun theCatalogExportIsGone() {
         show(connectedState())
-
-        compose.onNodeWithTag("catalog_exported_at").assertIsDisplayed()
-        compose.onNodeWithText(text("online_orders_never")).assertIsDisplayed()
-        compose.onNodeWithTag("catalog_export_error").assertDoesNotExist()
-        compose.onNodeWithTag("catalog_export_issues").assertDoesNotExist()
-        compose.onNodeWithTag("catalog_export").assertTextContains(text("catalog_export_action")).performClick()
-
-        assertEquals(listOf("export"), calls)
-    }
-
-    @Test
-    fun theExportButtonIsOffWhileItRuns() {
-        show(connectedState().copy(exporting = true))
-
-        compose.onNodeWithTag("catalog_export").assertIsNotEnabled()
-    }
-
-    @Test
-    fun aFailedExportShowsItsReason() {
-        show(connectedState(status = onlineStatus(catalogExportedAt = "2026-12-12T09:00:00Z", catalogExportError = "403")))
-
-        compose.onNodeWithTag("catalog_export_error").assertTextContains("403", substring = true)
-    }
-
-    @Test
-    fun theIssuesOfTheLastExportAreListed() {
-        val issues = listOf(CatalogIssue("pos-i12", "price missing"), CatalogIssue(null, "too many options"))
-        show(connectedState().copy(lastExport = exportOutcome(issues)))
-
-        compose.onNodeWithTag("catalog_export_issues").assertIsDisplayed()
-        compose.onNodeWithText(text("catalog_export_issues", mapOf("count" to 2L))).assertIsDisplayed()
-        compose.onNodeWithText("price missing · pos-i12").assertIsDisplayed()
-        compose.onNodeWithText("too many options").assertIsDisplayed()
-    }
-
-    @Test
-    fun aNonManagerHasThePullButNeitherTheExportNorTheChannels() {
-        show(connectedState(manager = false))
 
         compose.onNodeWithTag("hubrise_pull").assertIsDisplayed()
         compose.onNodeWithTag("catalog_export").assertDoesNotExist()
+        compose.onNodeWithTag("catalog_exported_at").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNonManagerHasThePullButNotTheChannels() {
+        show(connectedState(manager = false))
+
+        compose.onNodeWithTag("hubrise_pull").assertIsDisplayed()
         compose.onNodeWithTag("hubrise_channels").assertDoesNotExist()
     }
 

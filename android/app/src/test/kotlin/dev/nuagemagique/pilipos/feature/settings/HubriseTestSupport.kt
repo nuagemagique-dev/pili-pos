@@ -5,8 +5,6 @@ package dev.nuagemagique.pilipos.feature.settings
 import dev.nuagemagique.pilipos.engine.DisposableEngine
 import io.mockk.coEvery
 import uniffi.pos_ffi.Backlog
-import uniffi.pos_ffi.CatalogExportOutcome
-import uniffi.pos_ffi.CatalogIssue
 import uniffi.pos_ffi.Channel
 import uniffi.pos_ffi.OnlineOrdersStatus
 import uniffi.pos_ffi.PiliApiHealth
@@ -43,16 +41,6 @@ internal fun onlineStatus(
         outboxError = outboxError,
         failedOrders = failedOrders,
         staleOrders = staleOrders,
-    )
-
-internal fun exportOutcome(issues: List<CatalogIssue> = emptyList()): CatalogExportOutcome =
-    CatalogExportOutcome(
-        catalogVersion = "v1",
-        categories = 2L,
-        products = 5L,
-        issues = issues,
-        issueCount = issues.size.toLong(),
-        publish = null,
     )
 
 internal fun channel(

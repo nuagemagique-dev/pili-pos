@@ -23,7 +23,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import uniffi.pos_ffi.CatalogIssue
 import uniffi.pos_ffi.Channel
 import uniffi.pos_ffi.LockReason
 import uniffi.pos_ffi.PosEvent
@@ -82,14 +81,12 @@ class HubriseViewModelTest {
             coVerify(exactly = 0) { r.engine.onlineOrdersStatus() }
 
             r.model.pullNow()
-            r.model.exportCatalog()
             r.model.saveChannel(channel())
             r.model.setNewChannel("Uber")
             r.model.addChannel()
             runCurrent()
 
             coVerify(exactly = 0) { r.engine.pullOnlineOrders() }
-            coVerify(exactly = 0) { r.engine.exportCatalog() }
             coVerify(exactly = 0) { r.engine.hubriseSetChannel(any()) }
             r.model.load()
             coVerify(exactly = 0) { r.engine.onlineOrdersStatus() }
@@ -210,60 +207,6 @@ class HubriseViewModelTest {
             assertEquals(r.env.describe(refusal), r.state.error)
             assertEquals(ToastVariant.Error, r.env.lastToast().variant)
             assertFalse(r.state.pulling)
-        }
-
-    // ── Catalog export ────────────────────────────────────────────
-
-    @Test
-    fun anExportToastsWhatWasSentAndKeepsTheAnswer() =
-        runTest {
-            val r = start()
-            coEvery { r.engine.exportCatalog() } returns exportOutcome()
-
-            r.model.exportCatalog()
-            runCurrent()
-
-            coVerify(exactly = 1) { r.engine.exportCatalog() }
-            assertEquals(ToastVariant.Success, r.env.lastToast().variant)
-            assertEquals(
-                r.env.text("catalog_export_done", mapOf("products" to 5L, "categories" to 2L)),
-                r.env.lastToast().message,
-            )
-            assertEquals(exportOutcome(), r.state.lastExport)
-            assertFalse(r.state.exporting)
-            coVerify(exactly = 2) { r.engine.onlineOrdersStatus() }
-        }
-
-    @Test
-    fun anExportWithIssuesIsAnErrorToast() =
-        runTest {
-            val r = start()
-            val outcome = exportOutcome(listOf(CatalogIssue("pos-i3", "price missing")))
-            coEvery { r.engine.exportCatalog() } returns outcome
-
-            r.model.exportCatalog()
-            runCurrent()
-
-            assertEquals(ToastVariant.Error, r.env.lastToast().variant)
-            assertEquals(outcome, r.state.lastExport)
-        }
-
-    @Test
-    fun aRefusedExportShowsTheErrorAndDropsTheLastAnswer() =
-        runTest {
-            val r = start()
-            coEvery { r.engine.exportCatalog() } returns exportOutcome()
-            r.model.exportCatalog()
-            runCurrent()
-            val refusal = failure("hubrise_refused")
-            coEvery { r.engine.exportCatalog() } throws refusal
-
-            r.model.exportCatalog()
-            runCurrent()
-
-            assertEquals(r.env.describe(refusal), r.state.error)
-            assertNull(r.state.lastExport)
-            assertFalse(r.state.exporting)
         }
 
     // ── Channels ──────────────────────────────────────────────────
