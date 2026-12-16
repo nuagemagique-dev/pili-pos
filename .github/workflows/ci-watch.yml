@@ -1,7 +1,9 @@
 name: CI watch
 
 # Runs after every watched workflow finishes and:
-# - posts failures on main, release tags and Dependabot branches to Telegram,
+# - posts failures on main, release tags and Dependabot branches to Telegram
+#   (scheduled runs on a transition only, then a weekly reminder; a failing
+#   Dependabot PR once; Security scan alerts list the advisory ids),
 # - reports the outcome of every release tag build,
 # - squash-merges a Dependabot PR once all its checks are green, unless it holds
 #   a major update (those get a Telegram note and wait for a human). Besides
@@ -52,6 +54,9 @@ jobs:
       EVENT: ${{ github.event.workflow_run.event }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
       TITLE: ${{ github.event.workflow_run.display_title }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+      RUN_CREATED: ${{ github.event.workflow_run.created_at }}
     steps:
       - name: Report and merge
         run: |
@@ -69,6 +74,25 @@ jobs:
               --data-urlencode "disable_web_page_preview=true" \
               --data-urlencode "disable_notification=true" \
               || echo "::warning::Telegram alert failed: $1"
+          }
+
+          # Advisory ids and packages of a failed "Security scan" run, read from
+          # its failed step log (npm/pnpm audit errors, govulncheck findings).
+          # Prints nothing for any other workflow or when the log is unreadable.
+          scan_findings() {
+            [ "$WORKFLOW" = "Security scan" ] && $failed || return 0
+            gh run view "$RUN_ID" --log-failed > scan.log 2>/dev/null || return 0
+            {
+              grep -oE '##\[error\](GHSA|CVE)-[A-Za-z0-9-]+ [^:]+' scan.log | sed 's/^##\[error\]//' || true
+              awk '/Vulnerability #[0-9]+: GO-[0-9]+-[0-9]+/ { id = $NF }
+                   /Found in: / && id != "" { print id " " $NF; id = "" }' scan.log
+            } | awk '!seen[$0]++' > findings.txt
+            local count
+            count=$(wc -l < findings.txt | tr -d ' ')
+            [ "$count" -eq 0 ] && return 0
+            printf '\n%s' "$(head -n 10 findings.txt)"
+            if [ "$count" -gt 10 ]; then printf '\n…and %s more' "$((count - 10))"; fi
+            printf '\n'
           }
 
           failed=false
@@ -90,8 +114,42 @@ jobs:
             exit 0
           fi
 
+          # Failures on main. Push, tag and manual runs report every failure.
+          # Scheduled runs (the daily "Security scan") report a transition only:
+          # the first failure after a green scheduled run, then at most one
+          # reminder a week while it stays red, and one note when it is green again.
           if [ "$BRANCH" = "main" ]; then
-            $failed && notify "❌ $repo main: \"$WORKFLOW\" $CONCLUSION ($EVENT) on \"$TITLE\". $RUN_URL"
+            if [ "$EVENT" = "schedule" ]; then
+              gh api "repos/$GH_REPO/actions/workflows/$WORKFLOW_ID/runs?branch=main&event=schedule&status=completed&per_page=100" > history.json
+              verdict=$(jq -r --argjson id "$RUN_ID" --arg now "$RUN_CREATED" --argjson failed "$failed" '
+                def bad: IN("failure", "timed_out", "startup_failure", "action_required");
+                [.workflow_runs[] | select(.id != $id and .created_at < $now and (.conclusion == "success" or (.conclusion | bad)))]
+                | sort_by(.created_at) | reverse
+                | . as $prev | .[0] as $last
+                | if ($failed | not) then
+                    (if $last != null and ($last.conclusion | bad) then "recovered" else "quiet" end)
+                  elif $last == null or $last.conclusion == "success" then "new"
+                  else
+                    # Start of the red streak: the oldest failure after the last success.
+                    ([$prev | to_entries[] | select(.value.conclusion == "success") | .key][0] // ($prev | length)) as $i
+                    | $prev[$i - 1].created_at as $start
+                    | ((($now | fromdate) - ($start | fromdate)) / 604800 | floor) as $week_now
+                    | ((($last.created_at | fromdate) - ($start | fromdate)) / 604800 | floor) as $week_last
+                    | if $week_now > $week_last
+                      then "remind \($start[0:10]) \((($now | fromdate) - ($start | fromdate)) / 86400 | floor)"
+                      else "quiet \($start[0:10])" end
+                  end' history.json)
+              case "$verdict" in
+                new) notify "❌ $repo main: \"$WORKFLOW\" started failing ($CONCLUSION, schedule).$(scan_findings) $RUN_URL" ;;
+                remind\ *)
+                  set -- $verdict
+                  notify "🔁 $repo main: \"$WORKFLOW\" still failing since $2 ($3 days, weekly reminder).$(scan_findings) $RUN_URL" ;;
+                recovered) notify "✅ $repo main: \"$WORKFLOW\" is green again (schedule). $RUN_URL" ;;
+                *) echo "Scheduled run: $verdict, no alert (already reported)." ;;
+              esac
+              exit 0
+            fi
+            $failed && notify "❌ $repo main: \"$WORKFLOW\" $CONCLUSION ($EVENT) on \"$TITLE\".$(scan_findings) $RUN_URL"
             exit 0
           fi
 
@@ -103,6 +161,15 @@ jobs:
           if [ "$(jq -r .headRefOid <<<"$pr")" != "$HEAD_SHA" ]; then echo "PR #$number moved past $HEAD_SHA."; exit 0; fi
 
           if $failed; then
+            # One note per PR: Dependabot rebases a red PR every day (a security
+            # group that needs a major, for instance), the label keeps it quiet
+            # until the PR goes green or a human looks at it.
+            if jq -e '.labels | any(.name == "ci-failed")' <<<"$pr" >/dev/null; then
+              echo "PR #$number already reported as failing."
+              exit 0
+            fi
+            gh label create ci-failed --color b60205 --description "Dependabot PR with failing CI, reported once" --force >/dev/null
+            gh pr edit "$number" --add-label ci-failed >/dev/null
             notify "❌ $repo: Dependabot PR #$number failed \"$WORKFLOW\". $title $url"
             exit 0
           fi
@@ -125,6 +192,11 @@ jobs:
               notify "⚠️ $repo: Dependabot PR #$number is blocked by: $bad. $url"
             fi
             exit 0
+          fi
+
+          # Green again: a later failure gets its own note.
+          if jq -e '.labels | any(.name == "ci-failed")' <<<"$pr" >/dev/null; then
+            gh pr edit "$number" --remove-label ci-failed >/dev/null || true
           fi
 
           # A commit pushed by hand on the branch means a human merges it. The
