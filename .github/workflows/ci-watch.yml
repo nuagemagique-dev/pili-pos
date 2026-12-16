@@ -170,6 +170,19 @@ jobs:
             fi
             gh label create ci-failed --color b60205 --description "Dependabot PR with failing CI, reported once" --force >/dev/null
             gh pr edit "$number" --add-label ci-failed >/dev/null
+            # Dependabot closes a red group PR and opens a new one whenever the
+            # group's content changes: the same group reported in the last 7 days
+            # (closed unmerged, labelled) stays quiet.
+            group=$(sed -nE 's/^.*bump the ([^ ]+) group.*$/\1/p' <<<"$title")
+            if [ -n "$group" ]; then
+              since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+              gh pr list --state closed --label ci-failed --limit 20 --json number,title,closedAt,mergedAt > reported.json
+              if jq -e --arg g "bump the $group group" --arg since "$since" --argjson n "$number" \
+                  'any(.[]; .number != $n and .mergedAt == null and .closedAt > $since and (.title | contains($g)))' reported.json >/dev/null; then
+                echo "PR #$number replaces a red \"$group\" group PR already reported this week."
+                exit 0
+              fi
+            fi
             notify "❌ $repo: Dependabot PR #$number failed \"$WORKFLOW\". $title $url"
             exit 0
           fi
