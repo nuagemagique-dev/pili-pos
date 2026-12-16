@@ -142,8 +142,8 @@ jobs:
               case "$verdict" in
                 new) notify "❌ $repo main: \"$WORKFLOW\" started failing ($CONCLUSION, schedule).$(scan_findings) $RUN_URL" ;;
                 remind\ *)
-                  set -- $verdict
-                  notify "🔁 $repo main: \"$WORKFLOW\" still failing since $2 ($3 days, weekly reminder).$(scan_findings) $RUN_URL" ;;
+                  read -r _ since days <<<"$verdict"
+                  notify "🔁 $repo main: \"$WORKFLOW\" still failing since $since ($days days, weekly reminder).$(scan_findings) $RUN_URL" ;;
                 recovered) notify "✅ $repo main: \"$WORKFLOW\" is green again (schedule). $RUN_URL" ;;
                 *) echo "Scheduled run: $verdict, no alert (already reported)." ;;
               esac
