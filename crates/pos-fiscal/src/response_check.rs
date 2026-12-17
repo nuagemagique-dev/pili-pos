@@ -164,6 +164,21 @@ impl Mismatch {
     }
 }
 
+/// The answer comes from the pinned FDM (`fdm_id` in the
+/// configuration), when one is pinned.
+///
+/// # Errors
+///
+/// [`Mismatch`] on `fdmRef.fdmId` when another FDM answered.
+pub fn check_fdm_id(pinned: Option<&str>, res: &SignResult) -> Result<(), Mismatch> {
+    match pinned {
+        Some(pinned) if !same_text(pinned, &res.fdm_ref.fdm_id) => {
+            Err(Mismatch::new("fdmRef.fdmId", pinned, &res.fdm_ref.fdm_id))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn request_str<'a>(request: &'a Value, key: &str) -> Option<&'a str> {
     request.get(key).and_then(Value::as_str)
 }

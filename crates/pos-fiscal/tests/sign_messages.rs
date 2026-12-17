@@ -169,6 +169,51 @@ async fn without_the_simulator_flag_a_placeholder_signature_is_refused() {
     .expect("accepted from a simulator");
 }
 
+/// A pinned `fdm_id` refuses an answer signed by another FDM (P14).
+#[tokio::test]
+async fn an_answer_from_another_fdm_than_the_pinned_one_is_refused() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(common::EchoRequest(work_in_answer(json!([]))))
+        .mount(&server)
+        .await;
+    let booking = Booking {
+        period_id: "8f1c2c1e-0000-4000-8000-000000000001".into(),
+        date: "2026-09-27".into(),
+    };
+    for (pinned, accepted) in [
+        (None, true),
+        (Some("FDM02000425"), true),
+        (Some(" fdm02000425 "), true),
+        (Some("FDM02000999"), false),
+    ] {
+        let config = PosConfig {
+            pos_id: "CPOS0031234567".into(),
+            terminal_id: "POS-1-BAR".into(),
+            device_id: "F0:1D:3D:CC:13:C8".into(),
+            restaurant_vat: "BE0499999960".into(),
+            restaurant_est_no: "2123456791".into(),
+            fdm_simulator: true,
+            fdm_id: pinned.map(str::to_string),
+            fdm_url: format!("{}/graphql", server.uri()),
+            ..Default::default()
+        };
+        let result = FdmClient::from_config(&config)
+            .sign_work_in(
+                build_work_in_out(&config, &ident(), 1, "75061189702", &booking),
+                Mode::Normal,
+            )
+            .await;
+        match (accepted, result) {
+            (true, Ok(_)) => {}
+            (false, Err(pos_fiscal::fdm_client::FdmError::ResponseMismatch(m))) => {
+                assert!(m.contains("fdmId"), "{m}");
+            }
+            (_, other) => panic!("{pinned:?}: {other:?}"),
+        }
+    }
+}
+
 /// The software identity of the Linux shell at version 1.0.0.
 fn ident() -> pos_fiscal::identity::SoftwareIdentity {
     pos_fiscal::identity::SoftwareIdentity::new("pili-pos/1.0.0").unwrap()

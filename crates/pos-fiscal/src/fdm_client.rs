@@ -12,7 +12,9 @@ use crate::inputs::{
 use crate::response::{
     FdmStatus, GraphQlError, GraphQlResponse, MessageItem, MultiLangStatus, SignResult,
 };
-use crate::response_check::{ExpectedEvent, PlaceholderSignatures, check_sign_result};
+use crate::response_check::{
+    ExpectedEvent, PlaceholderSignatures, check_fdm_id, check_sign_result,
+};
 use crate::types::Mode;
 
 /// Parse one sign result out of the GraphQL `data` object and check it
@@ -20,6 +22,7 @@ use crate::types::Mode;
 fn parse_checked<D: Serialize>(
     sink: Option<&SignMessageSink>,
     placeholders: PlaceholderSignatures,
+    pinned_fdm_id: Option<&str>,
     data: &serde_json::Value,
     mutation_name: &str,
     request: &D,
@@ -34,15 +37,17 @@ fn parse_checked<D: Serialize>(
         .ok_or_else(|| FdmError::Serialization(format!("Unknown sign mutation {mutation_name}")))?;
     let request = serde_json::to_value(request)
         .map_err(|e| FdmError::Serialization(format!("{mutation_name}: {e}")))?;
-    check_sign_result(&request, expected, &result, placeholders).map_err(|mismatch| {
-        tracing::error!(
-            mutation = mutation_name,
-            %mismatch,
-            response = %value,
-            "FDM response does not match its request; event not archived"
-        );
-        FdmError::ResponseMismatch(mismatch.to_string())
-    })?;
+    check_sign_result(&request, expected, &result, placeholders)
+        .and_then(|()| check_fdm_id(pinned_fdm_id, &result))
+        .map_err(|mismatch| {
+            tracing::error!(
+                mutation = mutation_name,
+                %mismatch,
+                response = %value,
+                "FDM response does not match its request; event not archived"
+            );
+            FdmError::ResponseMismatch(mismatch.to_string())
+        })?;
     report_sign_messages(sink, mutation_name, &request, &result);
     Ok(result)
 }
@@ -480,8 +485,10 @@ pub struct FdmClient {
     /// Where the messages of signed events go ([`FdmClient::with_sign_messages`]).
     sign_messages: Option<SignMessageSink>,
     /// Whether this endpoint may answer with the simulator's placeholder
-    /// signature (decided from the URL).
+    /// signature (`fdm_simulator` and the URL).
     placeholders: PlaceholderSignatures,
+    /// The configured `fdm_id`: a sign answer from another FDM is refused.
+    pinned_fdm_id: Option<String>,
 }
 
 impl std::fmt::Debug for FdmClient {
@@ -549,6 +556,7 @@ impl FdmClient {
             bearer_token: None,
             sign_messages: None,
             placeholders: PlaceholderSignatures::Refused,
+            pinned_fdm_id: None,
         }
     }
 
@@ -581,6 +589,16 @@ impl FdmClient {
         )
         .with_bearer_token(token)
         .with_placeholders(Self::placeholders_from_config(config))
+        .with_pinned_fdm_id(config.fdm_id.clone())
+    }
+
+    /// Refuse a sign answer whose `fdmId` is not `fdm_id` (when set).
+    #[must_use]
+    pub fn with_pinned_fdm_id(mut self, fdm_id: Option<String>) -> Self {
+        self.pinned_fdm_id = fdm_id
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty());
+        self
     }
 
     /// [`PlaceholderSignatures::for_config`], with a warning when the
@@ -642,8 +660,9 @@ impl FdmClient {
 
     /// HTTPS with the FDM's CA (and client certificate for mTLS), when
     /// `fdm_url` is https and `fdm_ca_file` is set; see
-    /// [`crate::fdm_tls`]. Files that cannot be used are logged, and the
-    /// FDM's certificate is then refused, which the operator sees.
+    /// [`crate::fdm_tls`]. Files that cannot be used are logged, and
+    /// every certificate is then refused ([`crate::fdm_tls::refuse_all`],
+    /// never the platform's trust), which the operator sees.
     fn tls_from_config(config: &pos_core::config::PosConfig) -> Option<rustls::ClientConfig> {
         if !config.fdm_url.starts_with("https://") {
             return None;
@@ -653,9 +672,12 @@ impl FdmClient {
             .fdm_client_cert_file
             .as_deref()
             .zip(config.fdm_client_key_file.as_deref());
-        crate::fdm_tls::client_config(ca, client)
-            .inspect_err(|e| tracing::error!(error = %e, "FDM TLS setup failed"))
-            .ok()
+        Some(
+            crate::fdm_tls::client_config(ca, client).unwrap_or_else(|e| {
+                tracing::error!(error = %e, "FDM TLS setup failed: every FDM certificate is refused");
+                crate::fdm_tls::refuse_all(&e.to_string())
+            }),
+        )
     }
 
     /// Send `token` as a bearer token with every request.
@@ -965,6 +987,7 @@ impl FdmClient {
                 parse_checked(
                     self.sign_messages.as_ref(),
                     self.placeholders,
+                    self.pinned_fdm_id.as_deref(),
                     &data,
                     field,
                     input,
@@ -1052,6 +1075,7 @@ fn read_token(config: &pos_core::config::PosConfig) -> Option<String> {
 struct ClientKey {
     url: String,
     simulator: bool,
+    fdm_id: Option<String>,
     http_tls: HttpTls,
     token: Option<String>,
     tls_files: Vec<(String, Option<(std::time::SystemTime, u64)>)>,
@@ -1076,6 +1100,7 @@ impl ClientKey {
         Self {
             url: config.fdm_url.clone(),
             simulator: config.fdm_simulator,
+            fdm_id: config.fdm_id.clone(),
             http_tls: http_tls.clone(),
             token: read_token(config),
             tls_files,

@@ -120,6 +120,30 @@ async fn an_fdm_signed_by_another_ca_is_refused() {
     );
 }
 
+/// A CA file that cannot be read never falls back to the platform's
+/// trust: every certificate is refused before anything is sent (P14).
+#[tokio::test]
+async fn unusable_tls_files_refuse_the_fdm_and_send_nothing() {
+    let url = https_fdm();
+    let config = config(&url, "/nonexistent/fdm-ca.crt".into(), true);
+    let fdm = FdmClient::from_config(&config);
+    let err = fdm.status().await.unwrap_err();
+    assert!(matches!(err, FdmError::CertificateRefused(_)), "{err:?}");
+    assert!(err.to_string().contains("FDM TLS files unusable"), "{err}");
+    let booking = Booking {
+        period_id: "8f1c2c1e-0000-4000-8000-000000000003".into(),
+        date: pos_fiscal::event::fdm_now()[..10].to_string(),
+    };
+    let err = fdm
+        .sign_work_in(
+            build_work_in_out(&config, &ident(), 1, "75061189702", &booking),
+            Mode::Normal,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.outcome(), SignOutcome::NotSent, "{err:?}");
+}
+
 /// The software identity of the Linux shell at version 1.0.0.
 fn ident() -> pos_fiscal::identity::SoftwareIdentity {
     pos_fiscal::identity::SoftwareIdentity::new("pili-pos/1.0.0").unwrap()
