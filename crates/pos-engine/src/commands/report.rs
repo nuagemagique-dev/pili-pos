@@ -341,13 +341,15 @@ async fn z_report_locked(
         let tn = signing::peek(&db, guard, label)?;
         let un = tn + 1;
         let rn = report_queries::next_z_report_number(&db).map_err(|e| e.to_string())?;
+        // A training Z takes no Z number: none is printed either.
+        let printed_no = (!config.training_mode).then_some(rn);
         let pd = build_print_data(
             config,
             &period,
             &events,
             &data,
             "Z",
-            Some(rn),
+            printed_no,
             tn,
             &employee_insz,
         );
@@ -357,7 +359,7 @@ async fn z_report_locked(
             &events,
             &users,
             "Z",
-            Some(rn),
+            printed_no,
             un,
             &employee_insz,
         );
@@ -417,7 +419,7 @@ async fn z_report_locked(
     let shown_no = (!config.training_mode).then_some(report_no);
     Ok(match signing::sign(state, guard, config, prepared).await {
         Ok(committed) => Ok((context, committed, shown_no)),
-        Err(failure) => Err(ReportResult::failed("Z", Some(report_no), failure.error)),
+        Err(failure) => Err(ReportResult::failed("Z", shown_no, failure.error)),
     })
 }
 

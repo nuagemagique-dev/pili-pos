@@ -50,9 +50,8 @@ async fn app() -> (TestApp, PrinterSink) {
     (app, printer)
 }
 
-/// 2 x 3,04 paid cash (rounded to 6,10), then one of them refunded in
-/// cash (rounded to -3,05).
-async fn a_day(app: &TestApp) {
+/// 2 x 3,04 paid cash (rounded to 6,10); the id of the sale.
+async fn a_sale(app: &TestApp) -> i64 {
     let order = do_create_order(
         &app.state,
         CreateOrderInput {
@@ -78,9 +77,15 @@ async fn a_day(app: &TestApp) {
         .await
         .unwrap();
     assert!(sale.success, "{:?}", sale.error);
+    sale.fiscal_event_id.unwrap()
+}
+
+/// [`a_sale`], then one of its items refunded in cash (rounded to -3,05).
+async fn a_day(app: &TestApp) {
+    let sale = a_sale(app).await;
     let refund = do_refund_checkout(
         &app.state,
-        sale.fiscal_event_id.unwrap(),
+        sale,
         vec![RefundItem {
             line_id: None,
             menu_item_id: 1,
@@ -178,4 +183,31 @@ async fn m180_the_x_report_is_not_numbered() {
         row(&text, "Total des paiements"),
         "Total des paiements 3,04"
     );
+}
+
+/// A training Z takes no Z number: none is printed on either report.
+#[tokio::test]
+async fn a_training_z_prints_no_z_number() {
+    let (app, printer) = app().await;
+    app.state.config.lock().unwrap().training_mode = true;
+    a_sale(&app).await;
+    let before = printer.receipts().len();
+    let r = do_generate_z_report(&app.state, MANAGER.into())
+        .await
+        .unwrap();
+    assert!(r.success, "{:?}", r.error);
+    assert_eq!(r.report_no, None);
+    printer.settle(before + 2).await;
+    let printed = printer.rendered();
+    let turnover = printed
+        .iter()
+        .find(|r| r.contains("CHIFFRE D'AFFAIRES"))
+        .expect("the turnover report");
+    assert!(!turnover.contains("Rapport nr."), "{turnover}");
+    let users = printed
+        .iter()
+        .find(|r| r.contains("RAPPORT UTIL."))
+        .expect("the user report");
+    assert!(one_line(users).contains("RAPPORT UTIL. Z"), "{users}");
+    assert!(!one_line(users).contains("Z #"), "{users}");
 }
