@@ -252,6 +252,39 @@ async fn http_401_403_404_are_refusals_and_a_5xx_stays_unknown() {
     }
 }
 
+/// module2 also uses `INVALID_REQUEST` for a request with the key fields
+/// of one it already processed with other values: an event with that
+/// key exists, the outcome is unknown. A plain `INVALID_REQUEST` is still
+/// not signed.
+#[tokio::test]
+async fn a_key_conflict_is_unknown_not_refused() {
+    use pos_fiscal::fdm_client::SignOutcome;
+    for (message, outcome) in [
+        (
+            "A mutation with the same key fields but other values was already processed.",
+            SignOutcome::Unknown,
+        ),
+        ("posDateTime: more than milliseconds", SignOutcome::Refused),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "errors": [{
+                    "message": message,
+                    "extensions": { "category": "FDM", "code": "INVALID_REQUEST", "showPos": "ALWAYS" }
+                }]
+            })))
+            .mount(&server)
+            .await;
+        let cfg = config(&format!("{}/graphql", server.uri()));
+        let client = FdmClient::new(&cfg.fdm_url);
+        let err = sign_work_in_call(&client, &cfg).await.unwrap_err();
+        assert_eq!(err.outcome(), outcome, "{message}: {err:?}");
+        assert_eq!(err.fdm_code().as_deref(), Some("INVALID_REQUEST"));
+    }
+}
+
 /// module2 answers a missing or wrong token with a message and no code:
 /// nothing was signed.
 #[tokio::test]

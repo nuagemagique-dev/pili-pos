@@ -161,6 +161,17 @@ const TOKEN_REFUSED_MESSAGE: &str = "Not a valid Token";
 /// URL leads to no FDM endpoint, nothing was signed.
 const HTTP_NOT_FOUND: &str = "HTTP_404";
 
+/// module2's `INVALID_REQUEST` text when a request has the key fields
+/// of one already processed with other values: an event with that key
+/// exists, so it is not "nothing was signed".
+const KEY_CONFLICT_MESSAGE: &str = "same key fields";
+
+/// Whether a refusal's text is the key conflict above (an outcome
+/// [`SignOutcome::Unknown`]: only the same request, sent again, tells).
+fn is_key_conflict(message: &str) -> bool {
+    message.to_ascii_lowercase().contains(KEY_CONFLICT_MESSAGE)
+}
+
 /// The code of a GraphQL error: its `extensions.code`, else the code of
 /// a known code-less message (module2's token refusal).
 fn error_code(error: &GraphQlError) -> Option<String> {
@@ -197,9 +208,10 @@ impl FdmError {
             Self::NotConnected | Self::CertificateRefused(_) | Self::Serialization(_) => {
                 SignOutcome::NotSent
             }
-            Self::Refused { codes, .. }
+            Self::Refused { codes, message }
                 if !codes.is_empty()
-                    && codes.iter().all(|c| NOT_SIGNED_CODES.contains(&c.as_str())) =>
+                    && codes.iter().all(|c| NOT_SIGNED_CODES.contains(&c.as_str()))
+                    && !is_key_conflict(message) =>
             {
                 SignOutcome::Refused
             }
