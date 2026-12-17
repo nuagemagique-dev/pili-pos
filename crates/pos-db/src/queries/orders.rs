@@ -693,32 +693,45 @@ pub fn void_all_empty(conn: &Connection) -> Result<usize, rusqlite::Error> {
 /// The condition of an order that never held anything (the orders row
 /// is `orders`): what [`void_if_empty`] voids, and what never makes a
 /// table taken ([`table_taken`]).
+///
+/// A dine-in order whose journal holds entries not yet registered (an item
+/// added then removed: an entry and its correction, the line deleted) still
+/// owes its event P (review P24): leaving the order signs it first, but a crash
+/// before that left it to the start-up sweep, which voided it and lost the
+/// entries. A takeaway is a direct sale (FAQ Q205): its entries are only ever
+/// signed in the sale's N, so an emptied takeaway is still voided.
 const NEVER_HELD_ANYTHING: &str =
     "NOT EXISTS (SELECT 1 FROM order_lines WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM fiscal_events WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM payments WHERE order_id = orders.id)
-           AND NOT EXISTS (SELECT 1 FROM eft_payments WHERE order_id = orders.id)";
+           AND NOT EXISTS (SELECT 1 FROM eft_payments WHERE order_id = orders.id)
+           AND (orders.order_type <> 'dine_in' OR NOT EXISTS (
+               SELECT 1 FROM order_entries
+               WHERE order_id = orders.id AND sent_event_id IS NULL))";
 
 fn void_empty(conn: &Connection, order_id: Option<i64>) -> Result<usize, rusqlite::Error> {
-    // A takeaway number is not spent on an order that held nothing: its
-    // tag goes first, while the order still reads as open.
-    conn.execute(
-        &format!(
-            "DELETE FROM takeaway_tags WHERE order_id IN (
-                 SELECT id FROM orders
+    // One unit: the tag never goes without the order being voided.
+    super::with_savepoint(conn, |conn| {
+        // A takeaway number is not spent on an order that held nothing: its
+        // tag goes first, while the order still reads as open.
+        conn.execute(
+            &format!(
+                "DELETE FROM takeaway_tags WHERE order_id IN (
+                     SELECT id FROM orders
+                     WHERE (?1 IS NULL OR id = ?1) AND status = 'open'
+                       AND hubrise_order_id IS NULL AND {NEVER_HELD_ANYTHING})"
+            ),
+            params![order_id],
+        )?;
+        conn.execute(
+            &format!(
+                "UPDATE orders SET status = 'voided', closed_at = datetime('now')
                  WHERE (?1 IS NULL OR id = ?1) AND status = 'open' AND hubrise_order_id IS NULL
-                   AND {NEVER_HELD_ANYTHING})"
-        ),
-        params![order_id],
-    )?;
-    conn.execute(
-        &format!(
-            "UPDATE orders SET status = 'voided', closed_at = datetime('now')
-             WHERE (?1 IS NULL OR id = ?1) AND status = 'open' AND hubrise_order_id IS NULL
-               AND {NEVER_HELD_ANYTHING}"
-        ),
-        params![order_id],
-    )
+                   AND {NEVER_HELD_ANYTHING}"
+            ),
+            params![order_id],
+        )
+    })
 }
 
 /// Whether table `table` holds an open dine-in till order other than
@@ -1375,6 +1388,62 @@ mod tests {
         remove_order_line(&conn, line.id).unwrap();
         let updated = get_order(&conn, order.id).unwrap();
         assert_eq!(updated.total_cents, 0);
+    }
+
+    /// P24: an item added then removed leaves two unsent entries and no line. A dine-in
+    /// order still owes its event P for them and is kept (the start-up sweep too); a
+    /// takeaway, signed only by its sale, is voided with its number.
+    #[test]
+    fn unsent_entries_keep_a_dine_in_order_but_not_a_takeaway() {
+        let conn = setup();
+        let table = create_order(&conn, OrderType::DineIn, Some(3), "00000000029").unwrap();
+        let line = cola(&conn, table.id, 1);
+        remove_order_line(&conn, line.id).unwrap();
+        assert_eq!(get_unsent_order_entries(&conn, table.id).unwrap().len(), 2);
+        assert!(!void_if_empty(&conn, table.id).unwrap());
+        assert_eq!(void_all_empty(&conn).unwrap(), 0);
+        assert!(table_taken(&conn, 3, 0).unwrap());
+        assert_eq!(
+            get_order(&conn, table.id).unwrap().status,
+            OrderStatus::Open
+        );
+
+        let takeaway = create_order(&conn, OrderType::Takeaway, None, "00000000029").unwrap();
+        conn.execute(
+            "INSERT INTO takeaway_tags (order_id, day, number) VALUES (?1, '2026-12-17', 61)",
+            [takeaway.id],
+        )
+        .unwrap();
+        let line = cola(&conn, takeaway.id, 1);
+        remove_order_line(&conn, line.id).unwrap();
+        assert!(void_if_empty(&conn, takeaway.id).unwrap());
+        let tags: i64 = conn
+            .query_row("SELECT COUNT(*) FROM takeaway_tags", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tags, 0);
+    }
+
+    /// P24: the tag and the void are one unit: a refused void keeps the tag.
+    #[test]
+    fn a_refused_void_keeps_the_takeaway_tag() {
+        let conn = setup();
+        let takeaway = create_order(&conn, OrderType::Takeaway, None, "00000000029").unwrap();
+        conn.execute(
+            "INSERT INTO takeaway_tags (order_id, day, number) VALUES (?1, '2026-12-17', 61)",
+            [takeaway.id],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER refuse_void BEFORE UPDATE OF status ON orders
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+        assert!(void_if_empty(&conn, takeaway.id).is_err());
+        let tags: i64 = conn
+            .query_row("SELECT COUNT(*) FROM takeaway_tags", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tags, 1);
+        assert!(conn.is_autocommit());
     }
 
     fn cola(conn: &Connection, order_id: i64, quantity: i32) -> OrderLine {
