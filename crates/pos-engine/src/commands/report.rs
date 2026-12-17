@@ -210,6 +210,27 @@ pub async fn do_generate_z_report(
         Err(e) => return Ok(ReportResult::failed("Z", None, e)),
     };
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    // A Z closes what was recorded since the last one: with nothing
+    // archived (a second tap, a day without activity) there is no
+    // period to close and no empty Z is signed (P18). A training Z
+    // closes no period and is left as it was.
+    if !config.training_mode {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let open = pos_db::queries::booking::open_period(&db).map_err(|e| e.to_string())?;
+        let empty = match open {
+            Some(period) => {
+                !pos_db::queries::booking::has_events(&db, &period.id).map_err(|e| e.to_string())?
+            }
+            None => true,
+        };
+        if empty {
+            return Ok(ReportResult::failed(
+                "Z",
+                None,
+                errors::Z_REPORT_EMPTY.into(),
+            ));
+        }
+    }
     let signed = z_report_locked(state, &guard, &config, employee_insz, op).await?;
     drop(guard);
     Ok(after_z(state, &config, signed).await)
@@ -228,7 +249,10 @@ pub async fn do_generate_z_report(
 /// hand in between is never followed by an empty one.
 ///
 /// A day without any event has no open period, so it gets no Z: only a
-/// day with recorded activity is closed.
+/// day with recorded activity is closed. A period is opened only by the
+/// archive transaction of its first event (`signing::commit`); an empty
+/// open period left by an older version is still closed here, else it
+/// would hold every new event back (`previous_day_open`).
 pub async fn close_overdue_day(state: &AppState) -> Result<bool, String> {
     let Some(guard) = signing::try_acquire(state) else {
         return Ok(false);

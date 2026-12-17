@@ -588,6 +588,9 @@ fn commit(
     }
     let db = state.db.lock().map_err(errors::internal)?;
     let tx = db.unchecked_transaction().map_err(errors::internal)?;
+    for spec in events {
+        open_booking_period(&tx, &spec.request_json)?;
+    }
     let mut event_ids = Vec::with_capacity(events.len());
     for (i, (spec, result)) in events.iter().zip(&results).enumerate() {
         let ticket_no = first_ticket_no + i64::try_from(i).map_err(errors::internal)?;
@@ -636,6 +639,29 @@ fn commit(
         ticket,
         delivery_id,
     })
+}
+
+/// The booking period of an event being archived is opened here, in
+/// the event's own transaction, when it is the first of its period
+/// (P18): reading the period never creates it.
+fn open_booking_period(tx: &rusqlite::Connection, request_json: &str) -> Result<(), String> {
+    let request: serde_json::Value =
+        serde_json::from_str(request_json).map_err(errors::internal)?;
+    let (Some(id), Some(date)) = (
+        request
+            .get("bookingPeriodId")
+            .and_then(serde_json::Value::as_str),
+        request
+            .get("bookingDate")
+            .and_then(serde_json::Value::as_str),
+    ) else {
+        return Err(errors::internal(
+            "archived event without its booking period",
+        ));
+    };
+    pos_db::queries::booking::open_for_event(tx, id, date)
+        .map(|_| ())
+        .map_err(errors::internal)
 }
 
 fn archive_error(e: rusqlite::Error) -> String {

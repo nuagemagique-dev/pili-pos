@@ -106,6 +106,9 @@ pub const ORDER_TOTAL_NEGATIVE: &str = "order_total_negative";
 pub const AMOUNT_NEGATIVE: &str = "amount_negative";
 /// The business day before is still open: its automatic Z comes first.
 pub const PREVIOUS_DAY_OPEN: &str = "previous_day_open";
+/// A manual Z with nothing to close: no event was archived since the
+/// last Z (a second tap on Z, or a day without activity).
+pub const Z_REPORT_EMPTY: &str = "z_report_empty";
 pub const ORDER_ALREADY_CLOSED: &str = "order_already_closed";
 
 // Table transfer (a P event, signCostCenterChange).
@@ -643,6 +646,7 @@ pub const ALL: &[&str] = &[
     ORDER_TOTAL_NEGATIVE,
     AMOUNT_NEGATIVE,
     PREVIOUS_DAY_OPEN,
+    Z_REPORT_EMPTY,
     ORDER_ALREADY_CLOSED,
     EVENT_NOT_FOUND,
     ORIGINAL_INCOMPLETE,

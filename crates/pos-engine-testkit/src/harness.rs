@@ -315,6 +315,18 @@ impl TestApp {
         }
     }
 
+    /// Sign one work-in of `insz` (M140) so that a booking period with
+    /// recorded activity is open: a manual Z refuses a period without
+    /// any event (P18). The FDM mock is reset afterwards.
+    pub async fn sign_activity(&self, insz: &str) {
+        mock_from_fixture(self, &crate::load_uc(&crate::basic_set_root(), "M140")).await;
+        let result = pos_engine::commands::social::do_work_in(&self.state, insz.to_string())
+            .await
+            .expect("work-in returns a result");
+        assert!(result.success, "work-in: {:?}", result.error);
+        self.fdm.reset().await;
+    }
+
     /// Current counter value for an event label (without incrementing).
     pub fn counter_for(&self, label: EventLabel) -> i64 {
         let conn = self.state.db.lock().expect("db lock");

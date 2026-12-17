@@ -683,6 +683,11 @@ const coreMessages: Messages = {
     en: 'The amount cannot be negative.',
     zh: '金额不能为负数。',
   },
+  err_z_report_empty: {
+    fr: "Rien à clôturer : aucune opération n'a été enregistrée depuis le dernier rapport Z.",
+    en: 'Nothing to close: no operation was recorded since the last Z report.',
+    zh: '无需结账：自上次Z报表以来没有任何记录。',
+  },
   err_previous_day_open: {
     fr: "La journée précédente n'est pas clôturée : son rapport Z automatique est en cours. Réessayez dans une minute.",
     en: 'The previous day is not closed: its automatic Z report is under way. Try again in a minute.',
