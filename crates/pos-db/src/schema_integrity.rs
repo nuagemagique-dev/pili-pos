@@ -80,6 +80,10 @@ CREATE INDEX IF NOT EXISTS idx_fiscal_events_booking_period
 /// - `payments` is append-only.
 /// - A fiscal counter only goes up, but for its wrap from 999 999 999 back to 1 (SCE 2.0);
 ///   its row is never deleted.
+/// - A Z number is used once (`next_z_report_number` is MAX + 1). A trigger rather than a
+///   UNIQUE index: an index would refuse to build, and the till to start, on a database
+///   that already holds a duplicate; the trigger refuses only the new ones. A training Z
+///   stores no row.
 /// - A gift voucher's balance never goes below zero: one positive issue first, then
 ///   negative redeems and at most one cancel, none above the balance and none after the
 ///   cancel.
@@ -171,6 +175,13 @@ WHEN (NEW.kind = 'issue' AND (NEW.amount_cents <= 0 OR EXISTS (
               WHERE voucher_id = NEW.voucher_id) + NEW.amount_cents < 0))
 BEGIN
     SELECT RAISE(ABORT, 'gift voucher balance: movement refused');
+END;
+
+CREATE TRIGGER IF NOT EXISTS z_reports_unique_number
+BEFORE INSERT ON z_reports
+WHEN EXISTS (SELECT 1 FROM z_reports WHERE sequence_number = NEW.sequence_number)
+BEGIN
+    SELECT RAISE(ABORT, 'this Z number is taken');
 END;
 ";
 
@@ -383,5 +394,18 @@ mod tests {
                 .unwrap_err();
             assert!(err.to_string().contains("gift voucher"), "{err}");
         }
+    }
+
+    /// Low: a Z number is used once.
+    #[test]
+    fn a_z_number_is_used_once() {
+        let conn = setup();
+        let n = crate::queries::reports::next_z_report_number(&conn).unwrap();
+        crate::queries::reports::save_z_report(&conn, "2026-12-17", n, "{}", Some(1)).unwrap();
+        let err = crate::queries::reports::save_z_report(&conn, "2026-12-18", n, "{}", Some(2))
+            .unwrap_err();
+        assert!(err.to_string().contains("Z number is taken"), "{err}");
+        let next = crate::queries::reports::next_z_report_number(&conn).unwrap();
+        crate::queries::reports::save_z_report(&conn, "2026-12-18", next, "{}", Some(2)).unwrap();
     }
 }
