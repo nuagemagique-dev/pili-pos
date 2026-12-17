@@ -415,6 +415,11 @@ impl PosConfig {
                     ),
                 ));
             }
+            if let Some(base) = &d.api_base
+                && let Some(p) = endpoint_problem("digital_ticket.api_base", base)
+            {
+                out.push(Problem::new("digital_ticket", p));
+            }
         }
         if let Some(e) = &self.export {
             out.extend(e.problems());
@@ -935,12 +940,14 @@ impl PaymentTerminalConfig {
             }
         }
         if self.kind != PaymentTerminalKind::CcvOpi {
+            // The cloud kinds speak to the vendor's API or to a relay, with
+            // the API key and the payment's answer: https, plain http
+            // only to the loopback (the mock). OPI speaks raw TCP on the
+            // LAN and has no URL.
             if let Some(url) = &self.base_url
-                && !(url.starts_with("https://") || url.starts_with("http://"))
+                && let Some(p) = endpoint_problem("payment_terminal.base_url", url)
             {
-                out.push(format!(
-                    "payment_terminal.base_url: http(s) URL expected, got {url:?}"
-                ));
+                out.push(p);
             }
             if self.api_key_file.is_none() && self.base_url.is_none() {
                 out.push(format!(
@@ -1044,10 +1051,11 @@ impl PeppolConfig {
             ),
             "storecove" => {
                 match &self.base_url {
-                    Some(u) if u.starts_with("https://") || u.starts_with("http://") => {}
-                    other => out.push(format!(
-                        "peppol.base_url: http(s) URL expected for storecove, got {other:?}"
-                    )),
+                    Some(u) => out.extend(endpoint_problem("peppol.base_url", u)),
+                    None => out.push(
+                        "peppol.base_url: an https:// URL expected for storecove, got None"
+                            .to_string(),
+                    ),
                 }
                 if self.api_key_file.is_none() {
                     out.push("peppol.api_key_file: required for storecove".to_string());
@@ -1168,7 +1176,10 @@ fn looks_like_age_recipient(s: &str) -> bool {
 }
 
 /// Why `url` is not an acceptable endpoint for the setting `field`
-/// (`export.url`, `alerts.telegram_api_base`), or `None`.
+/// (`export.url`, `pili_api.url`, `alerts.telegram_api_base`,
+/// `payment_terminal.base_url`, `peppol.base_url`,
+/// `digital_ticket.api_base`: each carries a secret or a payment's
+/// answer), or `None`.
 fn endpoint_problem(field: &str, url: &str) -> Option<String> {
     let (secure, rest) = if let Some(r) = url.strip_prefix("https://") {
         (true, r)
@@ -2124,6 +2135,79 @@ mod tests {
             p.problems()
                 .iter()
                 .any(|t| t.text().starts_with("peppol.sender_id"))
+        );
+    }
+
+    #[test]
+    fn urls_that_carry_a_secret_are_https_or_loopback() {
+        // The payment terminal's cloud API.
+        let terminal = |url: &str| PaymentTerminalConfig {
+            kind: PaymentTerminalKind::CcvPaymentApi,
+            base_url: Some(url.into()),
+            api_key_file: None,
+            merchant_id: None,
+            terminal_id: Some("T1".into()),
+            integrator_id: None,
+            management_system_id: Some("M1".into()),
+            access_protocol: None,
+            address: None,
+            device_port: None,
+            timeout_seconds: 180,
+            accept_unvalidated_driver: false,
+        };
+        let base_url_problem = |t: PaymentTerminalConfig| {
+            t.problems()
+                .iter()
+                .any(|p| p.text().starts_with("payment_terminal.base_url"))
+        };
+        assert!(base_url_problem(terminal("http://relay.example.com/api")));
+        assert!(base_url_problem(terminal("http://192.168.1.10:8080")));
+        assert!(base_url_problem(terminal("ftp://x")));
+        assert!(!base_url_problem(terminal("https://relay.example.com/api")));
+        assert!(!base_url_problem(terminal("http://127.0.0.1:9000")));
+
+        // The Peppol access point.
+        let mut p = peppol();
+        p.provider = "storecove".into();
+        p.base_url = Some("http://api.storecove.com".into());
+        assert!(
+            p.problems()
+                .iter()
+                .any(|t| t.text().starts_with("peppol.base_url: plain http")),
+            "{:?}",
+            p.problems()
+        );
+        p.base_url = Some("http://127.0.0.1:9/storecove".into());
+        assert!(
+            !p.problems()
+                .iter()
+                .any(|t| t.text().starts_with("peppol.base_url"))
+        );
+
+        // The e-mail API.
+        let mut c = valid();
+        c.digital_ticket = Some(DigitalTicketConfig {
+            region: "fr-par".into(),
+            project_id: "p".into(),
+            from_email: "a@b.c".into(),
+            from_name: "Restaurant".into(),
+            api_base: Some("http://api.scaleway.com".into()),
+            api_key_file: "/etc/pili-pos/secrets/tem.key".into(),
+            allow_digital_only: false,
+        });
+        let problems = c.problems();
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.code() == "digital_ticket"
+                    && p.text().starts_with("digital_ticket.api_base")),
+            "{problems:?}"
+        );
+        c.digital_ticket.as_mut().unwrap().api_base = Some("http://localhost:8081".into());
+        assert!(
+            !c.problems()
+                .iter()
+                .any(|p| p.text().starts_with("digital_ticket.api_base"))
         );
     }
 
