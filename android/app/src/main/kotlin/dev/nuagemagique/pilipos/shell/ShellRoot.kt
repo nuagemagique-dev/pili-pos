@@ -1,6 +1,7 @@
 package dev.nuagemagique.pilipos.shell
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -40,6 +41,11 @@ fun ShellRoot(viewModel: ShellViewModel = hiltViewModel()) {
             }
         }
     }
+
+    // The kiosk has no system Back of its own (review P10): registered before the navigation host, this one only
+    // runs when neither a screen (the staff scaffold, a dialog) nor the host (a sub-screen above its parent) takes
+    // Back. It swallows it, so Back never finishes the home activity or leaves the login screen.
+    BackHandler {}
 
     PiliTheme {
         PiliDensity {

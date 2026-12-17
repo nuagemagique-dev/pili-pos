@@ -169,7 +169,8 @@ internal fun MenuEditorRoute(
             onToggleFavourite = model::toggleFavourite,
             onReloadForm = model::reloadForm,
         )
-    PosScaffold(HeaderArea.SETTINGS, navigator, modifier = Modifier.testTag("menu_editor_root")) {
+    // Back returns to the settings, as the editor's own "Retour".
+    PosScaffold(HeaderArea.SETTINGS, navigator, modifier = Modifier.testTag("menu_editor_root"), onBack = navigator::back) {
         MenuEditorContent(state, callbacks)
     }
 }
