@@ -446,8 +446,9 @@ const LINE_CODE: &str = "(SELECT code FROM menu_items WHERE id = ol.menu_item_id
 #[cfg(not(feature = "catalog-sync"))]
 const LINE_CODE: &str = "NULL";
 
-pub fn get_cart_lines(conn: &Connection, order_id: i64) -> Result<Vec<CartLine>, rusqlite::Error> {
-    let mut stmt = conn.prepare(&format!(
+/// The query of [`get_cart_lines`] (a function so the plan test reads the same text).
+fn cart_lines_sql() -> String {
+    format!(
         "SELECT ol.id, ol.order_id, ol.menu_item_id, ol.quantity, ol.unit_price_cents, ol.vat_code,
                 ol.name, ol.modifiers_json, ol.created_at,
                 COALESCE(ol.department_id, ''), COALESCE(ol.department_name, ''),
@@ -471,7 +472,11 @@ pub fn get_cart_lines(conn: &Connection, order_id: i64) -> Result<Vec<CartLine>,
                     AND t.entity_id = m.category_id AND t.field = 'name' AND t.lang = 'zh'
                  WHERE m.id = ol.menu_item_id)
          FROM order_lines ol WHERE ol.order_id = ?1 ORDER BY ol.id",
-    ))?;
+    )
+}
+
+pub fn get_cart_lines(conn: &Connection, order_id: i64) -> Result<Vec<CartLine>, rusqlite::Error> {
+    let mut stmt = conn.prepare(&cart_lines_sql())?;
     let released = super::courses::released_course(conn, order_id)?;
     let rows = stmt.query_map(params![order_id], |row| {
         let course: i32 = row.get(17)?;
@@ -772,13 +777,13 @@ pub(crate) fn recalculate_totals(conn: &Connection, order_id: i64) -> Result<(),
     recalculate_order_totals(conn, order_id)
 }
 
+/// The sum of an order's lines, before its discounts.
+const ORDER_TOTAL_SQL: &str =
+    "SELECT COALESCE(SUM(COALESCE(weighed_amount_cents, unit_price_cents) * quantity), 0)
+     FROM order_lines WHERE order_id = ?1";
+
 fn recalculate_order_totals(conn: &Connection, order_id: i64) -> Result<(), rusqlite::Error> {
-    let total: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(COALESCE(weighed_amount_cents, unit_price_cents) * quantity), 0)
-         FROM order_lines WHERE order_id = ?1",
-        params![order_id],
-        |row| row.get(0),
-    )?;
+    let total: i64 = conn.query_row(ORDER_TOTAL_SQL, params![order_id], |row| row.get(0))?;
     // The total is after the order's discounts.
     #[cfg(feature = "hubrise")]
     let total = total + super::price_changes::order_total_cents(conn, order_id)?;
@@ -1449,6 +1454,73 @@ mod tests {
         assert!(update_order_line_quantity(&conn, line.id, 2).is_err());
         assert!(remove_order_line(&conn, line.id).is_err());
         assert_eq!(get_order_entries(&conn, order.id).unwrap().len(), 1);
+    }
+
+    /// The query plan of `sql`, one detail per line.
+    fn plan(conn: &Connection, sql: &str) -> String {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let count = stmt.parameter_count();
+        let args: Vec<i64> = vec![1; count];
+        stmt.query_map(rusqlite::params_from_iter(args), |r| r.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n")
+    }
+
+    /// No table of `tables` is read whole by the plan of `sql`.
+    fn assert_no_scan(conn: &Connection, sql: &str, tables: &[&str]) {
+        let plan = plan(conn, sql);
+        for table in tables {
+            assert!(
+                !plan
+                    .lines()
+                    .any(|l| l == format!("SCAN {table}")
+                        || l.starts_with(&format!("SCAN {table} "))),
+                "{table} is scanned:\n{plan}"
+            );
+        }
+    }
+
+    /// P11: the hot paths of the till search an index, they never scan
+    /// the lines, the journal, the archive or the payments.
+    #[test]
+    fn the_hot_paths_use_an_index() {
+        let conn = setup();
+        assert_no_scan(
+            &conn,
+            &cart_lines_sql(),
+            &["ol", "e", "order_lines", "order_entries"],
+        );
+        assert!(plan(&conn, &cart_lines_sql()).contains("idx_order_lines_order"));
+        assert!(plan(&conn, &cart_lines_sql()).contains("idx_order_entries_line"));
+        assert_no_scan(&conn, ORDER_TOTAL_SQL, &["order_lines"]);
+        let never_held = format!("SELECT id FROM orders WHERE id = ?1 AND {NEVER_HELD_ANYTHING}");
+        assert_no_scan(
+            &conn,
+            &never_held,
+            &[
+                "order_lines",
+                "fiscal_events",
+                "payments",
+                "eft_payments",
+                "order_entries",
+            ],
+        );
+        let open = "SELECT id FROM orders WHERE status = 'open' AND hubrise_order_id IS NULL";
+        assert!(
+            plan(&conn, open).contains("idx_orders_status"),
+            "{}",
+            plan(&conn, open)
+        );
+        #[cfg(feature = "hubrise")]
+        assert!(
+            plan(
+                &conn,
+                "SELECT EXISTS(SELECT 1 FROM order_price_changes WHERE line_id = ?1)"
+            )
+            .contains("idx_order_price_changes_line")
+        );
     }
 
     #[test]

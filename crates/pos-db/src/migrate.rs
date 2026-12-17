@@ -331,6 +331,22 @@ const CATALOG_CHANGES_MIGRATIONS: &[Migration] = &[
     },
 ];
 
+/// The database review fixes (2026-12-17, `schema_integrity.rs`), every build: 101 the
+/// indexes of the hot paths.
+const INTEGRITY_MIGRATIONS: &[Migration] = &[Migration {
+    version: 101,
+    name: "hot-path-indexes",
+    sql: crate::schema_integrity::MIGRATION_101_HOT_PATH_INDEXES,
+}];
+
+/// The review fixes that need the `HubRise` tables: 102 the price changes by line.
+#[cfg(feature = "hubrise")]
+const INTEGRITY_HUBRISE_MIGRATIONS: &[Migration] = &[Migration {
+    version: 102,
+    name: "price-change-line-index",
+    sql: crate::schema_integrity::MIGRATION_102_PRICE_CHANGE_LINE_INDEX,
+}];
+
 /// Every migration this build knows, in ascending version order.
 fn registry() -> Vec<Migration> {
     let mut all = MIGRATIONS.to_vec();
@@ -344,8 +360,11 @@ fn registry() -> Vec<Migration> {
     all.extend_from_slice(FAVOURITES_MIGRATIONS);
     all.extend_from_slice(PIN_REUSE_MIGRATIONS);
     all.extend_from_slice(CATALOG_CHANGES_MIGRATIONS);
+    all.extend_from_slice(INTEGRITY_MIGRATIONS);
     #[cfg(feature = "hubrise")]
     all.extend_from_slice(HUBRISE_MIGRATIONS);
+    #[cfg(feature = "hubrise")]
+    all.extend_from_slice(INTEGRITY_HUBRISE_MIGRATIONS);
     #[cfg(feature = "catalog-sync")]
     all.extend_from_slice(CATALOG_MIGRATIONS);
     all.sort_by_key(|m| m.version);
@@ -619,7 +638,7 @@ mod tests {
     /// The till discounts are migration 30 and the kitchen notes 31, in
     /// every build, after 28 (presence registration) and before the
     /// invoicing block (40 to 42), the owner block (60 to 63) and 70 (staff
-    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes), 98 (catalog export id), 99 (catalog sent exports) and 100 (catalog holds and publish); 29 stays free.
+    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes), 98 (catalog export id), 99 (catalog sent exports) and 100 (catalog holds and publish), then 101 (hot path indexes) and, with the online orders schema, 102 (price change index); 29 stays free.
     #[test]
     fn the_till_migrations_are_30_and_31_in_every_build() {
         let till: Vec<(i64, &str)> = TILL_MIGRATIONS
@@ -631,15 +650,17 @@ mod tests {
         assert!(!versions.contains(&29));
         // 94 (the pili-api link) comes with the online orders schema.
         assert_eq!(versions.contains(&94), cfg!(feature = "hubrise"));
+        // 102 (the price change index) needs the online orders schema too.
+        assert_eq!(versions.contains(&102), cfg!(feature = "hubrise"));
         let from_28: Vec<i64> = versions
             .into_iter()
-            .filter(|v| *v >= 28 && *v != 94)
+            .filter(|v| *v >= 28 && *v != 94 && *v != 102)
             .collect();
         assert_eq!(
             from_28,
             vec![
                 28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95, 96, 97, 98,
-                99, 100
+                99, 100, 101
             ]
         );
     }
