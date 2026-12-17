@@ -87,7 +87,7 @@ pub fn apply(transaction: &mut TransactionInput, lines: &[OrderLine], changes: &
                         .map(|c| PriceChangeInput {
                             grouping_id: Some(c.grouping_id),
                             id: c.id.clone(),
-                            name: c.name.clone(),
+                            name: crate::text::or_if_blank(&c.name, &c.id).to_string(),
                             scope: c.scope,
                             price_change_type: c.change_type,
                             amount: eur(c.amount_cents),
@@ -113,7 +113,7 @@ pub fn ticket_rows(line: &OrderLine, changes: &LineChanges) -> Vec<TicketLine> {
         .filter(|c| c.change_type == PriceChangeType::Public)
         .map(|c| TicketLine {
             quantity: 1.0,
-            description: c.name.clone(),
+            description: crate::text::or_if_blank(&c.name, &c.id).to_string(),
             unit_price: eur(c.amount_cents),
             total: eur(c.amount_cents),
             vat_code: line.vat_code.as_str().to_string(),
@@ -128,7 +128,7 @@ pub fn ticket_lines(lines: &[OrderLine], changes: &LineChanges) -> Vec<TicketLin
     for l in lines {
         rows.push(TicketLine {
             quantity: l.fiscal_quantity(),
-            description: l.name.clone(),
+            description: crate::event::product_name(l),
             unit_price: eur(l.unit_price_cents),
             total: eur(l.line_total()),
             vat_code: l.vat_code.as_str().to_string(),

@@ -64,6 +64,8 @@ async fn sign_response_warnings_reach_the_sink_once_per_response() {
         pos_id: "CPOS0031234567".into(),
         terminal_id: "POS-1-BAR".into(),
         device_id: "F0:1D:3D:CC:13:C8".into(),
+        restaurant_vat: "BE0499999960".into(),
+        restaurant_est_no: "2123456791".into(),
         fdm_url: format!("{}/graphql", server.uri()),
         ..Default::default()
     };

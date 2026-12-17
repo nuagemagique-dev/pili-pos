@@ -275,7 +275,8 @@ impl FiscalTicket {
             .into_iter()
             .map(|p| TicketPayment {
                 method: fdm_text(&p.method),
-                brand: p.brand.as_deref().map(fdm_text),
+                // A blank brand is left out of the request: none printed.
+                brand: p.brand.as_deref().map(fdm_text).filter(|b| !b.is_empty()),
                 ..p
             })
             .collect();

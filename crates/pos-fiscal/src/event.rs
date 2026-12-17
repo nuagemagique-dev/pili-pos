@@ -121,9 +121,13 @@ fn build_transaction(lines: &[OrderLine], neg_reason: NegQuantityReason) -> Tran
                 main_product: ProductInput {
                     gtin: None,
                     product_id: line.menu_item_id.to_string(),
-                    product_name: line.name.clone(),
+                    product_name: product_name(line),
                     department_id: line.department_id.clone(),
-                    department_name: line.department_name.clone(),
+                    department_name: crate::text::or_if_blank(
+                        &line.department_name,
+                        &line.department_id,
+                    )
+                    .to_string(),
                     quantity: line.fiscal_quantity(),
                     quantity_type: if line.is_weighed() {
                         QuantityType::Kilogram
@@ -153,6 +157,14 @@ fn build_transaction(lines: &[OrderLine], neg_reason: NegQuantityReason) -> Tran
         transaction_lines,
         transaction_total,
     }
+}
+
+/// The `productName` of `line`, also printed on its ticket row: its name,
+/// or its product id when nothing of the name is left once folded (the
+/// FDM refuses an empty name).
+pub fn product_name(line: &OrderLine) -> String {
+    let id = line.menu_item_id.to_string();
+    crate::text::or_if_blank(&line.name, &id).to_string()
 }
 
 /// The transaction of `lines` with the journal's default reason, for
@@ -972,6 +984,83 @@ mod tests {
         assert_eq!(line.main_product.product_name, "Saumon roll x8");
         assert!((line.line_total - 25.0).abs() < 0.01);
         assert!((sale.transaction.transaction_total - 25.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn texts_go_trimmed_and_a_blank_one_is_left_out_or_replaced() {
+        use crate::payment::{PaymentPart, settle};
+        let (config, order) = (test_config(), test_order());
+        let mut lines = test_lines();
+        lines[0].name = "  Coca \t".into();
+        lines[0].department_name = " Boissons ".into();
+        let mut blank = lines[0].clone();
+        blank.id = 2;
+        blank.menu_item_id = 77;
+        blank.name = "\u{200B} \t".into();
+        blank.department_name = "  ".into();
+        lines.push(blank);
+        let mut settlement = settle(5000, &[PaymentPart::terminal(5000, 5)]).unwrap();
+        settlement.payments[0].terminal = Some(TerminalCard {
+            card_type: PaymentType::CardDebit,
+            brand: Some("  ".into()),
+            reference: Some(String::new()),
+        });
+        let sale = build_sale_input_split(
+            &config,
+            &ident(),
+            &order,
+            &lines,
+            1,
+            &bk(&Uuid::new_v4().to_string()),
+            &settlement,
+        );
+        let wire = serde_json::to_value(&sale).unwrap();
+        let products: Vec<(&str, &str)> = wire["transaction"]["transactionLines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| {
+                (
+                    l["mainProduct"]["productName"].as_str().unwrap(),
+                    l["mainProduct"]["departmentName"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        // A name with nothing left goes as its product id, a department
+        // name as its department id.
+        assert_eq!(products, [("Coca", "Boissons"), ("77", "1")]);
+        // A blank brand or terminal reference is left out, not sent empty.
+        let card = &wire["financials"][0];
+        assert!(card.get("provider").is_none(), "{card}");
+        assert!(card.get("reference").is_none(), "{card}");
+        // The ticket rows print the names as signed.
+        let rows = crate::price_change::ticket_lines(&lines, &crate::price_change::LineChanges::new());
+        let printed: Vec<String> = rows
+            .iter()
+            .map(|r| crate::text::fdm_text(&r.description))
+            .collect();
+        assert_eq!(printed, ["Coca", "77"]);
+    }
+
+    #[test]
+    fn a_mandatory_text_with_nothing_left_is_refused_before_sending() {
+        let mut config = test_config();
+        config.device_id = " \u{200B} ".into();
+        let request = crate::fdm_client::SignRequest::new(
+            crate::fdm_client::SignMutation::WorkIn,
+            &build_work_in_out(&config, &ident(), 1, "00000000029", &bk("x")),
+            crate::types::Mode::Normal,
+        );
+        let err = request.unwrap_err();
+        assert!(
+            matches!(err, crate::fdm_client::FdmError::Serialization(_)),
+            "{err:?}"
+        );
+        assert_eq!(
+            err.outcome(),
+            crate::fdm_client::SignOutcome::NotSent,
+            "nothing went out"
+        );
     }
 
     #[test]

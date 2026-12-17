@@ -30,6 +30,8 @@ fn config(url: &str, ca: String) -> PosConfig {
         pos_id: "CPOS0031234567".into(),
         terminal_id: "POS-1-BAR".into(),
         device_id: "F0:1D:3D:CC:13:C8".into(),
+        restaurant_vat: "BE0499999960".into(),
+        restaurant_est_no: "2123456791".into(),
         fdm_url: url.to_string(),
         fdm_ca_file: Some(ca),
         fdm_client_cert_file: Some(mock_tls("client.crt")),
