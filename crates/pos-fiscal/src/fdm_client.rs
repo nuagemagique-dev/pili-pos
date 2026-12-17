@@ -150,7 +150,43 @@ const NOT_SIGNED_CODES: &[&str] = &[
     "FDM_NOT_OPERATIONAL",
     "UNKNOWN_POS",
     "CLIENT_CERT_EXPIRED",
+    HTTP_NOT_FOUND,
 ];
+
+/// module2's answer to a missing or wrong bearer token: no
+/// `extensions.code`, nothing signed. Read as `UNAUTHORIZED`.
+const TOKEN_REFUSED_MESSAGE: &str = "Not a valid Token";
+
+/// The code given to an HTTP 404 that carries no GraphQL answer: the
+/// URL leads to no FDM endpoint, nothing was signed.
+const HTTP_NOT_FOUND: &str = "HTTP_404";
+
+/// The code of a GraphQL error: its `extensions.code`, else the code of
+/// a known code-less message (module2's token refusal).
+fn error_code(error: &GraphQlError) -> Option<String> {
+    error.code().map(str::to_string).or_else(|| {
+        error
+            .message
+            .trim()
+            .eq_ignore_ascii_case(TOKEN_REFUSED_MESSAGE)
+            .then(|| "UNAUTHORIZED".to_string())
+    })
+}
+
+/// The refusal of an HTTP answer whose status alone says nothing was
+/// signed (401, 403, 404) and whose body is no GraphQL refusal. A 5xx
+/// is not one: the FDM may have signed before failing.
+fn http_refusal(status: reqwest::StatusCode) -> Option<FdmError> {
+    let code = match status.as_u16() {
+        401 | 403 => "UNAUTHORIZED",
+        404 => HTTP_NOT_FOUND,
+        _ => return None,
+    };
+    Some(FdmError::Refused {
+        codes: vec![code.to_string()],
+        message: format!("{code}: HTTP {status}"),
+    })
+}
 
 impl FdmError {
     /// Whether the event may have been signed. Anything not known to be
@@ -863,10 +899,7 @@ impl FdmClient {
                 codes: if partly_signed {
                     Vec::new()
                 } else {
-                    errors
-                        .iter()
-                        .filter_map(|e| e.code().map(str::to_string))
-                        .collect()
+                    errors.iter().filter_map(error_code).collect()
                 },
                 message: format_gql_errors(resp.errors.clone()),
             });
@@ -923,7 +956,18 @@ impl FdmClient {
 
         let status = resp.status();
         let bytes = resp.bytes().await?;
-        serde_json::from_slice(&bytes).map_err(|e| {
+        let parsed: Result<GraphQlResponse<R>, _> = serde_json::from_slice(&bytes);
+        if let Some(refusal) = http_refusal(status) {
+            // A GraphQL refusal in the body says more: keep it.
+            if !parsed
+                .as_ref()
+                .is_ok_and(|r| r.errors.as_ref().is_some_and(|e| !e.is_empty()))
+            {
+                tracing::warn!(%status, "FDM endpoint refused the request");
+                return Err(refusal);
+            }
+        }
+        parsed.map_err(|e| {
             // The body excerpt is for the log only: the error text reaches the UI.
             let head = &bytes[..bytes.len().min(200)];
             tracing::warn!(

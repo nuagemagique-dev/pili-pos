@@ -224,6 +224,64 @@ async fn http_500_with_non_json_body_yields_err_not_panic() {
     }
 }
 
+/// 401, 403 and 404 without a GraphQL answer: the endpoint refused the
+/// request, nothing was signed, the number may be freed. A 5xx stays
+/// unknown: the FDM may have signed before failing.
+#[tokio::test]
+async fn http_401_403_404_are_refusals_and_a_5xx_stays_unknown() {
+    use pos_fiscal::fdm_client::SignOutcome;
+    for (status, outcome, code) in [
+        (401, SignOutcome::Refused, Some("UNAUTHORIZED")),
+        (403, SignOutcome::Refused, Some("UNAUTHORIZED")),
+        (404, SignOutcome::Refused, Some("HTTP_404")),
+        (500, SignOutcome::Unknown, None),
+        (502, SignOutcome::Unknown, None),
+        (503, SignOutcome::Unknown, None),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .respond_with(ResponseTemplate::new(status).set_body_string("<html>nope</html>"))
+            .mount(&server)
+            .await;
+        let cfg = config(&format!("{}/graphql", server.uri()));
+        let client = FdmClient::new(&cfg.fdm_url);
+        let err = sign_work_in_call(&client, &cfg).await.unwrap_err();
+        assert_eq!(err.outcome(), outcome, "HTTP {status}: {err:?}");
+        assert_eq!(err.fdm_code().as_deref(), code, "HTTP {status}");
+    }
+}
+
+/// module2 answers a missing or wrong token with a message and no code:
+/// nothing was signed.
+#[tokio::test]
+async fn module2_token_refusal_is_not_signed() {
+    use pos_fiscal::fdm_client::SignOutcome;
+    for status in [200, 401] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .respond_with(
+                ResponseTemplate::new(status).set_body_json(serde_json::json!({
+                    "errors": [{ "message": "Not a valid Token" }]
+                })),
+            )
+            .mount(&server)
+            .await;
+        let cfg = config(&format!("{}/graphql", server.uri()));
+        let client = FdmClient::new(&cfg.fdm_url);
+        let err = sign_work_in_call(&client, &cfg).await.unwrap_err();
+        assert_eq!(
+            err.outcome(),
+            SignOutcome::Refused,
+            "HTTP {status}: {err:?}"
+        );
+        assert_eq!(err.fdm_code().as_deref(), Some("UNAUTHORIZED"));
+        // The UI maps the FDM's own text.
+        assert!(err.to_string().contains("Not a valid Token"), "{err}");
+    }
+}
+
 #[tokio::test]
 async fn http_500_with_valid_graphql_error_body_still_surfaces_the_graphql_error() {
     // The client does not gate on HTTP status before parsing the
