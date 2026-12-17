@@ -175,6 +175,45 @@ pub async fn run_fdm_monitor(state: Arc<AppState>) {
     }
 }
 
+/// First and longest pause before a panicked worker starts again.
+const RESTART_FIRST: Duration = Duration::from_secs(1);
+const RESTART_MAX: Duration = Duration::from_secs(60);
+
+/// Spawn on `rt` the worker loop `make` builds, and build it again
+/// after a panic (logged, then 1 s, doubling to 60 s), so an
+/// integration worker that panics does not stop silently for the rest
+/// of the day. A loop that returns (the shutdown token) ends it; no
+/// restart once `shutdown` is cancelled.
+fn supervise<F, Fut>(
+    rt: &tokio::runtime::Handle,
+    name: &'static str,
+    shutdown: tokio_util::sync::CancellationToken,
+    make: F,
+) -> JoinHandle<()>
+where
+    F: Fn() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
+    let inner = rt.clone();
+    rt.spawn(async move {
+        let mut pause = RESTART_FIRST;
+        loop {
+            match inner.spawn(make()).await {
+                Ok(()) => return,
+                Err(e) if e.is_panic() => {
+                    tracing::error!(worker = name, "background worker panicked, restarting");
+                }
+                Err(_) => return,
+            }
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                () = tokio::time::sleep(pause) => {}
+            }
+            pause = (pause * 2).min(RESTART_MAX);
+        }
+    })
+}
+
 impl Engine {
     /// Spawn the loops on `rt`: all of them stop when
     /// [`Engine::shutdown`] cancels the shutdown token.
@@ -215,19 +254,24 @@ impl Engine {
         {
             let state = Arc::clone(&state);
             let ticks = Arc::clone(&self.ticks);
-            spawned.push(rt.spawn(async move {
-                let mut tick = tokio::time::interval(state.timers.mail_outbox);
-                loop {
-                    tokio::select! {
-                        () = state.shutdown_token.cancelled() => return,
-                        _ = tick.tick() => {
-                            commands::delivery::run_outbox_once(&state).await;
-                            // Names and phones of takeaways: cleared after 72 h, like
-                            // an e-mail address (the number stays).
-                            commands::takeaway::purge_contacts(&state);
-                            // And the customer of a settled online order.
-                            commands::webshop::purge_online_contacts(&state);
-                            ticks.mail_outbox.fetch_add(1, Ordering::SeqCst);
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "mail_outbox", token, move || {
+                let state = Arc::clone(&state);
+                let ticks = Arc::clone(&ticks);
+                async move {
+                    let mut tick = tokio::time::interval(state.timers.mail_outbox);
+                    loop {
+                        tokio::select! {
+                            () = state.shutdown_token.cancelled() => return,
+                            _ = tick.tick() => {
+                                commands::delivery::run_outbox_once(&state).await;
+                                // Names and phones of takeaways: cleared after 72 h, like
+                                // an e-mail address (the number stays).
+                                commands::takeaway::purge_contacts(&state);
+                                // And the customer of a settled online order.
+                                commands::webshop::purge_online_contacts(&state);
+                                ticks.mail_outbox.fetch_add(1, Ordering::SeqCst);
+                            }
                         }
                     }
                 }
@@ -245,25 +289,30 @@ impl Engine {
         if state.export.is_enabled() {
             let state = Arc::clone(&state);
             let ticks = Arc::clone(&self.ticks);
-            spawned.push(rt.spawn(async move {
-                tokio::select! {
-                    () = state.shutdown_token.cancelled() => return,
-                    () = commands::export::run_startup_pass(&state) => {}
-                }
-                ticks.export_outbox.fetch_add(1, Ordering::SeqCst);
-                let period = state.timers.export_outbox;
-                let mut tick = tokio::time::interval_at(Instant::now() + period, period);
-                loop {
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "export", token, move || {
+                let state = Arc::clone(&state);
+                let ticks = Arc::clone(&ticks);
+                async move {
                     tokio::select! {
                         () = state.shutdown_token.cancelled() => return,
-                        _ = tick.tick() => {}
-                        () = state.export.woken() => {}
-                    }
-                    tokio::select! {
-                        () = state.shutdown_token.cancelled() => return,
-                        () = commands::export::run_pass(&state) => {}
+                        () = commands::export::run_startup_pass(&state) => {}
                     }
                     ticks.export_outbox.fetch_add(1, Ordering::SeqCst);
+                    let period = state.timers.export_outbox;
+                    let mut tick = tokio::time::interval_at(Instant::now() + period, period);
+                    loop {
+                        tokio::select! {
+                            () = state.shutdown_token.cancelled() => return,
+                            _ = tick.tick() => {}
+                            () = state.export.woken() => {}
+                        }
+                        tokio::select! {
+                            () = state.shutdown_token.cancelled() => return,
+                            () = commands::export::run_pass(&state) => {}
+                        }
+                        ticks.export_outbox.fetch_add(1, Ordering::SeqCst);
+                    }
                 }
             }));
         }
@@ -275,24 +324,29 @@ impl Engine {
         if state.config.lock().is_ok_and(|c| c.peppol.is_some()) {
             let state = Arc::clone(&state);
             let ticks = Arc::clone(&self.ticks);
-            spawned.push(rt.spawn(async move {
-                let mut tick = tokio::time::interval(state.timers.peppol_outbox);
-                loop {
-                    tokio::select! {
-                        () = state.shutdown_token.cancelled() => return,
-                        _ = tick.tick() => {}
-                        () = state.peppol_wake.notified() => {}
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "peppol_outbox", token, move || {
+                let state = Arc::clone(&state);
+                let ticks = Arc::clone(&ticks);
+                async move {
+                    let mut tick = tokio::time::interval(state.timers.peppol_outbox);
+                    loop {
+                        tokio::select! {
+                            () = state.shutdown_token.cancelled() => return,
+                            _ = tick.tick() => {}
+                            () = state.peppol_wake.notified() => {}
+                        }
+                        // Never dropped mid-delivery: the pass checks the
+                        // token between deliveries and finishes the one in
+                        // flight (bounded by the submit timeout).
+                        commands::peppol_queue::run_pass_until(
+                            &state,
+                            chrono::Utc::now(),
+                            &state.shutdown_token,
+                        )
+                        .await;
+                        ticks.peppol_outbox.fetch_add(1, Ordering::SeqCst);
                     }
-                    // Never dropped mid-delivery: the pass checks the
-                    // token between deliveries and finishes the one in
-                    // flight (bounded by the submit timeout).
-                    commands::peppol_queue::run_pass_until(
-                        &state,
-                        chrono::Utc::now(),
-                        &state.shutdown_token,
-                    )
-                    .await;
-                    ticks.peppol_outbox.fetch_add(1, Ordering::SeqCst);
                 }
             }));
         }
@@ -354,21 +408,33 @@ impl Engine {
         {
             use std::sync::Arc;
 
-            let mut poller_ctx = commands::hubrise::poller_ctx(&state);
-            let sink = Arc::clone(&state.events);
-            poller_ctx.on_orders = Some(Arc::new(move |report| {
-                sink.emit(crate::events::event_for_pull(report));
-            }));
+            let poller_state = Arc::clone(&state);
             let poller_cancel = state.shutdown_token.clone();
-            spawned.push(rt.spawn(async move {
-                pos_pili_api::poller::run_loop(poller_ctx, poller_cancel).await;
-            }));
+            spawned.push(supervise(
+                rt,
+                "pili_api_poller",
+                poller_cancel.clone(),
+                move || {
+                    let mut poller_ctx = commands::hubrise::poller_ctx(&poller_state);
+                    let sink = Arc::clone(&poller_state.events);
+                    poller_ctx.on_orders = Some(Arc::new(move |report| {
+                        sink.emit(crate::events::event_for_pull(report));
+                    }));
+                    pos_pili_api::poller::run_loop(poller_ctx, poller_cancel.clone())
+                },
+            ));
 
-            let outbox_ctx = commands::hubrise::outbox_ctx(&state);
+            let outbox_state = Arc::clone(&state);
             let outbox_cancel = state.shutdown_token.clone();
-            spawned.push(rt.spawn(async move {
-                pos_pili_api::outbox::run_loop(outbox_ctx, outbox_cancel).await;
-            }));
+            spawned.push(supervise(
+                rt,
+                "pili_api_outbox",
+                outbox_cancel.clone(),
+                move || {
+                    let outbox_ctx = commands::hubrise::outbox_ctx(&outbox_state);
+                    pos_pili_api::outbox::run_loop(outbox_ctx, outbox_cancel.clone())
+                },
+            ));
         }
 
         self.tasks
@@ -413,5 +479,59 @@ impl Engine {
     /// How many export passes have completed (for tests).
     pub fn export_passes(&self) -> u64 {
         self.ticks.export_outbox.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    #[tokio::test]
+    async fn a_panicked_worker_starts_again_and_a_returned_one_does_not() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&runs);
+        let token = tokio_util::sync::CancellationToken::new();
+        let handle = supervise(
+            &tokio::runtime::Handle::current(),
+            "test",
+            token,
+            move || {
+                let count = Arc::clone(&count);
+                async move {
+                    assert!(count.fetch_add(1, Ordering::SeqCst) > 0, "first run panics");
+                }
+            },
+        );
+        tokio::time::timeout(Duration::from_secs(5), handle)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn no_restart_after_shutdown() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&runs);
+        let token = tokio_util::sync::CancellationToken::new();
+        token.cancel();
+        let handle = supervise(
+            &tokio::runtime::Handle::current(),
+            "test",
+            token,
+            move || {
+                let count = Arc::clone(&count);
+                async move {
+                    count.fetch_add(1, Ordering::SeqCst);
+                    panic!("always");
+                }
+            },
+        );
+        tokio::time::timeout(Duration::from_secs(5), handle)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
     }
 }
