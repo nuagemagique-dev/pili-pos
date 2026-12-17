@@ -437,6 +437,25 @@ pub(crate) fn interpret_payment(
     )
 }
 
+/// The `ResponseReason`s of a failed status lookup that [`answer`] reads:
+/// the refusals of the payment itself, final (`Refusal`, `WrongPIN`,
+/// `PaymentRestriction`, `Cancel`: declined; `Aborted`: cancelled), and those it keeps open or retries (`InProgress`, `NotFound`,
+/// `Busy`). Any other reason leaves the payment unknown. Worldline does
+/// not document the status answer of a failed payment (see the module
+/// comment): this list is the nexo Retailer `ErrorCondition` values that
+/// name the cardholder's or the issuer's refusal, to be confirmed with
+/// Worldline.
+const STATUS_REASONS_READ: &[&str] = &[
+    "Refusal",
+    "WrongPIN",
+    "PaymentRestriction",
+    "Aborted",
+    "Cancel",
+    "InProgress",
+    "NotFound",
+    "Busy",
+];
+
 /// The outcome of a `MessageStatusResponse`.
 pub(crate) fn interpret_status(root: &Value, reference: &str) -> Result<Outcome, EftError> {
     let root = payload(root);
@@ -459,6 +478,24 @@ pub(crate) fn interpret_status(root: &Value, reference: &str) -> Result<Outcome,
     // result is in RepeatedPaymentResponse. A failed lookup carries the
     // payment's failure reason (or NotFound / InProgress).
     let lookup_failed = lookup.is_some_and(|r| result_of(r) == Result_::Failure);
+    // A failed lookup is final only when its reason is a refusal of the
+    // payment itself. Every other nexo ErrorCondition (DeviceOut,
+    // UnreachableHost, UnavailableService, LoggedOut, MessageFormat,
+    // NotAllowed, ...) may describe the lookup, not the payment: an
+    // approved payment whose answer was lost must never be stored as
+    // declined because the terminal was offline when asked.
+    if lookup_failed
+        && let Some(r) = lookup
+        && let Some(reason) = str_at(r, &["ResponseReason"])
+        && !STATUS_REASONS_READ.contains(&reason)
+    {
+        return Ok(Outcome::Unknown {
+            detail: format!(
+                "the status lookup failed ({}), the payment is not known",
+                failure_text(r)
+            ),
+        });
+    }
     let Some(payment) = data.get("RepeatedPaymentResponse") else {
         if lookup_failed {
             return answer(lookup, None, status.get("Environment"), reference, None);
@@ -802,6 +839,71 @@ mod tests {
                 "{reason}"
             );
         }
+    }
+
+    /// A failed status lookup in the shape of the OpenAPI status example,
+    /// with `reason` (Worldline shows no example of a failed one).
+    fn failed_status(reason: &str, with_payment: bool) -> Value {
+        let mut body = parsed(STATUS);
+        let data = &mut body["data"]["SaleToPOIMessageStatusResponse"]["StatusResponse"]["MessageStatusResponseData"];
+        data["TransactionResponse"] = serde_json::json!({
+            "Response": "Failed",
+            "ResponseReason": reason,
+            "AdditionalResponseInformation": "lookup detail"
+        });
+        if with_payment {
+            data["RepeatedPaymentResponse"]["RetailerPaymentResult"]["TransactionResponse"]["AuthorisationResult"]
+                ["ResponseToAuthorisation"]["Response"] = Value::from("Declined");
+        } else {
+            data.as_object_mut()
+                .unwrap()
+                .remove("RepeatedPaymentResponse");
+        }
+        body
+    }
+
+    #[test]
+    fn a_status_lookup_that_fails_for_its_own_reason_never_declines_the_payment() {
+        for reason in [
+            "DeviceOut",
+            "UnreachableHost",
+            "UnavailableService",
+            "UnavailableDevice",
+            "LoggedOut",
+            "MessageFormat",
+            "NotAllowed",
+            "SomethingNew",
+        ] {
+            for with_payment in [false, true] {
+                let out = interpret_status(&failed_status(reason, with_payment), "R26197055");
+                assert!(
+                    matches!(&out, Ok(Outcome::Unknown { detail }) if detail.contains(reason)),
+                    "{reason} {with_payment}: {out:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_status_lookup_that_names_a_refusal_is_final() {
+        for reason in ["Refusal", "WrongPIN", "PaymentRestriction", "Cancel"] {
+            let out = interpret_status(&failed_status(reason, false), "R26197055").unwrap();
+            assert!(
+                matches!(&out, Outcome::Declined { reason: r } if r.starts_with(reason)),
+                "{reason}: {out:?}"
+            );
+        }
+        assert_eq!(
+            interpret_status(&failed_status("Aborted", false), "R26197055").unwrap(),
+            Outcome::Cancelled
+        );
+        assert!(matches!(
+            interpret_status(&failed_status("Busy", false), "R26197055"),
+            Err(EftError::Busy)
+        ));
+        // The payment path is unchanged: a refusal there is declined.
+        let refused = interpret_payment(&parsed(REFUSAL), "x", Some(100)).unwrap();
+        assert!(matches!(refused, Outcome::Declined { .. }));
     }
 
     #[test]
