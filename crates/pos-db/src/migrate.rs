@@ -1754,7 +1754,8 @@ mod tests {
         ] {
             let triggers: i64 = conn
                 .query_row(
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?1",
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?1
+                       AND name IN (?1 || '_no_update', ?1 || '_no_delete')",
                     [table],
                     |r| r.get(0),
                 )

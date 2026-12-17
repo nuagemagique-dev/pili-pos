@@ -80,6 +80,9 @@ CREATE INDEX IF NOT EXISTS idx_fiscal_events_booking_period
 /// - `payments` is append-only.
 /// - A fiscal counter only goes up, but for its wrap from 999 999 999 back to 1 (SCE 2.0);
 ///   its row is never deleted.
+/// - A gift voucher's balance never goes below zero: one positive issue first, then
+///   negative redeems and at most one cancel, none above the balance and none after the
+///   cancel.
 pub(crate) const MIGRATION_104_INTEGRITY_TRIGGERS: &str = r"
 CREATE TRIGGER IF NOT EXISTS order_entries_sent_once
 BEFORE UPDATE OF sent_event_id ON order_entries
@@ -152,6 +155,22 @@ CREATE TRIGGER IF NOT EXISTS fiscal_counters_no_delete
 BEFORE DELETE ON fiscal_counters
 BEGIN
     SELECT RAISE(ABORT, 'a fiscal counter is never deleted');
+END;
+
+CREATE TRIGGER IF NOT EXISTS gift_voucher_movements_balance
+BEFORE INSERT ON gift_voucher_movements
+WHEN (NEW.kind = 'issue' AND (NEW.amount_cents <= 0 OR EXISTS (
+          SELECT 1 FROM gift_voucher_movements WHERE voucher_id = NEW.voucher_id)))
+    OR (NEW.kind IN ('redeem', 'cancel') AND (
+          NEW.amount_cents >= 0
+          OR NOT EXISTS (SELECT 1 FROM gift_voucher_movements
+                         WHERE voucher_id = NEW.voucher_id AND kind = 'issue')
+          OR EXISTS (SELECT 1 FROM gift_voucher_movements
+                     WHERE voucher_id = NEW.voucher_id AND kind = 'cancel')
+          OR (SELECT SUM(amount_cents) FROM gift_voucher_movements
+              WHERE voucher_id = NEW.voucher_id) + NEW.amount_cents < 0))
+BEGIN
+    SELECT RAISE(ABORT, 'gift voucher balance: movement refused');
 END;
 ";
 
@@ -308,5 +327,61 @@ mod tests {
              UPDATE fiscal_counters SET current_value = 1;",
         )
         .unwrap();
+    }
+
+    /// Low: a voucher is issued once, then redeemed within its balance, and nothing moves
+    /// after its cancel.
+    #[test]
+    fn a_gift_voucher_balance_never_goes_below_zero() {
+        let conn = setup();
+        conn.execute_batch(
+            "INSERT INTO gift_vouchers (id, code, face_value_cents, issued_on, expires_on,
+                 training, issue_event_id, issue_order_id, issue_line_id)
+             VALUES (1, '123456789012', 5000, '2026-12-17', '2027-12-17', 0, 1, 1, 1);",
+        )
+        .unwrap();
+        let movement = |kind: &str, amount: i64| {
+            conn.execute(
+                "INSERT INTO gift_voucher_movements (voucher_id, kind, amount_cents,
+                     fiscal_event_id) VALUES (1, ?1, ?2, 1)",
+                rusqlite::params![kind, amount],
+            )
+        };
+        assert!(
+            movement("redeem", -100).is_err(),
+            "nothing before the issue"
+        );
+        assert!(movement("issue", 0).is_err());
+        movement("issue", 5000).unwrap();
+        assert!(movement("issue", 5000).is_err(), "issued once");
+        movement("redeem", -3000).unwrap();
+        assert!(movement("redeem", -2001).is_err(), "above the balance");
+        assert!(movement("redeem", 100).is_err(), "a redeem is negative");
+        movement("redeem", -2000).unwrap();
+        assert!(movement("cancel", -1).is_err());
+        movement("issue", 0).unwrap_err();
+    }
+
+    #[test]
+    fn a_gift_voucher_is_cancelled_once_and_then_never_moves() {
+        let conn = setup();
+        conn.execute_batch(
+            "INSERT INTO gift_vouchers (id, code, face_value_cents, issued_on, expires_on,
+                 training, issue_event_id, issue_order_id, issue_line_id)
+             VALUES (1, '123456789012', 5000, '2026-12-17', '2027-12-17', 0, 1, 1, 1);
+             INSERT INTO gift_voucher_movements (voucher_id, kind, amount_cents, fiscal_event_id)
+                 VALUES (1, 'issue', 5000, 1), (1, 'cancel', -5000, 2);",
+        )
+        .unwrap();
+        for (kind, amount) in [("cancel", -1), ("redeem", -1)] {
+            let err = conn
+                .execute(
+                    "INSERT INTO gift_voucher_movements (voucher_id, kind, amount_cents,
+                         fiscal_event_id) VALUES (1, ?1, ?2, 2)",
+                    rusqlite::params![kind, amount],
+                )
+                .unwrap_err();
+            assert!(err.to_string().contains("gift voucher"), "{err}");
+        }
     }
 }
