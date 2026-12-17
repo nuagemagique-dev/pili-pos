@@ -150,7 +150,7 @@ test.describe('L3 FDM veil under the header', () => {
     const box = (await veil.boundingBox())!
     expect(box.y).toBe(HEADER)
     // The message, the code and the retry stay.
-    await expect(veil.locator('.msg')).toContainText('boîte noire')
+    await expect(veil.locator('.msg')).toContainText('FDM')
     await expect(veil.locator('.code')).toContainText('FDM_NOT_OPERATIONAL')
     await expect(veil.locator('.retry-btn')).toHaveText('Réessayer maintenant')
 

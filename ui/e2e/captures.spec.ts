@@ -1032,37 +1032,37 @@ test.describe('Section 2 - messages du FDM (§V)', () => {
       num: '20',
       file: '20_buffer_full',
       code: 'BUFFER_FULL',
-      message: 'La boîte noire est pleine. Contactez votre technicien.',
+      message: 'Le FDM est plein. Contactez votre technicien.',
     },
     {
       num: '21',
       file: '21_fdm_locked',
       code: 'FDM_LOCKED',
-      message: 'La boîte noire est verrouillée. Contactez votre technicien.',
+      message: 'Le FDM est verrouillé. Contactez votre technicien.',
     },
     {
       num: '22',
       file: '22_fdm_not_operational',
       code: 'FDM_NOT_OPERATIONAL',
-      message: "La boîte noire ne fonctionne pas. Impossible d'enregistrer les ventes.",
+      message: "Le FDM ne fonctionne pas. Impossible d'enregistrer les ventes.",
     },
     {
       num: '23',
       file: '23_unknown_pos',
       code: 'UNKNOWN_POS',
-      message: "Cette caisse n'est pas reconnue par la boîte noire.",
+      message: "Cette caisse n'est pas reconnue par le FDM.",
     },
     {
       num: '27',
       file: '27_unauthorized',
       code: 'UNAUTHORIZED',
-      message: "La caisse n'est pas autorisée à parler à la boîte noire.",
+      message: "La caisse n'est pas autorisée à parler au FDM.",
     },
     {
       num: '28',
       file: '28_invalid_request',
       code: 'INVALID_REQUEST',
-      message: 'Erreur de communication avec la boîte noire. Contactez votre technicien.',
+      message: 'Erreur de communication avec le FDM. Contactez votre technicien.',
     },
   ]
 
@@ -1072,25 +1072,25 @@ test.describe('Section 2 - messages du FDM (§V)', () => {
   // message first, then the retry note. The text mocked here is the one
   // the engine returns (spf_e2e_fdm_failures.rs, ticket 1).
   const RETRY_NOTE =
-    "La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande à la boîte noire."
+    "La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande au FDM."
   const GROUP_A2: { num: string; file: string; code: string; message: string }[] = [
     {
       num: '29',
       file: '29_internal_error',
       code: 'INTERNAL_ERROR',
-      message: 'Erreur technique de la boîte noire. Contactez votre technicien.',
+      message: 'Erreur technique du FDM. Contactez votre technicien.',
     },
     {
       num: '30',
       file: '30_undefined_error',
       code: 'UNDEFINED_ERROR',
-      message: 'Erreur indéfinie de la boîte noire. Contactez votre technicien.',
+      message: 'Erreur indéfinie du FDM. Contactez votre technicien.',
     },
     {
       num: '31',
       file: '31_undefined_other',
       code: 'UNDEFINED_OTHER',
-      message: 'Erreur de la boîte noire. Contactez votre technicien.',
+      message: 'Erreur du FDM. Contactez votre technicien.',
     },
   ]
 
@@ -1123,35 +1123,35 @@ test.describe('Section 2 - messages du FDM (§V)', () => {
       file: '24_buffer_near_full',
       code: 'BUFFER_NEAR_FULL',
       showPos: 'MANDATORY',
-      message: 'La boîte noire est presque pleine. Programmez une intervention.',
+      message: 'Le FDM est presque plein. Programmez une intervention.',
     },
     {
       num: '25',
       file: '25_client_cert_expired',
       code: 'CLIENT_CERT_EXPIRED',
       showPos: 'MANDATORY',
-      message: 'Le certificat de la boîte noire a expiré. Contactez votre technicien.',
+      message: 'Le certificat du FDM a expiré. Contactez votre technicien.',
     },
     {
       num: '26',
       file: '26_client_cert_near_expiration',
       code: 'CLIENT_CERT_NEAR_EXPIRATION',
       showPos: 'RECOMMENDED',
-      message: 'Le certificat de la boîte noire expire bientôt.',
+      message: 'Le certificat du FDM expire bientôt.',
     },
     {
       num: '32',
       file: '32_rtc_sync_failed',
       code: 'RTC_SYNC_FAILED',
       showPos: 'RECOMMENDED',
-      message: "L'horloge de la boîte noire n'a pas pu se synchroniser.",
+      message: "L'horloge du FDM n'a pas pu se synchroniser.",
     },
     {
       num: '33',
       file: '33_update_urls_failed',
       code: 'UPDATE_URLS_FAILED',
       showPos: 'RECOMMENDED',
-      message: 'Mise à jour des URLs de la boîte noire échouée.',
+      message: 'Mise à jour des URLs du FDM échouée.',
     },
     {
       num: '34',
@@ -1172,14 +1172,14 @@ test.describe('Section 2 - messages du FDM (§V)', () => {
       file: '36_task_feedback_failed',
       code: 'TASK_FEEDBACK_FAILED',
       showPos: 'RECOMMENDED',
-      message: "La boîte noire n'a pas pu signaler le résultat d'une tâche.",
+      message: "Le FDM n'a pas pu signaler le résultat d'une tâche.",
     },
     {
       num: '37',
       file: '37_nop_failed',
       code: 'NOP_FAILED',
       showPos: 'RECOMMENDED',
-      message: 'Communication intermédiaire avec la boîte noire échouée.',
+      message: 'Communication intermédiaire avec le FDM échouée.',
     },
     {
       num: '38',
@@ -1193,14 +1193,14 @@ test.describe('Section 2 - messages du FDM (§V)', () => {
       file: '39_transaction_upload_failed',
       code: 'TRANSACTION_UPLOAD_FAILED',
       showPos: 'RECOMMENDED',
-      message: 'La boîte noire échoue à transmettre les transactions au SPF Finances.',
+      message: 'Le FDM échoue à transmettre les transactions au SPF Finances.',
     },
     {
       num: '40',
       file: '40_initialization_failed',
       code: 'INITIALIZATION_FAILED',
       showPos: 'RECOMMENDED',
-      message: "L'initialisation de la boîte noire a échoué.",
+      message: "L'initialisation du FDM a échoué.",
     },
   ]
 
@@ -1216,7 +1216,7 @@ test.describe('Section 2 - messages du FDM (§V)', () => {
   test('41 - FDM injoignable : encaissement refusé, câble réseau', async ({ page }) => {
     await openCheckoutRefused(page, 'FDM not connected - cannot complete transaction')
     await expect(page.locator('.checkout .error-msg')).toHaveText(
-      'Connexion perdue avec la boîte noire. Vérifiez le câble réseau.',
+      'Connexion perdue avec le FDM. Vérifiez le câble réseau.',
     )
     await expect(page.locator('.card-btn')).toBeVisible()
     await capture(page, '41_fdm_unreachable')
@@ -1251,7 +1251,7 @@ test.describe('Écrans additionnels (42-44)', () => {
     await page.locator('.card-btn').click()
     await page.locator('.card-confirm').click()
     await expect(page.locator('.checkout .error-msg')).toHaveText(
-      "Réponse de la boîte noire incohérente. Vente non enregistrée. Contactez votre technicien. La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande à la boîte noire.",
+      "Réponse du FDM incohérente. Vente non enregistrée. Contactez votre technicien. La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande au FDM.",
     )
     await capture(page, '42_fdm_response_mismatch')
   })
@@ -1339,7 +1339,7 @@ test.describe('Écrans additionnels (45-49, 09g)', () => {
     await capture(page, '47_first_pin_needs_manager')
   })
 
-  test('48 - FDM_ANSWER_PENDING : réponse de la boîte noire attendue, la vente est renvoyée', async ({
+  test('48 - FDM_ANSWER_PENDING : réponse du FDM attendue, la vente est renvoyée', async ({
     page,
   }) => {
     await mockTauriIPC(page, {
@@ -1367,7 +1367,7 @@ test.describe('Écrans additionnels (45-49, 09g)', () => {
     await page.locator('.card-btn').click()
     await page.locator('.card-confirm').click()
     await expect(page.locator('.checkout .error-msg')).toHaveText(
-      "La caisse attend la réponse de la boîte noire pour l'opération précédente. Vérifiez la connexion et réessayez.",
+      "La caisse attend la réponse du FDM pour l'opération précédente. Vérifiez la connexion et réessayez.",
     )
     await capture(page, '48_fdm_answer_pending')
   })

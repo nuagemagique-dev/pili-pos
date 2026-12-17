@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * What the FDM (the "boîte noire") says, under the header (UX guide
+ * What the FDM says, under the header (UX guide
  * §8.2, certification manual §V):
  *
  * - a warning shows an amber banner. The sale continues. An optional

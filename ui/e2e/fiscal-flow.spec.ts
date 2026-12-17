@@ -427,7 +427,7 @@ test.describe('FDM refusals on presence and cash events', () => {
     })
     await expect(page.locator('.toast-error')).toContainText('Pointage non enregistré')
     await expect(page.locator('.toast-error')).toContainText(
-      'Erreur boîte noire. Contactez votre technicien.',
+      'Erreur FDM. Contactez votre technicien.',
     )
   })
 
@@ -526,7 +526,7 @@ test.describe('Cash events (F)', () => {
     await page.locator('.cash-submit').click()
 
     await expect(page.locator('.toast-error')).toContainText(
-      'Erreur boîte noire. Contactez votre technicien.',
+      'Erreur FDM. Contactez votre technicien.',
     )
     await expect(page.locator('.toast-success')).toHaveCount(0)
     // The amount stays selected so the operator can retry.
@@ -537,7 +537,7 @@ test.describe('Cash events (F)', () => {
     await openCash(page, { open_drawer_fiscal: () => REFUSED })
     await page.locator('.drawer-btn').click()
     await expect(page.locator('.toast-error')).toContainText(
-      'Erreur boîte noire. Contactez votre technicien.',
+      'Erreur FDM. Contactez votre technicien.',
     )
     await expect(page.locator('.toast-success')).toHaveCount(0)
   })

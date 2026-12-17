@@ -524,7 +524,7 @@ test.describe('Presence registration by the manager (event S)', () => {
     await overrideIPC(page, 'clock_in_employee', { success: false, error: 'FDM injoignable' })
     await row(page, 'Wei').getByTestId('presence-btn').click()
     // The FDM error goes through the §V mapping.
-    await expect(page.locator('.toast')).toContainText('Erreur boîte noire')
+    await expect(page.locator('.toast')).toContainText('Erreur FDM')
     await expect(row(page, 'Wei').getByTestId('presence-state')).toHaveText('Hors service')
   })
 
