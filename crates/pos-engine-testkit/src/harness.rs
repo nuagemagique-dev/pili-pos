@@ -159,6 +159,7 @@ impl TestApp {
             config: Mutex::new(config),
             identity: pos_engine::SoftwareIdentity::new("pili-pos/1.0.0").unwrap(),
             http_tls: pos_engine::HttpTls::Platform,
+            fdm_clients: pos_fiscal::fdm_client::FdmClientCache::default(),
             shared_http: pos_pili_api::client::http_builder(reqwest::Client::builder())
                 .build()
                 .expect("http client"),

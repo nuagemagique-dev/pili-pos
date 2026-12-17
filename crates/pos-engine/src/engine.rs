@@ -403,6 +403,7 @@ impl Engine {
                 config: Mutex::new(config),
                 identity,
                 http_tls,
+                fdm_clients: pos_fiscal::fdm_client::FdmClientCache::default(),
                 #[cfg(feature = "hubrise")]
                 shared_http,
                 #[cfg(feature = "hubrise")]

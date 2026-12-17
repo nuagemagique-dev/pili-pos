@@ -468,7 +468,9 @@ mod erased {
     }
 }
 
-/// Client for communicating with the FDM over GraphQL/HTTP.
+/// Client for communicating with the FDM over GraphQL/HTTP. A clone
+/// shares the connection pool.
+#[derive(Clone)]
 pub struct FdmClient {
     http: reqwest::Client,
     url: String,
@@ -534,7 +536,13 @@ impl FdmClient {
             Some(tls) => reqwest::Client::builder().tls_backend_preconfigured(tls),
             None => http_tls.client_builder().expect("valid HttpTls"),
         };
-        let http = http.connect_timeout(connect_timeout).timeout(timeout);
+        // A kept connection is dropped after 15 s idle, before a server's
+        // usual keep-alive timeout, so a request rarely meets a connection
+        // the FDM just closed (that failure would leave the outcome unknown).
+        let http = http
+            .connect_timeout(connect_timeout)
+            .timeout(timeout)
+            .pool_idle_timeout(Duration::from_secs(15));
         Self {
             http: http.build().expect("reqwest client builder"),
             url: fdm_url.to_string(),
@@ -556,21 +564,14 @@ impl FdmClient {
     /// own TLS files are not configured. `http_tls` must be usable
     /// ([`HttpTls::client_builder`]).
     pub fn from_config_with(config: &pos_core::config::PosConfig, http_tls: &HttpTls) -> Self {
-        let token =
-            config
-                .fdm_token_file
-                .as_deref()
-                .and_then(|path| match std::fs::read_to_string(path) {
-                    Ok(raw) if !raw.trim().is_empty() => Some(raw.trim().to_string()),
-                    Ok(_) => {
-                        tracing::error!(path, "FDM token file is empty");
-                        None
-                    }
-                    Err(e) => {
-                        tracing::error!(path, error = %e, "FDM token file unreadable");
-                        None
-                    }
-                });
+        Self::from_config_and_token(config, http_tls, read_token(config))
+    }
+
+    fn from_config_and_token(
+        config: &pos_core::config::PosConfig,
+        http_tls: &HttpTls,
+        token: Option<String>,
+    ) -> Self {
         Self::build(
             &config.fdm_url,
             Duration::from_secs(5),
@@ -1024,6 +1025,108 @@ impl FdmClient {
             );
             FdmError::BadResponse(format!("HTTP {status}, body is not a GraphQL answer ({e})"))
         })
+    }
+}
+
+/// The bearer token of `fdm_token_file`, trimmed. An unreadable or
+/// empty file is logged and gives none.
+fn read_token(config: &pos_core::config::PosConfig) -> Option<String> {
+    let path = config.fdm_token_file.as_deref()?;
+    match std::fs::read_to_string(path) {
+        Ok(raw) if !raw.trim().is_empty() => Some(raw.trim().to_string()),
+        Ok(_) => {
+            tracing::error!(path, "FDM token file is empty");
+            None
+        }
+        Err(e) => {
+            tracing::error!(path, error = %e, "FDM token file unreadable");
+            None
+        }
+    }
+}
+
+/// What makes an [`FdmClient`]: the settings that reach the FDM, the
+/// token as read, and each TLS file's modification time and size, so a
+/// file replaced in place builds a new client.
+#[derive(Clone, PartialEq, Eq)]
+struct ClientKey {
+    url: String,
+    simulator: bool,
+    http_tls: HttpTls,
+    token: Option<String>,
+    tls_files: Vec<(String, Option<(std::time::SystemTime, u64)>)>,
+}
+
+impl ClientKey {
+    fn of(config: &pos_core::config::PosConfig, http_tls: &HttpTls) -> Self {
+        let tls_files = [
+            &config.fdm_ca_file,
+            &config.fdm_client_cert_file,
+            &config.fdm_client_key_file,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|path| {
+            let stamp = std::fs::metadata(path)
+                .ok()
+                .and_then(|m| Some((m.modified().ok()?, m.len())));
+            (path.clone(), stamp)
+        })
+        .collect();
+        Self {
+            url: config.fdm_url.clone(),
+            simulator: config.fdm_simulator,
+            http_tls: http_tls.clone(),
+            token: read_token(config),
+            tls_files,
+        }
+    }
+}
+
+/// The FDM client of the current configuration, kept between calls:
+/// one connection pool (keep-alive, one mTLS handshake) instead of a new
+/// client, token read and certificate load for every FDM call. A changed
+/// setting, token or TLS file builds a new one. Use it from one tokio
+/// runtime (the engine's): a pooled connection belongs to the runtime
+/// that opened it.
+#[derive(Default)]
+pub struct FdmClientCache {
+    slot: std::sync::Mutex<Option<(ClientKey, FdmClient)>>,
+    builds: std::sync::atomic::AtomicU64,
+}
+
+impl std::fmt::Debug for FdmClientCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FdmClientCache")
+            .field("builds", &self.builds())
+            .finish_non_exhaustive()
+    }
+}
+
+impl FdmClientCache {
+    /// The client of `config` ([`FdmClient::from_config_with`]), built
+    /// again only when what makes it changed.
+    pub fn get(&self, config: &pos_core::config::PosConfig, http_tls: &HttpTls) -> FdmClient {
+        let key = ClientKey::of(config, http_tls);
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((cached, client)) = slot.as_ref()
+            && *cached == key
+        {
+            return client.clone();
+        }
+        let client = FdmClient::from_config_and_token(config, http_tls, key.token.clone());
+        self.builds
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        *slot = Some((key, client.clone()));
+        client
+    }
+
+    /// How many clients were built so far.
+    pub fn builds(&self) -> u64 {
+        self.builds.load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 
