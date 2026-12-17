@@ -1444,7 +1444,7 @@ async fn a_manual_resolution_needs_the_manager_pin_a_reason_and_an_unknown_payme
         .unwrap_err(),
         errors::FORBIDDEN
     );
-    assert!(manual_rows(&app).is_empty());
+    assert_eq!(manual_rows(&app), vec![]);
     assert_eq!(app.eft_rows()[0].status.as_str(), "unknown");
 }
 
@@ -1496,7 +1496,7 @@ async fn a_payment_in_flight_still_blocks_every_order() {
         do_eft_pay(&app.state, other, 800).await.unwrap_err(),
         errors::EFT_PENDING
     );
-    assert!(script.calls().is_empty());
+    assert_eq!(script.calls(), vec![]);
 }
 
 /// P-int-9: a `do_eft_pay` future dropped while the terminal works

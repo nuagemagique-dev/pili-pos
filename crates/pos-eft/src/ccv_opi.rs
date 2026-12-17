@@ -1025,6 +1025,10 @@ mod tests {
     /// it first sends the device request example (it carries a
     /// `RequestID`) on the till's channel 1; then it answers the payment
     /// with the response example stripped of its `RequestID`.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test fake: with or without a numbered device request"
+    )]
     async fn pay_against(device: bool) -> Outcome {
         let terminal = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let free = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -841,8 +841,12 @@ mod tests {
         }
     }
 
-    /// A failed status lookup in the shape of the OpenAPI status example,
+    /// A failed status lookup in the shape of the `OpenAPI` status example,
     /// with `reason` (Worldline shows no example of a failed one).
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test fixture: with or without the repeated payment"
+    )]
     fn failed_status(reason: &str, with_payment: bool) -> Value {
         let mut body = parsed(STATUS);
         let data = &mut body["data"]["SaleToPOIMessageStatusResponse"]["StatusResponse"]["MessageStatusResponseData"];

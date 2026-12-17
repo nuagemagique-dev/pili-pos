@@ -628,8 +628,8 @@ async fn the_customer_of_a_settled_online_order_is_cleared_after_72_hours() {
             )
             .unwrap()
     };
-    const PERSONAL: [&str; 4] = ["Dupont", "+32470000000", "Rue 1", "Code porte 1234"];
-    for personal in PERSONAL {
+    let personal_data = ["Dupont", "+32470000000", "Rue 1", "Code porte 1234"];
+    for personal in personal_data {
         assert!(raw(&w.app).1.contains(personal), "{personal}");
     }
     // Open: never cleared, whatever the time.

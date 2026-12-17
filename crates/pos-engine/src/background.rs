@@ -199,11 +199,11 @@ where
         let mut pause = RESTART_FIRST;
         loop {
             match inner.spawn(make()).await {
-                Ok(()) => return,
                 Err(e) if e.is_panic() => {
                     tracing::error!(worker = name, "background worker panicked, restarting");
                 }
-                Err(_) => return,
+                // Returned (shutdown) or cancelled.
+                _ => return,
             }
             tokio::select! {
                 () = shutdown.cancelled() => return,

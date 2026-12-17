@@ -759,23 +759,7 @@ pub fn ingest(conn: &Connection, order: &Order) -> Result<Ingested> {
         .flatten();
 
     let order_id: i64 = conn.query_row(
-        &format!(
-            "INSERT INTO orders
-            (order_type, status, user_insz, subtotal_cents, total_cents,
-             hubrise_order_id, is_fiscal, source, hubrise_status, service_type,
-             raw_hubrise_json)
-         VALUES (?1, 'open', ?2, ?3, ?3, ?4, 0, ?5, ?6, ?7, ?8)
-         ON CONFLICT(hubrise_order_id) WHERE hubrise_order_id IS NOT NULL DO UPDATE SET
-            hubrise_status = excluded.hubrise_status,
-            raw_hubrise_json = excluded.raw_hubrise_json,
-            -- The total follows the order while nothing is signed or
-            -- written for it; after that the lines are what counts.
-            subtotal_cents = CASE WHEN {REFRESHABLE} THEN excluded.subtotal_cents
-                                  ELSE orders.subtotal_cents END,
-            total_cents = CASE WHEN {REFRESHABLE} THEN excluded.total_cents
-                               ELSE orders.total_cents END
-         RETURNING id"
-        ),
+        &upsert_order_sql(),
         params![
             order_type,
             pos_core::user::SYSTEM_INSZ,
@@ -886,6 +870,28 @@ const REFRESHABLE: &str = "orders.status = 'open'
     AND COALESCE((SELECT w.fiscal_state FROM webshop_orders w
                   WHERE w.order_id = orders.id), 'pending') = 'pending'
     AND NOT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = orders.id)";
+
+/// The upsert of an online order's `orders` row: a re-ingest refreshes
+/// its status and stored JSON, and its totals while [`REFRESHABLE`].
+fn upsert_order_sql() -> String {
+    format!(
+        "INSERT INTO orders
+            (order_type, status, user_insz, subtotal_cents, total_cents,
+             hubrise_order_id, is_fiscal, source, hubrise_status, service_type,
+             raw_hubrise_json)
+         VALUES (?1, 'open', ?2, ?3, ?3, ?4, 0, ?5, ?6, ?7, ?8)
+         ON CONFLICT(hubrise_order_id) WHERE hubrise_order_id IS NOT NULL DO UPDATE SET
+            hubrise_status = excluded.hubrise_status,
+            raw_hubrise_json = excluded.raw_hubrise_json,
+            -- The total follows the order while nothing is signed or
+            -- written for it; after that the lines are what counts.
+            subtotal_cents = CASE WHEN {REFRESHABLE} THEN excluded.subtotal_cents
+                                  ELSE orders.subtotal_cents END,
+            total_cents = CASE WHEN {REFRESHABLE} THEN excluded.total_cents
+                               ELSE orders.total_cents END
+         RETURNING id"
+    )
+}
 
 /// The parts of a stored online order that name or reach the customer:
 /// the customer record (name, e-mail, phone, address), the delivery
