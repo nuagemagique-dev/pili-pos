@@ -26,6 +26,7 @@ import SalesReportPanel from '../components/SalesReportPanel.vue'
 import GiftVouchersReport from '../components/GiftVouchersReport.vue'
 import { useGiftVouchersStore } from '../stores/giftVouchers'
 import { lineNetCents } from '../utils/cartAmounts'
+import { runOnce } from '../utils/inFlight'
 import {
   adjustQuantity,
   recapLines,
@@ -326,7 +327,7 @@ function handleOtherAmount(cents: number) {
 
 async function handleCashInOut() {
   const insz = auth.currentUser?.insz
-  if (!insz || cashAmountCents.value <= 0 || !cashReason.value) return
+  if (!insz || cashLoading.value || cashAmountCents.value <= 0 || !cashReason.value) return
   cashLoading.value = true
   try {
     const result = await ipc.moneyInOut(
@@ -356,7 +357,7 @@ const declarationOpen = ref(false)
 async function handleDeclaration(amountCents: number) {
   declarationOpen.value = false
   const insz = auth.currentUser?.insz
-  if (!insz) return
+  if (!insz || cashLoading.value) return
   cashLoading.value = true
   try {
     const result = await ipc.moneyInOut(insz, amountCents, 'declaration', 'declaration_tiroir')
@@ -375,16 +376,19 @@ async function handleDeclaration(amountCents: number) {
 async function handleOpenDrawer() {
   const insz = auth.currentUser?.insz
   if (!insz) return
-  try {
-    const result = await ipc.openDrawerFiscal(insz)
-    if (result.success) {
-      toast.show(t('cash_drawer_opened'), 'success')
-    } else {
-      toast.show(result.error ? describeError(result.error) : t('cash_failed'), 'error', 5000)
+  // A double tap would sign two drawer openings (F events).
+  await runOnce(cashLoading, async () => {
+    try {
+      const result = await ipc.openDrawerFiscal(insz)
+      if (result.success) {
+        toast.show(t('cash_drawer_opened'), 'success')
+      } else {
+        toast.show(result.error ? describeError(result.error) : t('cash_failed'), 'error', 5000)
+      }
+    } catch (e) {
+      toast.show(describeError(e), 'error')
     }
-  } catch (e) {
-    toast.show(describeError(e), 'error')
-  }
+  })
 }
 
 // ── Tickets tab: copy and refund from one list ───────────────────
@@ -870,7 +874,11 @@ function formatRefundTime(iso: string): string {
           </div>
           <div class="spacer"></div>
           <div class="drawer-actions">
-            <button class="secondary-btn drawer-btn" @click="handleOpenDrawer">
+            <button
+              class="secondary-btn drawer-btn"
+              :disabled="cashLoading"
+              @click="handleOpenDrawer"
+            >
               {{ t('reports_open_drawer') }}
             </button>
             <button
