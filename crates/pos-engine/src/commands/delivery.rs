@@ -598,6 +598,8 @@ pub fn do_list_ticket_deliveries(
     state: &AppState,
     limit: Option<i64>,
 ) -> Result<Vec<DeliveryView>, String> {
+    // Customer addresses (masked) are not shown on a locked screen.
+    access::operator(state, Access::Staff)?;
     let db = state.db.lock().map_err(|e| e.to_string())?;
     let rows = deliveries::list_recent(&db, limit.unwrap_or(50).clamp(1, 500))
         .map_err(|e| e.to_string())?;

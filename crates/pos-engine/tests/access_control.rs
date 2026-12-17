@@ -1810,3 +1810,22 @@ async fn only_a_manager_syncs_the_menu_and_reads_its_state() {
     // No pili_api section here.
     assert!(!do_catalog_sync_status(&app.state).unwrap().configured);
 }
+
+/// The archive's refundable sales and the ticket deliveries (masked
+/// customer addresses) are not read on a locked screen.
+#[tokio::test]
+async fn the_archive_lists_need_a_logged_in_operator() {
+    let app = app().await;
+    paid_sale(&app).await;
+    assert!(pos_engine::commands::refund::do_list_refundable_events(&app.state, None).is_ok());
+    assert!(pos_engine::commands::delivery::do_list_ticket_deliveries(&app.state, None).is_ok());
+    app.logout();
+    assert_eq!(
+        pos_engine::commands::refund::do_list_refundable_events(&app.state, None).unwrap_err(),
+        ERR_NOT_LOGGED_IN
+    );
+    assert_eq!(
+        pos_engine::commands::delivery::do_list_ticket_deliveries(&app.state, None).unwrap_err(),
+        ERR_NOT_LOGGED_IN
+    );
+}

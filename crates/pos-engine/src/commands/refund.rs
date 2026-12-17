@@ -36,6 +36,8 @@ pub fn do_list_refundable_events(
     state: &AppState,
     limit: Option<i64>,
 ) -> Result<Vec<RefundableEvent>, String> {
+    // The archive's sales are not shown on a locked screen.
+    access::operator(state, Access::Staff)?;
     let db = state.db.lock().map_err(|e| e.to_string())?;
     fiscal::list_refundable_events(&db, limit.unwrap_or(20)).map_err(|e| e.to_string())
 }
