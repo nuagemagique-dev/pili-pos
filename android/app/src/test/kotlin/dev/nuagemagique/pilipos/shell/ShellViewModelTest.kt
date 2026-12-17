@@ -100,6 +100,14 @@ class ShellViewModelTest {
         }
 
     @Test
+    fun restartEndsTheProcess() =
+        runTest {
+            val fixture = ShellFixture()
+            fixture.viewModel().restart()
+            assertEquals(1, fixture.kills)
+        }
+
+    @Test
     fun theLoginStateFollowsTheSession() =
         runTest {
             val fixture = ShellFixture()

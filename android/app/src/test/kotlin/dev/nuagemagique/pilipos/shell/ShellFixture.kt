@@ -8,6 +8,7 @@ import dev.nuagemagique.pilipos.engine.EngineState
 import dev.nuagemagique.pilipos.nav.FakeEntry
 import dev.nuagemagique.pilipos.nav.NavRegistry
 import dev.nuagemagique.pilipos.nav.registryOf
+import dev.nuagemagique.pilipos.platform.watchdog.ProcessKiller
 import dev.nuagemagique.pilipos.provisioning.BundleImporter
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import dev.nuagemagique.pilipos.provisioning.ProvisioningPaths
@@ -57,5 +58,8 @@ internal class ShellFixture(
             every { sessionLost } returns lost
         }
 
-    fun viewModel() = ShellViewModel(deviceOwner, holder, engineEvents, coordinator, paths, registry, session)
+    var kills = 0
+    val killer = ProcessKiller { kills++ }
+
+    fun viewModel() = ShellViewModel(deviceOwner, holder, engineEvents, coordinator, paths, registry, session, killer)
 }

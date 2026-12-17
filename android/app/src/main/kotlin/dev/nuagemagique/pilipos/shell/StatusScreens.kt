@@ -50,7 +50,10 @@ internal fun OpeningScreen() {
 
 /** The engine failed for good: the till must restart; the technical [reason] is for the technician. */
 @Composable
-internal fun FatalScreen(reason: String) {
+internal fun FatalScreen(
+    reason: String,
+    onRestart: (() -> Unit)? = null,
+) {
     ShellPanel(tag = "shell_fatal") {
         PanelTitle(stringResource(R.string.shell_fatal_title))
         PanelBody(stringResource(R.string.shell_fatal_body))
@@ -61,6 +64,14 @@ internal fun FatalScreen(reason: String) {
             textAlign = TextAlign.Center,
             modifier = Modifier.testTag("shell_fatal_reason"),
         )
+        // After the watchdog's restart budget is spent the till stays here: the operator restarts it by hand.
+        if (onRestart != null) {
+            PrimaryButton(
+                text = stringResource(R.string.shell_fatal_restart),
+                onClick = onRestart,
+                modifier = Modifier.testTag("shell_fatal_restart"),
+            )
+        }
     }
 }
 

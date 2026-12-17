@@ -4,6 +4,7 @@
     <string name="shell_opening">Démarrage de la caisse…</string>
     <string name="shell_fatal_title">La caisse doit redémarrer</string>
     <string name="shell_fatal_body">Une erreur empêche la caisse de continuer. Redémarrez la caisse. Si le problème se répète, appelez le technicien.</string>
+    <string name="shell_fatal_restart">Redémarrer la caisse</string>
     <!-- Placeholders are written {name} and replaced in Kotlin. -->
     <string name="shell_version">Version {version}</string>
     <string name="shell_owner_adb_hint">Commande de préparation (version de test) :</string>

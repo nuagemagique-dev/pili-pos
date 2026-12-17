@@ -54,6 +54,7 @@ fun ShellRoot(viewModel: ShellViewModel = hiltViewModel()) {
                     state = state,
                     onImportTree = { uri: Uri -> viewModel.importFrom(BundleSource.TreeUri(uri)) },
                     onImportInbox = if (BuildConfig.DEBUG) viewModel::importFromInbox else null,
+                    onRestart = viewModel::restart,
                 ) {
                     ReadyContent(
                         registry = viewModel.registry,
@@ -84,13 +85,14 @@ private fun ReadyContent(
 
 /**
  * The screen of [state]. Stateless: [readyContent] is shown when the engine is ready, the import callbacks
- * start an import ([onImportInbox] is null outside debug builds).
+ * start an import ([onImportInbox] is null outside debug builds), [onRestart] restarts the till from the fatal screen.
  */
 @Composable
 fun ShellContent(
     state: ShellState,
     onImportTree: (Uri) -> Unit,
     onImportInbox: (() -> Unit)?,
+    onRestart: (() -> Unit)? = null,
     readyContent: @Composable () -> Unit,
 ) {
     when (state) {
@@ -101,6 +103,6 @@ fun ShellContent(
         is ShellState.DeviceIdUnavailable -> DeviceIdScreen(state.detail)
         ShellState.Opening -> OpeningScreen()
         is ShellState.Ready -> readyContent()
-        is ShellState.Fatal -> FatalScreen(state.reason)
+        is ShellState.Fatal -> FatalScreen(state.reason, onRestart)
     }
 }

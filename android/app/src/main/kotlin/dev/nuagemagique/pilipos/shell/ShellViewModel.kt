@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineHolder
 import dev.nuagemagique.pilipos.nav.NavRegistry
+import dev.nuagemagique.pilipos.platform.watchdog.ProcessKiller
 import dev.nuagemagique.pilipos.provisioning.BundleSource
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import dev.nuagemagique.pilipos.provisioning.ImportResult
@@ -53,6 +54,7 @@ class ShellViewModel
         /** The navigation contributions shown when the engine is ready. */
         val registry: NavRegistry,
         private val session: SessionStore,
+        private val killer: ProcessKiller,
     ) : ViewModel() {
         private val progress = MutableStateFlow(ShellProgress())
         private val effectChannel = Channel<ShellEffect>(Channel.BUFFERED)
@@ -108,6 +110,16 @@ class ShellViewModel
                     )
                 }
             }
+        }
+
+        /**
+         * The restart button of the fatal screen: ends the process, which the system starts again (persistent HOME,
+         * sticky engine service), the same restart as the watchdog's. After three watchdog restarts in ten minutes the
+         * till stays on the fatal screen, and this is the operator's way out without a power cycle.
+         */
+        fun restart() {
+            Timber.w("shell: restart asked from the fatal screen")
+            killer.kill()
         }
 
         /** Imports from the debug inbox directory (debug builds only call this). */
