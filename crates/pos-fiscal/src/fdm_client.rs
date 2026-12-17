@@ -48,6 +48,9 @@ fn parse_checked<D: Serialize>(
             );
             FdmError::ResponseMismatch(mismatch.to_string())
         })?;
+    for oddity in crate::response_check::sanity_warnings(&result, chrono::Utc::now()) {
+        tracing::warn!(mutation = mutation_name, %oddity, "FDM answer accepted with an oddity");
+    }
     report_sign_messages(sink, mutation_name, &request, &result);
     Ok(result)
 }

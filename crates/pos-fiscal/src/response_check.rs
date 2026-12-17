@@ -312,6 +312,45 @@ pub fn check_sign_result(
     Ok(())
 }
 
+/// Oddities of an accepted answer that cannot prove it false, for the
+/// log only (a genuine answer is never refused for them): counters not
+/// above 0, an `fdmDateTime` that does not parse or is more than a day
+/// away from `now`, a verification URL that is not an https address
+/// (its length varies between FDMs and the published fixtures, so it is
+/// not judged).
+#[must_use]
+pub fn sanity_warnings(res: &SignResult, now: chrono::DateTime<chrono::Utc>) -> Vec<String> {
+    let mut out = Vec::new();
+    let fdm = &res.fdm_ref;
+    if fdm.event_counter <= 0 || fdm.total_counter <= 0 {
+        out.push(format!(
+            "counters not above 0: eventCounter {}, totalCounter {}",
+            fdm.event_counter, fdm.total_counter
+        ));
+    }
+    let at = DateTime::parse_from_rfc3339(fdm.fdm_date_time.trim())
+        .or_else(|_| DateTime::parse_from_rfc3339(&format!("{}Z", fdm.fdm_date_time.trim())));
+    match at {
+        Ok(at) if (at.with_timezone(&chrono::Utc) - now).num_hours().abs() > 24 => {
+            out.push(format!(
+                "fdmDateTime {} is more than a day from the POS clock",
+                fdm.fdm_date_time
+            ));
+        }
+        Ok(_) => {}
+        Err(_) => out.push(format!(
+            "fdmDateTime {:?} does not parse",
+            fdm.fdm_date_time
+        )),
+    }
+    if let Some(url) = res.verification_url.as_deref()
+        && !url.trim().starts_with("https://")
+    {
+        out.push(format!("verificationUrl {url:?} is not an https address"));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -574,6 +613,25 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.field, "digitalSignature");
+    }
+
+    #[test]
+    fn odd_but_possible_answers_are_only_warned_about() {
+        let now = chrono::Utc::now();
+        let mut res = simulator_sale();
+        res.fdm_ref.fdm_date_time = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        res.verification_url = Some("https://www.gs2.be/M0000100001AbCdEfGhI".into());
+        assert_eq!(sanity_warnings(&res, now), Vec::<String>::new());
+        res.fdm_ref.event_counter = 0;
+        res.fdm_ref.fdm_date_time = "2020-01-01T00:00:00Z".into();
+        res.verification_url = Some("http://example.com/x".into());
+        let w = sanity_warnings(&res, now);
+        assert_eq!(w.len(), 3, "{w:?}");
+        // A warning never refuses the answer.
+        assert_eq!(
+            check_sign_result(&request(), sale(), &res, PlaceholderSignatures::Accepted),
+            Ok(())
+        );
     }
 
     #[test]
