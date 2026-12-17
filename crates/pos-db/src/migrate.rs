@@ -405,9 +405,51 @@ pub fn run_migrations(conn: &Connection) -> Result<(), rusqlite::Error> {
         if applied.contains(&m.version) {
             continue;
         }
-        apply_one(conn, m.version, m.name, m.sql)?;
+        let sql = repaired_sql(conn, m)?;
+        apply_one(conn, m.version, m.name, &sql)?;
     }
     Ok(())
+}
+
+/// The `peppol_deliveries` table as migration 1 creates it today. The table was added to
+/// `SCHEMA_SQL` after the versioned runner existed, so a database that recorded version 1
+/// before that edit, or a pre-versioning one stamped "backfilled" without running the SQL,
+/// lacks it, and migration 40, which alters it, would fail and keep the till from starting.
+const PEPPOL_DELIVERIES_V1: &str = r"
+CREATE TABLE IF NOT EXISTS peppol_deliveries (
+    id INTEGER PRIMARY KEY,
+    fiscal_event_id INTEGER REFERENCES fiscal_events(id),
+    invoice_no TEXT NOT NULL,
+    customer_endpoint_id TEXT NOT NULL,
+    ap_vendor TEXT NOT NULL,
+    ap_message_id TEXT,
+    ubl_xml TEXT NOT NULL,
+    ap_response_json TEXT,
+    status TEXT NOT NULL CHECK(status IN ('queued','accepted','failed')) DEFAULT 'queued',
+    error_msg TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    accepted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_peppol_deliveries_invoice
+    ON peppol_deliveries(invoice_no);
+";
+
+/// The SQL to run for migration `m` on this database: its own, after the creation of what an
+/// older migration 1 did not make and `m` needs (review P21). The applied migrations keep
+/// their recorded name and text; only the database that lacks the table gets it.
+fn repaired_sql(conn: &Connection, m: &Migration) -> Result<String, rusqlite::Error> {
+    if m.version == 40 && !table_exists(conn, "peppol_deliveries")? {
+        return Ok(format!("{PEPPOL_DELIVERIES_V1}{}", m.sql));
+    }
+    Ok(m.sql.to_string())
+}
+
+fn table_exists(conn: &Connection, name: &str) -> Result<bool, rusqlite::Error> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [name],
+        |row| row.get(0),
+    )
 }
 
 /// Apply one migration and record it, in one transaction. On any failure,
@@ -1877,6 +1919,57 @@ mod tests {
             )
             .unwrap();
         assert!(stamp.contains("backfilled"));
+    }
+
+    /// P21: the repair is the table of migration 1, word for word.
+    #[test]
+    fn the_peppol_repair_is_the_table_of_migration_1() {
+        let compact = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(compact(SCHEMA_SQL).contains(&compact(PEPPOL_DELIVERIES_V1)));
+    }
+
+    /// P21: a legacy database stamped "backfilled" whose schema predates `peppol_deliveries`
+    /// still migrates: migration 40 gets the table first, the data is kept.
+    #[test]
+    fn a_legacy_database_without_peppol_deliveries_still_migrates() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA_SQL).unwrap();
+        conn.execute_batch(
+            "DROP INDEX idx_peppol_deliveries_invoice; DROP TABLE peppol_deliveries;
+             INSERT INTO users (insz, name, role) VALUES ('85073100125', 'Li', 'admin');",
+        )
+        .unwrap();
+        run_migrations(&conn).unwrap();
+        assert_eq!(applied_versions(&conn).unwrap(), all_versions());
+        let cols = columns(&conn, "peppol_deliveries");
+        for col in ["invoice_no", "ubl_xml", "attempts", "lookup_status"] {
+            assert!(cols.iter().any(|c| c == col), "{col} missing: {cols:?}");
+        }
+        let users: i64 = conn
+            .query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(users, 1);
+    }
+
+    /// P21: the same with version 1 recorded under its own name, by a runner that ran the
+    /// older `SCHEMA_SQL`.
+    #[test]
+    fn a_v1_database_from_before_the_peppol_table_still_migrates() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE _migrations_applied (
+                 version INTEGER PRIMARY KEY, name TEXT NOT NULL,
+                 applied_at TEXT NOT NULL DEFAULT (datetime('now')));",
+        )
+        .unwrap();
+        apply_one(&conn, 1, "initial-schema", SCHEMA_SQL).unwrap();
+        conn.execute_batch(
+            "DROP INDEX idx_peppol_deliveries_invoice; DROP TABLE peppol_deliveries;",
+        )
+        .unwrap();
+        run_migrations(&conn).unwrap();
+        assert_eq!(applied_versions(&conn).unwrap(), all_versions());
+        assert!(table_exists(&conn, "peppol_deliveries").unwrap());
     }
 
     #[test]
