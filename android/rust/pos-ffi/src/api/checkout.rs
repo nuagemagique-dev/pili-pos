@@ -6,13 +6,16 @@
 //! delivery,print}.rs`): the same parameter names, the single engine call (`do_checkout_split`,
 //! `do_copy_ticket_with`, `do_refund_checkout_with` for the three `_with` commands), run on the
 //! blocking pool for a synchronous engine function and on the engine's runtime for an async one.
-//! Inputs go through `convert::inp`, outputs through `convert::out`.
+//! Inputs go through `convert::inp`, outputs through `convert::out`, except the answers of the
+//! signing commands: [`checkout_out`] and [`copy_out`] never turn a signed event into an error.
 //!
 //! `check_fdm_status` and `list_fiscal_events` answer a `serde_json::Value` in the engine; here
 //! they are typed ([`FdmStatusReport`], `Vec<FiscalEventSummary>`) from that JSON.
 
 use std::collections::HashMap;
 
+use pos_engine::commands::checkout::CheckoutResult as EngineCheckoutResult;
+use pos_engine::commands::copy::CopyResult as EngineCopyResult;
 use pos_engine::commands::delivery::TicketDeliveryRequest as EngineDeliveryRequest;
 use pos_engine::commands::errors;
 use pos_engine::commands::refund::RefundItem as EngineRefundItem;
@@ -49,7 +52,7 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
     }
 
     /// Check the FDM connection and read its status (messages in the operator's language).
@@ -74,7 +77,7 @@ impl PosEngine {
                 pos_engine::commands::unpaid::do_close_unpaid(&engine, order_id, &insz, &pin).await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
     }
 
     /// Recent closed sales that can be refunded.
@@ -123,7 +126,7 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
     }
 
     /// Create a copy (event C) of a previous fiscal event.
@@ -145,7 +148,7 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(copy_out(&result))
     }
 
     /// Recent tickets a customer received, for the copy picker (managers only).
@@ -242,6 +245,54 @@ impl PosEngine {
 
 /// The error `pos_engine::commands::checkout` answers for a refused payment: the code alone, no
 /// values.
+/// The answer of a command that ends a sale or a refund (checkout, unpaid, refund, online order
+/// handover, refund and closing). The engine has already signed and archived the event when it
+/// answers, so a record that does not convert must not reach Kotlin as an error (the till would
+/// show a failed sale for a signed one): the contract failure is logged by `convert::out`, and
+/// the answer keeps its outcome, its error text and the archive id, with each other part
+/// converted on its own (a part that does not convert is left out).
+pub(crate) fn checkout_out(result: &EngineCheckoutResult) -> CheckoutResult {
+    signed_or_partial(convert::out(result), result.fiscal_event_id, || {
+        CheckoutResult {
+            success: result.success,
+            ticket: convert::out(&result.ticket).unwrap_or(None),
+            error: result.error.clone(),
+            fdm_connected: result.fdm_connected,
+            fiscal_event_id: result.fiscal_event_id,
+            delivery: convert::out(&result.delivery).unwrap_or(None),
+            kitchen_slip: convert::out(&result.kitchen_slip).unwrap_or(None),
+            gift_voucher_prints: convert::out(&result.gift_voucher_prints).unwrap_or_default(),
+        }
+    })
+}
+
+/// The answer of `copy_ticket` (a signed C event): same rule as [`checkout_out`].
+fn copy_out(result: &EngineCopyResult) -> CopyResult {
+    signed_or_partial(convert::out(result), result.fiscal_event_id, || {
+        CopyResult {
+            success: result.success,
+            error: result.error.clone(),
+            ticket: convert::out(&result.ticket).unwrap_or(None),
+            fiscal_event_id: result.fiscal_event_id,
+            delivery: convert::out(&result.delivery).unwrap_or(None),
+        }
+    })
+}
+
+fn signed_or_partial<F>(
+    converted: Result<F, PosError>,
+    fiscal_event_id: Option<i64>,
+    partial: impl FnOnce() -> F,
+) -> F {
+    converted.unwrap_or_else(|_| {
+        tracing::error!(
+            ?fiscal_event_id,
+            "signing answer: contract failure, partial answer sent instead"
+        );
+        partial()
+    })
+}
+
 fn payment_error(e: PaymentError) -> PosError {
     let code = match e {
         PaymentError::Invalid => errors::PAYMENT_INVALID,
@@ -295,4 +346,56 @@ pub async fn settle_preview(
 #[uniffi::export]
 pub async fn cash_due_cents(total_cents: i64, parts: Vec<PaymentPart>) -> Result<i64, PosError> {
     Ok(settle_preview(total_cents, parts).await?.cash_due_cents)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::records::common::SlipOutcome;
+    use pos_engine::commands::bar_slip::SlipOutcome as EngineSlipOutcome;
+
+    fn signed_sale() -> EngineCheckoutResult {
+        EngineCheckoutResult {
+            success: true,
+            ticket: None,
+            error: None,
+            fdm_connected: true,
+            fiscal_event_id: Some(42),
+            delivery: None,
+            kitchen_slip: Some(EngineSlipOutcome::Failed),
+            gift_voucher_prints: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_signed_sale_converts_whole() {
+        let record = checkout_out(&signed_sale());
+        assert!(record.success);
+        assert_eq!(record.fiscal_event_id, Some(42));
+        assert_eq!(record.kitchen_slip, Some(SlipOutcome::Failed));
+    }
+
+    #[test]
+    fn a_contract_failure_after_signing_keeps_the_signed_outcome() {
+        let result = signed_sale();
+        let failed: Result<CheckoutResult, PosError> = Err(PosError::Internal {
+            detail: "contract: test".into(),
+        });
+        let record = signed_or_partial(failed, result.fiscal_event_id, || checkout_out(&result));
+        assert!(
+            record.success,
+            "a signed sale must never come back as a failure"
+        );
+        assert_eq!(record.fiscal_event_id, Some(42));
+        assert_eq!(record.kitchen_slip, Some(SlipOutcome::Failed));
+    }
+
+    #[test]
+    fn a_part_that_does_not_convert_is_left_out() {
+        // A nested value that no FFI record accepts stands for an engine shape the records lag.
+        let bad: Result<Option<SlipOutcome>, PosError> =
+            convert::out(&Some(serde_json::json!({"unknown": 1})));
+        assert!(bad.is_err());
+        assert_eq!(bad.unwrap_or(None), None);
+    }
 }

@@ -17,6 +17,7 @@
 use pos_engine::commands::delivery::TicketDeliveryRequest as EngineDeliveryRequest;
 use pos_fiscal::payment::PaymentPart as EnginePaymentPart;
 
+use crate::api::checkout::checkout_out;
 use crate::convert;
 use crate::core::PosEngine;
 use crate::error::PosError;
@@ -151,7 +152,7 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(accept_out(&result))
     }
 
     /// Collect an unpaid online order ("Encaisser").
@@ -173,7 +174,7 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
     }
 
     /// Reject an online order (never signed), with the reason staff gave, if any.
@@ -217,7 +218,7 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
     }
 
     /// Close a cancelled online order that was only registered (P) with corrections and an N at 0.
@@ -231,6 +232,23 @@ impl PosEngine {
                     .await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
     }
+}
+
+/// The answer of `webshop_accept_order`: the order is already signed (N or P) when the engine
+/// answers, so a contract failure keeps the signed outcome (the rule of [`checkout_out`]).
+fn accept_out(result: &pos_engine::commands::webshop::AcceptResult) -> AcceptResult {
+    convert::out(result).unwrap_or_else(|_| {
+        tracing::error!(
+            fiscal_event_id = result.fiscal_event_id,
+            "signing answer: contract failure, partial answer sent instead"
+        );
+        AcceptResult {
+            fiscal_state: result.fiscal_state.clone(),
+            fiscal_event_id: result.fiscal_event_id,
+            sale: result.sale.as_ref().map(checkout_out),
+            kitchen_printed: result.kitchen_printed,
+        }
+    })
 }
