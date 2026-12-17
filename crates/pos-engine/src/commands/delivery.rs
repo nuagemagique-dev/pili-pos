@@ -431,12 +431,17 @@ pub async fn print_original_once(
     match pos_print::transport::send_to_printer_with(addr, &data, state.timers.printer_status_read)
         .await
     {
+        // Recorded only when nothing kept the receipt from coming out
+        // (paper, cover, error; a printer that does not answer the status
+        // query is taken at its word, as for the slips): a stopped printer
+        // leaves the original unprinted, and the screen offers it again.
+        Ok(status) if !status.ready() => {
+            tracing::warn!(?status.warnings, "receipt sent to a stopped printer: not recorded as printed");
+            PrintOutcome::Failed(format!("printer not ready: {}", status.warnings.join(", ")))
+        }
         Ok(status) => {
-            if !status.paper_ok {
-                tracing::warn!(?status.warnings, "printer: paper issue after receipt");
-            }
-            if !status.cover_closed {
-                tracing::warn!("printer: cover open after receipt");
+            if !status.warnings.is_empty() {
+                tracing::warn!(?status.warnings, "printer warning after receipt");
             }
             if let Ok(db) = state.db.lock()
                 && let Err(e) = pos_db::queries::prints::record_original_print(&db, fiscal_event_id)

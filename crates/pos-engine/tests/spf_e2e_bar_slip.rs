@@ -321,3 +321,53 @@ async fn vi_bar_training_mode_marks_the_slip() {
     assert_eq!(slips.len(), 1);
     assert!(slips[0].contains("TRAINING"));
 }
+
+/// The original ticket counts as printed only when the printer reports
+/// nothing that stops it after the job; paper near its end is a warning.
+#[tokio::test]
+async fn the_original_ticket_is_recorded_only_when_the_printer_is_ready() {
+    use pos_printer_mock::{Control, Paper, Printer};
+    let cases = [
+        (Control::default(), true),
+        (
+            Control {
+                paper: Paper::NearEnd,
+                ..Control::default()
+            },
+            true,
+        ),
+        (
+            Control {
+                paper: Paper::End,
+                ..Control::default()
+            },
+            false,
+        ),
+        (
+            Control {
+                cover_open: true,
+                ..Control::default()
+            },
+            false,
+        ),
+    ];
+    for (control, printed) in cases {
+        let app = app().await;
+        let printer = Printer::new(control.clone(), None);
+        let addr = pos_printer_mock::bind("127.0.0.1:0".parse().unwrap(), printer)
+            .await
+            .unwrap();
+        app.set_printer(&addr.to_string());
+        let o = order(&app, None);
+        add(&app, o, 3, 1);
+        let sale = do_checkout(&app.state, o, CheckoutPaymentMethod::Cash)
+            .await
+            .unwrap();
+        assert!(sale.success, "{:?}", sale.error);
+        assert_eq!(
+            app.original_printed(sale.fiscal_event_id.unwrap()),
+            printed,
+            "{control:?}"
+        );
+    }
+}
