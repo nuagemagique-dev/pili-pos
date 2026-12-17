@@ -118,27 +118,44 @@ fn lockout_after(failures: u32) -> Option<Duration> {
 /// Check `pin` against `hash` for `insz`, refusing any try (even the
 /// right PIN) while the user is locked out. Call without the DB lock.
 pub fn verify_pin(state: &AppState, insz: &str, hash: &str, pin: &str) -> Result<(), String> {
+    verify_pin_with(&state.pin_throttle, insz, || {
+        bcrypt::verify(pin, hash).unwrap_or(false)
+    })
+}
+
+/// [`verify_pin`] with the comparison `right` (bcrypt, slow on purpose).
+///
+/// The try is counted as a failure, with the lockout it brings, under the
+/// same lock as the lockout check and BEFORE the comparison runs; a right
+/// PIN then clears the count. So tries made at the same time cannot all
+/// pass the check before any failure is recorded: a try that comes while
+/// another is being compared sees that one as failed already.
+fn verify_pin_with(
+    throttle: &PinThrottle,
+    insz: &str,
+    right: impl FnOnce() -> bool,
+) -> Result<(), String> {
     let locked = |seconds: u64| errors::coded(errors::PIN_LOCKED, &[("seconds", &seconds)]);
     {
-        let table = state.pin_throttle.0.lock().map_err(errors::internal)?;
-        let until = table.get(insz).and_then(|a| a.locked_until);
-        if let Some(seconds) = seconds_locked(until, Instant::now()) {
+        let mut table = throttle.0.lock().map_err(errors::internal)?;
+        let now = Instant::now();
+        let attempts = table.entry(insz.to_string()).or_default();
+        if let Some(seconds) = seconds_locked(attempts.locked_until, now) {
             return Err(locked(seconds));
         }
+        attempts.failures = attempts.failures.saturating_add(1);
+        attempts.locked_until = lockout_after(attempts.failures).map(|d| now + d);
     }
 
-    let right = bcrypt::verify(pin, hash).unwrap_or(false);
+    let right = right();
 
-    let mut table = state.pin_throttle.0.lock().map_err(errors::internal)?;
+    let mut table = throttle.0.lock().map_err(errors::internal)?;
     if right {
         table.remove(insz);
         return Ok(());
     }
-    let attempts = table.entry(insz.to_string()).or_default();
-    attempts.failures = attempts.failures.saturating_add(1);
-    let now = Instant::now();
-    attempts.locked_until = lockout_after(attempts.failures).map(|d| now + d);
-    Err(match seconds_locked(attempts.locked_until, now) {
+    let until = table.get(insz).and_then(|a| a.locked_until);
+    Err(match seconds_locked(until, Instant::now()) {
         Some(seconds) => locked(seconds),
         None => errors::PIN_WRONG.to_string(),
     })
@@ -180,6 +197,43 @@ mod tests {
         assert_eq!(lockout_after(9), Some(Duration::from_secs(480)));
         assert_eq!(lockout_after(10), Some(MAX_LOCKOUT));
         assert_eq!(lockout_after(u32::MAX), Some(MAX_LOCKOUT));
+    }
+
+    /// A try made while another one is being compared counts that one as
+    /// failed already: tries at the same time cannot all slip past the
+    /// lockout check before a failure is recorded.
+    #[test]
+    fn a_try_during_a_comparison_sees_it_counted() {
+        let throttle = PinThrottle::default();
+        let insz = "84022899837";
+        for _ in 0..4 {
+            assert_eq!(
+                verify_pin_with(&throttle, insz, || false),
+                Err(errors::PIN_WRONG.to_string())
+            );
+        }
+        // The fifth try is being compared: a try at the same time is
+        // refused without being compared at all.
+        let mut nested = None;
+        let fifth = verify_pin_with(&throttle, insz, || {
+            nested = Some(verify_pin_with(&throttle, insz, || {
+                panic!("compared while locked out")
+            }));
+            false
+        });
+        assert!(fifth.unwrap_err().starts_with(errors::PIN_LOCKED));
+        assert!(nested.unwrap().unwrap_err().starts_with(errors::PIN_LOCKED));
+
+        // A right PIN clears the count, even one compared while counted.
+        let other = "94060242576";
+        for _ in 0..4 {
+            let _ = verify_pin_with(&throttle, other, || false);
+        }
+        assert_eq!(verify_pin_with(&throttle, other, || true), Ok(()));
+        assert_eq!(
+            verify_pin_with(&throttle, other, || false),
+            Err(errors::PIN_WRONG.to_string())
+        );
     }
 
     #[test]
