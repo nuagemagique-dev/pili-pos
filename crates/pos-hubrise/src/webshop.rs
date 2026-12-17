@@ -759,15 +759,23 @@ pub fn ingest(conn: &Connection, order: &Order) -> Result<Ingested> {
         .flatten();
 
     let order_id: i64 = conn.query_row(
-        "INSERT INTO orders
+        &format!(
+            "INSERT INTO orders
             (order_type, status, user_insz, subtotal_cents, total_cents,
              hubrise_order_id, is_fiscal, source, hubrise_status, service_type,
              raw_hubrise_json)
          VALUES (?1, 'open', ?2, ?3, ?3, ?4, 0, ?5, ?6, ?7, ?8)
          ON CONFLICT(hubrise_order_id) WHERE hubrise_order_id IS NOT NULL DO UPDATE SET
             hubrise_status = excluded.hubrise_status,
-            raw_hubrise_json = excluded.raw_hubrise_json
-         RETURNING id",
+            raw_hubrise_json = excluded.raw_hubrise_json,
+            -- The total follows the order while nothing is signed or
+            -- written for it; after that the lines are what counts.
+            subtotal_cents = CASE WHEN {REFRESHABLE} THEN excluded.subtotal_cents
+                                  ELSE orders.subtotal_cents END,
+            total_cents = CASE WHEN {REFRESHABLE} THEN excluded.total_cents
+                               ELSE orders.total_cents END
+         RETURNING id"
+        ),
         params![
             order_type,
             pos_core::user::SYSTEM_INSZ,
@@ -872,6 +880,13 @@ pub fn cancelled_upstream(conn: &Connection, order_id: i64) -> Result<bool> {
 /// itself (an order adopted at the switch to pili-api, `pos-pili-api`
 /// `poller::adopt_hub_order`): its ids and amounts have another shape
 /// than pili-api's, so the first pili-api raw is no change of the order.
+/// When a re-ingest may refresh the stored order's totals: the order is
+/// still open, pending (or not classified yet) and has no lines written.
+const REFRESHABLE: &str = "orders.status = 'open'
+    AND COALESCE((SELECT w.fiscal_state FROM webshop_orders w
+                  WHERE w.order_id = orders.id), 'pending') = 'pending'
+    AND NOT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = orders.id)";
+
 /// The parts of a stored online order that name or reach the customer:
 /// the customer record (name, e-mail, phone, address), the delivery
 /// tracking (driver, address) and the order's free note to the shop.

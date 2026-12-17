@@ -625,3 +625,40 @@ fn a_negative_charge_discount_or_total_is_held() {
 fn templated_body(name: &str) -> Value {
     template(name).unwrap().build()
 }
+
+fn stored_total(conn: &Connection) -> i64 {
+    conn.query_row(
+        "SELECT total_cents FROM orders WHERE hubrise_order_id = 'hr-1'",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_re_ingest_refreshes_the_total_of_a_pending_order_only() {
+    let conn = seeded();
+    let one = OrderBuilder::new("Website", "collection")
+        .item("MISO-1", "Soupe miso", 350, 1)
+        .build();
+    ingest(&conn, &as_order(one)).unwrap();
+    assert_eq!(stored_total(&conn), 350);
+    let two = OrderBuilder::new("Website", "collection")
+        .item("MISO-1", "Soupe miso", 350, 2)
+        .build();
+    ingest(&conn, &as_order(two)).unwrap();
+    assert_eq!(stored_total(&conn), 700, "pending: follows the order");
+
+    // Once signing, the stored total stays.
+    conn.execute(
+        "UPDATE webshop_orders SET fiscal_state = 'signing'
+         WHERE order_id = (SELECT id FROM orders WHERE hubrise_order_id = 'hr-1')",
+        [],
+    )
+    .unwrap();
+    let three = OrderBuilder::new("Website", "collection")
+        .item("MISO-1", "Soupe miso", 350, 3)
+        .build();
+    ingest(&conn, &as_order(three)).unwrap();
+    assert_eq!(stored_total(&conn), 700);
+}
