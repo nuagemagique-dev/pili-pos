@@ -42,7 +42,7 @@ use pos_engine::commands::takeaway::{
 };
 
 const MANAGER: &str = "12345678958";
-const SERVER: &str = "85010100156";
+const SERVER: &str = "85010100115";
 
 async fn app() -> (TestApp, LossyFdm) {
     let fdm = LossyFdm::start().await;
