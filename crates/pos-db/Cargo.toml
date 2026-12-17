@@ -9,6 +9,8 @@ rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
+# The local (Brussels) date of a stored UTC timestamp, for display.
+chrono-tz = { workspace = true }
 thiserror = { workspace = true }
 
 [features]
