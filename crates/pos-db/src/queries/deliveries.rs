@@ -162,6 +162,10 @@ pub fn recover_stale_sending(
 /// Record a successful send: `sent`, and the recipient is nulled
 /// immediately - the email has done its job, GDPR retention starts at
 /// zero for a successful delivery.
+///
+/// Only a row still in flight (`sending`, or `pending` when the stale sweep requeued it while
+/// the send went through) changes: a settled row (`sent`, `failed`, `fallback_printed`,
+/// `purged`) is never rewritten, and the call errors.
 pub fn mark_sent(conn: &Connection, id: i64, message_id: &str) -> Result<(), rusqlite::Error> {
     let changed = conn.execute(
         "UPDATE ticket_deliveries
@@ -169,7 +173,7 @@ pub fn mark_sent(conn: &Connection, id: i64, message_id: &str) -> Result<(), rus
              provider_message_id = ?2,
              recipient = NULL,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         WHERE id = ?1",
+         WHERE id = ?1 AND status IN ('pending', 'sending')",
         params![id, message_id],
     )?;
     if changed == 1 {
@@ -182,7 +186,8 @@ pub fn mark_sent(conn: &Connection, id: i64, message_id: &str) -> Result<(), rus
 /// Record a failed attempt. `next_attempt_at` being `Some` means
 /// "retry later" (status goes back to `pending`); `None` means the
 /// caller's retry policy has given up (status becomes the terminal
-/// `failed`). The attempt counter is always incremented.
+/// `failed`). The attempt counter is always incremented. Like [`mark_sent`], a settled row
+/// is never rewritten (a late failure would bring a purged row back to `pending`).
 pub fn mark_failed(
     conn: &Connection,
     id: i64,
@@ -196,7 +201,7 @@ pub fn mark_failed(
              next_attempt_at = ?3,
              status = CASE WHEN ?3 IS NULL THEN 'failed' ELSE 'pending' END,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         WHERE id = ?1",
+         WHERE id = ?1 AND status IN ('pending', 'sending')",
         params![id, error, next_attempt_at],
     )?;
     if changed == 1 {
@@ -499,6 +504,29 @@ mod tests {
             mark_failed(&conn, id, "err", Some("2099-01-01T00:00:00.000Z")).unwrap();
         }
         assert_eq!(get(&conn, id).unwrap().unwrap().attempts, 3);
+    }
+
+    /// Low: a late outcome never rewrites a settled row.
+    #[test]
+    fn a_settled_delivery_is_never_rewritten() {
+        let conn = db();
+        let fe = fiscal_event(&conn, 1);
+        let id = enqueue(&conn, new_delivery(fe)).unwrap();
+        claim(&conn, id).unwrap();
+        mark_sent(&conn, id, "msg-1").unwrap();
+        assert!(mark_failed(&conn, id, "late", Some("2099-01-01T00:00:00.000Z")).is_err());
+        assert!(mark_sent(&conn, id, "msg-2").is_err());
+        let row = get(&conn, id).unwrap().unwrap();
+        assert_eq!(row.status, "sent");
+        assert_eq!(row.provider_message_id.as_deref(), Some("msg-1"));
+
+        let id = enqueue(&conn, new_delivery(fe)).unwrap();
+        mark_failed(&conn, id, "gave up", None).unwrap();
+        assert!(mark_failed(&conn, id, "again", Some("2099-01-01T00:00:00.000Z")).is_err());
+        assert!(mark_sent(&conn, id, "msg-3").is_err());
+        let row = get(&conn, id).unwrap().unwrap();
+        assert_eq!(row.status, "failed");
+        assert_eq!(row.attempts, 1);
     }
 
     // ── mark_fallback_printed ───────────────────────────────────
