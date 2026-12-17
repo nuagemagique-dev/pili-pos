@@ -332,7 +332,8 @@ const CATALOG_CHANGES_MIGRATIONS: &[Migration] = &[
 ];
 
 /// The database review fixes (2026-12-17, `schema_integrity.rs`), every build: 101 the
-/// indexes of the hot paths, 103 the indexes of the archive look-ups, 104 the integrity
+/// indexes of the hot paths, 103 the indexes of the archive look-ups and the raw FDM answer
+/// column, 104 the integrity
 /// triggers.
 const INTEGRITY_MIGRATIONS: &[Migration] = &[
     Migration {
@@ -342,7 +343,7 @@ const INTEGRITY_MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 103,
-        name: "archive-lookup-indexes",
+        name: "archive-lookups-raw-answer",
         sql: crate::schema_integrity::MIGRATION_103_ARCHIVE_LOOKUP_INDEXES,
     },
     Migration {

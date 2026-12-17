@@ -45,6 +45,11 @@ CREATE INDEX IF NOT EXISTS idx_order_price_changes_line ON order_price_changes(l
 /// - by printed ticket number ([`crate::queries::fiscal::find_tickets_by_number`]): the
 ///   request's `posFiscalTicketNo`;
 /// - by booking period (the X and Z reports): the request's `bookingPeriodId`.
+///
+/// It also adds `fiscal_events.fdm_raw_response`, nullable: the FDM's answer body exactly as
+/// it came over the wire, next to the parsed `fdm_response_json`. Like every column of the
+/// archive it is written by the INSERT of the event and never after (migration 4 refuses any
+/// UPDATE); NULL for the events archived before, and for those without an answer.
 pub(crate) const MIGRATION_103_ARCHIVE_LOOKUP_INDEXES: &str = r"
 CREATE INDEX IF NOT EXISTS idx_fiscal_events_fdm_total
     ON fiscal_events(fdm_id, json_extract(fdm_response_json, '$.fdmRef.totalCounter'))
@@ -61,6 +66,8 @@ CREATE INDEX IF NOT EXISTS idx_fiscal_events_ticket_no
 CREATE INDEX IF NOT EXISTS idx_fiscal_events_booking_period
     ON fiscal_events(json_extract(event_data_json, '$.bookingPeriodId'))
     WHERE json_valid(event_data_json);
+
+ALTER TABLE fiscal_events ADD COLUMN fdm_raw_response TEXT;
 ";
 
 /// v104 - integrity triggers (review P25 and the low findings): rules the Rust code follows,
@@ -407,5 +414,34 @@ mod tests {
         assert!(err.to_string().contains("Z number is taken"), "{err}");
         let next = crate::queries::reports::next_z_report_number(&conn).unwrap();
         crate::queries::reports::save_z_report(&conn, "2026-12-18", next, "{}", Some(2)).unwrap();
+    }
+
+    /// The raw FDM answer is stored with the event, NULL by default, and never rewritten.
+    #[test]
+    fn the_raw_fdm_answer_is_written_with_the_event_only() {
+        let conn = setup();
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT fdm_raw_response FROM fiscal_events WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(raw, None);
+        conn.execute(
+            "INSERT INTO fiscal_events (id, event_type, sequence_number, pos_id, terminal_id,
+                 user_insz, event_data_json, fdm_raw_response)
+             VALUES (3, 'N', 1, 'P', 'T', '00000000029', '{}', ?1)",
+            [r#"{"data":{"signSale":{}}}"#],
+        )
+        .unwrap();
+        refused(
+            &conn,
+            "UPDATE fiscal_events SET fdm_raw_response = 'x' WHERE id = 1",
+        );
+        refused(
+            &conn,
+            "UPDATE fiscal_events SET fdm_raw_response = NULL WHERE id = 3",
+        );
     }
 }

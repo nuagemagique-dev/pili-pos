@@ -600,8 +600,12 @@ mod tests {
             "DROP INDEX idx_fiscal_events_fdm_total; DROP INDEX idx_fiscal_events_response_total;",
         )
         .unwrap();
-        conn.execute_batch(crate::schema_integrity::MIGRATION_103_ARCHIVE_LOOKUP_INDEXES)
-            .unwrap();
+        for index in crate::schema_integrity::MIGRATION_103_ARCHIVE_LOOKUP_INDEXES
+            .split(';')
+            .filter(|sql| sql.contains("CREATE INDEX"))
+        {
+            conn.execute_batch(index).unwrap();
+        }
         assert_uses(&conn, FIND_BY_FDM_REF_SQL, "idx_fiscal_events_fdm_total");
         assert_uses(&conn, TICKETS_BY_NUMBER_SQL, "idx_fiscal_events_ticket_no");
         assert_uses(&conn, REFERENCING_SQL, "idx_fiscal_events_request_ref");
