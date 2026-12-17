@@ -620,6 +620,7 @@ mod tests {
             address: None,
             device_port: None,
             timeout_seconds: 60,
+            accept_unvalidated_driver: false,
         };
         CcvPaymentApi::new(&config, reqwest::Client::new()).unwrap()
     }

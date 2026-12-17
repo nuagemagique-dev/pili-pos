@@ -824,6 +824,12 @@ impl ScaleConfig {
     }
 }
 
+/// The refusal of a `ccv_opi` terminal without
+/// `accept_unvalidated_driver`.
+pub const OPI_UNVALIDATED: &str = "payment_terminal.accept_unvalidated_driver: the ccv_opi driver \
+     was never run against a real CCV terminal; set it to true only after a trace of this \
+     terminal and CCV's certification of the integration";
+
 /// `payment_terminal`. Which fields a terminal needs depends on `kind`
 /// (see [`PaymentTerminalConfig::problems`]); secrets live in files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -868,6 +874,13 @@ pub struct PaymentTerminalConfig {
     /// seconds (180 when absent). Past it the outcome is asked again.
     #[serde(default = "default_terminal_timeout_seconds")]
     pub timeout_seconds: u64,
+    /// OPI: the installer states that the `ccv_opi` driver may take
+    /// payments although it was never run against a real CCV terminal
+    /// (it follows the public OPI samples; CCV's OPI-NL profile is not
+    /// public). Without it a `ccv_opi` terminal is refused. Ignored by
+    /// the other kinds.
+    #[serde(default)]
+    pub accept_unvalidated_driver: bool,
 }
 
 impl PaymentTerminalConfig {
@@ -915,6 +928,9 @@ impl PaymentTerminalConfig {
                     out.push(format!(
                         "payment_terminal.address: host:port expected, got {a:?}"
                     ));
+                }
+                if !self.accept_unvalidated_driver {
+                    out.push(OPI_UNVALIDATED.to_string());
                 }
             }
         }
@@ -1505,11 +1521,27 @@ mod tests {
             address: Some("no-port".into()),
             device_port: None,
             timeout_seconds: 180,
+            accept_unvalidated_driver: true,
         });
         let problems = c.problems();
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert_eq!(problems[0].code(), "payment_terminal");
         assert!(problems[0].text().starts_with("payment_terminal.address"));
+    }
+
+    #[test]
+    fn an_opi_terminal_needs_the_unvalidated_driver_accepted() {
+        let mut c = valid();
+        let json = r#"{"kind": "ccv_opi", "address": "192.168.1.30:4100"}"#;
+        let mut terminal: PaymentTerminalConfig = serde_json::from_str(json).unwrap();
+        assert!(!terminal.accept_unvalidated_driver, "refused by default");
+        c.payment_terminal = Some(terminal.clone());
+        let problems = c.problems();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert_eq!(problems[0].text(), OPI_UNVALIDATED);
+        terminal.accept_unvalidated_driver = true;
+        c.payment_terminal = Some(terminal);
+        assert!(c.problems().is_empty(), "{:?}", c.problems());
     }
 
     #[test]

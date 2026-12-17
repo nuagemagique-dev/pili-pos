@@ -46,6 +46,7 @@ fn rig() -> (Mock, PaymentTerminalConfig) {
         address: Some(mock.opi_addr().to_string()),
         device_port: Some(device),
         timeout_seconds: 60,
+        accept_unvalidated_driver: true,
     };
     (mock, config)
 }

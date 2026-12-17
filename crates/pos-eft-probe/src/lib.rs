@@ -135,6 +135,9 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
             address: take(&mut flags, "address"),
             device_port,
             timeout_seconds,
+            // The probe is the bench check that validates a terminal
+            // before a go-live: it may drive the OPI driver.
+            accept_unvalidated_driver: true,
         };
         if let Some((name, _)) = flags.first() {
             return Err(format!("--{name}: unknown option"));
