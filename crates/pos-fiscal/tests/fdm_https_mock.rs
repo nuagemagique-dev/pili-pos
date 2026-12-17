@@ -10,7 +10,7 @@
 
 use pos_core::config::PosConfig;
 use pos_fiscal::event::{Booking, build_work_in_out};
-use pos_fiscal::fdm_client::FdmClient;
+use pos_fiscal::fdm_client::{FdmClient, FdmError, SignOutcome};
 use pos_fiscal::types::Mode;
 
 fn mock_tls(name: &str) -> String {
@@ -90,6 +90,15 @@ async fn without_the_client_certificate_the_fdm_refuses_the_handshake() {
         err.to_string().starts_with("FDM_CERTIFICATE_REFUSED:"),
         "{err}"
     );
+    // TLS 1.3: the FDM checks the client certificate after the client
+    // finished its handshake and sent the request, so the alert comes
+    // with the answer. Only a failure to connect proves nothing went
+    // out; this one keeps the request to send again.
+    assert!(
+        matches!(err, FdmError::CertificateRefusedAfterSend(_)),
+        "{err:?}"
+    );
+    assert_eq!(err.outcome(), SignOutcome::Unknown);
 }
 
 #[tokio::test]

@@ -115,6 +115,12 @@ pub enum FdmError {
     /// signed by `fdm_ca_file`, or the FDM wants the client certificate.
     #[error("FDM_CERTIFICATE_REFUSED: {0}")]
     CertificateRefused(String),
+    /// The FDM ended the secure connection on a certificate alert after
+    /// the request went out (TLS 1.3 checks the client certificate once
+    /// the client has finished its handshake). Most likely nothing was
+    /// signed, but the request did leave: it is kept to send again.
+    #[error("FDM_CERTIFICATE_REFUSED: {0} (after the request was sent)")]
+    CertificateRefusedAfterSend(String),
     #[error("FDM not operational: {0}")]
     NotOperational(String),
     /// The FDM answered, but its response does not match the request
@@ -913,15 +919,7 @@ impl FdmClient {
         if let Some(token) = &self.bearer_token {
             request = request.bearer_auth(token);
         }
-        let resp = request.body(body).send().await.map_err(|e| {
-            if let Some(tls) = tls_cause(&e) {
-                FdmError::CertificateRefused(tls.to_string())
-            } else if e.is_connect() {
-                FdmError::NotConnected
-            } else {
-                FdmError::Http(e)
-            }
-        })?;
+        let resp = request.body(body).send().await.map_err(send_error)?;
 
         let status = resp.status();
         let bytes = resp.bytes().await?;
@@ -936,6 +934,46 @@ impl FdmClient {
             FdmError::BadResponse(format!("HTTP {status}, body is not a GraphQL answer ({e})"))
         })
     }
+}
+
+/// What a failed `send()` says. Only a failure to connect (TCP, or the
+/// TLS handshake, which reqwest runs in its connector and hyper reports
+/// as a connect error) proves the request never left. Any later failure,
+/// a TLS error while the answer is read included, may come after the FDM
+/// signed: it must keep the outcome unknown so the same bytes are sent
+/// again, never free the number (a new posDateTime would sign twice).
+fn send_error(e: reqwest::Error) -> FdmError {
+    let tls = tls_cause(&e);
+    if e.is_connect() {
+        return match tls {
+            Some(tls) => FdmError::CertificateRefused(tls.to_string()),
+            None => FdmError::NotConnected,
+        };
+    }
+    match tls {
+        Some(alert @ rustls::Error::AlertReceived(description))
+            if is_certificate_alert(*description) =>
+        {
+            FdmError::CertificateRefusedAfterSend(alert.to_string())
+        }
+        _ => FdmError::Http(e),
+    }
+}
+
+/// Alerts a server sends when it refuses the client's certificate.
+fn is_certificate_alert(description: rustls::AlertDescription) -> bool {
+    use rustls::AlertDescription as A;
+    matches!(
+        description,
+        A::BadCertificate
+            | A::UnsupportedCertificate
+            | A::CertificateRevoked
+            | A::CertificateExpired
+            | A::CertificateUnknown
+            | A::UnknownCA
+            | A::CertificateRequired
+            | A::AccessDenied
+    )
 }
 
 /// The TLS error behind a failed request, if any. An `io::Error`'s
