@@ -307,7 +307,8 @@ impl Engine {
                         () = state.shutdown_token.cancelled() => return,
                         job = jobs.recv() => match job {
                             Some(PresenceJob::ClockIn(insz)) => {
-                                commands::social::clock_in_if_off_shift(&state, &insz).await;
+                                commands::social::clock_in_after_login(Arc::clone(&state), insz)
+                                    .await;
                             }
                             None => return,
                         },

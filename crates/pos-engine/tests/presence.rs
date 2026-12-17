@@ -5,7 +5,9 @@
 //!   login wait; a refused login queues nothing;
 //! - an employee already on shift (the screen was only locked) is not
 //!   clocked in again;
-//! - a clock-in the FDM refuses raises `presence-failed`;
+//! - a clock-in the FDM refuses raises `presence-failed` and is tried
+//!   again, whoever holds the session by then, until it is registered
+//!   or the employee is on shift some other way;
 //! - `end_shift` checks the PIN like `login`, signs one signWorkOut (and
 //!   no signWorkIn) and closes the session in every case.
 //!
@@ -79,6 +81,15 @@ impl Rig {
         reason = "test helper: the flag names what the call switches"
     )]
     async fn start(fdm_signs: bool) -> Self {
+        Self::start_with(fdm_signs, EngineTimers::default().presence_retry).await
+    }
+
+    /// [`Rig::start`] with the first wait before a clock-in is tried again.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test helper: the flag names what the call switches"
+    )]
+    async fn start_with(fdm_signs: bool, presence_retry: Duration) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let events = Arc::new(Recorder::default());
         let hour = Duration::from_secs(3600);
@@ -90,6 +101,7 @@ impl Rig {
             timers: EngineTimers {
                 auto_z: hour,
                 mail_outbox: hour,
+                presence_retry,
                 ..EngineTimers::default()
             },
             identity: pos_engine::SoftwareIdentity::new("pili-pos/1.0.0").unwrap(),
@@ -419,6 +431,96 @@ async fn end_shift_with_the_fdm_failing_reports_it_and_still_closes_the_session(
     assert!(
         rig.events.presence_failed().is_empty(),
         "the result carries the failure, not an event"
+    );
+    rig.stop().await;
+}
+
+/// The FDM refuses the next `n` clock-ins, then the mocks mounted after
+/// answer.
+async fn refuse_next(fdm: &MockServer, n: u64) {
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("signWorkIn"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "errors": [{ "message": "internal FDM error (synthetic, from the test suite)" }]
+        })))
+        .with_priority(1)
+        .up_to_n_times(n)
+        .mount(fdm)
+        .await;
+}
+
+/// P19: a clock-in the FDM did not register at login is tried again, in
+/// the employee's name, even after another employee logged in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_clock_in_is_retried_whoever_holds_the_session() {
+    let rig = Rig::start_with(true, Duration::from_millis(200)).await;
+    rig.user(FIRST, None);
+    rig.user(SECOND, None);
+    refuse_next(&rig.fdm, 1).await;
+
+    do_login(&rig.engine, FIRST.into(), None).expect("login");
+    let waited = tokio::time::timeout(Duration::from_secs(10), async {
+        while rig.events.presence_failed().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "no presence-failed event");
+    // Another employee takes the till before the retry.
+    do_login(&rig.engine, SECOND.into(), None).expect("login");
+
+    let deadline = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let open = pos_engine::commands::social::do_list_open_shifts(&rig.engine).unwrap();
+            if open.iter().any(|s| s.user_insz == FIRST)
+                && open.iter().any(|s| s.user_insz == SECOND)
+            {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    assert!(deadline.is_ok(), "both employees end up on shift");
+    let session = rig
+        .engine
+        .session
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|s| s.insz.clone());
+    assert_eq!(session.as_deref(), Some(SECOND), "the session is untouched");
+    assert_eq!(rig.events.presence_failed().len(), 1, "raised once");
+    rig.stop().await;
+}
+
+/// P19: the retries stop once the employee is on shift some other way
+/// (a manager clocked them in): no second clock-in is signed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_retries_stop_once_the_employee_is_on_shift() {
+    let rig = Rig::start_with(true, Duration::from_millis(300)).await;
+    rig.user(FIRST, None);
+    refuse_next(&rig.fdm, 1).await;
+
+    do_login(&rig.engine, FIRST.into(), None).expect("login");
+    let waited = tokio::time::timeout(Duration::from_secs(10), async {
+        while rig.events.presence_failed().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "no presence-failed event");
+    // On shift without the worker (as a manager's clock-in leaves it).
+    pos_db::queries::shifts::open_shift(&rig.engine.db.lock().unwrap(), FIRST, Some(THIRD))
+        .unwrap();
+
+    // Several retry periods later: only the refused clock-in was sent.
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+    assert_eq!(
+        rig.sent("signWorkIn").await.len(),
+        1,
+        "no retry once on shift"
     );
     rig.stop().await;
 }
