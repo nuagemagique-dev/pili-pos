@@ -20,7 +20,7 @@ One Gradle module, `:app` (decision PD101): package `dev.nuagemagique.pilipos`, 
 | `platform/` | About, updater, boot and package-replaced receivers, watchdog | platform (P6) |
 | `debugtools/` (debug source set) | `DebugTeardownReceiver`, `DebugKillReceiver`, `E2eEntryPoint` | foundation |
 
-`MainActivity` is the single activity (kiosk home). `PiliApplication` is the Hilt root and plants the Timber debug tree in debug builds only. Every feature is a placeholder screen until P5 fills it; the contracts around it are final.
+`MainActivity` is the single activity (kiosk home). `PiliApplication` is the Hilt root and plants the Timber debug tree in debug builds; release builds plant `ReleaseLogTree`, which keeps warnings and errors (message first line, throwable class and frames, never the throwable's message) in `logs/app.log` (rotated at 1 MiB to `app.log.1`), beside the engine logs and taken by the export. Every feature is a placeholder screen until P5 fills it; the contracts around it are final.
 
 ## 2. Engine runtime
 
