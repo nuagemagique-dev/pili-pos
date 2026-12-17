@@ -378,8 +378,41 @@ fn registry() -> Vec<Migration> {
     all
 }
 
-/// Run all pending migrations. Idempotent - a second call is a no-op.
+/// How [`run_migrations_with`] treats a database.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MigrateOptions {
+    /// Open a database that a newer build migrated (it recorded versions this build does not
+    /// know). Off by default: such a build would write to a schema it does not know (review
+    /// P22). Only for an explicit technician override, never by default.
+    pub allow_unknown_versions: bool,
+}
+
+/// The versions of the feature-gated lanes, with their names: a build without the feature
+/// does not run them, but they are not from a newer build, so they never count as a
+/// downgrade. Kept equal to the gated slices below by a test.
+const GATED_VERSIONS: &[(i64, &str)] = &[
+    (20, "hubrise-transport"),
+    (21, "catalog-sync"),
+    (22, "webshop-orders"),
+    (23, "price-changes"),
+    (24, "platform-charges"),
+    (25, "integration-switch"),
+    (26, "product-codes"),
+    (94, "pili-api"),
+    (102, "price-change-line-index"),
+];
+
+/// Run all pending migrations. Idempotent - a second call is a no-op. A database that a
+/// newer build migrated is refused (see [`MigrateOptions`]).
 pub fn run_migrations(conn: &Connection) -> Result<(), rusqlite::Error> {
+    run_migrations_with(conn, MigrateOptions::default())
+}
+
+/// [`run_migrations`] with explicit options.
+pub fn run_migrations_with(
+    conn: &Connection,
+    options: MigrateOptions,
+) -> Result<(), rusqlite::Error> {
     // PRAGMAs must run outside of transactions and must run before the
     // migration tracker query (WAL changes journal mode).
     conn.execute_batch("PRAGMA journal_mode=WAL;")?;
@@ -398,7 +431,7 @@ pub fn run_migrations(conn: &Connection) -> Result<(), rusqlite::Error> {
     )?;
 
     backfill_legacy_db(conn)?;
-    check_applied_names(conn)?;
+    check_applied_names(conn, options)?;
 
     let applied = applied_versions(conn)?;
     for m in &registry() {
@@ -516,8 +549,10 @@ fn backfill_legacy_db(conn: &Connection) -> Result<(), rusqlite::Error> {
 /// under another name: the same number reused for two different
 /// schema changes (a certified hotfix and a `HubRise` table, say) would
 /// otherwise be skipped as "already applied" and the schema would
-/// silently lack it. Versions this build does not know are left alone.
-fn check_applied_names(conn: &Connection) -> Result<(), rusqlite::Error> {
+/// silently lack it. A version this build does not know at all (not even as a feature-gated
+/// one) comes from a newer build: it is refused unless `options` allow it (review P22), as
+/// this build would otherwise run on a schema it does not know.
+fn check_applied_names(conn: &Connection, options: MigrateOptions) -> Result<(), rusqlite::Error> {
     let mut stmt = conn.prepare("SELECT version, name FROM _migrations_applied")?;
     let applied = stmt
         .query_map([], |row| {
@@ -526,7 +561,19 @@ fn check_applied_names(conn: &Connection) -> Result<(), rusqlite::Error> {
         .collect::<Result<Vec<_>, _>>()?;
     for (version, name) in applied {
         let Some(known) = registry().into_iter().find(|m| m.version == version) else {
-            continue;
+            let gated = GATED_VERSIONS
+                .iter()
+                .any(|(v, n)| *v == version && *n == name);
+            if gated || options.allow_unknown_versions {
+                continue;
+            }
+            return Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_MISMATCH),
+                Some(format!(
+                    "migration {version} ({name:?}) was applied by a newer build, \
+                     this build does not know it: refusing to open the database"
+                )),
+            ));
         };
         let backfilled = version == 1 && name == format!("{} (backfilled)", known.name);
         if name != known.name && !backfilled {
@@ -1873,8 +1920,10 @@ mod tests {
         assert!(err.contains("migration 9"), "{err}");
     }
 
+    /// P22: a database a newer build migrated is refused, unless explicitly overridden
+    /// (this test used to say such a version was left alone).
     #[test]
-    fn a_version_this_build_does_not_know_is_left_alone() {
+    fn a_version_this_build_does_not_know_is_refused_unless_overridden() {
         let conn = Connection::open_in_memory().unwrap();
         run_migrations(&conn).unwrap();
         conn.execute(
@@ -1882,7 +1931,123 @@ mod tests {
             [],
         )
         .unwrap();
+        let err = run_migrations(&conn).unwrap_err().to_string();
+        assert!(err.contains("migration 999"), "{err}");
+        assert!(err.contains("newer build"), "{err}");
+        run_migrations_with(
+            &conn,
+            MigrateOptions {
+                allow_unknown_versions: true,
+            },
+        )
+        .unwrap();
+    }
+
+    /// P22: the gated versions are known by name in every build, so a build without the
+    /// feature opens a database of a build with it; a gated version under another name is
+    /// still refused.
+    #[test]
+    fn a_gated_version_is_not_a_newer_build() {
+        let conn = Connection::open_in_memory().unwrap();
         run_migrations(&conn).unwrap();
+        for (version, name) in GATED_VERSIONS {
+            conn.execute(
+                "INSERT OR IGNORE INTO _migrations_applied (version, name) VALUES (?1, ?2)",
+                rusqlite::params![version, name],
+            )
+            .unwrap();
+        }
+        run_migrations(&conn).unwrap();
+        conn.execute(
+            "UPDATE _migrations_applied SET name = 'other' WHERE version = 102",
+            [],
+        )
+        .unwrap();
+        assert!(run_migrations(&conn).is_err());
+    }
+
+    /// P22: `GATED_VERSIONS` lists exactly the versions of the gated slices.
+    #[cfg(feature = "hubrise")]
+    #[test]
+    fn the_gated_versions_are_the_feature_slices() {
+        let mut gated: Vec<(i64, &str)> = HUBRISE_MIGRATIONS
+            .iter()
+            .chain(INTEGRITY_HUBRISE_MIGRATIONS)
+            .chain(CATALOG_MIGRATIONS)
+            .map(|m| (m.version, m.name))
+            .collect();
+        gated.sort_unstable();
+        assert_eq!(gated, GATED_VERSIONS.to_vec());
+    }
+
+    /// P22: a database migrated without the gated lanes (a build without the feature, with
+    /// rows) gets them afterwards, after versions above theirs, and keeps its rows.
+    #[cfg(feature = "hubrise")]
+    #[test]
+    fn the_gated_lanes_apply_after_the_later_ungated_ones() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE _migrations_applied (
+                 version INTEGER PRIMARY KEY, name TEXT NOT NULL,
+                 applied_at TEXT NOT NULL DEFAULT (datetime('now')));",
+        )
+        .unwrap();
+        let gated: Vec<i64> = GATED_VERSIONS.iter().map(|(v, _)| *v).collect();
+        for m in registry().iter().filter(|m| !gated.contains(&m.version)) {
+            apply_one(&conn, m.version, m.name, m.sql).unwrap();
+        }
+        seed_rows(&conn);
+        run_migrations(&conn).unwrap();
+        assert_eq!(applied_versions(&conn).unwrap(), all_versions());
+        assert_rows_kept(&conn);
+    }
+
+    /// P22: an older database with rows (stopped at the gift vouchers, 63) upgrades to the
+    /// end and keeps them.
+    #[test]
+    fn an_old_database_with_rows_upgrades_to_the_end() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE _migrations_applied (
+                 version INTEGER PRIMARY KEY, name TEXT NOT NULL,
+                 applied_at TEXT NOT NULL DEFAULT (datetime('now')));",
+        )
+        .unwrap();
+        for m in registry().iter().filter(|m| m.version <= 63) {
+            apply_one(&conn, m.version, m.name, m.sql).unwrap();
+        }
+        seed_rows(&conn);
+        run_migrations(&conn).unwrap();
+        assert_eq!(applied_versions(&conn).unwrap(), all_versions());
+        assert_rows_kept(&conn);
+    }
+
+    /// A user, an order with a line and a signed event, as a till in service has.
+    fn seed_rows(conn: &Connection) {
+        conn.execute_batch(
+            "INSERT INTO users (insz, name, role) VALUES ('85073100125', 'Li', 'admin');
+             INSERT INTO categories (id) VALUES (1);
+             INSERT INTO menu_items (id, category_id, price_cents, vat_code)
+                 VALUES (1, 1, 450, 'B');
+             INSERT INTO orders (id, table_number, order_type, user_insz)
+                 VALUES (1, 4, 'dine_in', '85073100125');
+             INSERT INTO order_lines (order_id, menu_item_id, unit_price_cents, vat_code, name)
+                 VALUES (1, 1, 450, 'B', 'Maki');
+             INSERT INTO fiscal_events (event_type, sequence_number, order_id, pos_id,
+                 terminal_id, user_insz, event_data_json)
+                 VALUES ('P', 1, 1, 'CPOS0031234567', 'T1', '85073100125',
+                         '{\"posFiscalTicketNo\":1}');",
+        )
+        .unwrap();
+    }
+
+    fn assert_rows_kept(conn: &Connection) {
+        for (table, expected) in [("users", 1), ("order_lines", 1), ("fiscal_events", 1)] {
+            let n: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(n, expected, "{table}");
+        }
     }
 
     #[test]
