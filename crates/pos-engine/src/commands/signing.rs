@@ -462,6 +462,7 @@ pub(crate) async fn sign(
             &prepared.context,
             results,
         )
+        .inspect_err(|e| answered_not_archived(state, pending_id, e))
         .map_err(SignFailure::from),
         Err(e) => Err(failed(
             state,
@@ -490,7 +491,7 @@ fn failed(
             SignOutcome::Refused => {
                 pending_signs::mark_unsigned(&db, pending_id, Unsigned::Refused, &detail)
             }
-            SignOutcome::Unknown => pending_signs::record_attempt(&db, pending_id, Some(&detail)),
+            SignOutcome::Unknown => record_unknown(&db, pending_id, e),
         }
         .map_err(errors::internal)
     });
@@ -507,6 +508,58 @@ fn failed(
             not_connected: matches!(e, FdmError::NotConnected),
         },
     }
+}
+
+/// The codes of a well-formed refusal (`errors[]`, each with a code)
+/// that does not tell whether the event was signed, sorted and comma
+/// separated: what [`do_close_refused_sign_request`] may overrule once
+/// the FDM gave it often enough. `None` for every other failure: a lost
+/// or unreadable answer, a response that does not match its request, a
+/// partly signed pair (no codes) or a key conflict (module2 answers an
+/// event whose key it already signed with other values "already
+/// processed": something was signed under that key).
+fn refusal_codes(e: &FdmError) -> Option<String> {
+    let FdmError::Refused { codes, message } = e else {
+        return None;
+    };
+    if codes.is_empty()
+        || codes.iter().any(|c| c.trim().is_empty())
+        || message.to_ascii_lowercase().contains("already processed")
+    {
+        return None;
+    }
+    let mut codes = codes.clone();
+    codes.sort();
+    codes.dedup();
+    Some(codes.join(","))
+}
+
+/// Record an answer that leaves the outcome unknown on the open request.
+fn record_unknown(
+    db: &rusqlite::Connection,
+    pending_id: i64,
+    e: &FdmError,
+) -> rusqlite::Result<()> {
+    let detail = e.to_string();
+    match refusal_codes(e) {
+        Some(codes) => pending_signs::record_refusal(db, pending_id, &codes, &detail),
+        None => pending_signs::record_attempt(db, pending_id, Some(&detail)),
+    }
+}
+
+/// The FDM answered with signatures that could not be archived: the
+/// request stays open (it was signed) and can never be closed as refused.
+fn answered_not_archived(state: &AppState, pending_id: i64, error: &str) {
+    let detail = format!("signed answer not archived: {error}");
+    match state.db.lock() {
+        Ok(db) => {
+            if let Err(e) = pending_signs::record_attempt(&db, pending_id, Some(&detail)) {
+                tracing::error!(%e, pending_id, "signed answer not recorded");
+            }
+        }
+        Err(e) => tracing::error!(%e, pending_id, "signed answer not recorded"),
+    }
+    tracing::error!(%detail, pending_id, "FDM signed the request; archive failed, kept open");
 }
 
 /// Advance the counter, archive each signed event, apply its effects
@@ -1131,8 +1184,7 @@ pub(crate) async fn resolve_open(
         }
         Err(e) => {
             let db = state.db.lock().map_err(errors::internal)?;
-            pending_signs::record_attempt(&db, row.id, Some(&e.to_string()))
-                .map_err(errors::internal)?;
+            record_unknown(&db, row.id, &e).map_err(errors::internal)?;
             tracing::warn!(%e, label = %row.event_label, ticket = row.first_ticket_no, "pending request still unanswered");
             return Err(answer_pending(
                 &row.event_label,
@@ -1153,7 +1205,8 @@ pub(crate) async fn resolve_open(
         &stored.events,
         &stored.context,
         results,
-    )?;
+    )
+    .inspect_err(|e| answered_not_archived(state, row.id, e))?;
     tracing::warn!(
         label = %row.event_label,
         ticket = row.first_ticket_no,
@@ -1204,6 +1257,139 @@ fn reconcile_webshop(state: &AppState, context: &PendingContext) {
         tracing::error!(%e, order_id, "online order state not repaired");
     }
     state.hubrise_outbox_wake.notify_one();
+}
+
+// ── Closing a request the FDM keeps refusing ──────────────────
+
+/// Identical well-formed refusals in a row, the last one given to the
+/// manager's own resend, before a manager may close an open request.
+pub const CLOSE_AFTER_REFUSALS: i64 = 3;
+
+/// What became of the open request when a manager asked to close it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignRequestState {
+    /// No request was waiting: signing was not blocked.
+    NothingOpen,
+    /// The resend was signed and archived: nothing was closed.
+    Signed,
+    /// The FDM refused the resend with a code that says it was not
+    /// signed: the request closed by itself.
+    RefusedByFdm,
+    /// The manager closed it: its ticket number was never used.
+    Closed,
+}
+
+/// The answer of [`do_close_refused_sign_request`].
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignRequestClosure {
+    pub state: SignRequestState,
+    /// The request's event label and first ticket number, if one was open.
+    pub label: Option<String>,
+    pub ticket_no: Option<i64>,
+    /// The FDM's codes of the refusal it kept giving (`Closed` only).
+    pub fdm_codes: Option<String>,
+    /// The identical refusals in a row it was closed after.
+    pub refusals: i64,
+}
+
+/// Close the open sign request the FDM keeps refusing, so that signing
+/// can go on. A manager confirms it with their PIN. Under the signing
+/// lock the request is first sent once more, unchanged: if the FDM signs
+/// it now it is archived as usual. It is closed (`refused`, its number
+/// was never used) only when that resend got the same well-formed
+/// refusal as at least the [`CLOSE_AFTER_REFUSALS`] - 1 answers before
+/// it. A lost or unreadable answer, a response that does not match the
+/// request or a signature that could not be archived ends the run: such
+/// a request may have been signed and is never closed this way
+/// (`sign_request_not_closable`). Every closure is written to the
+/// append-only `pending_sign_closures`.
+pub async fn do_close_refused_sign_request(
+    state: &AppState,
+    insz: String,
+    pin: String,
+) -> Result<SignRequestClosure, String> {
+    let manager = crate::commands::access::confirmed_operator(
+        state,
+        &insz,
+        &pin,
+        crate::commands::access::Access::Admin,
+    )?;
+    let guard = acquire(state).await?;
+    let before = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        pending_signs::open(&db).map_err(errors::internal)?
+    };
+    let Some(before) = before else {
+        return Ok(SignRequestClosure {
+            state: SignRequestState::NothingOpen,
+            label: None,
+            ticket_no: None,
+            fdm_codes: None,
+            refusals: 0,
+        });
+    };
+    let closure = |state| SignRequestClosure {
+        state,
+        label: Some(before.event_label.clone()),
+        ticket_no: Some(before.first_ticket_no),
+        fdm_codes: None,
+        refusals: 0,
+    };
+    let resent = resolve_open(state, &guard, None).await;
+    let after = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        pending_signs::get(&db, before.id).map_err(errors::internal)?
+    };
+    match resent {
+        Ok(Some(_)) => return Ok(closure(SignRequestState::Signed)),
+        Ok(None) => return Ok(closure(SignRequestState::RefusedByFdm)),
+        Err(_) => {}
+    }
+    let after = after.ok_or_else(|| errors::internal("open sign request vanished"))?;
+    let not_closable = || {
+        errors::coded(
+            errors::SIGN_REQUEST_NOT_CLOSABLE,
+            &[
+                ("refusals", &after.refusals),
+                ("needed", &CLOSE_AFTER_REFUSALS),
+            ],
+        )
+    };
+    // This very call must have reached the FDM and been refused.
+    if after.status != "open" || after.attempts != before.attempts + 1 {
+        return Err(not_closable());
+    }
+    let closed = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        pending_signs::close_refused(&db, after.id, CLOSE_AFTER_REFUSALS, &manager.insz)
+            .map_err(errors::internal)?
+    };
+    let Some(closed) = closed else {
+        return Err(not_closable());
+    };
+    tracing::warn!(
+        label = %closed.event_label,
+        ticket = closed.first_ticket_no,
+        kind = %closed.kind,
+        codes = %closed.refusal_codes,
+        refusals = closed.refusals,
+        manager = %manager.insz,
+        "open sign request refused by the FDM closed by a manager: its number is free"
+    );
+    #[cfg(feature = "hubrise")]
+    if let Ok(stored) = Stored::read(&after) {
+        reconcile_webshop(state, &stored.context);
+    }
+    drop(guard);
+    Ok(SignRequestClosure {
+        state: SignRequestState::Closed,
+        label: Some(closed.event_label),
+        ticket_no: Some(closed.first_ticket_no),
+        fdm_codes: Some(closed.refusal_codes),
+        refusals: closed.refusals,
+    })
 }
 
 /// A stored request, read back.
@@ -1270,6 +1456,42 @@ mod work_context_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn refused(codes: &[&str], message: &str) -> FdmError {
+        FdmError::Refused {
+            codes: codes.iter().map(ToString::to_string).collect(),
+            message: message.to_string(),
+        }
+    }
+
+    /// Only a well-formed refusal with codes counts towards a manager's
+    /// closure; nothing that could hide a signature does.
+    #[test]
+    fn only_a_well_formed_refusal_can_be_overruled() {
+        assert_eq!(
+            refusal_codes(&refused(&["Z_ERR", "A_ERR", "Z_ERR"], "A_ERR: no")).as_deref(),
+            Some("A_ERR,Z_ERR")
+        );
+        // A partly signed pair carries no codes.
+        assert_eq!(refusal_codes(&refused(&[], "no")), None);
+        assert_eq!(refusal_codes(&refused(&[" "], "no")), None);
+        // module2's key conflict: an event with that key was signed.
+        assert_eq!(
+            refusal_codes(&refused(
+                &["INVALID_REQUEST", "X_ERR"],
+                "INVALID_REQUEST: same key fields but other values was Already Processed"
+            )),
+            None
+        );
+        for lost in [
+            FdmError::BadResponse("HTTP 500".into()),
+            FdmError::ResponseMismatch("posId".into()),
+            FdmError::GraphQl("x".into()),
+            FdmError::NotConnected,
+        ] {
+            assert_eq!(refusal_codes(&lost), None, "{lost}");
+        }
+    }
 
     /// A sale stored before the pili-api move carried `hubrise_echo`
     /// (the till sale sent to HubRise): its late answer must still be

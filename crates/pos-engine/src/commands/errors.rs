@@ -308,6 +308,10 @@ pub const PERIOD_CLOSED: &str = "period_closed";
 /// then say the same request is sent again. Starts with "FDM", so the
 /// screen shows it as an FDM message.
 pub const FDM_ANSWER_PENDING: &str = "FDM_ANSWER_PENDING";
+/// A manager asked to close the open sign request, but the FDM did not
+/// refuse it the same way often enough (or the resend got no clear
+/// answer): `sign_request_not_closable|refusals=N|needed=M`.
+pub const SIGN_REQUEST_NOT_CLOSABLE: &str = "sign_request_not_closable";
 
 // Integrity.
 /// The ticket counter moved between number and archive: nothing was
@@ -680,6 +684,7 @@ pub const ALL: &[&str] = &[
     SUPPORT_RUNNING,
     SUPPORT_START_FAILED,
     SIGNING_BUSY,
+    SIGN_REQUEST_NOT_CLOSABLE,
     ORDER_SIGN_PENDING,
     PERIOD_CLOSED,
     CONCURRENT_OPERATION,

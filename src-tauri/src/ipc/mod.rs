@@ -41,6 +41,7 @@ pub mod report;
 pub mod scale;
 pub mod session;
 pub mod settings;
+pub mod signing;
 pub mod social;
 pub mod support;
 pub mod tables;

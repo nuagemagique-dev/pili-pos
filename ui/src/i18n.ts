@@ -284,6 +284,11 @@ const coreMessages: Messages = {
     en: 'This employee is already on shift',
     zh: '该员工已在岗',
   },
+  err_sign_request_not_closable: {
+    fr: "Le FDM n'a pas refusé cette demande assez de fois ({refusals} sur {needed}) : elle reste en attente",
+    en: 'The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending',
+    zh: 'FDM 拒绝此请求的次数不足（{refusals}/{needed}）：请求仍在等待',
+  },
   err_presence_not_in: {
     fr: "Cet employé n'est pas en service",
     en: 'This employee is not on shift',

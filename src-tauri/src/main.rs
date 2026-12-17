@@ -314,6 +314,8 @@ fn main() {
         ipc::support::remote_support_running,
         ipc::support::start_remote_support,
         ipc::support::stop_remote_support,
+        // Signing recovery (a request the FDM keeps refusing)
+        ipc::signing::close_refused_sign_request,
         // Refund
         ipc::refund::list_refundable_events,
         ipc::refund::find_ticket_by_number,
