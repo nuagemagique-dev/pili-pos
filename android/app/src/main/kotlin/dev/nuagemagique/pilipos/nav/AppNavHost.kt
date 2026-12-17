@@ -22,7 +22,7 @@ fun AppNavHost(
     navController: NavHostController = rememberNavController(),
     onNavigator: (AppNavigator) -> Unit = {},
 ) {
-    val navigator = remember(navController) { NavControllerNavigator(navController) }
+    val navigator = remember(navController) { NavControllerNavigator(navController, registry.workspaceRoutes) }
     val currentOnNavigator by rememberUpdatedState(onNavigator)
     LaunchedEffect(navigator) { currentOnNavigator(navigator) }
     NavHost(navController = navController, startDestination = NavContract.START_ROUTE) {
