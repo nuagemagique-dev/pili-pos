@@ -626,6 +626,45 @@ export interface RefundItem {
   lineId?: number
 }
 
+/** One sold line of a sale, with what can still be refunded of it. */
+export interface RefundPreviewLine {
+  lineId: number
+  menuItemId: number
+  soldQuantity: number
+  remainingQuantity: number
+}
+
+/** One requested line as the refund would sign it (positive: what goes back). */
+export interface RefundPreviewItem {
+  lineId: number
+  quantity: number
+  /** Before the discounts. */
+  grossCents: number
+  /** The line's discounts given back (negative, or 0). */
+  discountCents: number
+}
+
+/** What the cash refund of the requested lines would sign, computed by the refund itself. */
+export interface RefundPreview {
+  lines: RefundPreviewLine[]
+  items: RefundPreviewItem[]
+  /** The signed transaction total (negative). */
+  totalCents: number
+  roundingCents: number
+  /** What leaves the drawer, rounding included (positive). */
+  cashOutCents: number
+  /** The error code the refund of these lines would give; then the amounts are 0. */
+  error: string | null
+}
+
+/** Preview a cash refund (managers only): nothing is signed or kept. */
+export function refundPreview(
+  originalFiscalEventId: number,
+  items: RefundItem[],
+): Promise<RefundPreview> {
+  return invoke('refund_preview', { originalFiscalEventId, items })
+}
+
 export function refundCheckout(
   originalFiscalEventId: number,
   items: RefundItem[],

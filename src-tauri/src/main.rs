@@ -317,6 +317,7 @@ fn main() {
         // Refund
         ipc::refund::list_refundable_events,
         ipc::refund::find_ticket_by_number,
+        ipc::refund::refund_preview,
         ipc::refund::refund_checkout,
         // Social (Event S - ONSS clock in/out)
         ipc::social::work_in,

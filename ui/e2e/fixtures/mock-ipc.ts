@@ -696,6 +696,42 @@ function defaultHandlers(): Record<string, Handler> {
       corrected: null,
     }),
     correct_payment: () => ({ success: true, error: null }),
+    // The engine's refund preview, from the lines the test serves: nothing
+    // refunded yet, no discount, the cash total rounded to 5 cents.
+    refund_preview: live(async ({ items }: any = {}) => {
+      const w = window as any
+      // The lines the test serves, read without counting as a call of the app.
+      const pending = w.__TAURI_INTERNALS__.invoke('list_order_lines', { orderId: 0 })
+      w.__ipcCalls.splice(w.__ipcCalls.length - 1, 1)
+      const lines: any[] = (await pending) ?? []
+      const picked = (items ?? []).map((it: any) => {
+        const l = lines.find((x) => x.id === it.lineId) ?? lines[0]
+        const unit = l?.weighed_amount_cents ?? l?.unit_price_cents ?? 0
+        return {
+          lineId: it.lineId,
+          quantity: it.quantity,
+          grossCents: unit * it.quantity,
+          discountCents: 0,
+        }
+      })
+      const gross = picked.reduce((sum: number, i: any) => sum + i.grossCents, 0)
+      const cashOut = Math.floor((gross + 2) / 5) * 5
+      return {
+        lines: lines
+          .filter((l) => l.quantity > 0)
+          .map((l) => ({
+            lineId: l.id,
+            menuItemId: l.menu_item_id,
+            soldQuantity: l.quantity,
+            remainingQuantity: l.quantity,
+          })),
+        items: picked,
+        totalCents: -gross,
+        roundingCents: gross - cashOut,
+        cashOutCents: cashOut,
+        error: null,
+      }
+    }),
     refund_checkout: live(({ delivery }: any = {}) => {
       function maskEmailForMock(email: string): string {
         const at = email.indexOf('@')
