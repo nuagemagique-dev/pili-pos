@@ -66,7 +66,7 @@ engine/                         engine data directory (pos.db, backups, engine.l
 logs/                           engine log directory
 ```
 
-- **Keys.** Debug builds embed the committed development public key `android/app/provisioning/dev-minisign.pub` (`PROVISIONING_PUBLIC_KEY`, `PROVISIONING_KEY_IS_DEV=true`). Its secret half lives only in `$HOME/.cache/pili-android/dev-minisign/` and never in a git work tree. Release builds take the Gradle property `piliProvisioningPublicKey`; without it every bundle is refused (`prov_err_key_missing`). The release key and its holder are the user's (DECISIONS section 9).
+- **Keys.** Debug builds embed the committed development public key `android/app/provisioning/dev-minisign.pub` (`PROVISIONING_PUBLIC_KEY`, `PROVISIONING_KEY_IS_DEV=true`). Its secret half lives only in `$HOME/.cache/pili-android/dev-minisign/` and never in a git work tree. Release builds take the Gradle property `piliProvisioningPublicKey`; without it every bundle is refused (`prov_err_key_missing`). The release key and its holder are the user's (DECISIONS section 9). `./gradlew :app:checkReleaseKeys` fails when that property or the release key of `res/xml/plat_update_keys.xml` is empty, and `-PpiliReleaseKeysRequired=true` runs it before every release build: a build meant for a till must pass that property (review finding P37; CI, gate and reproducibility builds leave it out).
 - **`scripts/android/make_dev_bundle.sh`** makes a development bundle (`--seed` adds `src-tauri/seed_spf_test.sql`; `--fdm-url` and `--printer` set the mock addresses). It prints `DEVBUNDLE | PASS | <dir>`. See `android/app/provisioning/README.md`.
 
 ## 4. Kiosk

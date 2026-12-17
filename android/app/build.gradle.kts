@@ -48,6 +48,42 @@ val devProvisioningKey: String =
     file("provisioning/dev-minisign.pub").takeIf { it.isFile }?.readText()?.trim().orEmpty()
 val releaseProvisioningKey: String = (findProperty("piliProvisioningPublicKey") as String?)?.trim().orEmpty()
 
+// Review finding P37: a release built without the owner's public keys refuses every provisioning bundle
+// (prov_err_key_missing) and every update (plat_update_err_key_missing). checkReleaseKeys fails when the
+// provisioning key (property piliProvisioningPublicKey) or the release key of plat_update_keys.xml is
+// empty. It runs before every release build given -PpiliReleaseKeysRequired=true (a build meant for a
+// till); the CI, gate and reproducibility builds, made without the keys, leave the property out. The
+// keys are the owner's (DECISIONS section 9): once they exist, the check can become the default.
+val releaseUpdateKey: String =
+    file("src/main/res/xml/plat_update_keys.xml")
+        .takeIf { it.isFile }
+        ?.readText()
+        ?.let { Regex("""<key\s+build="release"\s*>([^<]*)</key>""").find(it)?.groupValues?.get(1) }
+        ?.trim()
+        .orEmpty()
+val checkReleaseKeys by tasks.registering {
+    group = "verification"
+    description = "Fails when a release public key (provisioning or update) is empty (review finding P37)."
+    val provisioningKey = releaseProvisioningKey
+    val updateKey = releaseUpdateKey
+    doLast {
+        val missing =
+            buildList {
+                if (provisioningKey.isEmpty()) add("the Gradle property piliProvisioningPublicKey")
+                if (updateKey.isEmpty()) add("the release key of src/main/res/xml/plat_update_keys.xml")
+            }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Release public key missing: ${missing.joinToString(" and ")}. A till with this build refuses " +
+                    "every provisioning bundle or every update (review finding P37).",
+            )
+        }
+    }
+}
+if ((findProperty("piliReleaseKeysRequired") as String?)?.trim() == "true") {
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseKeys) }
+}
+
 fun javaStringLiteral(value: String): String =
     buildString {
         append('"')
