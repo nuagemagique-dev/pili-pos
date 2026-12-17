@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Clear text only to the host mocks reached through adb reverse; everything else is TLS only. -->
+<!-- Release: TLS only, no clear text to any host (the engine's FDM, printer and terminal links are Rust sockets,
+     outside this config). The debug source set replaces this file to allow clear text to the host mocks reached
+     through adb reverse (127.0.0.1, localhost). -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
 </network-security-config>
