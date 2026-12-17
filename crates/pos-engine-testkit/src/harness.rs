@@ -143,6 +143,8 @@ impl TestApp {
             fdm_ca_file: None,
             fdm_client_cert_file: None,
             fdm_client_key_file: None,
+            // The harness signs on pos-fdm-mock, module2 shape included.
+            fdm_simulator: true,
             restaurant_legal_name: None,
             day_end_hour: 5,
             digital_ticket: None,

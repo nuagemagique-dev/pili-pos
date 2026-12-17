@@ -46,6 +46,8 @@ impl PlaceholderSignatures {
     /// module2 online simulator (`fdm.module2.be`, the certification test
     /// machine) and loopback or emulator-host addresses (the mock FDM)
     /// may use placeholders; any other host is treated as a real FDM.
+    ///
+    /// The URL alone never turns them on: see [`Self::for_config`].
     #[must_use]
     pub fn for_url(fdm_url: &str) -> Self {
         let Ok(url) = reqwest::Url::parse(fdm_url) else {
@@ -64,6 +66,22 @@ impl PlaceholderSignatures {
         );
         if simulator || local {
             Self::Accepted
+        } else {
+            Self::Refused
+        }
+    }
+}
+
+impl PlaceholderSignatures {
+    /// Accepted only when the configuration says the FDM is a simulator
+    /// (`fdm_simulator`, off by default) AND its URL is the simulator's
+    /// host or a local address ([`Self::for_url`]). A production
+    /// configuration pointing at a local address therefore still refuses
+    /// placeholders.
+    #[must_use]
+    pub fn for_config(config: &pos_core::config::PosConfig) -> Self {
+        if config.fdm_simulator {
+            Self::for_url(&config.fdm_url)
         } else {
             Self::Refused
         }
@@ -541,6 +559,34 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.field, "digitalSignature");
+    }
+
+    #[test]
+    fn placeholders_need_the_simulator_flag_and_a_simulator_host() {
+        use PlaceholderSignatures::{Accepted, Refused};
+        for (simulator, url, want) in [
+            (false, "http://fdm.module2.be/graphql/", Refused),
+            (false, "http://127.0.0.1:8081/graphql", Refused),
+            (true, "http://fdm.module2.be/graphql/", Accepted),
+            (true, "http://127.0.0.1:8081/graphql", Accepted),
+            (true, "http://192.168.1.100:8080/graphql", Refused),
+        ] {
+            let config = pos_core::config::PosConfig {
+                fdm_url: url.into(),
+                fdm_simulator: simulator,
+                ..Default::default()
+            };
+            assert_eq!(
+                PlaceholderSignatures::for_config(&config),
+                want,
+                "{simulator} {url}"
+            );
+        }
+        // The default configuration is no simulator.
+        assert_eq!(
+            PlaceholderSignatures::for_config(&pos_core::config::PosConfig::default()),
+            Refused
+        );
     }
 
     #[test]

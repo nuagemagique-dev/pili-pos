@@ -540,7 +540,7 @@ impl FdmClient {
             url: fdm_url.to_string(),
             bearer_token: None,
             sign_messages: None,
-            placeholders: PlaceholderSignatures::for_url(fdm_url),
+            placeholders: PlaceholderSignatures::Refused,
         }
     }
 
@@ -579,6 +579,41 @@ impl FdmClient {
             http_tls,
         )
         .with_bearer_token(token)
+        .with_placeholders(Self::placeholders_from_config(config))
+    }
+
+    /// [`PlaceholderSignatures::for_config`], with a warning when the
+    /// configuration looks like a simulator's but does not say so.
+    fn placeholders_from_config(config: &pos_core::config::PosConfig) -> PlaceholderSignatures {
+        let placeholders = PlaceholderSignatures::for_config(config);
+        let simulator_host =
+            PlaceholderSignatures::for_url(&config.fdm_url) == PlaceholderSignatures::Accepted;
+        if config.fdm_simulator && !simulator_host {
+            tracing::warn!(
+                fdm_url = %config.fdm_url,
+                "fdm_simulator is on but fdm_url is no simulator: placeholder signatures stay refused"
+            );
+        } else if !config.fdm_simulator && simulator_host {
+            tracing::warn!(
+                fdm_url = %config.fdm_url,
+                "fdm_url looks like a simulator but fdm_simulator is off: placeholder signatures are refused"
+            );
+        }
+        placeholders
+    }
+
+    /// Accept (or not) the simulator's placeholder signatures. Off unless
+    /// set: [`FdmClient::from_config`] sets it from `fdm_simulator`.
+    #[must_use]
+    pub fn with_placeholders(mut self, placeholders: PlaceholderSignatures) -> Self {
+        self.placeholders = placeholders;
+        self
+    }
+
+    /// Whether this client accepts the simulator's placeholder
+    /// signatures: the FDM is a simulator, not a real one.
+    pub fn is_simulator(&self) -> bool {
+        self.placeholders == PlaceholderSignatures::Accepted
     }
 
     /// The configuration's problems ([`PosConfig::problems`]) plus what
