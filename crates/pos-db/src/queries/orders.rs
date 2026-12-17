@@ -189,12 +189,22 @@ pub fn remove_order_line(conn: &Connection, line_id: i64) -> Result<(), rusqlite
 }
 
 /// Change a line's quantity on an open order, journalling the
-/// difference (an addition, or a correction when it decreases).
+/// difference (an addition, or a correction when it decreases). The
+/// quantity is at least 1: removing a line is [`remove_order_line`], and a
+/// sale line is never negative (a refund is its own ticket).
 pub fn update_order_line_quantity(
     conn: &Connection,
     line_id: i64,
     quantity: i32,
 ) -> Result<(), rusqlite::Error> {
+    if quantity <= 0 {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT),
+            Some(format!(
+                "line {line_id}: quantity {quantity} is not positive"
+            )),
+        ));
+    }
     with_savepoint(conn, |_| {
         let (order_id, previous): (i64, i32) = conn.query_row(
             "SELECT order_id, quantity FROM order_lines WHERE id = ?1",
@@ -1388,6 +1398,21 @@ mod tests {
         remove_order_line(&conn, line.id).unwrap();
         let updated = get_order(&conn, order.id).unwrap();
         assert_eq!(updated.total_cents, 0);
+    }
+
+    /// Low: a line quantity of zero or less is refused, nothing is journalled.
+    #[test]
+    fn a_line_quantity_is_positive() {
+        let conn = setup();
+        let order = create_order(&conn, OrderType::DineIn, Some(3), "00000000029").unwrap();
+        let line = cola(&conn, order.id, 2);
+        for quantity in [0, -1] {
+            let err = update_order_line_quantity(&conn, line.id, quantity).unwrap_err();
+            assert!(err.to_string().contains("not positive"), "{err}");
+        }
+        assert_eq!(get_order_entries(&conn, order.id).unwrap().len(), 1);
+        assert_eq!(get_order_lines(&conn, order.id).unwrap()[0].quantity, 2);
+        update_order_line_quantity(&conn, line.id, 1).unwrap();
     }
 
     /// P24: an item added then removed leaves two unsent entries and no line. A dine-in
