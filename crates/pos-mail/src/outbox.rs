@@ -13,6 +13,17 @@
 //! integrator's call how it gets driven (a `tokio::time::interval`
 //! tied into the app's async runtime, matching however the rest of
 //! `src-tauri` schedules background work).
+//!
+//! Delivery is **at least once**. A digital ticket may reach the
+//! customer twice: TEM may accept a mail whose answer never comes back
+//! (the row is retried after `INLINE_TIMEOUT_RETRY_DELAY` or its backoff, and
+//! a duplicate is possible if TEM did send it), and a `mark_sent` that
+//! fails after a successful send leaves the row due again. The TEM
+//! send API this crate uses has no idempotency key, and its message id
+//! is only known from the answer, so the outbox cannot ask TEM whether
+//! a lost attempt went out. A duplicate is a copy of the same ticket
+//! (no fiscal event, no second sale); losing a ticket silently would be
+//! worse.
 
 use std::sync::Mutex;
 use std::time::Duration;
