@@ -342,6 +342,21 @@ fn cents(money: &str, at: &str, attention: &mut Vec<Attention>) -> i64 {
     })
 }
 
+/// [`cents`] of an amount that is never negative in an order: an item
+/// or option price, a discount's `price_off`, a charge, the total. A
+/// negative one is held for staff ([`Attention::BadPrice`]) and counts
+/// as 0: it would put a negative line, or a negative sale, on an N
+/// ticket. Discounts come as their own list with a positive
+/// `price_off`, never as negative prices.
+fn amount(money: &str, at: &str, attention: &mut Vec<Attention>) -> i64 {
+    let value = cents(money, at, attention);
+    if value < 0 {
+        attention.push(Attention::BadPrice { at: at.to_owned() });
+        return 0;
+    }
+    value
+}
+
 /// Resolve `order` against the POS menu and classify its payment.
 #[expect(
     clippy::too_many_lines,
@@ -396,7 +411,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
             continue;
         };
 
-        let mut charged = cents(&item.price, sku_ref, &mut attention);
+        let mut charged = amount(&item.price, sku_ref, &mut attention);
         let mut catalog = catalog_price;
         let mut option_names = Vec::new();
         // Remote numbers: any overflow holds the line for staff.
@@ -406,7 +421,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
             let price = opt
                 .price
                 .as_deref()
-                .map_or(0, |p| cents(p, sku_ref, &mut attention));
+                .map_or(0, |p| amount(p, sku_ref, &mut attention));
             match price.checked_mul(qty).and_then(|x| charged.checked_add(x)) {
                 Some(v) => charged = v,
                 None => overflow = true,
@@ -488,7 +503,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
     // split by what the products come to after them.
     let mut discount_cents = 0_i64;
     for (rank, discount) in order.discounts.iter().filter(|d| !d.deleted).enumerate() {
-        let off = cents(&discount.price_off, &discount.name, &mut attention);
+        let off = amount(&discount.price_off, &discount.name, &mut attention);
         discount_cents = discount_cents.saturating_add(off);
         spread_discount(&mut lines, rank + 1, discount, off, &mut attention);
     }
@@ -499,7 +514,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
     let mut excluded_cents = 0_i64;
     for charge in order.charges.iter().filter(|c| !c.deleted) {
         let at = charge.ref_.clone().unwrap_or_else(|| charge.name.clone());
-        let price = cents(&charge.price, &at, &mut attention);
+        let price = amount(&charge.price, &at, &mut attention);
         if !include_charges {
             excluded_cents = excluded_cents.saturating_add(price);
             continue;
@@ -533,7 +548,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
     let total_cents = order
         .total
         .as_deref()
-        .map_or(0, |t| cents(t, "total", &mut attention));
+        .map_or(0, |t| amount(t, "total", &mut attention));
     let lines_cents = lines
         .iter()
         .try_fold(0_i64, |sum, l| sum.checked_add(l.total_cents()));

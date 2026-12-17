@@ -297,14 +297,14 @@ export const webshopMessages: Messages = {
     zh: '按重量销售的商品：无法远程称重。',
   },
   webshop_attention_fractional_quantity: {
-    fr: 'Quantité non entière.',
-    en: 'Quantity not a whole number.',
-    zh: '数量不是整数。',
+    fr: 'Quantité non entière ou inférieure à 1.',
+    en: 'Quantity not a whole number, or below 1.',
+    zh: '数量不是整数或小于 1。',
   },
   webshop_attention_bad_price: {
-    fr: 'Prix illisible.',
-    en: 'Unreadable price.',
-    zh: '价格无法识别。',
+    fr: 'Prix illisible ou négatif.',
+    en: 'Unreadable or negative price.',
+    zh: '价格无法识别或为负数。',
   },
   webshop_attention_vat_mismatch: {
     fr: 'TVA différente du menu.',
