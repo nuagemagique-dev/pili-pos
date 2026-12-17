@@ -37,6 +37,7 @@ import DeliveryOutcomePanel from '../components/DeliveryOutcomePanel.vue'
 import GiftVoucherDialog from '../components/GiftVoucherDialog.vue'
 import NumberEntryDialog from '../components/NumberEntryDialog.vue'
 import { useGiftVouchersStore, GIFT_VOUCHER_DEPARTMENT } from '../stores/giftVouchers'
+import { runOnce } from '../utils/inFlight'
 
 const router = useRouter()
 const order = useOrderStore()
@@ -264,8 +265,13 @@ const changeCents = computed(() => Math.max(0, entryCents.value - roundedDueCent
 const exactTooHigh = computed(() => method.value !== 'cash' && entryCents.value > restCents.value)
 const canConfirmExact = computed(() => entryCents.value > 0 && !exactTooHigh.value)
 
+// A part being taken (a terminal charge, the sale itself): the button waits for it.
+const validating = ref(false)
+
 const canValidate = computed(
   () =>
+    step.value === 'pay' &&
+    !validating.value &&
     !eftBlocked.value &&
     !dishBlocked.value &&
     (allPaid.value || (method.value === 'cash' ? canPayCash.value : canConfirmExact.value)),
@@ -625,40 +631,43 @@ function payload(all: TakenPart[]): PaymentPart[] {
  * pay, otherwise on to the next part. */
 async function validate() {
   if (!canValidate.value) return
-  if (allPaid.value) {
-    await doCheckout(parts.value)
-    return
-  }
-  const isCash = method.value === 'cash'
-  const units = currentUnits()
-  const part: TakenPart = isCash
-    ? {
-        method: 'cash',
-        cents: dueCents.value,
-        changeCents: changeCents.value,
-        givenCents: entryCents.value,
-        units,
-      }
-    : { method: method.value, cents: entryCents.value, changeCents: 0, units }
-  if (method.value === 'card' && viaTerminal.value) {
-    // The terminal charges the card; its approved payment becomes a
-    // locked part. A refusal leaves the part editable.
-    const approved = await takeOnTerminal(part.cents, units)
-    if (!approved) return
-    pick.value = {}
-    if (restCents.value === 0) {
+  // A second tap while a part or the sale is in flight does nothing.
+  await runOnce(validating, async () => {
+    if (allPaid.value) {
       await doCheckout(parts.value)
+      return
     }
-    // Otherwise the method stays selected for the next part.
-    return
-  }
-  if (part.cents >= restCents.value) {
-    await doCheckout([...parts.value, part], isCash ? part.changeCents : 0)
-    return
-  }
-  parts.value.push(part)
-  pick.value = {}
-  // The method stays selected for the next part (UX audit P3); "Reste" offers the others.
+    const isCash = method.value === 'cash'
+    const units = currentUnits()
+    const part: TakenPart = isCash
+      ? {
+          method: 'cash',
+          cents: dueCents.value,
+          changeCents: changeCents.value,
+          givenCents: entryCents.value,
+          units,
+        }
+      : { method: method.value, cents: entryCents.value, changeCents: 0, units }
+    if (method.value === 'card' && viaTerminal.value) {
+      // The terminal charges the card; its approved payment becomes a
+      // locked part. A refusal leaves the part editable.
+      const approved = await takeOnTerminal(part.cents, units)
+      if (!approved) return
+      pick.value = {}
+      if (restCents.value === 0) {
+        await doCheckout(parts.value)
+      }
+      // Otherwise the method stays selected for the next part.
+      return
+    }
+    if (part.cents >= restCents.value) {
+      await doCheckout([...parts.value, part], isCash ? part.changeCents : 0)
+      return
+    }
+    parts.value.push(part)
+    pick.value = {}
+    // The method stays selected for the next part (UX audit P3); "Reste" offers the others.
+  })
 }
 
 // ── Linked card terminal ──
@@ -747,7 +756,8 @@ async function sendHeldNow() {
 /** `lastChangeCents`: the change of the part taken now when it is cash (the earlier ones were
  * handed back when they were taken, so a sale that ends on a card part shows none). */
 async function doCheckout(all: TakenPart[], lastChangeCents = 0) {
-  if (!order.currentOrder) return
+  // Signed once: never again while the sale is in flight or done.
+  if (!order.currentOrder || step.value !== 'pay') return
   error.value = null
   step.value = 'processing'
   try {
