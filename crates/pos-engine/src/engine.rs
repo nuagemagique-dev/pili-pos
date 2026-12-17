@@ -338,6 +338,11 @@ impl Engine {
         if recovered > 0 {
             tracing::warn!(recovered, "boot: recovered orphaned checkout(s)");
         }
+        match crate::state::void_unsigned_refund_orders(&conn) {
+            Ok(0) => {}
+            Ok(n) => tracing::warn!(n, "boot: voided refund order(s) a crash left unsigned"),
+            Err(e) => tracing::error!(%e, "boot: unsigned refund orders not voided"),
+        }
         // Orders a session left empty (a crash on a fresh table): not to
         // block the SPF export, an update or a menu refresh.
         match pos_db::queries::orders::void_all_empty(&conn) {

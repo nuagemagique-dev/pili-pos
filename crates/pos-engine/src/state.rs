@@ -177,6 +177,30 @@ pub fn recover_orphaned_checkouts(conn: &Connection) -> rusqlite::Result<usize> 
     )
 }
 
+/// Crash recovery at boot: void the refund orders a crash left open. A
+/// refund writes its order (a takeaway whose lines are all negative)
+/// before its request is stored, and voids it when the refund stops; a
+/// crash in between left an open order with negative lines that could
+/// be completed and paid as a sale. Such an order is voided when nothing
+/// of it was signed (no archived event) and no open request may still
+/// sign it (its late answer closes it). Returns the number voided.
+pub fn void_unsigned_refund_orders(conn: &Connection) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE orders SET status = 'voided'
+         WHERE status = 'open'
+           AND order_type = 'takeaway'
+           AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = orders.id)
+           AND NOT EXISTS (
+             SELECT 1 FROM order_lines l WHERE l.order_id = orders.id AND l.quantity >= 0
+           )
+           AND NOT EXISTS (SELECT 1 FROM fiscal_events e WHERE e.order_id = orders.id)
+           AND NOT EXISTS (
+             SELECT 1 FROM pending_signs p WHERE p.order_id = orders.id AND p.status = 'open'
+           )",
+        [],
+    )
+}
+
 /// The configuration [`crate::engine::config_source_from`] selects, loaded:
 /// `env_path` is `PILI_POS_CONFIG`, `production_path` the file of the
 /// installation manual. Kept for the tests of the selection order.
@@ -221,6 +245,76 @@ mod tests {
             r.get(0)
         })
         .unwrap()
+    }
+
+    /// A takeaway whose lines are `quantities`.
+    fn takeaway(conn: &Connection, quantities: &[i32]) -> i64 {
+        conn.execute_batch(
+            "INSERT OR IGNORE INTO categories (id, sort_order, active) VALUES (1, 0, 1);
+             INSERT OR IGNORE INTO menu_items (id, category_id, price_cents, vat_code, sort_order, active)
+                VALUES (1, 1, 500, 'B', 0, 1);",
+        )
+        .unwrap();
+        let order = pos_db::queries::orders::create_order(
+            conn,
+            pos_core::order::OrderType::Takeaway,
+            None,
+            "00000000029",
+        )
+        .unwrap();
+        for quantity in quantities {
+            pos_db::queries::orders::add_order_line(
+                conn,
+                pos_db::queries::orders::NewOrderLine {
+                    order_id: order.id,
+                    menu_item_id: 1,
+                    quantity: *quantity,
+                    unit_price_cents: 500,
+                    vat_code: pos_core::vat::VatCode::B,
+                    name: "Maki",
+                    modifiers_json: None,
+                    department_id: "1",
+                    department_name: "Sushi",
+                },
+            )
+            .unwrap();
+        }
+        order.id
+    }
+
+    #[test]
+    fn a_refund_order_a_crash_left_open_is_voided() {
+        let conn = db();
+        let left = takeaway(&conn, &[-2, -1]);
+        let sale = takeaway(&conn, &[1]);
+        let empty = takeaway(&conn, &[]);
+        let signed = takeaway(&conn, &[-1]);
+        event(&conn, 1, "N", Some(signed));
+        let waiting = takeaway(&conn, &[-1]);
+        pos_db::queries::pending_signs::insert_open(
+            &conn,
+            &pos_db::queries::pending_signs::NewPendingSign {
+                event_label: "N",
+                first_ticket_no: 2,
+                ticket_count: 1,
+                mutation: "signSale",
+                is_training: false,
+                request_body: "{}",
+                archive_json: "[]",
+                kind: "refund",
+                subject: "1",
+                order_id: Some(waiting),
+                context_json: "{}",
+                user_insz: "00000000029",
+            },
+        )
+        .unwrap();
+
+        assert_eq!(void_unsigned_refund_orders(&conn).unwrap(), 1);
+        assert_eq!(status(&conn, left), "voided");
+        for kept in [sale, empty, signed, waiting] {
+            assert_eq!(status(&conn, kept), "open", "order {kept}");
+        }
     }
 
     #[test]
