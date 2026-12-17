@@ -198,13 +198,13 @@ async fn a_training_z_prints_no_z_number() {
     assert!(r.success, "{:?}", r.error);
     assert_eq!(r.report_no, None);
     printer.settle(before + 2).await;
-    let printed = printer.rendered();
-    let turnover = printed
+    let receipts = printer.rendered();
+    let turnover = receipts
         .iter()
         .find(|r| r.contains("CHIFFRE D'AFFAIRES"))
         .expect("the turnover report");
     assert!(!turnover.contains("Rapport nr."), "{turnover}");
-    let users = printed
+    let users = receipts
         .iter()
         .find(|r| r.contains("RAPPORT UTIL."))
         .expect("the user report");
