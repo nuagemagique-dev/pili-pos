@@ -12,9 +12,12 @@
 //!   `sent` row becomes `unknown` ([`recover_after_crash`]).
 //! - Nothing is charged for a sale that cannot be signed: the FDM must
 //!   be operational when the payment is asked (AM art. 14).
-//! - A payment waiting for its answer (`sent`, `unknown`) blocks every
-//!   other payment and every sale of its order until [`do_eft_check`]
-//!   gets the terminal's answer. An approved payment must be used by
+//! - A payment in flight (`sent`) blocks every other payment of the
+//!   till. A payment without its answer (`sent`, `unknown`) blocks the
+//!   other payments, the edits and the sale of its own order until
+//!   [`do_eft_check`] gets the terminal's answer, or a manager resolves
+//!   it by hand from the terminal's journal ([`do_eft_resolve_by_hand`],
+//!   for answers that never come). An approved payment must be used by
 //!   the sale of its order, for its exact amount: it is never forgotten.
 //! - The terminal gives the card type and brand; the signed payment
 //!   line is `AUTOMATIC` (see `pos_fiscal::payment`).
@@ -30,7 +33,7 @@ use std::sync::Arc;
 
 use pos_core::config::PaymentTerminalConfig;
 use pos_core::order::OrderStatus;
-use pos_db::queries::eft::{self, CardKind, EftPaymentRow, NewPayment, Resolution};
+use pos_db::queries::eft::{self, CardKind, EftPaymentRow, ManualOutcome, NewPayment, Resolution};
 use pos_eft::{CardType, EftError, Outcome, PaymentRequest, Terminal};
 use pos_fiscal::payment::{PaymentMethod, PaymentPart, Settlement, TerminalCard};
 use pos_fiscal::types::PaymentType;
@@ -220,7 +223,14 @@ fn check_request(db: &Connection, order_id: i64, amount_cents: i64) -> Result<Op
     if amount_cents <= 0 || amount_cents > due {
         return Err(errors::EFT_AMOUNT_INVALID.into());
     }
-    if !eft::open(db).map_err(errors::internal)?.is_empty() {
+    // The terminal takes one payment at a time: one in flight (`sent`)
+    // blocks every order. An `unknown` one only blocks its own order
+    // (its amount may be charged), never the other tables.
+    if eft::in_flight(db).map_err(errors::internal)?.is_some()
+        || !eft::open_for_order(db, order_id)
+            .map_err(errors::internal)?
+            .is_empty()
+    {
         return Err(errors::EFT_PENDING.into());
     }
     Ok(order.table_number)
@@ -476,6 +486,75 @@ pub async fn do_eft_check(state: &AppState, id: i64) -> Result<EftPayment, Strin
         .map_err(|e| eft_error(&e))?;
     let row = store(state, id, &resolution_of(outcome, row.amount_cents))?;
     tracing::info!(id, status = row.status.as_str(), "card payment checked");
+    Ok(EftPayment::of(row))
+}
+
+/// What a manager read on the terminal's journal for a payment whose
+/// answer never comes.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case", tag = "outcome")]
+pub enum ManualEftOutcome {
+    /// The terminal's journal has no charge for it.
+    Declined,
+    /// The terminal's journal shows the charge, for the payment's amount,
+    /// under `terminal_reference`.
+    Approved { terminal_reference: String },
+}
+
+/// The longest reason and terminal reference kept.
+const MANUAL_TEXT_MAX: usize = 200;
+
+/// Settle by hand an `unknown` payment the terminal cannot answer for
+/// (the provider no longer knows it, the terminal was replaced, it keeps
+/// answering another message or another amount), as the manager `insz`
+/// (PIN `pin`) read it on the terminal's journal. Only `unknown`
+/// payments: one in flight is waited for, an answered one is final
+/// (`eft_payment_not_usable`). Approved by hand, the payment is for its
+/// asked amount, card type unknown, and the sale must settle it like any
+/// approved payment; declined, nothing was charged and the order is
+/// free. Every resolution is kept in the append-only
+/// `eft_manual_resolutions` (migration 107) with the reason.
+pub fn do_eft_resolve_by_hand(
+    state: &AppState,
+    id: i64,
+    outcome: ManualEftOutcome,
+    reason: String,
+    insz: String,
+    pin: String,
+) -> Result<EftPayment, String> {
+    access::operator_named(state, &insz, Access::Admin)?;
+    let reason = reason.trim().to_string();
+    let outcome = match outcome {
+        ManualEftOutcome::Declined => ManualOutcome::Declined,
+        ManualEftOutcome::Approved { terminal_reference } => {
+            let terminal_reference = terminal_reference.trim().to_string();
+            if terminal_reference.is_empty() || terminal_reference.chars().count() > MANUAL_TEXT_MAX
+            {
+                return Err(errors::EFT_RESOLUTION_INVALID.into());
+            }
+            ManualOutcome::Approved { terminal_reference }
+        }
+    };
+    if reason.is_empty() || reason.chars().count() > MANUAL_TEXT_MAX {
+        return Err(errors::EFT_RESOLUTION_INVALID.into());
+    }
+    let manager = access::confirmed_operator(state, &insz, &pin, Access::Admin)?;
+    let db = state.db.lock().map_err(errors::internal)?;
+    let tx = db.unchecked_transaction().map_err(errors::internal)?;
+    if !eft::resolve_by_hand(&tx, id, &outcome, &reason, &manager.insz).map_err(errors::internal)? {
+        return Err(errors::EFT_PAYMENT_NOT_USABLE.into());
+    }
+    tx.commit().map_err(errors::internal)?;
+    let row = eft::get(&db, id)
+        .map_err(errors::internal)?
+        .ok_or_else(|| errors::internal("eft payment vanished"))?;
+    tracing::warn!(
+        id,
+        order_id = row.order_id,
+        status = row.status.as_str(),
+        manager = %manager.insz,
+        "card payment resolved by hand"
+    );
     Ok(EftPayment::of(row))
 }
 

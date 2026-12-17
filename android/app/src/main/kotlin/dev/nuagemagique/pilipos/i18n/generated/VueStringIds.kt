@@ -228,6 +228,7 @@ internal object VueStringIds {
         this["err_eft_payment_not_usable"] = R.string.err_eft_payment_not_usable
         this["err_eft_below_charged"] = R.string.err_eft_below_charged
         this["err_eft_edit_pending"] = R.string.err_eft_edit_pending
+        this["err_eft_resolution_invalid"] = R.string.err_eft_resolution_invalid
         this["err_digital_unavailable"] = R.string.err_digital_unavailable
         this["err_email_invalid"] = R.string.err_email_invalid
         this["err_already_printed"] = R.string.err_already_printed
@@ -265,10 +266,10 @@ internal object VueStringIds {
         this["err_invoice_sale_already_invoiced"] = R.string.err_invoice_sale_already_invoiced
         this["err_invoice_training_mode"] = R.string.err_invoice_training_mode
         this["err_invoice_peppol_required"] = R.string.err_invoice_peppol_required
-        this["err_customer_vat_invalid"] = R.string.err_customer_vat_invalid
     }
 
     private fun MutableMap<String, Int>.part1() {
+        this["err_customer_vat_invalid"] = R.string.err_customer_vat_invalid
         this["err_customer_incomplete"] = R.string.err_customer_incomplete
         this["err_customer_not_found"] = R.string.err_customer_not_found
         this["err_peppol_not_configured"] = R.string.err_peppol_not_configured
@@ -518,10 +519,10 @@ internal object VueStringIds {
         this["end_shift_hint"] = R.string.end_shift_hint
         this["shift_ended"] = R.string.shift_ended
         this["by_nuage_magique"] = R.string.by_nuage_magique
-        this["check_title"] = R.string.check_title
     }
 
     private fun MutableMap<String, Int>.part2() {
+        this["check_title"] = R.string.check_title
         this["check_ticket_printer"] = R.string.check_ticket_printer
         this["check_kitchen_printer"] = R.string.check_kitchen_printer
         this["check_payment_terminal"] = R.string.check_payment_terminal
@@ -771,10 +772,10 @@ internal object VueStringIds {
         this["reports_pc_method_card"] = R.string.reports_pc_method_card
         this["reports_pc_method_meal_voucher"] = R.string.reports_pc_method_meal_voucher
         this["reports_pc_summary"] = R.string.reports_pc_summary
-        this["reports_pc_confirm"] = R.string.reports_pc_confirm
     }
 
     private fun MutableMap<String, Int>.part3() {
+        this["reports_pc_confirm"] = R.string.reports_pc_confirm
         this["reports_pc_pin_hint"] = R.string.reports_pc_pin_hint
         this["reports_pc_done"] = R.string.reports_pc_done
         this["reports_pc_corrected"] = R.string.reports_pc_corrected
@@ -1024,10 +1025,10 @@ internal object VueStringIds {
         this["menu_ed_history_title"] = R.string.menu_ed_history_title
         this["menu_ed_history_empty"] = R.string.menu_ed_history_empty
         this["menu_ed_history_by"] = R.string.menu_ed_history_by
-        this["menu_ed_action_create"] = R.string.menu_ed_action_create
     }
 
     private fun MutableMap<String, Int>.part4() {
+        this["menu_ed_action_create"] = R.string.menu_ed_action_create
         this["menu_ed_action_update"] = R.string.menu_ed_action_update
         this["menu_ed_entity_category"] = R.string.menu_ed_entity_category
         this["menu_ed_entity_product"] = R.string.menu_ed_entity_product
@@ -1277,10 +1278,10 @@ internal object VueStringIds {
         this["webshop_status_refunded"] = R.string.webshop_status_refunded
         this["webshop_changed_after_signing"] = R.string.webshop_changed_after_signing
         this["webshop_attention_unknown_channel"] = R.string.webshop_attention_unknown_channel
-        this["webshop_attention_missing_service_type"] = R.string.webshop_attention_missing_service_type
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["webshop_attention_missing_service_type"] = R.string.webshop_attention_missing_service_type
         this["webshop_attention_no_items"] = R.string.webshop_attention_no_items
         this["webshop_attention_item_without_ref"] = R.string.webshop_attention_item_without_ref
         this["webshop_attention_unknown_product"] = R.string.webshop_attention_unknown_product

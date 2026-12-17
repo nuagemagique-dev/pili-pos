@@ -128,11 +128,18 @@ const MIGRATIONS: &[Migration] = &[
 /// Migrations of the linked card payment terminal (EFT), in the
 /// certified binary on every installation: the table exists everywhere
 /// and is written only when `pos.json` has a `payment_terminal`.
-const EFT_MIGRATIONS: &[Migration] = &[Migration {
-    version: 27,
-    name: "eft-payments",
-    sql: crate::schema_eft::MIGRATION_027_EFT_PAYMENTS,
-}];
+const EFT_MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 27,
+        name: "eft-payments",
+        sql: crate::schema_eft::MIGRATION_027_EFT_PAYMENTS,
+    },
+    Migration {
+        version: 107,
+        name: "eft-manual-resolutions",
+        sql: crate::schema_eft::MIGRATION_107_EFT_MANUAL_RESOLUTIONS,
+    },
+];
 
 /// Migrations of the till additions (discounts, kitchen notes), in the
 /// certified binary on every installation (28 is presence registration
@@ -606,12 +613,17 @@ mod tests {
         assert_eq!(applied, 1);
     }
 
-    /// The payment terminal's table is migration 27, in every build.
+    /// The payment terminal's table is migration 27 and its manual
+    /// resolutions 107, in every build.
     #[test]
-    fn the_eft_migration_is_27_and_in_every_build() {
+    fn the_eft_migrations_are_27_and_107_and_in_every_build() {
         let eft: Vec<(i64, &str)> = EFT_MIGRATIONS.iter().map(|m| (m.version, m.name)).collect();
-        assert_eq!(eft, vec![(27, "eft-payments")]);
+        assert_eq!(
+            eft,
+            vec![(27, "eft-payments"), (107, "eft-manual-resolutions")]
+        );
         assert!(all_versions().contains(&27));
+        assert!(all_versions().contains(&107));
         // It keeps clear of the reserved 12 to 19.
         assert!(EFT_MIGRATIONS.iter().all(|m| m.version >= 20));
     }

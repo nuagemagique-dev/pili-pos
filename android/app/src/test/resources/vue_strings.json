@@ -2088,6 +2088,12 @@
       "zh": "支付终端拒绝了请求。未扣款。（{detail}）",
       "area": "errors"
     },
+    "err_eft_resolution_invalid": {
+      "fr": "Indiquez la raison et, pour un paiement approuvé, la référence du terminal (200 caractères au plus). Rien n'a été modifié.",
+      "en": "Give the reason and, for an approved payment, the terminal's reference (at most 200 characters). Nothing was changed.",
+      "zh": "请填写原因；若为已批准付款，还需填写终端参考号（最多 200 个字符）。未做任何更改。",
+      "area": "errors"
+    },
     "err_eft_training": {
       "fr": "Mode formation : aucune carte réelle n'est débitée. Encodez le paiement par carte à la main.",
       "en": "Training mode: no real card is charged. Enter the card payment by hand.",
@@ -8018,6 +8024,7 @@
     "eft_payment_not_usable",
     "eft_below_charged",
     "eft_edit_pending",
+    "eft_resolution_invalid",
     "open_orders_training",
     "digital_unavailable",
     "email_invalid",

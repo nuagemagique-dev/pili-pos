@@ -230,6 +230,7 @@ fn main() {
         ipc::eft::list_eft_payments,
         ipc::eft::check_payment_terminal,
         ipc::eft::list_unsettled_card_payments,
+        ipc::eft::eft_resolve_by_hand,
         ipc::checkout::check_fdm_status,
         ipc::fdm_monitor::fdm_health,
         ipc::fdm_monitor::fdm_check_now,
