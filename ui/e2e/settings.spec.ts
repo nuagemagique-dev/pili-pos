@@ -18,7 +18,7 @@ test.describe('Settings View', () => {
       login: () => DEFAULT_USER,
       list_users: () => [DEFAULT_USER],
     })
-    await page.goto('/#/settings')
+    await loginAndGoto(page, '/#/settings')
   })
 
   test('shows training mode toggle', async ({ page }) => {

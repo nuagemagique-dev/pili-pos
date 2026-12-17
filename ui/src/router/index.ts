@@ -12,6 +12,7 @@ import { useToastStore } from '../stores/toast'
 import { useI18n } from '../i18n'
 import { describeError } from '../utils/errorMessages'
 import { useIntegrationsStore } from '../stores/integrations'
+import { loginRedirect } from '../utils/routeGuard'
 
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'login', component: LoginView },
@@ -67,5 +68,9 @@ router.beforeEach(async (to, from) => {
     return to.name === 'login'
   }
 })
+
+// No operator: every screen but the login one goes back to it. After the
+// leave guard above, so an order left by a lock was registered first.
+router.beforeEach((to) => loginRedirect(String(to.name), useAuthStore().currentUser !== null))
 
 export default router
