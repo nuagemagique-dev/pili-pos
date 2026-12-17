@@ -62,3 +62,251 @@ CREATE INDEX IF NOT EXISTS idx_fiscal_events_booking_period
     ON fiscal_events(json_extract(event_data_json, '$.bookingPeriodId'))
     WHERE json_valid(event_data_json);
 ";
+
+/// v104 - integrity triggers (review P25 and the low findings): rules the Rust code follows,
+/// now kept by the database too, so a bug or a stray statement cannot break them.
+///
+/// - `order_entries.sent_event_id` is set once, from NULL to the event that sent the entry:
+///   reset to NULL, the entries would be sent again (migration 2 left the column out of its
+///   append-only trigger so it could be set).
+/// - A resolved `pending_signs` row keeps its context (migration 10 froze every other column).
+/// - A closed order never changes status again, and a voided one never reopens. A voided
+///   order may still close: the engine voids an unsigned refund order after an FDM failure,
+///   and the FDM's late answer, applied at the retry, closes it (the signed event wins).
+/// - The fiscal content of the lines of an order that is no longer open does not change: no
+///   new line, no deleted line, no change of item, quantity, price, VAT, name, options,
+///   weight or department. The local columns (kitchen notes, their print mark) stay
+///   writable.
+/// - `payments` is append-only.
+/// - A fiscal counter only goes up, but for its wrap from 999 999 999 back to 1 (SCE 2.0);
+///   its row is never deleted.
+pub(crate) const MIGRATION_104_INTEGRITY_TRIGGERS: &str = r"
+CREATE TRIGGER IF NOT EXISTS order_entries_sent_once
+BEFORE UPDATE OF sent_event_id ON order_entries
+WHEN OLD.sent_event_id IS NOT NULL AND NEW.sent_event_id IS NOT OLD.sent_event_id
+BEGIN
+    SELECT RAISE(ABORT, 'an order entry is sent once');
+END;
+
+CREATE TRIGGER IF NOT EXISTS pending_signs_context_frozen
+BEFORE UPDATE OF context_json ON pending_signs
+WHEN OLD.status <> 'open' AND NEW.context_json IS NOT OLD.context_json
+BEGIN
+    SELECT RAISE(ABORT, 'a resolved sign request cannot change');
+END;
+
+CREATE TRIGGER IF NOT EXISTS orders_no_reopen
+BEFORE UPDATE OF status ON orders
+WHEN OLD.status <> 'open' AND NEW.status IS NOT OLD.status
+    AND NOT (OLD.status = 'voided' AND NEW.status = 'closed')
+BEGIN
+    SELECT RAISE(ABORT, 'a closed or voided order cannot change status');
+END;
+
+CREATE TRIGGER IF NOT EXISTS order_lines_no_insert_unless_open
+BEFORE INSERT ON order_lines
+WHEN (SELECT status FROM orders WHERE id = NEW.order_id) <> 'open'
+BEGIN
+    SELECT RAISE(ABORT, 'the order is not open');
+END;
+
+CREATE TRIGGER IF NOT EXISTS order_lines_no_delete_unless_open
+BEFORE DELETE ON order_lines
+WHEN (SELECT status FROM orders WHERE id = OLD.order_id) <> 'open'
+BEGIN
+    SELECT RAISE(ABORT, 'the order is not open');
+END;
+
+CREATE TRIGGER IF NOT EXISTS order_lines_no_update_unless_open
+BEFORE UPDATE OF order_id, menu_item_id, quantity, unit_price_cents, vat_code, name,
+    modifiers_json, department_id, department_name, weight_grams, weighed_amount_cents
+ON order_lines
+WHEN (SELECT status FROM orders WHERE id = OLD.order_id) <> 'open'
+    OR (SELECT status FROM orders WHERE id = NEW.order_id) <> 'open'
+BEGIN
+    SELECT RAISE(ABORT, 'the order is not open');
+END;
+
+CREATE TRIGGER IF NOT EXISTS payments_no_update
+BEFORE UPDATE ON payments
+BEGIN
+    SELECT RAISE(ABORT, 'payments are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS payments_no_delete
+BEFORE DELETE ON payments
+BEGIN
+    SELECT RAISE(ABORT, 'payments are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS fiscal_counters_only_increase
+BEFORE UPDATE ON fiscal_counters
+WHEN NEW.event_label IS NOT OLD.event_label
+    OR (NEW.current_value <= OLD.current_value
+        AND NOT (NEW.current_value = 1 AND OLD.current_value >= 999999999))
+BEGIN
+    SELECT RAISE(ABORT, 'a fiscal counter only goes up');
+END;
+
+CREATE TRIGGER IF NOT EXISTS fiscal_counters_no_delete
+BEFORE DELETE ON fiscal_counters
+BEGIN
+    SELECT RAISE(ABORT, 'a fiscal counter is never deleted');
+END;
+";
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::Connection;
+
+    fn setup() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::migrate::run_migrations(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO categories (id) VALUES (1);
+             INSERT INTO menu_items (id, category_id, price_cents, vat_code) VALUES (1, 1, 450, 'B');
+             INSERT INTO orders (id, order_type, user_insz) VALUES (1, 'dine_in', '00000000029');
+             INSERT INTO order_lines (id, order_id, menu_item_id, unit_price_cents, vat_code, name)
+                 VALUES (1, 1, 1, 450, 'B', 'Maki');
+             INSERT INTO fiscal_events (id, event_type, sequence_number, order_id, pos_id,
+                 terminal_id, user_insz, event_data_json)
+                 VALUES (1, 'P', 1, 1, 'P', 'T', '00000000029', '{}'),
+                        (2, 'P', 2, 1, 'P', 'T', '00000000029', '{}');",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn refused(conn: &Connection, sql: &str) -> String {
+        conn.execute_batch(sql)
+            .expect_err(&format!("{sql} must be refused"))
+            .to_string()
+    }
+
+    /// P25: an entry is sent once; reset to NULL it would be sent again.
+    #[test]
+    fn an_entry_is_sent_once() {
+        let conn = setup();
+        conn.execute_batch(
+            "INSERT INTO order_entries (id, order_id, line_id, menu_item_id, quantity,
+                 unit_price_cents, vat_code, name, department_id, department_name, kind,
+                 created_at)
+             VALUES (1, 1, 1, 1, 1, 450, 'B', 'Maki', '1', 'Food', 'entry', '2026-12-17');
+             UPDATE order_entries SET sent_event_id = NULL WHERE id = 1;
+             UPDATE order_entries SET sent_event_id = 1 WHERE id = 1;
+             UPDATE order_entries SET sent_event_id = 1 WHERE id = 1;",
+        )
+        .unwrap();
+        let err = refused(&conn, "UPDATE order_entries SET sent_event_id = NULL");
+        assert!(err.contains("sent once"), "{err}");
+        refused(&conn, "UPDATE order_entries SET sent_event_id = 2");
+    }
+
+    /// P25: a resolved sign request keeps its context; an open one changes it only as it
+    /// is resolved (migration 10).
+    #[test]
+    fn a_resolved_request_keeps_its_context() {
+        let conn = setup();
+        conn.execute_batch(
+            "INSERT INTO pending_signs (event_label, first_ticket_no, ticket_count, mutation,
+                 is_training, request_body, archive_json, kind, subject, context_json, user_insz)
+             VALUES ('N', 1, 1, 'signSale', 0, '{}', '[]', 'sale', 's', '{}', '00000000029');
+             UPDATE pending_signs SET status = 'signed', context_json = '{\"a\":1}',
+                 fiscal_event_id = 1;",
+        )
+        .unwrap();
+        let err = refused(&conn, "UPDATE pending_signs SET context_json = '{}'");
+        assert!(err.contains("cannot change"), "{err}");
+    }
+
+    /// P25: a closed order stays closed, a voided one never reopens (it may close when a
+    /// late FDM answer signs it).
+    #[test]
+    fn a_closed_order_never_reopens() {
+        let conn = setup();
+        conn.execute_batch(
+            "UPDATE orders SET status = 'closed' WHERE id = 1;
+             UPDATE orders SET status = 'closed', total_cents = 450 WHERE id = 1;",
+        )
+        .unwrap();
+        let err = refused(&conn, "UPDATE orders SET status = 'open' WHERE id = 1");
+        assert!(err.contains("cannot change status"), "{err}");
+        refused(&conn, "UPDATE orders SET status = 'voided' WHERE id = 1");
+        conn.execute_batch(
+            "INSERT INTO orders (id, order_type, user_insz) VALUES (2, 'takeaway', '00000000029');
+             UPDATE orders SET status = 'voided' WHERE id = 2;",
+        )
+        .unwrap();
+        refused(&conn, "UPDATE orders SET status = 'open' WHERE id = 2");
+        conn.execute_batch("UPDATE orders SET status = 'closed' WHERE id = 2")
+            .unwrap();
+        refused(&conn, "UPDATE orders SET status = 'voided' WHERE id = 2");
+    }
+
+    /// P25: the lines of an order that is no longer open keep their fiscal content; their
+    /// kitchen note mark stays writable.
+    #[test]
+    fn the_lines_of_a_closed_order_are_frozen() {
+        let conn = setup();
+        conn.execute_batch(
+            "UPDATE order_lines SET quantity = 2 WHERE id = 1;
+             UPDATE orders SET status = 'closed' WHERE id = 1;
+             UPDATE order_lines SET kitchen_note = 'x', kitchen_note_printed = 'x' WHERE id = 1;",
+        )
+        .unwrap();
+        for sql in [
+            "UPDATE order_lines SET quantity = 3 WHERE id = 1",
+            "UPDATE order_lines SET unit_price_cents = 1 WHERE id = 1",
+            "UPDATE order_lines SET vat_code = 'A' WHERE id = 1",
+            "UPDATE order_lines SET name = 'Other' WHERE id = 1",
+            "DELETE FROM order_lines WHERE id = 1",
+            "INSERT INTO order_lines (order_id, menu_item_id, unit_price_cents, vat_code, name)
+                 VALUES (1, 1, 450, 'B', 'Maki')",
+        ] {
+            let err = refused(&conn, sql);
+            assert!(err.contains("not open"), "{sql}: {err}");
+        }
+        // Nor moved into a closed order from an open one.
+        conn.execute_batch(
+            "INSERT INTO orders (id, order_type, user_insz) VALUES (2, 'dine_in', '00000000029');
+             INSERT INTO order_lines (id, order_id, menu_item_id, unit_price_cents, vat_code, name)
+                 VALUES (2, 2, 1, 450, 'B', 'Maki');",
+        )
+        .unwrap();
+        refused(&conn, "UPDATE order_lines SET order_id = 1 WHERE id = 2");
+    }
+
+    /// P25: payments are append-only.
+    #[test]
+    fn payments_are_append_only() {
+        let conn = setup();
+        conn.execute_batch(
+            "INSERT INTO payments (order_id, method, amount_cents) VALUES (1, 'cash', 450)",
+        )
+        .unwrap();
+        refused(&conn, "UPDATE payments SET method = 'card'");
+        refused(&conn, "DELETE FROM payments");
+    }
+
+    /// P25: a counter only goes up, but for its wrap to 1 after 999 999 999.
+    #[test]
+    fn a_fiscal_counter_only_goes_up_but_wraps() {
+        let conn = setup();
+        conn.execute_batch(
+            "INSERT INTO fiscal_counters (event_label, current_value) VALUES ('N', 5);
+             UPDATE fiscal_counters SET current_value = 6;",
+        )
+        .unwrap();
+        let err = refused(&conn, "UPDATE fiscal_counters SET current_value = 4");
+        assert!(err.contains("only goes up"), "{err}");
+        refused(&conn, "UPDATE fiscal_counters SET current_value = 6");
+        refused(&conn, "UPDATE fiscal_counters SET current_value = 1");
+        refused(&conn, "UPDATE fiscal_counters SET event_label = 'P'");
+        refused(&conn, "DELETE FROM fiscal_counters");
+        conn.execute_batch(
+            "UPDATE fiscal_counters SET current_value = 999999999;
+             UPDATE fiscal_counters SET current_value = 1;",
+        )
+        .unwrap();
+    }
+}
