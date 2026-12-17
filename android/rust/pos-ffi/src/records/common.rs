@@ -338,6 +338,11 @@ pub struct CheckoutResult {
     #[serde(default)]
     #[uniffi(default = [])]
     pub gift_voucher_prints: Vec<GiftVoucherPrint>,
+    /// Signed on a later send of an earlier attempt's request: the payment and ticket are that
+    /// attempt's. Absent from the engine's JSON when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[uniffi(default = false)]
+    pub recovered: bool,
 }
 
 /// `pos_engine::commands::gift_vouchers::GiftVoucherPrint`: what became of one voucher slip after a

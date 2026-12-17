@@ -38,6 +38,12 @@ pub struct CheckoutResult {
     /// The gift vouchers the sale sold and the balance slips it gave
     ///; empty for any other sale.
     pub gift_voucher_prints: Vec<GiftVoucherPrint>,
+    /// The operation was signed on a later send of a request made by an
+    /// earlier attempt (its answer had been lost): the payment, the
+    /// ticket medium and the lines are that attempt's, not this call's.
+    /// The screen says so; sent only when true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub recovered: bool,
 }
 
 impl CheckoutResult {
@@ -52,6 +58,7 @@ impl CheckoutResult {
             delivery: None,
             kitchen_slip: None,
             gift_voucher_prints: Vec::new(),
+            recovered: false,
         }
     }
 }
@@ -204,6 +211,7 @@ pub(crate) async fn sell(
         delivery: done.delivery,
         kitchen_slip: done.slip,
         gift_voucher_prints: done.vouchers,
+        recovered: false,
     })
 }
 
@@ -218,6 +226,7 @@ fn recovered_sale(recovered: signing::Recovered) -> CheckoutResult {
         delivery: recovered.follow_up.delivery,
         kitchen_slip: recovered.follow_up.slip,
         gift_voucher_prints: recovered.follow_up.vouchers,
+        recovered: true,
     }
 }
 
@@ -506,6 +515,7 @@ async fn sell_locked(
             delivery: None,
             kitchen_slip: None,
             gift_voucher_prints: Vec::new(),
+            recovered: false,
         })),
         Err(failure) => Ok(Err(CheckoutResult {
             success: false,
@@ -516,6 +526,7 @@ async fn sell_locked(
             delivery: None,
             kitchen_slip: None,
             gift_voucher_prints: Vec::new(),
+            recovered: false,
         })),
     }
 }

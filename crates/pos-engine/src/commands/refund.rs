@@ -260,6 +260,7 @@ pub async fn do_refund_checkout_with(
             delivery: None,
             kitchen_slip: None,
             gift_voucher_prints: Vec::new(),
+            recovered: false,
         });
     }
     refund_sale(
@@ -335,6 +336,7 @@ pub(crate) async fn refund_sale(
                 delivery: recovered.follow_up.delivery,
                 kitchen_slip: None,
                 gift_voucher_prints: Vec::new(),
+                recovered: true,
             });
         }
         Err(e) => return Ok(CheckoutResult::refused(e)),
@@ -718,6 +720,7 @@ pub(crate) async fn refund_sale(
                     delivery: None,
                     kitchen_slip: None,
                     gift_voucher_prints: Vec::new(),
+                    recovered: false,
                 }),
                 Err(failure) => Err(CheckoutResult {
                     success: false,
@@ -728,6 +731,7 @@ pub(crate) async fn refund_sale(
                     delivery: None,
                     kitchen_slip: None,
                     gift_voucher_prints: Vec::new(),
+                    recovered: false,
                 }),
             },
         )
@@ -758,6 +762,7 @@ pub(crate) async fn refund_sale(
         delivery: done.delivery,
         kitchen_slip: None,
         gift_voucher_prints: Vec::new(),
+        recovered: false,
     })
 }
 

@@ -323,6 +323,8 @@ export interface CheckoutResult {
   kitchen_slip?: SlipOutcome | null
   /** The gift voucher slips of the sale (vouchers sold, balances left). */
   gift_voucher_prints?: GiftVoucherPrint[]
+  /** Signed on a later send of an earlier attempt: its payment and ticket, not this one's. */
+  recovered?: boolean
 }
 
 /** What became of one gift voucher slip after a sale. */
