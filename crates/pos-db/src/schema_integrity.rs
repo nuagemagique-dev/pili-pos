@@ -25,3 +25,40 @@ CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 pub(crate) const MIGRATION_102_PRICE_CHANGE_LINE_INDEX: &str = r"
 CREATE INDEX IF NOT EXISTS idx_order_price_changes_line ON order_price_changes(line_id);
 ";
+
+/// v103 - expression indexes of the archive look-ups (review P-db-2).
+///
+/// `fiscal_events` is append-only (migration 4 refuses every UPDATE), so no column can be
+/// filled after the insert: the look-ups get indexes on the very `json_extract` expressions
+/// they filter on, which SQLite keeps up to date at insert time and builds over the existing
+/// rows here (no backfill).
+///
+/// Each index is partial, `WHERE json_valid(<column>)`: `json_extract` raises an error on
+/// malformed JSON, and an index on it alone would refuse to build over such a row (the till
+/// would not start) or refuse to archive one. A query uses a partial index only when it
+/// carries the same `json_valid(<column>)` term, so the look-ups of this crate add it:
+/// - by FDM reference of the signed answer ([`crate::queries::fiscal::find_by_fdm_ref`], the
+///   counter regression check of the archive): `fdm_id` and the answer's `totalCounter`, then
+///   the `totalCounter` alone for the queries that read the FDM id from the JSON;
+/// - by FDM reference a request points at (the refunds and payment corrections of a sale,
+///   [`crate::queries::fiscal::find_referencing_events`]): the request's `fdmRef.totalCounter`;
+/// - by printed ticket number ([`crate::queries::fiscal::find_tickets_by_number`]): the
+///   request's `posFiscalTicketNo`;
+/// - by booking period (the X and Z reports): the request's `bookingPeriodId`.
+pub(crate) const MIGRATION_103_ARCHIVE_LOOKUP_INDEXES: &str = r"
+CREATE INDEX IF NOT EXISTS idx_fiscal_events_fdm_total
+    ON fiscal_events(fdm_id, json_extract(fdm_response_json, '$.fdmRef.totalCounter'))
+    WHERE json_valid(fdm_response_json);
+CREATE INDEX IF NOT EXISTS idx_fiscal_events_response_total
+    ON fiscal_events(json_extract(fdm_response_json, '$.fdmRef.totalCounter'))
+    WHERE json_valid(fdm_response_json);
+CREATE INDEX IF NOT EXISTS idx_fiscal_events_request_ref
+    ON fiscal_events(json_extract(event_data_json, '$.fdmRef.totalCounter'))
+    WHERE json_valid(event_data_json);
+CREATE INDEX IF NOT EXISTS idx_fiscal_events_ticket_no
+    ON fiscal_events(json_extract(event_data_json, '$.posFiscalTicketNo'))
+    WHERE json_valid(event_data_json);
+CREATE INDEX IF NOT EXISTS idx_fiscal_events_booking_period
+    ON fiscal_events(json_extract(event_data_json, '$.bookingPeriodId'))
+    WHERE json_valid(event_data_json);
+";
