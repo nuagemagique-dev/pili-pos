@@ -426,6 +426,9 @@ pub fn run_migrations_with(
     // a sign request is stored before it is sent.
     conn.execute_batch("PRAGMA synchronous=FULL;")?;
     conn.execute_batch("PRAGMA foreign_keys=ON;")?;
+    // A deleted or cleared value is overwritten with zeros, not left in a free page of the
+    // file (and of its backups): the customer e-mails and phones purged after 72 hours.
+    conn.execute_batch("PRAGMA secure_delete=ON;")?;
 
     conn.execute(
         "CREATE TABLE IF NOT EXISTS _migrations_applied (
@@ -1758,6 +1761,33 @@ mod tests {
                 .unwrap();
             assert_eq!(triggers, 2, "{table}: no update, no delete");
         }
+    }
+
+    /// P26: purged personal data does not stay in the free pages of the file.
+    #[test]
+    fn deleted_data_is_overwritten() {
+        let dir = std::env::temp_dir().join(format!("pili-secure-delete-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("pos.db");
+        let _ = std::fs::remove_file(&path);
+        let conn = Connection::open(&path).unwrap();
+        run_migrations(&conn).unwrap();
+        let on: i64 = conn
+            .query_row("PRAGMA secure_delete", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(on, 1);
+        conn.execute_batch(
+            "CREATE TABLE scratch (v TEXT);
+             INSERT INTO scratch VALUES ('purged-mail-9f3a@example.invalid');
+             DELETE FROM scratch;
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        )
+        .unwrap();
+        drop(conn);
+        let bytes = std::fs::read(&path).unwrap();
+        let needle = b"purged-mail-9f3a@example.invalid";
+        assert!(!bytes.windows(needle.len()).any(|w| w == needle));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
