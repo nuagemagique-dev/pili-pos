@@ -257,6 +257,7 @@ internal class TestCheckoutEntry(
     private val catalog: MessageCatalog,
     private val amounts: CartAmounts,
     private val eft: EftStore,
+    private val sales: CheckoutSaleStore,
     private val scans: ScanClaims = FakeScanClaims(),
 ) : CheckoutEntryPoint {
     override fun gateway() = gateway
@@ -282,6 +283,8 @@ internal class TestCheckoutEntry(
     override fun eft() = eft
 
     override fun scans() = scans
+
+    override fun sales() = sales
 }
 
 /** An [AppNavigator] that records what it was asked. */
@@ -323,6 +326,9 @@ internal class CheckoutRig(
     val entry: CheckoutEntryPoint,
     val scans: FakeScanClaims,
 ) {
+    /** The sale runner the view model uses (application scope). */
+    val sales: CheckoutSaleStore get() = entry.sales()
+
     val state get() = model.state.value
 
     /** Logs [user] in through the engine. */
@@ -385,8 +391,23 @@ internal suspend fun TestScope.startCheckout(
         coEvery { f.engine.login(user.insz, any()) } returns user
         session.login(user.insz, "1234")
     }
+    val sales = CheckoutSaleStore(gateway, order, eft, delivery, toasts, catalog, settings, backgroundScope)
     val entry =
-        TestCheckoutEntry(gateway, helpers, order, session, delivery, settings, errors, toasts, catalog, CartAmounts(helpers), eft, scans)
+        TestCheckoutEntry(
+            gateway,
+            helpers,
+            order,
+            session,
+            delivery,
+            settings,
+            errors,
+            toasts,
+            catalog,
+            CartAmounts(helpers),
+            eft,
+            sales,
+            scans,
+        )
     val model = CheckoutViewModel(entry, orderId, online, startOnCard)
     val seen = mutableListOf<CheckoutEffect>()
     val collector = CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch { model.effects.collect { seen += it } }

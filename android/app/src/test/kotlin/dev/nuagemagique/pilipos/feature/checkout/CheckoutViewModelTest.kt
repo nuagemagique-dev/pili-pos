@@ -1,6 +1,7 @@
 package dev.nuagemagique.pilipos.feature.checkout
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
@@ -11,6 +12,7 @@ import io.mockk.coVerify
 import io.mockk.just
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -648,6 +650,59 @@ class CheckoutViewModelTest {
 
             coVerify(exactly = 1) { r.f.engine.checkout(any(), any(), any()) }
             assertEquals(CheckoutStep.DONE, r.state.step)
+        }
+
+    @Test
+    fun aSaleSignedAfterTheScreenWentAwayClearsTheStoresAndTheNextScreenShowsIt() =
+        runTest {
+            val r = started(1_152)
+            val gate = kotlinx.coroutines.CompletableDeferred<uniffi.pos_ffi.CheckoutResult>()
+            coEvery { r.f.engine.checkout(ORDER_ID, any(), any()) } coAnswers { gate.await() }
+            r.order.loadOrder(ORDER_ID)
+            runCurrent()
+
+            r.type("2000")
+            r.model.validate()
+            runCurrent()
+            assertEquals(CheckoutStep.PROCESSING, r.state.step)
+            // The idle lock or the Lock button clears the screen while the engine signs (review P34).
+            r.model.viewModelScope.cancel()
+            gate.complete(sale(fiscalEventId = 123L))
+            runCurrent()
+
+            // The signed sale left the stores even without a screen, and its answer waits for one.
+            assertNull(r.order.current.value)
+            assertNotNull(r.sales.runs.value[ORDER_ID]?.outcome)
+            val next = CheckoutViewModel(r.entry, ORDER_ID)
+            runCurrent()
+            assertEquals(CheckoutStep.DONE, next.state.value.step)
+            assertEquals(123L, next.state.value.done?.fiscalEventId)
+            assertTrue(r.sales.runs.value.isEmpty())
+            coVerify(exactly = 1) { r.f.engine.checkout(any(), any(), any()) }
+        }
+
+    @Test
+    fun aRefusalAfterTheScreenWentAwayIsShownByTheNextScreen() =
+        runTest {
+            val r = started(1_152)
+            val gate = kotlinx.coroutines.CompletableDeferred<uniffi.pos_ffi.CheckoutResult>()
+            coEvery { r.f.engine.checkout(ORDER_ID, any(), any()) } coAnswers { gate.await() }
+            r.order.loadOrder(ORDER_ID)
+            runCurrent()
+
+            r.type("2000")
+            r.model.validate()
+            runCurrent()
+            r.model.viewModelScope.cancel()
+            gate.complete(sale(success = false, error = "fdm_unreachable", fiscalEventId = null))
+            runCurrent()
+
+            assertEquals(ORDER_ID, r.order.current.value?.id)
+            val next = CheckoutViewModel(r.entry, ORDER_ID)
+            runCurrent()
+            assertEquals(CheckoutStep.PAY, next.state.value.step)
+            assertNotNull(next.state.value.error)
+            assertTrue(r.sales.runs.value.isEmpty())
         }
 
     @Test
