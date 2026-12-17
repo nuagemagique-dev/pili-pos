@@ -225,6 +225,8 @@ impl Engine {
                             // Names and phones of takeaways: cleared after 72 h, like
                             // an e-mail address (the number stays).
                             commands::takeaway::purge_contacts(&state);
+                            // And the customer of a settled online order.
+                            commands::webshop::purge_online_contacts(&state);
                             ticks.mail_outbox.fetch_add(1, Ordering::SeqCst);
                         }
                     }

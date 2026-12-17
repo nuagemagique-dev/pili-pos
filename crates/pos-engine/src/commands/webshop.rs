@@ -781,6 +781,36 @@ pub async fn do_close_cancelled_webshop_order(
     }
 }
 
+/// Clear the customer's contact details (name, e-mail, phone, address,
+/// delivery, note) from every online order settled more than
+/// [`crate::commands::takeaway::CONTACT_RETENTION`] (72 h) ago, like a
+/// takeaway name or a ticket's e-mail address, so neither the database
+/// nor its nightly export keeps them. Run by the mail-outbox tick.
+/// Returns how many orders were cleared.
+pub fn purge_online_contacts(state: &AppState) -> usize {
+    purge_online_contacts_at(state, chrono::Utc::now())
+}
+
+/// [`purge_online_contacts`] at the instant `now`.
+pub fn purge_online_contacts_at(state: &AppState, now: chrono::DateTime<chrono::Utc>) -> usize {
+    let cutoff = (now - crate::commands::takeaway::CONTACT_RETENTION)
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+    let Ok(db) = state.db.lock() else { return 0 };
+    match webshop::purge_customer_contacts(&db, &cutoff) {
+        Ok(cleared) => {
+            if cleared > 0 {
+                tracing::info!(cleared, "online order customer contacts cleared (72 h)");
+            }
+            cleared
+        }
+        Err(err) => {
+            tracing::warn!(%err, "online order customer contacts not cleared");
+            0
+        }
+    }
+}
+
 /// Boot recovery for orders a crash left in `signing`: signed if the
 /// archive holds its event (and the missing `HubRise` status is queued),
 /// otherwise back to where it was. A refund or a closing interrupted

@@ -600,3 +600,74 @@ async fn a_failed_record_after_the_signature_is_repaired_at_once() {
     assert_eq!(w.state_of(id).fiscal_state, "signed_n", "not left signing");
     assert_eq!(w.events().len(), 1, "signed once");
 }
+
+/// P-int-5: the customer of a settled online order is cleared after
+/// 72 h (database and nightly export), the order itself stays.
+#[tokio::test]
+async fn the_customer_of_a_settled_online_order_is_cleared_after_72_hours() {
+    use pos_engine::commands::webshop::purge_online_contacts_at;
+    let w = world().await;
+    let mut body = pos_hubrise_mock::builders::template("webshop_online")
+        .unwrap()
+        .customer(serde_json::json!({
+            "first_name": "Anna", "last_name": "Dupont",
+            "phone": "+32470000000", "address_1": "Rue 1", "city": "Liège"
+        }))
+        .build();
+    body["customer_notes"] = serde_json::json!("Code porte 1234");
+    let (id, _) = w.order_of(body).await;
+    let raw = |app: &TestApp| -> (String, String) {
+        app.state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT status, raw_hubrise_json FROM orders WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+    };
+    const PERSONAL: [&str; 4] = ["Dupont", "+32470000000", "Rue 1", "Code porte 1234"];
+    for personal in PERSONAL {
+        assert!(raw(&w.app).1.contains(personal), "{personal}");
+    }
+    // Open: never cleared, whatever the time.
+    let later = chrono::Utc::now() + chrono::Duration::hours(100);
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 0);
+
+    let result = do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+    assert!(result.fiscal_event_id > 0);
+    let (status, _) = raw(&w.app);
+    if status == "open" {
+        do_complete_webshop_order(&w.app.state, id).unwrap();
+    }
+    assert_ne!(raw(&w.app).0, "open");
+    // Settled a moment ago: kept for 72 h.
+    let soon = chrono::Utc::now() + chrono::Duration::hours(71);
+    assert_eq!(purge_online_contacts_at(&w.app.state, soon), 0);
+    assert!(raw(&w.app).1.contains("Dupont"));
+
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 1);
+    let (_, json) = raw(&w.app);
+    for personal in [
+        "Anna",
+        "Dupont",
+        "anna@example.com",
+        "+32470000000",
+        "Rue 1",
+    ] {
+        assert!(!json.contains(personal), "{personal} left in {json}");
+    }
+    let v: Value = serde_json::from_str(&json).unwrap();
+    assert!(v.get("customer").is_none());
+    assert!(
+        v.get("items")
+            .is_some_and(|i| !i.as_array().unwrap().is_empty())
+    );
+    assert!(v.get("total").is_some());
+    // Done once.
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 0);
+}

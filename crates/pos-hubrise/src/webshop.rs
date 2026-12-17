@@ -872,6 +872,42 @@ pub fn cancelled_upstream(conn: &Connection, order_id: i64) -> Result<bool> {
 /// itself (an order adopted at the switch to pili-api, `pos-pili-api`
 /// `poller::adopt_hub_order`): its ids and amounts have another shape
 /// than pili-api's, so the first pili-api raw is no change of the order.
+/// The parts of a stored online order that name or reach the customer:
+/// the customer record (name, e-mail, phone, address), the delivery
+/// tracking (driver, address) and the order's free note to the shop.
+const CONTACT_PATHS: [&str; 3] = ["$.customer", "$.delivery", "$.customer_notes"];
+
+/// Clear the customer's contact details from the stored order of every
+/// online order settled (closed or voided) at or before `cutoff`
+/// (`YYYY-MM-DD HH:MM:SS`, UTC, the `orders.closed_at` format). The
+/// lines, amounts, status and pili-api fields stay: nothing fiscal is
+/// in them (the signed events are archived apart). An order the POS
+/// still holds open keeps them: staff hand it over. Returns how many
+/// orders were cleared; a later re-ingest of the same order is cleared
+/// again by the next pass.
+pub fn purge_customer_contacts(conn: &Connection, cutoff: &str) -> Result<usize> {
+    let any = CONTACT_PATHS
+        .iter()
+        .map(|p| format!("json_type(raw_hubrise_json, '{p}') IS NOT NULL"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let paths = CONTACT_PATHS
+        .iter()
+        .map(|p| format!("'{p}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok(conn.execute(
+        &format!(
+            "UPDATE orders SET raw_hubrise_json = json_remove(raw_hubrise_json, {paths})
+             WHERE hubrise_order_id IS NOT NULL AND raw_hubrise_json IS NOT NULL
+               AND json_valid(raw_hubrise_json)
+               AND status IN ('closed', 'voided') AND closed_at IS NOT NULL
+               AND closed_at <= ?1 AND ({any})"
+        ),
+        params![cutoff],
+    )?)
+}
+
 fn content_changed(previous: &str, current: &str) -> bool {
     let (Ok(a), Ok(b)) = (
         serde_json::from_str::<serde_json::Value>(previous),
