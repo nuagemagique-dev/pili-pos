@@ -683,6 +683,16 @@ const coreMessages: Messages = {
     en: 'The total cannot be negative.',
     zh: '总额不能为负数。',
   },
+  err_amount_zero: {
+    fr: 'Saisissez un montant supérieur à zéro.',
+    en: 'Enter an amount above zero.',
+    zh: '请输入大于零的金额。',
+  },
+  err_money_reason_invalid: {
+    fr: 'Choisissez le motif du mouvement (100 caractères au plus).',
+    en: 'Choose the reason for the movement (100 characters at most).',
+    zh: '请选择款项变动原因（最多100个字符）。',
+  },
   err_amount_negative: {
     fr: 'Le montant ne peut pas être négatif.',
     en: 'The amount cannot be negative.',

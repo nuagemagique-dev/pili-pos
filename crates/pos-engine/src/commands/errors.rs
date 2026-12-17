@@ -107,6 +107,10 @@ pub const LINE_NOT_FOUND: &str = "line_not_found";
 pub const ORDER_NO_LINES: &str = "order_no_lines";
 pub const ORDER_TOTAL_NEGATIVE: &str = "order_total_negative";
 pub const AMOUNT_NEGATIVE: &str = "amount_negative";
+/// A cash movement in or out of nothing.
+pub const AMOUNT_ZERO: &str = "amount_zero";
+/// The reason of a cash movement is empty or too long.
+pub const MONEY_REASON_INVALID: &str = "money_reason_invalid";
 /// The business day before is still open: its automatic Z comes first.
 pub const PREVIOUS_DAY_OPEN: &str = "previous_day_open";
 /// A manual Z with nothing to close: no event was archived since the
@@ -649,6 +653,8 @@ pub const ALL: &[&str] = &[
     ORDER_NO_LINES,
     ORDER_TOTAL_NEGATIVE,
     AMOUNT_NEGATIVE,
+    AMOUNT_ZERO,
+    MONEY_REASON_INVALID,
     PREVIOUS_DAY_OPEN,
     Z_REPORT_EMPTY,
     ORDER_ALREADY_CLOSED,
