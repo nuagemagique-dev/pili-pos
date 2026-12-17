@@ -1498,3 +1498,35 @@ async fn a_payment_in_flight_still_blocks_every_order() {
     );
     assert!(script.calls().is_empty());
 }
+
+/// P-int-9: a `do_eft_pay` future dropped while the terminal works
+/// leaves the payment `unknown` (asked again), never `sent` until a
+/// restart.
+#[tokio::test]
+async fn a_dropped_payment_call_leaves_the_payment_unknown() {
+    let (app, script) = app().await;
+    let order = app.order_of(1500);
+    let other = app.order_of(800);
+    // The terminal is still working when the caller gives up.
+    script.set_pay_delay(std::time::Duration::from_millis(2000));
+    let dropped = tokio::time::timeout(
+        std::time::Duration::from_millis(300),
+        do_eft_pay(&app.state, order, 1500),
+    )
+    .await;
+    assert!(dropped.is_err(), "the call was cut off");
+    let rows = app.eft_rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status.as_str(), "unknown");
+    // Another table can pay; this order waits for a check.
+    script.set_pay_delay(std::time::Duration::ZERO);
+    script.on_pay(Ok(approval(800, "Bancontact", CardType::Debit)));
+    assert_eq!(
+        do_eft_pay(&app.state, other, 800).await.unwrap().status,
+        "approved"
+    );
+    assert_eq!(
+        do_eft_pay(&app.state, order, 1500).await.unwrap_err(),
+        errors::EFT_PENDING
+    );
+}

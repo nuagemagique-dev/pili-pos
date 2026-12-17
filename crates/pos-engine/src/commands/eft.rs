@@ -298,6 +298,14 @@ pub async fn do_eft_pay(
         (id, table)
     };
     tracing::info!(id, order_id, amount_cents, %reference, "card payment asked of the terminal");
+    // Dropped before the answer is stored (the caller gave up on the
+    // future), the row would stay `sent` and block every order until a
+    // restart: the guard makes it `unknown`, asked again by eft_check.
+    let mut unanswered = Unanswered {
+        state,
+        id,
+        armed: true,
+    };
 
     let request = PaymentRequest {
         reference: reference.clone(),
@@ -331,6 +339,7 @@ pub async fn do_eft_pay(
     let row = store(state, id, &resolution).inspect_err(|error| {
         log_unstored(id, order_id, amount_cents, &reference, &resolution, error);
     })?;
+    unanswered.armed = false;
     tracing::info!(id, status = row.status.as_str(), "card payment answered");
     match failure {
         Some(error) => Err(error),
@@ -440,6 +449,44 @@ pub async fn do_eft_abort(state: &AppState) -> Result<(), String> {
         .abort(&row.reference)
         .await
         .map_err(|e| eft_error(&e))
+}
+
+/// A payment stored `sent` whose answer is not stored yet. Dropped
+/// armed (the `do_eft_pay` future was dropped mid-call, or the answer
+/// could not be stored), it turns the row `unknown` if it is still
+/// `sent`, as a restart would ([`recover_after_crash`]).
+struct Unanswered<'a> {
+    state: &'a AppState,
+    id: i64,
+    armed: bool,
+}
+
+impl Drop for Unanswered<'_> {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let Ok(db) = self.state.db.lock() else {
+            tracing::error!(
+                id = self.id,
+                "card payment left sent: database lock poisoned"
+            );
+            return;
+        };
+        let unknown = Resolution::Unknown {
+            detail: "the payment call was interrupted before its answer".into(),
+        };
+        let still_sent = eft::get(&db, self.id)
+            .ok()
+            .flatten()
+            .is_some_and(|r| r.status == eft::Status::Sent);
+        if still_sent {
+            match eft::resolve(&db, self.id, &unknown) {
+                Ok(_) => tracing::warn!(id = self.id, "card payment interrupted: now unknown"),
+                Err(e) => tracing::error!(id = self.id, %e, "card payment left sent"),
+            }
+        }
+    }
 }
 
 /// The terminal running a payment, known to [`do_eft_abort`] until the
