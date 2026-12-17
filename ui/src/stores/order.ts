@@ -111,17 +111,20 @@ export const useOrderStore = defineStore('order', () => {
     const auth = useAuthStore()
     if (!auth.currentUser) throw new Error('Not logged in')
 
-    currentOrder.value = await ipc.createOrder({
+    const created = await ipc.createOrder({
       order_type: tableNumber !== null && tableNumber !== 0 ? 'dine_in' : 'takeaway',
       table_number: tableNumber,
       user_insz: auth.currentUser.insz,
     })
     // A busy table returns its open order: show its lines.
-    lines.value =
-      tableNumber !== null && tableNumber !== 0
-        ? await ipc.listCartLines(currentOrder.value.id)
-        : []
-    await ipc.setActiveOrder(currentOrder.value.id)
+    const cart =
+      tableNumber !== null && tableNumber !== 0 ? await ipc.listCartLines(created.id) : []
+    // Shown only once the engine holds it as the active order: a failure
+    // above leaves the store as it was, never on an order the engine does
+    // not consider active.
+    await ipc.setActiveOrder(created.id)
+    currentOrder.value = created
+    lines.value = cart
     await loadCourses()
     await loadTakeawayTag()
     await loadCovers()
@@ -237,9 +240,10 @@ export const useOrderStore = defineStore('order', () => {
       ipc.getOrder(orderId),
       ipc.listCartLines(orderId),
     ])
+    // As in startOrder: shown once the engine made it the active order.
+    await ipc.setActiveOrder(orderId)
     currentOrder.value = order
     lines.value = orderLines
-    await ipc.setActiveOrder(orderId)
     await loadCourses()
     await loadTakeawayTag()
     await loadCovers()
