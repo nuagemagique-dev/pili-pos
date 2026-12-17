@@ -1028,11 +1028,9 @@ pub(crate) async fn follow_up(
             training,
             ..
         } => {
-            // Best effort: a failed backup never undoes the Z.
-            if let Ok(db) = state.db.lock()
-                && let Err(e) =
-                    crate::commands::report::backup_database_impl(&db, config, &state.paths.backups)
-            {
+            // Best effort: a failed backup never undoes the Z. The copy
+            // does not hold `state.db` (P17).
+            if let Err(e) = crate::commands::report::backup_after_z(state, config).await {
                 tracing::warn!(%e, "post-Z backup failed (non-fatal)");
             }
             crate::commands::report::print_report(
