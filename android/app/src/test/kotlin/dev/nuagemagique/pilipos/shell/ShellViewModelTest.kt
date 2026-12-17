@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import uniffi.pos_ffi.PosEvent
@@ -83,6 +85,28 @@ class ShellViewModelTest {
                 assertEquals(ShellEffect.NavigateToLogin, awaitItem())
                 expectNoEvents()
             }
+        }
+
+    @Test
+    fun aSessionLostAfterAResyncEmitsNavigateToLogin() =
+        runTest {
+            val fixture = ShellFixture()
+            val viewModel = fixture.viewModel()
+            viewModel.effects.test {
+                fixture.lost.emit(Unit)
+                assertEquals(ShellEffect.NavigateToLogin, awaitItem())
+                expectNoEvents()
+            }
+        }
+
+    @Test
+    fun theLoginStateFollowsTheSession() =
+        runTest {
+            val fixture = ShellFixture()
+            val viewModel = fixture.viewModel()
+            assertFalse(viewModel.isLoggedIn())
+            fixture.user.value = mockk(relaxed = true)
+            assertTrue(viewModel.isLoggedIn())
         }
 
     @Test
