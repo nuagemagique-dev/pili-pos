@@ -671,3 +671,50 @@ async fn the_customer_of_a_settled_online_order_is_cleared_after_72_hours() {
     // Done once.
     assert_eq!(purge_online_contacts_at(&w.app.state, later), 0);
 }
+
+/// The acceptance claims the order (`signing`) before it reads the
+/// lines it signs: a re-ingest that lands after the claim changes
+/// neither the resolution nor the lines, and a second acceptance is
+/// refused.
+#[tokio::test]
+async fn a_claimed_order_is_not_resolved_again_by_a_re_ingest() {
+    let w = world().await;
+    let (id, hr_id) = w.order("webshop_online").await;
+    let lines_before = w.state_of(id).lines.len();
+    assert!(lines_before > 0);
+    w.app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE webshop_orders SET fiscal_state = 'signing' WHERE order_id = ?1",
+            [id],
+        )
+        .unwrap();
+    // pili-api sends a new revision with a product the menu lacks.
+    {
+        let db = w.app.state.db.lock().unwrap();
+        let raw: String = db
+            .query_row(
+                "SELECT raw_hubrise_json FROM orders WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let mut order: pos_hubrise_types::Order = serde_json::from_str(&raw).unwrap();
+        order.items[0].sku_ref = Some("NOPE-1".into());
+        assert_eq!(order.id, hr_id);
+        pos_hubrise::webshop::ingest(&db, &order).unwrap();
+    }
+    let after = w.state_of(id);
+    assert_eq!(after.resolution, "ok");
+    assert_eq!(after.lines.len(), lines_before);
+    assert_eq!(
+        do_accept_webshop_order(&w.app.state, id, None)
+            .await
+            .unwrap_err(),
+        errors::hubrise::ALREADY_HANDLED
+    );
+    assert_eq!(w.events().len(), 0);
+}
