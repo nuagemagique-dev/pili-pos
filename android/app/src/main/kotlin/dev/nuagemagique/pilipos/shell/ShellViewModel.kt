@@ -11,6 +11,7 @@ import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import dev.nuagemagique.pilipos.provisioning.ImportResult
 import dev.nuagemagique.pilipos.provisioning.ProvisioningPaths
 import dev.nuagemagique.pilipos.provisioning.ProvisioningProblem
+import dev.nuagemagique.pilipos.ui.state.SessionStore
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +52,7 @@ class ShellViewModel
         private val paths: ProvisioningPaths,
         /** The navigation contributions shown when the engine is ready. */
         val registry: NavRegistry,
+        private val session: SessionStore,
     ) : ViewModel() {
         private val progress = MutableStateFlow(ShellProgress())
         private val effectChannel = Channel<ShellEffect>(Channel.BUFFERED)
@@ -65,6 +67,13 @@ class ShellViewModel
                     SharingStarted.Eagerly,
                     mapShellState(deviceOwner.isDeviceOwner(), holder.state.value, progress.value),
                 )
+
+        /**
+         * Whether an operator is logged in now. The navigation host reads it at each screen change: after the process
+         * died, Android restores the back stack (an order, a checkout) while the new engine has no session, and the
+         * SessionLocked event that normally leads to login never comes (review P-and-7).
+         */
+        fun isLoggedIn(): Boolean = session.currentUser.value != null
 
         /** One-shot effects, each delivered once. */
         val effects: Flow<ShellEffect> = effectChannel.receiveAsFlow()

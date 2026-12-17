@@ -55,7 +55,12 @@ fun ShellRoot(viewModel: ShellViewModel = hiltViewModel()) {
                     onImportTree = { uri: Uri -> viewModel.importFrom(BundleSource.TreeUri(uri)) },
                     onImportInbox = if (BuildConfig.DEBUG) viewModel::importFromInbox else null,
                 ) {
-                    ReadyContent(registry = viewModel.registry, onNavigator = { navigator = it }, onGone = { navigator = null })
+                    ReadyContent(
+                        registry = viewModel.registry,
+                        isLoggedIn = viewModel::isLoggedIn,
+                        onNavigator = { navigator = it },
+                        onGone = { navigator = null },
+                    )
                 }
             }
         }
@@ -66,12 +71,13 @@ fun ShellRoot(viewModel: ShellViewModel = hiltViewModel()) {
 @Composable
 private fun ReadyContent(
     registry: NavRegistry,
+    isLoggedIn: () -> Boolean,
     onNavigator: (AppNavigator) -> Unit,
     onGone: () -> Unit,
 ) {
     DisposableEffect(Unit) { onDispose(onGone) }
     Box(modifier = Modifier.fillMaxSize()) {
-        AppNavHost(registry = registry, onNavigator = onNavigator)
+        AppNavHost(registry = registry, onNavigator = onNavigator, isLoggedIn = isLoggedIn)
         registry.overlays.forEach { it.Content() }
     }
 }
