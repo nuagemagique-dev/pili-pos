@@ -50,7 +50,12 @@ internal class ShellFixture(
     val registry: NavRegistry = registryOf(setOf(FakeEntry("login", "login")))
     val coordinator = ProvisioningCoordinator(holder, importer)
     val user = MutableStateFlow<User?>(null)
-    val session: SessionStore = mockk { every { currentUser } returns user }
+    val lost = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val session: SessionStore =
+        mockk {
+            every { currentUser } returns user
+            every { sessionLost } returns lost
+        }
 
     fun viewModel() = ShellViewModel(deviceOwner, holder, engineEvents, coordinator, paths, registry, session)
 }

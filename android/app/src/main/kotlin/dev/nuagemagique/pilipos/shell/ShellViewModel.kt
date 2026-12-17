@@ -85,6 +85,10 @@ class ShellViewModel
                     .filterIsInstance<PosEvent.SessionLocked>()
                     .collect { effectChannel.send(ShellEffect.NavigateToLogin) }
             }
+            // A lock missed with the events (review: SessionStore ignored Resync): the store found no session left.
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                session.sessionLost.collect { effectChannel.send(ShellEffect.NavigateToLogin) }
+            }
             viewModelScope.launch {
                 holder.open()
                 progress.update { it.copy(firstOpenDone = true) }
