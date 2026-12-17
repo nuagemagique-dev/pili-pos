@@ -205,20 +205,62 @@ pub fn do_list_open_shifts(
 /// employee's clock-out and close the session in every case.
 ///
 /// The login checks are [`auth::authenticate`] (a refused PIN is an
-/// `Err` with the login's code, and nothing is signed or opened). The
-/// clock-out is [`do_work_out`]: a failure (an error, or a result that
-/// is not a success) comes back as `success: false` with the error,
-/// never as `presence-failed`. It queues no clock-in and leaves the
-/// active order alone: the shift ends, the screen goes back to the
-/// login, whatever the FDM answered.
+/// `Err` with the login's code, and nothing is signed or opened). Then,
+/// still with nothing signed or opened (P20):
+///
+/// - another employee's session is open: `end_shift_other_session` (the
+///   screen is theirs; they lock it first);
+/// - the employee is not on shift (no clock-in to end): `presence_not_in`,
+///   except in training, whose clock-ins open no shift.
+///
+/// The order left on screen by the employee's own session is registered
+/// (event P, as at a lock) and cleared before the clock-out. The
+/// clock-out is signed in the employee's name: a failure (an error, or a
+/// result that is not a success) comes back as `success: false` with the
+/// error, never as `presence-failed`. It queues no clock-in: the shift
+/// ends, the screen goes back to the login, whatever the FDM answered.
 pub async fn do_end_shift(
     state: &AppState,
     insz: String,
     pin: Option<String>,
 ) -> Result<SocialResult, String> {
     let user = auth::authenticate(state, &insz, pin)?;
+    let current = state
+        .session
+        .lock()
+        .map_err(|e| e.to_string())?
+        .as_ref()
+        .map(|u| u.insz.clone());
+    if current.as_deref().is_some_and(|open| open != insz) {
+        return Err(errors::END_SHIFT_OTHER_SESSION.to_string());
+    }
+    let training = state
+        .config
+        .lock()
+        .map_err(|e| e.to_string())?
+        .training_mode;
+    if !training {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let on_shift =
+            pos_db::queries::shifts::has_open_shift(&db, &insz).map_err(|e| e.to_string())?;
+        if !on_shift {
+            return Err(errors::PRESENCE_NOT_IN.to_string());
+        }
+    }
     access::open_session(state, &user)?;
-    let result = match do_work_out(state, insz).await {
+    if let Some(order_id) = state.session_rules.active_order() {
+        let left = crate::commands::session::do_leave_order(
+            state,
+            order_id,
+            crate::commands::session::LeaveReason::Lock,
+        )
+        .await;
+        if let Err(e) = left {
+            tracing::warn!(order_id, error = %e, "active order not registered at end of shift");
+        }
+    }
+    state.session_rules.set(None)?;
+    let result = match sign_work_event(state, insz, WorkEvent::Out, None).await {
         Ok(result) => result,
         Err(e) => SocialResult::failed(e),
     };

@@ -289,6 +289,11 @@ const coreMessages: Messages = {
     en: 'The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending',
     zh: 'FDM 拒绝此请求的次数不足（{refusals}/{needed}）：请求仍在等待',
   },
+  err_end_shift_other_session: {
+    fr: "Un autre employé est connecté : verrouillez d'abord la caisse",
+    en: 'Another employee is logged in: lock the till first',
+    zh: '另一名员工已登录：请先锁定收银机',
+  },
   err_presence_not_in: {
     fr: "Cet employé n'est pas en service",
     en: 'This employee is not on shift',

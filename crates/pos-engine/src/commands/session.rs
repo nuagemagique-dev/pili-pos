@@ -227,7 +227,7 @@ impl SessionRules {
         self.presence_rx.lock().ok().and_then(|mut rx| rx.take())
     }
 
-    fn set(&self, order_id: Option<i64>) -> Result<(), String> {
+    pub(crate) fn set(&self, order_id: Option<i64>) -> Result<(), String> {
         *self.active_order.lock().map_err(|e| e.to_string())? = order_id;
         Ok(())
     }

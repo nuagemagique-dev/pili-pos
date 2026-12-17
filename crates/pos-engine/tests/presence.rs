@@ -156,6 +156,11 @@ impl Rig {
         }
     }
 
+    /// Put `insz` on shift, as a clock-in signed earlier leaves them.
+    fn on_shift(&self, insz: &str) {
+        pos_db::queries::shifts::open_shift(&self.engine.db.lock().unwrap(), insz, None).unwrap();
+    }
+
     /// The bodies of the sign mutations that reached the FDM.
     async fn sent(&self, mutation: &str) -> Vec<String> {
         self.fdm
@@ -396,6 +401,7 @@ async fn end_shift_with_a_wrong_pin_is_refused_like_login_and_calls_no_fdm() {
 async fn end_shift_signs_one_clock_out_and_no_clock_in_then_closes_the_session() {
     let rig = Rig::start(true).await;
     rig.user(THIRD, Some(PIN));
+    rig.on_shift(THIRD);
 
     let result = do_end_shift(&rig.engine, THIRD.into(), Some(PIN.into()))
         .await
@@ -418,6 +424,7 @@ async fn end_shift_signs_one_clock_out_and_no_clock_in_then_closes_the_session()
 async fn end_shift_with_the_fdm_failing_reports_it_and_still_closes_the_session() {
     let rig = Rig::start(false).await;
     rig.user(THIRD, Some(PIN));
+    rig.on_shift(THIRD);
 
     let result = do_end_shift(&rig.engine, THIRD.into(), Some(PIN.into()))
         .await
@@ -522,5 +529,43 @@ async fn the_retries_stop_once_the_employee_is_on_shift() {
         1,
         "no retry once on shift"
     );
+    rig.stop().await;
+}
+
+/// P20: an end of shift is refused, with nothing signed, when the
+/// employee is not on shift or another employee's session is open.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn end_shift_needs_the_employee_on_shift_and_no_other_session() {
+    let rig = Rig::start(true).await;
+    rig.user(THIRD, Some(PIN));
+    rig.user(FIRST, None);
+
+    let off = do_end_shift(&rig.engine, THIRD.into(), Some(PIN.into()))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        off,
+        errors::PRESENCE_NOT_IN,
+        "no clock-out without a clock-in"
+    );
+    assert!(!rig.session_is_open());
+
+    rig.on_shift(THIRD);
+    do_login(&rig.engine, FIRST.into(), None).expect("login");
+    rig.wait_for("signWorkIn", 1).await;
+    let other = do_end_shift(&rig.engine, THIRD.into(), Some(PIN.into()))
+        .await
+        .unwrap_err();
+    assert_eq!(other, errors::END_SHIFT_OTHER_SESSION);
+    let session = rig
+        .engine
+        .session
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|s| s.insz.clone());
+    assert_eq!(session.as_deref(), Some(FIRST), "the other session stays");
+    rig.settle().await;
+    assert_eq!(rig.sent("signWorkOut").await.len(), 0, "nothing signed");
     rig.stop().await;
 }
