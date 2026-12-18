@@ -84,7 +84,7 @@ pub enum LockReason {
 /// that failed; the lock happened anyway, and the entries stay pending
 /// until the next registration. `idle_after_ms` is the idle delay that
 /// ran out (set for [`LockReason::Idle`] only): the login screen says
-/// "locked after 5 min of inactivity".
+/// "locked after 15 min of inactivity".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionLocked {
