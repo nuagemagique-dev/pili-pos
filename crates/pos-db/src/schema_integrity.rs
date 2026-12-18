@@ -87,6 +87,14 @@ ALTER TABLE fiscal_events ADD COLUMN fdm_raw_response TEXT;
 /// - `payments` is append-only.
 /// - A fiscal counter only goes up, but for its wrap from 999 999 999 back to 1 (SCE 2.0);
 ///   its row is never deleted.
+/// - The line deletion, payment deletion and counter rules apply once the database holds a
+///   fiscal event: before that, nothing was signed and a seed may start again
+///   (`install::apply_seed` refuses a database with events; `seed_spf_test.sql` and the
+///   Android demo seed delete the orders, lines, payments and counters of an earlier seed).
+///   `fiscal_events` is append-only, so once an event exists the rules cannot be lifted.
+///   The live FDM kit's counter restore (`pos-engine-testkit` `live.rs`,
+///   `scripts/live_app/start.sh`: `ON CONFLICT ... DO UPDATE SET current_value = ...`)
+///   runs on a database just made or seeded, with no event, so it may set any value.
 /// - A Z number is used once (`next_z_report_number` is MAX + 1). A trigger rather than a
 ///   UNIQUE index: an index would refuse to build, and the till to start, on a database
 ///   that already holds a duplicate; the trigger refuses only the new ones. A training Z
@@ -126,7 +134,8 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS order_lines_no_delete_unless_open
 BEFORE DELETE ON order_lines
-WHEN (SELECT status FROM orders WHERE id = OLD.order_id) <> 'open'
+WHEN EXISTS (SELECT 1 FROM fiscal_events)
+    AND (SELECT status FROM orders WHERE id = OLD.order_id) <> 'open'
 BEGIN
     SELECT RAISE(ABORT, 'the order is not open');
 END;
@@ -149,21 +158,24 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS payments_no_delete
 BEFORE DELETE ON payments
+WHEN EXISTS (SELECT 1 FROM fiscal_events)
 BEGIN
     SELECT RAISE(ABORT, 'payments are append-only');
 END;
 
 CREATE TRIGGER IF NOT EXISTS fiscal_counters_only_increase
 BEFORE UPDATE ON fiscal_counters
-WHEN NEW.event_label IS NOT OLD.event_label
-    OR (NEW.current_value <= OLD.current_value
-        AND NOT (NEW.current_value = 1 AND OLD.current_value >= 999999999))
+WHEN EXISTS (SELECT 1 FROM fiscal_events)
+    AND (NEW.event_label IS NOT OLD.event_label
+        OR (NEW.current_value <= OLD.current_value
+            AND NOT (NEW.current_value = 1 AND OLD.current_value >= 999999999)))
 BEGIN
     SELECT RAISE(ABORT, 'a fiscal counter only goes up');
 END;
 
 CREATE TRIGGER IF NOT EXISTS fiscal_counters_no_delete
 BEFORE DELETE ON fiscal_counters
+WHEN EXISTS (SELECT 1 FROM fiscal_events)
 BEGIN
     SELECT RAISE(ABORT, 'a fiscal counter is never deleted');
 END;
@@ -345,6 +357,60 @@ mod tests {
              UPDATE fiscal_counters SET current_value = 1;",
         )
         .unwrap();
+    }
+
+    /// P25: before the first fiscal event a seed starts again (the statements of
+    /// `seed_spf_test.sql` and the Android demo seed: lines, payments and counters of an
+    /// earlier seed deleted, counters written lower, the live kit's restore); once an event
+    /// exists the same statements are refused.
+    #[test]
+    fn a_database_without_events_can_be_reseeded_but_not_once_one_exists() {
+        const RESEED: &str = "DELETE FROM order_lines;
+             DELETE FROM payments;
+             DELETE FROM fiscal_counters;
+             INSERT INTO fiscal_counters (event_label, current_value) VALUES ('N', 0);";
+        const RESTORE: &str = "INSERT INTO fiscal_counters (event_label, current_value)
+             VALUES ('N', 3)
+             ON CONFLICT(event_label) DO UPDATE SET current_value = excluded.current_value";
+        let conn = Connection::open_in_memory().unwrap();
+        crate::migrate::run_migrations(&conn).unwrap();
+        let earlier_seed = "INSERT INTO categories (id) VALUES (1);
+             INSERT INTO menu_items (id, category_id, price_cents, vat_code) VALUES (1, 1, 450, 'B');
+             INSERT INTO orders (id, order_type, user_insz) VALUES (1, 'dine_in', '00000000029');
+             INSERT INTO order_lines (id, order_id, menu_item_id, unit_price_cents, vat_code, name)
+                 VALUES (1, 1, 1, 450, 'B', 'Maki');
+             INSERT INTO payments (order_id, method, amount_cents) VALUES (1, 'cash', 450);
+             UPDATE orders SET status = 'closed' WHERE id = 1;
+             INSERT INTO fiscal_counters (event_label, current_value) VALUES ('N', 7);";
+        conn.execute_batch(earlier_seed).unwrap();
+        conn.execute_batch(RESEED).unwrap();
+        conn.execute_batch(RESTORE).unwrap();
+        conn.execute_batch("UPDATE fiscal_counters SET current_value = 1")
+            .unwrap();
+
+        conn.execute_batch(
+            "INSERT INTO order_lines (id, order_id, menu_item_id, unit_price_cents, vat_code, name)
+                 VALUES (2, 1, 1, 450, 'B', 'Maki');",
+        )
+        .expect_err("a closed order takes no line, events or not");
+        conn.execute_batch(
+            "INSERT INTO orders (id, order_type, user_insz) VALUES (2, 'dine_in', '00000000029');
+             INSERT INTO order_lines (id, order_id, menu_item_id, unit_price_cents, vat_code, name)
+                 VALUES (2, 2, 1, 450, 'B', 'Maki');
+             INSERT INTO payments (order_id, method, amount_cents) VALUES (2, 'cash', 450);
+             UPDATE orders SET status = 'closed' WHERE id = 2;
+             INSERT INTO fiscal_events (id, event_type, sequence_number, order_id, pos_id,
+                 terminal_id, user_insz, event_data_json)
+                 VALUES (1, 'N', 1, 2, 'P', 'T', '00000000029', '{}');",
+        )
+        .unwrap();
+        refused(&conn, "DELETE FROM order_lines");
+        refused(&conn, "DELETE FROM payments");
+        refused(&conn, "DELETE FROM fiscal_counters");
+        conn.execute_batch("UPDATE fiscal_counters SET current_value = 5")
+            .unwrap();
+        refused(&conn, RESTORE);
+        refused(&conn, "UPDATE fiscal_counters SET current_value = 0");
     }
 
     /// Low: a voucher is issued once, then redeemed within its balance, and nothing moves

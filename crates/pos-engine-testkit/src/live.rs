@@ -319,7 +319,10 @@ impl TestApp {
         app.restore_ticket_numbers();
     }
 
-    /// Seed `fiscal_counters` from the previous live runs.
+    /// Seed `fiscal_counters` from the previous live runs. It runs on the
+    /// fresh database of [`TestApp::live`], before any fiscal event, so the
+    /// counter triggers of migration 104 (which apply once an event exists)
+    /// let it set any value (review P25).
     fn restore_ticket_numbers(&self) {
         let Ok(raw) = std::fs::read_to_string(state_file()) else {
             return;

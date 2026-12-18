@@ -405,6 +405,29 @@ mod tests {
         assert_eq!(price, 1200, "Dry Martini is EUR 12");
     }
 
+    /// P25: the SPF test seed is idempotent ("idempotent pour reseed"): a second
+    /// `--init-db --seed` on a database without fiscal events goes through the integrity
+    /// triggers of migration 104 (it deletes the counters of the first seed).
+    #[test]
+    fn spf_test_seed_applies_twice_before_any_fiscal_event() {
+        let conn = migrated();
+        let seed = include_str!("../../../src-tauri/seed_spf_test.sql");
+        apply_seed(&conn, seed).unwrap();
+        assert!(count(&conn, "fiscal_counters") > 0);
+        apply_seed(&conn, seed).expect("a reseed before any fiscal event");
+        assert_eq!(count(&conn, "menu_items"), 26);
+    }
+
+    /// P25: the Android demo seed re-provisions the same way.
+    #[test]
+    fn android_demo_seed_applies_twice_before_any_fiscal_event() {
+        let conn = migrated();
+        let seed = include_str!("../../../scripts/android/demo/seed_demo_tokyosushi.sql");
+        apply_seed(&conn, seed).unwrap();
+        assert!(count(&conn, "fiscal_counters") > 0);
+        apply_seed(&conn, seed).expect("a re-provision before any fiscal event");
+    }
+
     #[test]
     fn restaurant_seed_applies_on_a_fresh_schema() {
         let conn = migrated();
