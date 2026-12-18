@@ -57,6 +57,12 @@ import java.time.Instant
 /** How often the two printers and the linked card terminal are checked, in milliseconds (30 s in `StatusLights.vue`). */
 internal const val PRINTER_POLL_MS: Long = 30_000L
 
+/**
+ * How often the kitchen printing switch is read, in milliseconds: a database read, so the light goes away a moment
+ * after the switch is turned off in Settings instead of at the next printer check.
+ */
+internal const val KITCHEN_SWITCH_POLL_MS: Long = 2_000L
+
 /** How often HubRise is checked, in milliseconds (60 s in `StatusLights.vue`). */
 internal const val HUBRISE_POLL_MS: Long = 60_000L
 
@@ -239,6 +245,15 @@ internal class DeviceLights(
         }
     }
 
+    /** Reads the kitchen printing switch every [KITCHEN_SWITCH_POLL_MS] until cancelled. */
+    suspend fun pollKitchenSwitch() {
+        while (true) {
+            // A failed read keeps the light: only a clear "off" hides it.
+            mutableKitchenShown.value = attempt { probe.kitchenPrinting() }.getOrDefault(true)
+            delay(KITCHEN_SWITCH_POLL_MS)
+        }
+    }
+
     /** Checks the card terminal every [PRINTER_POLL_MS] until cancelled (the first check is at once). */
     suspend fun pollTerminal() {
         while (true) {
@@ -395,6 +410,9 @@ internal fun StatusLights(
     LaunchedEffect(lights, ready) {
         if (ready) lights.pollPrinters() else lights.clearPrinters()
     }
+    LaunchedEffect(lights, ready) {
+        if (ready) lights.pollKitchenSwitch()
+    }
     LaunchedEffect(lights, ready, eftPhase) {
         if (ready) lights.pollTerminal() else lights.clearTerminal()
     }
@@ -480,7 +498,7 @@ private fun StatusLight(
             )
             Text(
                 text = label.uppercase(),
-                style = t.body.copy(fontSize = t.sizeMd, fontFamily = t.familyFigures, fontWeight = t.weightBold, letterSpacing = 0.04.em),
+                style = t.body.copy(fontSize = t.sizeLg, fontFamily = t.familyFigures, fontWeight = t.weightBold, letterSpacing = 0.04.em),
                 color = if (pulseOnDegrade && state == LightState.ERR) c.accentDanger else c.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,

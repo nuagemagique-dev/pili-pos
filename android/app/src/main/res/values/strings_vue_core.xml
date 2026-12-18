@@ -227,7 +227,7 @@
     <string name="delivery_status_purged">Purgé</string>
     <string name="sw_version">Version</string>
     <string name="lock">Verrouiller</string>
-    <string name="status_terminal">Terminal</string>
+    <string name="status_terminal">Paiement</string>
     <string name="status_scale">Balance</string>
     <string name="scale_busy">pesée en cours</string>
     <string name="scale_check_refused">contrôle du logiciel refusé</string>

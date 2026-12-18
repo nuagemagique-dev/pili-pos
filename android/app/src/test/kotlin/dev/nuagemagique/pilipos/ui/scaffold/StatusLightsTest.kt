@@ -321,7 +321,7 @@ class StatusLightsTest {
         show()
 
         dot("terminal", "ok").assertIsDisplayed()
-        compose.onNodeWithText("TERMINAL").assertIsDisplayed()
+        compose.onNodeWithText("PAIEMENT").assertIsDisplayed()
     }
 
     @Test

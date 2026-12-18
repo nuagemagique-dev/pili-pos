@@ -97,6 +97,10 @@ async fn kitchen_printing_is_on_until_a_manager_switches_it_off() {
         )
         .unwrap();
     assert_eq!(logged, 1);
+
+    // The login screen reads it before anyone is logged in.
+    app.logout();
+    assert_eq!(do_get_kitchen_printing(&app.state), Ok(false));
 }
 
 #[tokio::test]

@@ -1547,7 +1547,7 @@ test.describe('Terminal de paiement lié (EFT)', () => {
     await tapUserTile(page, 'Gérant Test')
     await page.waitForURL(/tables/u)
     await expect(page.getByTestId('light-terminal')).toHaveClass(/ok/u)
-    await expect(page.getByTestId('light-terminal')).toContainText('Terminal')
+    await expect(page.getByTestId('light-terminal')).toContainText('Paiement')
     await expect(page.locator('.table-card').nth(3).getByTestId('card-charged')).toHaveText(
       'Carte encaissée',
     )

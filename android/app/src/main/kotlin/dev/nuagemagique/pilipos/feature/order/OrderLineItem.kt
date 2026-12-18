@@ -190,7 +190,7 @@ private fun LineRow(
         RowTitle(row, state, open, Modifier.weight(1f))
         Text(
             text = amountText(row.amount),
-            style = t.figure.copy(fontSize = 17.sp, fontWeight = t.weightBold),
+            style = t.figure.copy(fontSize = 19.sp, fontWeight = t.weightBold),
             color = c.textPrimary,
             maxLines = 1,
             textAlign = TextAlign.End,
@@ -232,7 +232,7 @@ private fun RowTitle(
                             fontWeight = t.weightBold,
                         )
                     } else {
-                        t.figure.copy(fontSize = 13.sp)
+                        t.figure.copy(fontSize = 15.sp)
                     },
                 color = if (names.isCode) c.textPrimary else c.textSecondary,
                 maxLines = 1,
@@ -241,7 +241,7 @@ private fun RowTitle(
         }
         Text(
             text = name,
-            style = t.body.copy(fontSize = 17.sp, fontWeight = t.weightBold),
+            style = t.body.copy(fontSize = 19.sp, fontWeight = t.weightBold),
             color = c.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -366,7 +366,7 @@ private fun RowScope.RowChip(
         text = text,
         style =
             t.body.copy(
-                fontSize = 13.sp,
+                fontSize = 15.sp,
                 fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                 fontWeight = if (bold) t.weightBold else t.weightNormal,
             ),

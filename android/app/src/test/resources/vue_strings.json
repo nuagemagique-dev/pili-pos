@@ -7045,8 +7045,8 @@
       "area": "core"
     },
     "status_terminal": {
-      "fr": "Terminal",
-      "en": "Terminal",
+      "fr": "Paiement",
+      "en": "Payment",
       "zh": "刷卡机",
       "area": "core"
     },

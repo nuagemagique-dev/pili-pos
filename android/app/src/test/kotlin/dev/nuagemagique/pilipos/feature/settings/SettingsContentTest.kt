@@ -495,7 +495,8 @@ class SettingsContentTest {
 
         compose.onNodeWithTag("integration_pill").assertTextEquals(text("integrations_off"))
         compose.onNodeWithTag("integration_toggle").assertTextContains(text("integrations_turn_on"))
-        compose.onNodeWithTag("integration_toggle").performClick()
+        // The third column scrolls: the panel sits below the fold with the larger text.
+        compose.onNodeWithTag("integration_toggle").performScrollTo().performClick()
 
         assertEquals(listOf("hubrise"), taps)
     }

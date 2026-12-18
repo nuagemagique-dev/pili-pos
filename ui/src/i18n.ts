@@ -1361,7 +1361,7 @@ const coreMessages: Messages = {
   // Pili header, device lights and FDM alerts
   sw_version: { fr: 'Version', en: 'Version', zh: '版本' },
   lock: { fr: 'Verrouiller', en: 'Lock', zh: '锁屏' },
-  status_terminal: { fr: 'Terminal', en: 'Terminal', zh: '刷卡机' },
+  status_terminal: { fr: 'Paiement', en: 'Payment', zh: '刷卡机' },
   status_scale: { fr: 'Balance', en: 'Scale', zh: '电子秤' },
   scale_busy: { fr: 'pesée en cours', en: 'weighing in progress', zh: '正在称重' },
   scale_check_refused: {

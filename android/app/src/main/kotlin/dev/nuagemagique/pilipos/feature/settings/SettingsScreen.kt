@@ -419,17 +419,25 @@ private fun WideLayout(
 ) {
     val gap = PiliTheme.dimens.spaceLg
     Row(Modifier.fillMaxSize().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        // Each column scrolls as a whole (D3 PRO review 2026-12-18: with the larger text a fixed share left the
+        // employee list a few pixels high).
+        Column(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
             TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining, callbacks.onCancelTraining)
             LanguagePanel(state.language, callbacks.onLanguage)
             ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
             AddBeepPanel(state.addBeep, callbacks.onAddBeep)
             if (state.isManager) state.kitchenPrinting?.let { KitchenPrintingPanel(it, callbacks.onKitchenPrinting) }
-            RowsPanel(state.rows, callbacks.onRow, Modifier.weight(1f), scroll = true)
+            RowsPanel(state.rows, callbacks.onRow, Modifier, scroll = false)
         }
         if (state.isManager) {
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                EmployeesPanel(state, callbacks, Modifier.weight(1f), scrollList = true)
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                EmployeesPanel(state, callbacks, Modifier, scrollList = false)
                 slots.courses?.let { CoursesSlot(it) }
             }
         }

@@ -36,9 +36,10 @@ impl Default for KitchenPrinting {
     }
 }
 
-/// Whether bar and kitchen slips are printed, for any logged-in operator.
+/// Whether bar and kitchen slips are printed. Readable without a session,
+/// like `get_settings`: the login screen hides its kitchen printer row when
+/// the printing is off (a plain switch, nothing personal or fiscal).
 pub fn do_get_kitchen_printing(state: &AppState) -> Result<bool, String> {
-    access::operator(state, Access::Staff)?;
     let db = state.db.lock().map_err(errors::internal)?;
     Ok(owner_settings::get::<KitchenPrinting>(&db, KEY_KITCHEN_PRINTING)?.enabled)
 }

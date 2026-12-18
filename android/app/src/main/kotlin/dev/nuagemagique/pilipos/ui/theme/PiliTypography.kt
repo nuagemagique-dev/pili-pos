@@ -16,18 +16,18 @@ import androidx.compose.ui.unit.sp
  */
 @Immutable
 data class PiliTypography(
-    /** 12 sp. */
-    val sizeXs: TextUnit = 12.sp,
-    /** 14 sp. */
-    val sizeSm: TextUnit = 14.sp,
-    /** 16 sp. */
-    val sizeMd: TextUnit = 16.sp,
-    /** 20 sp. */
-    val sizeLg: TextUnit = 20.sp,
-    /** 28 sp. */
-    val sizeXl: TextUnit = 28.sp,
-    /** 18 sp: prices. */
-    val sizePrice: TextUnit = 18.sp,
+    /** 14 sp (12 before the D3 PRO review 2026-12-18). */
+    val sizeXs: TextUnit = 14.sp,
+    /** 16 sp (14 before the D3 PRO review 2026-12-18). */
+    val sizeSm: TextUnit = 16.sp,
+    /** 18 sp (16 before the D3 PRO review 2026-12-18). */
+    val sizeMd: TextUnit = 18.sp,
+    /** 22 sp (20 before the D3 PRO review 2026-12-18). */
+    val sizeLg: TextUnit = 22.sp,
+    /** 30 sp (28 before the D3 PRO review 2026-12-18). */
+    val sizeXl: TextUnit = 30.sp,
+    /** 20 sp: prices (18 before the D3 PRO review 2026-12-18). */
+    val sizePrice: TextUnit = 20.sp,
     /** Weight 400 (Normal). */
     val weightNormal: FontWeight = FontWeight.Normal,
     /** Weight 700 (Bold). */
