@@ -1034,7 +1034,8 @@ mod tests {
         assert!(card.get("provider").is_none(), "{card}");
         assert!(card.get("reference").is_none(), "{card}");
         // The ticket rows print the names as signed.
-        let rows = crate::price_change::ticket_lines(&lines, &crate::price_change::LineChanges::new());
+        let rows =
+            crate::price_change::ticket_lines(&lines, &crate::price_change::LineChanges::new());
         let printed: Vec<String> = rows
             .iter()
             .map(|r| crate::text::fdm_text(&r.description))

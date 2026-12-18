@@ -513,7 +513,10 @@ pub(crate) mod tests {
         assert_eq!(whole.gift_voucher_prints.len(), 2);
         assert!(whole.recovered);
         assert_eq!(
-            whole.delivery.as_ref().and_then(|d| d.printer_warning.as_deref()),
+            whole
+                .delivery
+                .as_ref()
+                .and_then(|d| d.printer_warning.as_deref()),
             Some("paper_end")
         );
         assert_eq!(checkout_partial(&result), whole);

@@ -269,7 +269,10 @@ async fn a_key_conflict_is_unknown_not_refused() {
         // Either half of module2's text is a conflict (the predicate the
         // engine shares, `fdm_client::is_key_conflict`).
         ("same key fields but other values", SignOutcome::Unknown),
-        ("Event ALREADY PROCESSED with other values", SignOutcome::Unknown),
+        (
+            "Event ALREADY PROCESSED with other values",
+            SignOutcome::Unknown,
+        ),
         ("posDateTime: more than milliseconds", SignOutcome::Refused),
     ] {
         let server = MockServer::start().await;
