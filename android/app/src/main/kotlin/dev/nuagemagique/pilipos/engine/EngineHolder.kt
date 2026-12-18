@@ -201,7 +201,7 @@ class EngineHolder
             try {
                 dying.shutdown()
             } catch (e: Throwable) {
-                Timber.w("Best-effort engine shutdown failed: %s", e.message)
+                Timber.w("Best-effort engine shutdown failed: %s", e.javaClass.simpleName)
             }
         }
 

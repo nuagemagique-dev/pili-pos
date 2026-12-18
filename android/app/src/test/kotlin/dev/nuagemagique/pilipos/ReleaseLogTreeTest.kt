@@ -65,6 +65,22 @@ class ReleaseLogTreeTest {
     }
 
     @Test
+    fun aThrowableWithoutAMessageOfItsOwnLeaksNoLineOfAMultiLineMessage() {
+        plant()
+        Timber.e(IllegalStateException("refused for insz 85073100123\nsecond line 85073100124"))
+        Timber.w(IllegalArgumentException("first line\ntoken abc"), "Update failed")
+
+        val text = text()
+        assertFalse(text.contains("85073100123"))
+        assertFalse(text.contains("85073100124"))
+        assertFalse(text.contains("first line"))
+        assertFalse(text.contains("token abc"))
+        assertTrue(text.contains("E -: -\n  java.lang.IllegalStateException\n"))
+        assertTrue(text.contains("Update failed"))
+        assertTrue(text.contains("java.lang.IllegalArgumentException"))
+    }
+
+    @Test
     fun aFullFileIsRotatedOnce() {
         plant(maxBytes = 200)
         repeat(20) { Timber.w("line %d of the warnings", it) }

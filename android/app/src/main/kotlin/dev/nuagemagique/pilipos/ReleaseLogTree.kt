@@ -59,10 +59,10 @@ internal class ReleaseLogTree(
     ): String =
         buildString {
             append(clock()).append(' ').append(level(priority)).append(' ').append(tag ?: "-").append(": ")
-            // Without a message of its own, Timber's message is the throwable's stack trace: its first line is the
-            // throwable's own message, which is left out.
-            val first = message.lineSequence().firstOrNull().orEmpty()
-            append(if (t != null && first == t.toString()) "-" else first)
+            // Without a message of its own, Timber's message is the throwable's stack trace, which starts with the
+            // throwable's toString(): its own message, maybe on several lines. All of it is left out.
+            val own = t == null || !message.startsWith(t.toString())
+            append(if (own) message.lineSequence().firstOrNull().orEmpty() else "-")
             append('\n')
             var cause: Throwable? = t
             var depth = 0
