@@ -746,6 +746,38 @@ class CheckoutViewModelTest {
         }
 
     @Test
+    fun aScreenWhoseAnswerAnotherScreenTookLoadsTheOrder() =
+        runTest {
+            val r = started(1_152)
+            val gate = kotlinx.coroutines.CompletableDeferred<uniffi.pos_ffi.CheckoutResult>()
+            coEvery { r.f.engine.checkout(ORDER_ID, any(), any()) } coAnswers { gate.await() }
+            r.order.loadOrder(ORDER_ID)
+            runCurrent()
+
+            r.type("2000")
+            r.model.validate()
+            runCurrent()
+            // A second checkout of the same order opens while the first one waits: it starts on PROCESSING.
+            val second = CheckoutViewModel(r.entry, ORDER_ID)
+            runCurrent()
+            assertEquals(CheckoutStep.PROCESSING, second.state.value.step)
+            assertFalse(second.state.value.loadTried)
+
+            gate.complete(sale(success = false, error = "fdm_unreachable", fiscalEventId = null))
+            runCurrent()
+
+            // One screen took the refusal, the other one found nothing to take: both are back on PAY with the order
+            // loaded, none stays on an order it never tried to load (review P34).
+            for (screen in listOf(r.model, second)) {
+                assertEquals(CheckoutStep.PAY, screen.state.value.step)
+                assertTrue(screen.state.value.loadTried)
+            }
+            assertEquals(ORDER_ID, r.order.current.value?.id)
+            assertTrue(r.sales.runs.value.isEmpty())
+            coVerify(exactly = 1) { r.f.engine.checkout(any(), any(), any()) }
+        }
+
+    @Test
     fun backAndFinishAreMovesTheScreenMakes() =
         runTest {
             val r = started(1_152)

@@ -720,7 +720,11 @@ internal class CheckoutViewModel(
             val run = sales.await(orderId)
             val outcome = run?.outcome
             when {
-                run == null || outcome == null -> own.update { it.copy(step = CheckoutStep.PAY) }
+                run == null || outcome == null -> {
+                    own.update { it.copy(step = CheckoutStep.PAY) }
+                    // Another screen took the answer first: this one opened on PROCESSING without loading the order.
+                    ensureOrder()
+                }
                 else ->
                     outcome
                         .onSuccess { result -> onResult(result, run.request.totalCents, run.request.lastChangeCents) }
