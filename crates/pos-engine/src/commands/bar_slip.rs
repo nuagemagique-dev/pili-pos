@@ -221,6 +221,19 @@ pub(crate) async fn print_items(
     if items.is_empty() {
         return SlipOutcome::NothingToPrint;
     }
+    // Kitchen printing switched off: the lines are handled without a slip,
+    // so switching it back on never prints what the kitchen already got.
+    if !super::kitchen_printing::enabled(state) {
+        if let Some(kind) = mode.record {
+            let ids: Vec<i64> = items.iter().flat_map(|i| i.entry_ids.clone()).collect();
+            record_printed(state, &ids, kind);
+        }
+        let noted_lines: Vec<i64> = items.iter().filter_map(|i| i.note_line).collect();
+        if !mode.duplicate && !noted_lines.is_empty() {
+            mark_notes_printed(state, &noted_lines);
+        }
+        return SlipOutcome::NothingToPrint;
+    }
     let Some(addr) = slip_printer(config) else {
         return SlipOutcome::NoPrinter;
     };
@@ -296,6 +309,10 @@ pub(crate) async fn print_note_slip(
     product_name: &str,
     note: Option<&str>,
 ) -> SlipOutcome {
+    if !super::kitchen_printing::enabled(state) {
+        mark_notes_printed(state, &[line_id]);
+        return SlipOutcome::NothingToPrint;
+    }
     let Some(addr) = slip_printer(config) else {
         return SlipOutcome::NoPrinter;
     };
@@ -337,6 +354,9 @@ pub(crate) async fn print_transfer_slip(
     from_table: i32,
     to_table: i32,
 ) -> SlipOutcome {
+    if !super::kitchen_printing::enabled(state) {
+        return SlipOutcome::NothingToPrint;
+    }
     let Some(addr) = slip_printer(config) else {
         return SlipOutcome::NoPrinter;
     };

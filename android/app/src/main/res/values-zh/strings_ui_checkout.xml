@@ -15,4 +15,9 @@
     <string name="ui_checkout_title">{order} · {where}</string>
     <string name="ui_checkout_table">{table} {number}</string>
     <string name="ui_checkout_part_label">{part} · {method}</string>
+    <!-- UX review 2026-12-18 (sections 2.1, 2.3 and 3.3). -->
+    <string name="ui_checkout_new_takeaway">新的外带销售</string>
+    <string name="ui_checkout_to_collect">应收</string>
+    <string name="ui_checkout_rounding">抹零 {amount} €</string>
+    <string name="ui_checkout_card_on_terminal">请先让顾客在刷卡机上付款。</string>
 </resources>

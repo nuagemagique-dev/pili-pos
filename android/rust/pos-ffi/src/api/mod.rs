@@ -12,6 +12,7 @@ pub mod favourites;
 pub mod gift_vouchers;
 pub mod hubrise;
 pub mod invoice;
+pub mod kitchen_printing;
 pub mod menu_admin;
 pub mod orders;
 pub mod quick_notes;

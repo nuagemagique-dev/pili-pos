@@ -278,7 +278,8 @@ private fun UserTile(
                 text = user.name,
                 style = typography.title,
                 color = colors.textPrimary,
-                maxLines = 1,
+                // Two lines before the ellipsis: "Technicien SPF" fits beside the PIN pad (D3 PRO review 2026-12-18).
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(vueText(user.roleKey()), style = typography.body, color = colors.textSecondary)

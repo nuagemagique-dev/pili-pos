@@ -194,7 +194,7 @@
     <string name="cash_failed">未记录</string>
     <string name="cash_drawer_opened">钱箱已打开</string>
     <string name="cash_err_amount">金额无效</string>
-    <string name="training_banner">培训模式 · 交易不会被记录</string>
+    <string name="training_banner">培训模式 · 销售不计入营业额</string>
     <string name="delivery_paper">纸质</string>
     <string name="delivery_email">电子邮件</string>
     <string name="delivery_both">两者都要</string>

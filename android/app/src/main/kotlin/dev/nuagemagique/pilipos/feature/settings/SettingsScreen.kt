@@ -104,6 +104,8 @@ private val Languages = listOf(AppLanguage.FR, AppLanguage.ZH, AppLanguage.EN)
 /** Everything the operator can do on the settings screen, except the HubRise panel ([HubriseCallbacks]). */
 internal data class SettingsCallbacks(
     val onToggleTraining: () -> Unit = {},
+    val onCancelTraining: () -> Unit = {},
+    val onKitchenPrinting: (Boolean) -> Unit = {},
     val onLanguage: (AppLanguage) -> Unit = {},
     val onProductLabel: (ProductLabel) -> Unit = {},
     val onAddBeep: (Boolean) -> Unit = {},
@@ -288,6 +290,8 @@ private fun settingsCallbacks(
 ): SettingsCallbacks =
     SettingsCallbacks(
         onToggleTraining = model::toggleTraining,
+        onCancelTraining = model::cancelTraining,
+        onKitchenPrinting = model::setKitchenPrinting,
         onLanguage = model::setLanguage,
         onProductLabel = model::setProductLabel,
         onAddBeep = model::setAddBeep,
@@ -415,16 +419,25 @@ private fun WideLayout(
 ) {
     val gap = PiliTheme.dimens.spaceLg
     Row(Modifier.fillMaxSize().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining)
+        // Each column scrolls as a whole (D3 PRO review 2026-12-18: with the larger text a fixed share left the
+        // employee list a few pixels high).
+        Column(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining, callbacks.onCancelTraining)
             LanguagePanel(state.language, callbacks.onLanguage)
             ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
             AddBeepPanel(state.addBeep, callbacks.onAddBeep)
-            RowsPanel(state.rows, callbacks.onRow, Modifier.weight(1f), scroll = true)
+            if (state.isManager) state.kitchenPrinting?.let { KitchenPrintingPanel(it, callbacks.onKitchenPrinting) }
+            RowsPanel(state.rows, callbacks.onRow, Modifier, scroll = false)
         }
         if (state.isManager) {
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                EmployeesPanel(state, callbacks, Modifier.weight(1f), scrollList = true)
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                EmployeesPanel(state, callbacks, Modifier, scrollList = false)
                 slots.courses?.let { CoursesSlot(it) }
             }
         }
@@ -457,10 +470,11 @@ private fun NarrowLayout(
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         RowsPanel(state.rows, callbacks.onRow, Modifier, scroll = false)
-        TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining)
+        TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining, callbacks.onCancelTraining)
         LanguagePanel(state.language, callbacks.onLanguage)
         ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
         AddBeepPanel(state.addBeep, callbacks.onAddBeep)
+        if (state.isManager) state.kitchenPrinting?.let { KitchenPrintingPanel(it, callbacks.onKitchenPrinting) }
         if (state.isManager) TablePlanPanel(state.tablePlan, state.takeawayFirst, callbacks)
         if (state.isManager) BadgePanel(state.badge, callbacks.badge)
         if (state.isManager) slots.menuSync()
@@ -499,6 +513,7 @@ private fun TrainingPanel(
     training: Boolean,
     armed: Boolean,
     onToggle: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     Panel(
         modifier = Modifier.testTag("settings_training"),
@@ -508,19 +523,27 @@ private fun TrainingPanel(
             PanelTitle(vueText("training_mode"), Modifier.weight(1f))
             TrainingToggle(
                 on = training,
-                armed = armed,
-                text =
-                    when {
-                        armed && training -> vueText("settings_training_confirm_off")
-                        armed -> vueText("settings_training_confirm_on")
-                        training -> vueText("settings_training_on")
-                        else -> vueText("settings_training_off")
-                    },
+                text = if (training) vueText("settings_training_on") else vueText("settings_training_off"),
                 onClick = onToggle,
                 modifier = Modifier.testTag("settings_training_toggle"),
             )
         }
         PanelText(vueText("settings_training_effect"))
+    }
+    // A real question, with no time limit, in the violet of training (UX review 2026-12-18 sections 8.1 and 8.2).
+    if (armed) {
+        ConfirmDialog(
+            title = if (training) vueText("settings_training_confirm_off") else vueText("settings_training_confirm_on"),
+            message =
+                if (training) uiText(R.string.ui_settings_training_off_message) else vueText("settings_training_pin_hint"),
+            confirmText =
+                if (training) uiText(R.string.ui_settings_training_off_action) else uiText(R.string.ui_settings_training_on_action),
+            cancelText = vueText("back"),
+            onConfirm = onToggle,
+            onCancel = onCancel,
+            training = true,
+            modifier = Modifier.testTag("settings_training_dialog"),
+        )
     }
 }
 
@@ -582,6 +605,31 @@ private fun AddBeepPanel(
             )
         }
         PanelText(vueText("settings_add_beep_note"))
+    }
+}
+
+/** The kitchen printing switch of a manager: bar and kitchen slips printed or not. Test tag `settings_kitchen`. */
+@Composable
+private fun KitchenPrintingPanel(
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Panel(modifier = Modifier.testTag("settings_kitchen")) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            PanelTitle(uiText(R.string.ui_settings_kitchen_title), Modifier.weight(1f))
+            SegmentedControl(
+                options =
+                    listOf(
+                        Triple(true, "on", vueText("settings_add_beep_on")),
+                        Triple(false, "off", vueText("settings_add_beep_off")),
+                    ),
+                selected = on,
+                onSelect = onChange,
+                tag = "settings_kitchen",
+                modifier = Modifier.width(BeepSwitchWidth),
+            )
+        }
+        PanelText(uiText(R.string.ui_settings_kitchen_note))
     }
 }
 

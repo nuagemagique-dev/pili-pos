@@ -2,4 +2,6 @@
 <resources>
     <!-- Order screen: the texts that have no Vue key (the two empty states). -->
     <string name="ui_order_empty">No open order. Choose a table or a takeaway from the Tables screen.</string>
+    <!-- Code pad on a menu without codes (UX review 2026-12-18 section 3.2). -->
+    <string name="ui_order_code_none">No code in the menu · add them in the menu editor (Config, Menu)</string>
 </resources>

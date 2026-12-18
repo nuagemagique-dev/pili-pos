@@ -155,6 +155,9 @@ internal data class CodePadState(
     val windowItem: MenuItem? = null,
 ) {
     val letters: List<String> get() = codeLetters(items)
+
+    /** True once the menu is loaded and no product has a code: the pad can find nothing (UX review 2026-12-18 section 3.2). */
+    val noCodes: Boolean get() = items.isNotEmpty() && items.none { !it.code.isNullOrBlank() }
     val message: CodeMessage get() = outcome ?: previewCode(text, items)
 
     /** The code being typed while the pad is open, else null (the grid shows the category). */

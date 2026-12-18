@@ -32,7 +32,7 @@ internal enum class CheckId(
     Kitchen("check_kitchen_printer"),
     Terminal("check_payment_terminal"),
     Hubrise(null),
-    Mail("check_email"),
+    // No e-mail line since 2026-12-18 (Bruno): the digital ticket reports its own outcome at the sale.
 }
 
 /**

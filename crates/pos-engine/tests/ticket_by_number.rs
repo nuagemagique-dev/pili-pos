@@ -294,6 +294,14 @@ async fn a_refund_ticket_is_found_and_is_not_refundable_with_the_refund_code() {
     assert_eq!(found.total_cents, -2800);
     assert!(found.refundable.is_none());
     assert_eq!(found.refund_blocked.as_deref(), Some(ERR_REFUND_OF_REFUND));
+    // The refund list of the tickets tab offers the sale, never the refund.
+    let listed: Vec<i64> = do_list_refundable_events(&app.state, None)
+        .unwrap()
+        .iter()
+        .map(|e| e.fiscal_event_id)
+        .collect();
+    assert!(listed.contains(&event), "{listed:?}");
+    assert!(!listed.contains(&refund_event), "{listed:?}");
     // The refund of a refund gives the same code.
     assert_eq!(
         refund_error(&app, refund_event, &[(2, 1)]).await.as_deref(),

@@ -41,6 +41,7 @@ import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.components.NumberKeypad
 import dev.nuagemagique.pilipos.ui.components.NumberKeypadSpec
 import dev.nuagemagique.pilipos.ui.components.PiliButton
+import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.TicketMediumKeypad
 import dev.nuagemagique.pilipos.ui.components.TicketMediumPickerState
 import dev.nuagemagique.pilipos.ui.components.defaultDeliveryOutcomeTexts
@@ -87,6 +88,7 @@ internal data class CheckoutCallbacks(
     val onBack: () -> Unit = {},
     val onValidate: () -> Unit = {},
     val onFinish: () -> Unit = {},
+    val onNewTakeaway: () -> Unit = {},
     val onPaper: () -> Unit = {},
     val onCardManual: (Boolean) -> Unit = {},
     val onVerify: (EftPayment) -> Unit = {},
@@ -172,6 +174,7 @@ private fun callbacksOf(model: CheckoutViewModel) =
         onBack = model::back,
         onValidate = model::validate,
         onFinish = model::finish,
+        onNewTakeaway = model::newTakeaway,
         onPaper = model::chooseDeliveryPaper,
         onCardManual = model::setCardManual,
         onVerify = model::verifyOpen,
@@ -257,6 +260,7 @@ private fun ProcessingStep(modifier: Modifier) {
 }
 
 /** The done step: what was sold, the change, the FDM reference, how the ticket reached the customer, and finish. */
+@Suppress("LongMethod") // One block per part of the done step, plus the takeaway shortcut.
 @Composable
 private fun DoneStep(
     state: CheckoutUiState,
@@ -302,9 +306,18 @@ private fun DoneStep(
                 onPrintMissing = callbacks.onPrintMissing,
                 fiscalEventId = done.fiscalEventId,
             )
+            if (done.takeaway) {
+                // At the counter the next customer is almost always another takeaway (UX review 2026-12-18 section 2.3).
+                PiliButton(
+                    text = uiText(R.string.ui_checkout_new_takeaway),
+                    onClick = callbacks.onNewTakeaway,
+                    modifier = Modifier.fillMaxWidth().height(DoneButtonHeight).testTag("checkout_new_takeaway"),
+                )
+            }
             PiliButton(
                 text = vueText("finish"),
                 onClick = callbacks.onFinish,
+                variant = if (done.takeaway) PiliButtonVariant.Secondary else PiliButtonVariant.Primary,
                 modifier = Modifier.fillMaxWidth().height(DoneButtonHeight).testTag("checkout_finish"),
             )
             if (!done.needsAttention) {

@@ -135,6 +135,8 @@ internal data class SettingsUiState(
     val tablePlan: TablePlanState = TablePlanState(),
     /** The number of the first takeaway of the day (UX audit T2); null until the engine answered. */
     val takeawayFirst: Int? = null,
+    /** Bar and kitchen slips are printed (Bruno's switch of 2026-12-18); null until the engine answered. */
+    val kitchenPrinting: Boolean? = null,
     /** The digits typed in the first takeaway number dialog; null while it is closed. */
     val takeawayEntry: String? = null,
     /** The badge reader panel of a manager. */

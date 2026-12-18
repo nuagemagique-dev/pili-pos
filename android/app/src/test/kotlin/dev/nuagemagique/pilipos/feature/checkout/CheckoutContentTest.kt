@@ -56,6 +56,7 @@ class CheckoutContentTest {
             onBack = { calls += "back" },
             onValidate = { calls += "validate" },
             onFinish = { calls += "finish" },
+            onNewTakeaway = { calls += "new_takeaway" },
             onPaper = { calls += "paper" },
             onPrintMissing = {
                 calls += "print:$it"
@@ -446,6 +447,35 @@ class CheckoutContentTest {
         text("checkout_fdm_warning").assertDoesNotExist()
         compose.onNodeWithTag("checkout_finish").performClick()
         assertEquals(listOf("finish"), calls)
+    }
+
+    @Test
+    fun theDoneStepOfATakeawayOffersTheNextTakeawayFirst() {
+        val done =
+            CheckoutDone(
+                ticketLabel = "Ticket",
+                totalCents = 1_505L,
+                changeCents = 495L,
+                fdmId = "FDM123",
+                fdmConnected = true,
+                delivery = null,
+                fiscalEventId = 99L,
+                takeaway = true,
+            )
+        show(base.copy(step = CheckoutStep.DONE, hasOrder = false, done = done))
+
+        compose.onNodeWithTag("checkout_new_takeaway").assertTextEquals("Nouvelle vente à emporter")
+        compose.onNodeWithTag("checkout_new_takeaway").performClick()
+        compose.onNodeWithTag("checkout_finish").performClick()
+        assertEquals(listOf("new_takeaway", "finish"), calls)
+    }
+
+    @Test
+    fun theDoneStepOfATableHasNoTakeawayButton() {
+        val done = CheckoutDone("Ticket", 1_152L, 0L, "FDM123", true, null, 99L)
+        show(base.copy(step = CheckoutStep.DONE, hasOrder = false, done = done))
+
+        compose.onNodeWithTag("checkout_new_takeaway").assertDoesNotExist()
     }
 
     @Test

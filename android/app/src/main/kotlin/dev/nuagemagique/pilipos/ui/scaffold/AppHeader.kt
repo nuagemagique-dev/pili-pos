@@ -65,8 +65,8 @@ private const val LOGO_ASPECT = 244f / 204f
 private const val MARK_ASPECT = 100f / 140f
 
 private val DividerHeight = 32.dp
-private val ControlHeight = 48.dp
-private val BadgeHeight = 40.dp
+private val ControlHeight = 56.dp
+private val BadgeHeight = 48.dp
 private val MenuMarkSize = 18.dp
 private val CountBadgeSize = 26.dp
 private val SegmentPadding = 22.dp
@@ -82,7 +82,7 @@ private enum class NavStyle { Segment, Admin, Lock }
 
 /**
  * The one header of every staff screen (`AppHeader.vue`, UX guide sections 2.3 and 3): logo, device lights, the
- * operator, the table, the clock, the workspaces and the lock, 64 dp high so its buttons can be 48 dp. Stateless:
+ * operator, the table, the clock, the workspaces and the lock, 72 dp high so its buttons can be 56 dp (10 mm on the D3 PRO). Stateless:
  * [lights] is the slot of the device lights, [clock] the text of the time. Test tags: `app_header`, `header_logo`,
  * `header_user`, `header_table`, `header_takeaway_badge`, `header_clock`, `header_nav_tables`, `header_nav_takeaway`,
  * `header_nav_online`, `header_online_badge`, `header_nav_reports`, `header_nav_settings`, `header_lock`.
@@ -272,7 +272,7 @@ private fun UserButton(
 
 /**
  * The current table outlined in the text colour, or the amber takeaway tag: "you are here" (UX guide 2.3). With an
- * [onClick] the table is a button, 48 dp high, that opens the table picker (UX audit C8); the tag [tag] is then on
+ * [onClick] the table is a button, 56 dp high, that opens the table picker (UX audit C8); the tag [tag] is then on
  * the button, which merges its text, instead of on the text.
  */
 @Composable

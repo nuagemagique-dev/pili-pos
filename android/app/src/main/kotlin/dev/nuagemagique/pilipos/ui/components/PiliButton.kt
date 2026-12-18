@@ -6,6 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.nuagemagique.pilipos.ui.theme.PiliColors
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
 /** Look of a [PiliButton]; the colours come from the theme (UX guide section 4.1). */
@@ -46,10 +48,25 @@ enum class PiliButtonVariant {
 
     /** No fill: a quiet action next to a filled one. */
     Ghost,
+
+    /** No fill, a grey outline: an action on a surface of the same colour (a list row), so it still reads as a button. */
+    Outline,
+
+    /** No fill, a red outline and red text: an action that takes money out or cannot be undone, not yet confirmed. */
+    DangerOutline,
+
+    /** Brume fill: the chosen option of a group (a method, a split, an amount); never an action colour (BRAND.md). */
+    Selected,
+
+    /** Violet fill: the confirmation of training mode, in its own colour (red means an error, BRAND.md). */
+    Training,
 }
 
-/** Minimum height of a button (UX guide section 4.1: 48 dp is the floor of every secondary action). */
-private val ButtonMinHeight = 48.dp
+/** Minimum height of a button: 56 dp (10 mm on the D3 PRO, UX review 2026-12-18 section 0), the floor of every action. */
+private val ButtonMinHeight = 56.dp
+
+/** Width of the outline of [PiliButtonVariant.Outline] and [PiliButtonVariant.DangerOutline]. */
+private val OutlineWidth = 2.dp
 
 /** Alpha of a disabled control. */
 private const val DISABLED_ALPHA = 0.4f
@@ -95,18 +112,9 @@ fun PiliButton(
     val dimens = PiliTheme.dimens
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val fill =
-        when (variant) {
-            PiliButtonVariant.Primary -> if (pressed) darker(colors.accentPrimary) else colors.accentPrimary
-            PiliButtonVariant.Secondary -> if (pressed) colors.bgPressed else colors.bgSurface
-            PiliButtonVariant.Danger -> if (pressed) darker(colors.accentDanger) else colors.accentDanger
-            PiliButtonVariant.Ghost -> if (pressed) colors.bgPressed else Color.Transparent
-        }
-    val foreground =
-        when (variant) {
-            PiliButtonVariant.Primary, PiliButtonVariant.Danger -> colors.textOnAccent
-            PiliButtonVariant.Secondary, PiliButtonVariant.Ghost -> colors.textPrimary
-        }
+    val fill = fillOf(variant, colors, pressed)
+    val foreground = foregroundOf(variant, colors)
+    val outline = outlineOf(variant, colors)
     val shape = RoundedCornerShape(dimens.radiusMd)
     Row(
         modifier =
@@ -115,6 +123,7 @@ fun PiliButton(
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .defaultMinSize(minHeight = ButtonMinHeight)
                 .background(fill, shape)
+                .then(if (outline != null) Modifier.border(OutlineWidth, outline, shape) else Modifier)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -147,5 +156,42 @@ fun Modifier.tapScale(interactionSource: InteractionSource): Modifier {
         scaleY = scale
     }
 }
+
+private fun fillOf(
+    variant: PiliButtonVariant,
+    colors: PiliColors,
+    pressed: Boolean,
+): Color =
+    when (variant) {
+        PiliButtonVariant.Primary -> if (pressed) darker(colors.accentPrimary) else colors.accentPrimary
+        PiliButtonVariant.Secondary -> if (pressed) colors.bgPressed else colors.bgSurface
+        PiliButtonVariant.Danger -> if (pressed) darker(colors.accentDanger) else colors.accentDanger
+        PiliButtonVariant.Training -> if (pressed) darker(colors.accentTraining) else colors.accentTraining
+        PiliButtonVariant.Selected -> if (pressed) darker(colors.selectedBg) else colors.selectedBg
+        PiliButtonVariant.Ghost, PiliButtonVariant.Outline, PiliButtonVariant.DangerOutline ->
+            if (pressed) colors.bgPressed else Color.Transparent
+    }
+
+private fun foregroundOf(
+    variant: PiliButtonVariant,
+    colors: PiliColors,
+): Color =
+    when (variant) {
+        PiliButtonVariant.Primary, PiliButtonVariant.Danger -> colors.textOnAccent
+        PiliButtonVariant.Training -> colors.textPrimary
+        PiliButtonVariant.Selected -> colors.selectedFg
+        PiliButtonVariant.Secondary, PiliButtonVariant.Ghost, PiliButtonVariant.Outline -> colors.textPrimary
+        PiliButtonVariant.DangerOutline -> colors.accentDanger
+    }
+
+private fun outlineOf(
+    variant: PiliButtonVariant,
+    colors: PiliColors,
+): Color? =
+    when (variant) {
+        PiliButtonVariant.Outline -> colors.textSecondary
+        PiliButtonVariant.DangerOutline -> colors.accentDanger
+        else -> null
+    }
 
 private fun darker(color: Color): Color = lerp(color, Color.Black, PRESSED_DARKEN)

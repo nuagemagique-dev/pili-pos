@@ -194,7 +194,7 @@
     <string name="cash_failed">Movement not recorded</string>
     <string name="cash_drawer_opened">Drawer opened</string>
     <string name="cash_err_amount">Invalid amount</string>
-    <string name="training_banner">TRAINING MODE · Transactions are NOT recorded</string>
+    <string name="training_banner">TRAINING MODE · Sales do not count in the turnover</string>
     <string name="delivery_paper">Paper</string>
     <string name="delivery_email">Email</string>
     <string name="delivery_both">Both</string>
@@ -227,7 +227,7 @@
     <string name="delivery_status_purged">Purged</string>
     <string name="sw_version">Version</string>
     <string name="lock">Lock</string>
-    <string name="status_terminal">Terminal</string>
+    <string name="status_terminal">Payment</string>
     <string name="status_scale">Scale</string>
     <string name="scale_busy">weighing in progress</string>
     <string name="scale_check_refused">software check refused</string>

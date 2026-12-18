@@ -765,7 +765,7 @@ test('13_training - bandeau et filigrane TRAINING', async ({ page }) => {
   await page.locator('.app-header .nav-btn', { hasText: 'Tables' }).click()
   await page.waitForURL(/tables/u)
   await expect(page.locator('.training-banner')).toHaveText(
-    'MODE FORMATION · Les transactions ne sont PAS enregistrées',
+    'MODE FORMATION · Les ventes ne comptent pas dans le chiffre d’affaires',
   )
   await expect(page.locator('.training-watermark')).toBeVisible()
   await capture(page, '13_training')
@@ -1547,7 +1547,7 @@ test.describe('Terminal de paiement lié (EFT)', () => {
     await tapUserTile(page, 'Gérant Test')
     await page.waitForURL(/tables/u)
     await expect(page.getByTestId('light-terminal')).toHaveClass(/ok/u)
-    await expect(page.getByTestId('light-terminal')).toContainText('Terminal')
+    await expect(page.getByTestId('light-terminal')).toContainText('Paiement')
     await expect(page.locator('.table-card').nth(3).getByTestId('card-charged')).toHaveText(
       'Carte encaissée',
     )

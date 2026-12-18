@@ -27,7 +27,7 @@ data class PiliDimens(
     /** 16 dp corner radius. */
     val radiusLg: Dp = 16.dp,
     /** Height of the header bar. */
-    val headerHeight: Dp = 64.dp,
+    val headerHeight: Dp = 72.dp,
     /** Width of the cart column. */
     val cartWidth: Dp = 670.dp,
     /** Scale of a pressed control (UX guide section 4.2). */

@@ -58,7 +58,6 @@ private fun checkReason(
         check.id == CheckId.Fdm -> vueText("status_reason_fdm_offline")
         check.id == CheckId.Terminal -> listOfNotNull(vueText(check.textKey), check.detail).joinToString(": ")
         check.id == CheckId.Hubrise -> vueText("status_reason_hubrise_warn")
-        check.id == CheckId.Mail -> vueText("status_reason_mail_warn")
         else -> vueText("status_reason_printer_err")
     }
 }

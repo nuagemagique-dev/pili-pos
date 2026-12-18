@@ -39,8 +39,12 @@ pub async fn do_check_printer(state: &AppState) -> Result<bool, String> {
 
 /// Check if the bar / kitchen printer is reachable. `None` when the
 /// terminal has no separate kitchen printer (slips go to the ticket
-/// printer), so the header can grey out its light.
+/// printer) or when the kitchen printing is switched off
+/// (`kitchen_printing`), so the header can leave its light out.
 pub async fn do_check_kitchen_printer(state: &AppState) -> Result<Option<bool>, String> {
+    if !super::kitchen_printing::enabled(state) {
+        return Ok(None);
+    }
     let address = state
         .config
         .lock()
@@ -150,6 +154,10 @@ pub(crate) async fn print_webshop_kitchen_ticket(
     state: &AppState,
     order_id: i64,
 ) -> Result<(), String> {
+    // Kitchen printing switched off: the order reaches the kitchen another way.
+    if !super::kitchen_printing::enabled(state) {
+        return Ok(());
+    }
     let order = load_webshop_order(state, order_id)?;
     let (address, paper) = printer_address(state)?;
 

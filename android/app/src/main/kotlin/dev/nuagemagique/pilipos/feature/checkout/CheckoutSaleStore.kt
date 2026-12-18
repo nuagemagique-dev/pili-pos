@@ -35,6 +35,8 @@ internal data class SaleRequest(
     val totalCents: Long,
     /** The change of the last part when it is cash (shown on the done step). */
     val lastChangeCents: Long,
+    /** A till takeaway (not an online order): the done step offers the next takeaway first. */
+    val takeaway: Boolean = false,
 )
 
 /** A sale of [request]; [outcome] is null while the engine signs it. */

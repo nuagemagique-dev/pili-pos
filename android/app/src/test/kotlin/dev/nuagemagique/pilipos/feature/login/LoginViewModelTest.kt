@@ -186,7 +186,7 @@ class LoginViewModelTest {
             assertEquals("", r.state.version)
             assertEquals("", r.state.footer)
             assertEquals(
-                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen, CheckId.Mail),
+                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen),
                 r.state.checks.map { it.id },
             )
             assertTrue(r.state.checks.all { it.state == CheckState.None })
@@ -211,7 +211,6 @@ class LoginViewModelTest {
             assertEquals(StartupCheck(CheckId.Fdm, CheckState.Ok, "check_connected"), byId[CheckId.Fdm])
             assertEquals(StartupCheck(CheckId.Ticket, CheckState.Ok, "check_ready"), byId[CheckId.Ticket])
             assertEquals(StartupCheck(CheckId.Kitchen, CheckState.Err, "check_unreachable"), byId[CheckId.Kitchen])
-            assertEquals(StartupCheck(CheckId.Mail, CheckState.Ok, "check_reachable"), byId[CheckId.Mail])
             assertNull(byId[CheckId.Hubrise])
         }
 
@@ -269,7 +268,7 @@ class LoginViewModelTest {
             assertEquals(StartupCheck(CheckId.Terminal, CheckState.Ok, "check_connected"), line)
             // After the printers, before the mail line.
             assertEquals(
-                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen, CheckId.Terminal, CheckId.Mail),
+                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen, CheckId.Terminal),
                 ok.state.checks.map { it.id },
             )
         }
@@ -370,17 +369,13 @@ class LoginViewModelTest {
         }
 
     @Test
-    fun theMailStates() =
+    fun thereIsNoEmailLineAmongTheChecks() =
         runTest {
             val f = fixture()
-            coEvery { f.engine.checkMailStatus() } returns mailStatus(configured = true, reachable = false)
-            val unreachable = start(f).state.checks.single { it.id == CheckId.Mail }
-            assertEquals(StartupCheck(CheckId.Mail, CheckState.Warn, "check_unreachable"), unreachable)
+            val r = start(f)
 
-            val g = fixture()
-            coEvery { g.engine.checkMailStatus() } throws PosException.Coded("boom", emptyMap())
-            val failed = start(g).state.checks.single { it.id == CheckId.Mail }
-            assertEquals(StartupCheck(CheckId.Mail, CheckState.None, "check_not_configured"), failed)
+            assertTrue(r.state.checks.none { it.id.name == "Mail" })
+            coVerify(exactly = 0) { f.engine.checkMailStatus() }
         }
 
     @Test
@@ -399,7 +394,7 @@ class LoginViewModelTest {
                 onRig.state.checks.single { it.id == CheckId.Hubrise },
             )
             assertEquals(
-                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen, CheckId.Hubrise, CheckId.Mail),
+                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen, CheckId.Hubrise),
                 onRig.state.checks.map { it.id },
             )
         }
@@ -445,7 +440,6 @@ class LoginViewModelTest {
             assertEquals(CheckState.Err, r.state.checks.single { it.id == CheckId.Ticket }.state)
             coVerify(exactly = 1) { f.engine.checkPrinter() }
             coVerify(exactly = 1) { f.engine.checkKitchenPrinter() }
-            coVerify(exactly = 1) { f.engine.checkMailStatus() }
 
             coEvery { f.engine.checkPrinter() } returns true
             r.model.openDevice(CheckId.Ticket)
@@ -456,9 +450,8 @@ class LoginViewModelTest {
             assertFalse(r.state.deviceBusy)
             coVerify(exactly = 2) { f.engine.checkPrinter() }
             coVerify(exactly = 1) { f.engine.checkKitchenPrinter() }
-            coVerify(exactly = 1) { f.engine.checkMailStatus() }
             // The order of the rows is kept.
-            assertEquals(listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen, CheckId.Mail), r.state.checks.map { it.id })
+            assertEquals(listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen), r.state.checks.map { it.id })
         }
 
     @Test

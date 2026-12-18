@@ -39,9 +39,9 @@ import dev.nuagemagique.pilipos.ui.components.tapScale
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
-/** Height of the whole row (`.row` of `ModeToolbar.vue`): 8 dp of air, then the 48 dp buttons. */
-internal val ToolbarHeight = 56.dp
-private val ButtonHeight = 48.dp
+/** Height of the whole row (`.row` of `ModeToolbar.vue`): 8 dp of air, then the 56 dp buttons. */
+internal val ToolbarHeight = 64.dp
+private val ButtonHeight = 56.dp
 private val ButtonIcon = 22.dp
 private val LegendBadge = 20.dp
 private const val HINT_LINES = 2
@@ -65,7 +65,7 @@ internal data class ModeToolbarActions(
  * (cashier and manager), "Saisie code", "Allergènes", "Bon cadeau" (gift vouchers on) and, on the right, "Produits
  * épuisés (n)", each with an icon and a short label. A mode that takes over a tap on a product shows its hint at the end
  * of the row; the allergen legend opens in a strip under the row while that mode is on.
- * Test tags: `mode_toolbar` (the 56 dp row), `soldout_mode`, `soldout_hint`, `soldout_list_button`, `code_pad_toggle`,
+ * Test tags: `mode_toolbar` (the 64 dp row), `soldout_mode`, `soldout_hint`, `soldout_list_button`, `code_pad_toggle`,
  * `allergen_mode`, `allergen_hint`, `gift_voucher_sell`, `allergen_legend`, `allergen_legend_<n>`, `allergen_legend_error`.
  */
 @Suppress("LongMethod") // One call per button of the row, nothing else.

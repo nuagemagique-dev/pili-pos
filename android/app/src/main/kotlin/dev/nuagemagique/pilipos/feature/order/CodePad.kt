@@ -48,8 +48,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.tapScale
 import dev.nuagemagique.pilipos.ui.format.formatCents
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
@@ -110,10 +112,18 @@ internal fun CodePad(
     ) {
         Column(
             modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(d.spaceXs),
+            verticalArrangement = Arrangement.spacedBy(d.spaceSm),
         ) {
             CodeField(pad.text, tone, actions.onClear)
             CodeMessageLine(pad.message, tone)
+            if (pad.noCodes) {
+                Text(
+                    text = uiText(R.string.ui_order_code_none),
+                    style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
+                    color = c.accentWarning,
+                    modifier = Modifier.testTag("code_pad_no_codes"),
+                )
+            }
             pad.letters.chunked(LETTERS_PER_ROW).forEach { row ->
                 KeyRow(Modifier.fillMaxWidth()) {
                     row.forEach { l -> PadKey(l, "code_key_$l", height = LetterHeight, small = true) { actions.onKey(l) } }
@@ -121,7 +131,7 @@ internal fun CodePad(
                 }
             }
         }
-        Column(Modifier.width(DigitsWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(d.spaceXs)) {
+        Column(Modifier.width(DigitsWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(d.spaceSm)) {
             DigitRows.forEach { row -> KeyRow(Modifier.weight(1f)) { row.forEach { k -> CharKey(k, actions) } } }
             KeyRow(Modifier.weight(1f)) {
                 PadKey("×", "code_key_times", sub = vueText("code_pad_quantity")) { actions.onKey(TIMES) }
@@ -226,7 +236,7 @@ private fun KeyRow(
     modifier: Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceXs), content = content)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm), content = content)
 }
 
 @Composable

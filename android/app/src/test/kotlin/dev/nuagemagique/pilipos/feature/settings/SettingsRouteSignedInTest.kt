@@ -160,7 +160,8 @@ class SettingsRouteSignedInTest {
             compose.setContent { SettingsRoute(navigator, Lazy { registry }, env.entry) }
             settle()
 
-            compose.onNodeWithTag("settings_row_settings.menu").assertIsDisplayed()
+            // The rows list scrolls: with 56 dp controls the row may sit under the fold of the test screen.
+            compose.onNodeWithTag("settings_row_settings.menu").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("settings_row_settings.menu").performClick()
 
             assertEquals(listOf("navigate:" + SettingsRoutes.MENU), navigator.calls)

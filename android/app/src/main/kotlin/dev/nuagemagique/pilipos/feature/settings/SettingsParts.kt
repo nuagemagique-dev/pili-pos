@@ -66,10 +66,10 @@ internal val RoleSegmentHeight = 48.dp
 private val InfoRowHeight = 48.dp
 
 /** Width of the toggle track and its thumb travel (64, 40 and 32 in `SettingsView.vue`). */
-private val TrackWidth = 64.dp
-private val TrackHeight = 40.dp
-private val ThumbSize = 32.dp
-private val ThumbTravel = 24.dp
+private val TrackWidth = 80.dp
+private val TrackHeight = 48.dp
+private val ThumbSize = 40.dp
+private val ThumbTravel = 32.dp
 
 /** A grouped panel of the settings screen: Graphite fill, hairline border, large radius; [scroll] scrolls its content inside. */
 @Composable

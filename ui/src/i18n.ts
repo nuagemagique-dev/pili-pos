@@ -1287,9 +1287,9 @@ const coreMessages: Messages = {
 
   // Training banner
   training_banner: {
-    fr: 'MODE FORMATION · Les transactions ne sont PAS enregistrées',
-    en: 'TRAINING MODE · Transactions are NOT recorded',
-    zh: '培训模式 · 交易不会被记录',
+    fr: 'MODE FORMATION · Les ventes ne comptent pas dans le chiffre d’affaires',
+    en: 'TRAINING MODE · Sales do not count in the turnover',
+    zh: '培训模式 · 销售不计入营业额',
   },
 
   // Ticket delivery - medium picker (checkout / refund / copy)
@@ -1361,7 +1361,7 @@ const coreMessages: Messages = {
   // Pili header, device lights and FDM alerts
   sw_version: { fr: 'Version', en: 'Version', zh: '版本' },
   lock: { fr: 'Verrouiller', en: 'Lock', zh: '锁屏' },
-  status_terminal: { fr: 'Terminal', en: 'Terminal', zh: '刷卡机' },
+  status_terminal: { fr: 'Paiement', en: 'Payment', zh: '刷卡机' },
   status_scale: { fr: 'Balance', en: 'Scale', zh: '电子秤' },
   scale_busy: { fr: 'pesée en cours', en: 'weighing in progress', zh: '正在称重' },
   scale_check_refused: {

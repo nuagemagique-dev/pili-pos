@@ -462,7 +462,9 @@ async fn observe_printers(state: &AppState) -> Seen {
         Ok(c) => (c.printer_address.clone(), c.kitchen_printer_address.clone()),
         Err(_) => return Seen::Unknown,
     };
-    let kitchen = kitchen.filter(|k| Some(k) != ticket.as_ref());
+    let kitchen = kitchen
+        .filter(|k| Some(k) != ticket.as_ref())
+        .filter(|_| crate::commands::kitchen_printing::enabled(state));
     if ticket.is_none() && kitchen.is_none() {
         return Seen::NotApplicable;
     }

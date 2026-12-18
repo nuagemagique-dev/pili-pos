@@ -220,22 +220,21 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun theArmedTrainingSwitchDisarmsItselfAfterFiveSeconds() =
+    fun theTrainingQuestionWaitsForAnAnswerAndCancelChangesNothing() =
         runTest {
             val r = start()
             r.model.toggleTraining()
             runCurrent()
 
-            advanceTimeBy(TRAINING_ARM_MS - 1)
+            // No time limit: the question stays until it is answered (UX review 2026-12-18 section 8.1).
+            advanceTimeBy(60_000L)
             assertTrue(r.state.trainingArmed)
-            advanceTimeBy(2)
 
-            assertFalse(r.state.trainingArmed)
-            // A tap after the delay arms again instead of confirming.
-            r.model.toggleTraining()
+            r.model.cancelTraining()
             runCurrent()
-            assertTrue(r.state.trainingArmed)
+            assertFalse(r.state.trainingArmed)
             assertFalse(r.state.trainingPin)
+            coVerify(exactly = 0) { r.engine.setTrainingMode(any(), any()) }
         }
 
     @Test
@@ -320,6 +319,34 @@ class SettingsViewModelTest {
             assertFalse(r.state.training)
             assertFalse(r.state.trainingPin)
             assertFalse(r.state.trainingArmed)
+        }
+
+    @Test
+    fun theKitchenPrintingSwitchIsReadForAManagerAndSavedThroughTheEngine() =
+        runTest {
+            val r = start()
+            coEvery { r.engine.getKitchenPrinting() } returns true
+            coEvery { r.engine.setKitchenPrinting(false) } returns false
+            r.model.loadKitchenPrinting()
+            runCurrent()
+            assertEquals(true, r.state.kitchenPrinting)
+
+            r.model.setKitchenPrinting(false)
+            runCurrent()
+
+            coVerify(exactly = 1) { r.engine.setKitchenPrinting(false) }
+            assertEquals(false, r.state.kitchenPrinting)
+        }
+
+    @Test
+    fun aCashierNeverReadsTheKitchenPrintingSwitch() =
+        runTest {
+            val r = start(who = cashier)
+            r.model.loadKitchenPrinting()
+            runCurrent()
+
+            assertEquals(null, r.state.kitchenPrinting)
+            coVerify(exactly = 0) { r.engine.getKitchenPrinting() }
         }
 
     @Test

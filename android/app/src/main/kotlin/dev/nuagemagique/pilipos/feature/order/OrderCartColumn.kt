@@ -128,7 +128,10 @@ private fun cartTitle(
 /** The clock of the cart's "opened at"; the real time unless a test or a golden provides a fixed one. */
 internal val LocalOrderNow = staticCompositionLocalOf<() -> Instant> { Instant::now }
 
-/** "19:05 · 37 min": when the order was opened, and for how long; refreshed every 30 s while composed. */
+/**
+ * "37 min": how long the order has been open, refreshed every 30 s while composed. The clock is already in the header,
+ * so the opening time is not repeated (UX review 2026-12-18 section 2.5).
+ */
 @Composable
 private fun OpenedAt(order: Order?) {
     val clock = LocalOrderNow.current
@@ -140,7 +143,7 @@ private fun OpenedAt(order: Order?) {
         }
     }
     val created = order?.createdAt?.takeIf { it.isNotEmpty() } ?: return
-    val text = "${PosDateTime.formatTimestamp(created, PosDateTime::formatTime)} · ${PosDateTime.minutesSince(created, now)} min"
+    val text = "${PosDateTime.minutesSince(created, now)} min"
     Text(
         text = text,
         style = PiliTheme.typography.figure,

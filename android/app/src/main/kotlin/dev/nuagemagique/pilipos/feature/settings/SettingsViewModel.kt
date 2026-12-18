@@ -8,8 +8,6 @@ import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,9 +32,6 @@ private const val DELIVERIES_LIMIT: Long = 50L
 
 /** Lifetime of the toast that reports a refused training switch, in milliseconds (6000 in `SettingsView.vue`). */
 private const val TRAINING_TOAST_MS: Long = 6000L
-
-/** How long the armed training switch waits for its second tap, in milliseconds (5000 in `SettingsView.vue`). */
-internal const val TRAINING_ARM_MS: Long = 5000L
 
 /** Lifetime of the toast of a refused presence registration, in milliseconds (6000 in `SettingsView.vue`). */
 private const val PRESENCE_TOAST_MS: Long = 6000L
@@ -93,7 +88,6 @@ internal class SettingsViewModel(
     private val delivery = entry.delivery()
     private val badges = entry.badges()
     private val own = MutableStateFlow(SettingsUiState())
-    private var trainingDisarm: Job? = null
 
     /** The badge half of the screen: reader panel, enrolment, removal. */
     val badge: SettingsBadgeModel = SettingsBadgeModel(entry, own, viewModelScope) { loadUsers() }
@@ -154,6 +148,24 @@ internal class SettingsViewModel(
         loadDeliveries()
         loadTablePlan()
         loadTakeawayFirst()
+        loadKitchenPrinting()
+    }
+
+    /** Reads the kitchen printing switch (managers only); a failure leaves the panel out. */
+    suspend fun loadKitchenPrinting() {
+        if (!session.isManager.value) return
+        attempt { entry.gateway().call { engine -> engine.getKitchenPrinting() } }
+            .onSuccess { on -> own.update { it.copy(kitchenPrinting = on) } }
+    }
+
+    /** Switches the bar and kitchen slips on or off; a refusal is shown as a toast and the panel keeps its value. */
+    fun setKitchenPrinting(on: Boolean) {
+        if (own.value.kitchenPrinting == on) return
+        viewModelScope.launch {
+            attempt { entry.gateway().call { engine -> engine.setKitchenPrinting(on) } }
+                .onSuccess { stored -> own.update { it.copy(kitchenPrinting = stored) } }
+                .onFailure { error -> entry.toasts().show(describe(error), ToastVariant.Error) }
+        }
     }
 
     /** Reads the number the first takeaway of a day gets (managers only); a failure leaves the row empty. */
@@ -213,19 +225,14 @@ internal class SettingsViewModel(
     // ── Training, language, product label ────────────────────────
 
     /**
-     * The training switch, guarded like the Z (`toggleTraining` of `SettingsView.vue`): the first tap arms it for
-     * [TRAINING_ARM_MS], the second one turns it off, or opens the manager's PIN dialog to turn it on. The engine
+     * The training switch: the first tap opens a confirmation dialog ("Activer le mode formation ?", UX review
+     * 2026-12-18 section 8.1; it was a 5 s arm inside the switch), its confirm button calls this again and turns
+     * training off, or opens the manager's PIN dialog to turn it on. [cancelTraining] closes the dialog. The engine
      * refuses the switch while an order is open and checks the PIN; a refusal of the turn off is shown as a toast.
      */
     fun toggleTraining() {
         if (!own.value.trainingArmed) {
             own.update { it.copy(trainingArmed = true) }
-            trainingDisarm?.cancel()
-            trainingDisarm =
-                viewModelScope.launch {
-                    delay(TRAINING_ARM_MS)
-                    own.update { it.copy(trainingArmed = false) }
-                }
             return
         }
         disarmTraining()
@@ -239,9 +246,12 @@ internal class SettingsViewModel(
         }
     }
 
+    /** "Annuler" of the training confirmation: nothing changes. */
+    fun cancelTraining() {
+        disarmTraining()
+    }
+
     private fun disarmTraining() {
-        trainingDisarm?.cancel()
-        trainingDisarm = null
         own.update { it.copy(trainingArmed = false) }
     }
 

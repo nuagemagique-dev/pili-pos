@@ -50,18 +50,18 @@
   --font-zh: 'Noto Sans CJK SC', 'Noto Sans SC', 'Noto Sans', sans-serif;
   --font-mono: 'JetBrains Mono', 'Noto Sans Mono', monospace;
   --font-brand: 'Archivo', 'Noto Sans', sans-serif;
-  --font-size-xs: 12px;
-  --font-size-sm: 14px;
-  --font-size-md: 16px;
-  --font-size-lg: 20px;
-  --font-size-xl: 28px;
-  --font-size-price: 18px;
+  --font-size-xs: 14px;
+  --font-size-sm: 16px;
+  --font-size-md: 18px;
+  --font-size-lg: 22px;
+  --font-size-xl: 30px;
+  --font-size-price: 20px;
   --font-weight-normal: 400;
   --font-weight-bold: 700;
   --font-weight-heavy: 800;
 
   /* Layout (UX guide §3, §12: one 1920×1080 form factor) */
-  --header-height: 64px;
+  --header-height: 72px;
   --cart-width: 670px;
 
   /* Tap feedback (UX guide §4.2) */

@@ -50,7 +50,7 @@ test.describe('Terminal light in the header', () => {
     await toTables(page, CONNECTED)
     const light = page.getByTestId('light-terminal')
     await expect(light).toHaveClass(/ok/u)
-    await expect(light).toContainText('Terminal')
+    await expect(light).toContainText('Paiement')
   })
 
   test('amber while a payment runs on it', async ({ page }) => {

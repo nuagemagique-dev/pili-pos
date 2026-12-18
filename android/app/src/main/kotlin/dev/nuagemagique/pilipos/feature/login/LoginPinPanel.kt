@@ -34,7 +34,7 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 private val ActionHeight = 56.dp
 private val LoginButtonWidth = 400.dp
 private val LoginButtonHeight = 80.dp
-private val LanguageHeight = 48.dp
+private val LanguageHeight = 56.dp
 private val LanguageMinWidth = 72.dp
 
 /**

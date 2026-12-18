@@ -133,6 +133,8 @@ fn fixture(name: &str) -> Fixture {
             ipc::favourites::set_favourites_settings,
             ipc::favourites::set_favourite,
             ipc::favourites::list_favourites,
+            ipc::kitchen_printing::get_kitchen_printing,
+            ipc::kitchen_printing::set_kitchen_printing,
             ipc::quick_notes::get_quick_notes,
             ipc::quick_notes::set_quick_notes,
             ipc::takeaway::get_takeaway_numbering,

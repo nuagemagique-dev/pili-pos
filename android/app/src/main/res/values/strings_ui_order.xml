@@ -2,4 +2,6 @@
 <resources>
     <!-- Order screen: the texts that have no Vue key (the two empty states). -->
     <string name="ui_order_empty">Aucune commande ouverte. Choisissez une table ou une vente à emporter depuis l\'écran Tables.</string>
+    <!-- Code pad on a menu without codes (UX review 2026-12-18 section 3.2). -->
+    <string name="ui_order_code_none">Aucun code dans le menu · ajoutez-les dans l’éditeur de menu (Config, Carte)</string>
 </resources>

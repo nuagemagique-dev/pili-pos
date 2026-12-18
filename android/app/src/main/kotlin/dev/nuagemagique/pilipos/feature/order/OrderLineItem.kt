@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -69,8 +71,8 @@ import org.json.JSONTokener
 import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.OrderType
 
-private val ControlSize = 48.dp
-private val QuantityWidth = 28.dp
+private val ControlSize = 56.dp
+private val QuantityWidth = 40.dp
 private val LineMinHeight = 56.dp
 private val PendingMark = 3.dp
 private val PendingInset = 12.dp
@@ -188,7 +190,7 @@ private fun LineRow(
         RowTitle(row, state, open, Modifier.weight(1f))
         Text(
             text = amountText(row.amount),
-            style = t.figure.copy(fontSize = 17.sp, fontWeight = t.weightBold),
+            style = t.figure.copy(fontSize = 19.sp, fontWeight = t.weightBold),
             color = c.textPrimary,
             maxLines = 1,
             textAlign = TextAlign.End,
@@ -230,7 +232,7 @@ private fun RowTitle(
                             fontWeight = t.weightBold,
                         )
                     } else {
-                        t.figure.copy(fontSize = 13.sp)
+                        t.figure.copy(fontSize = 15.sp)
                     },
                 color = if (names.isCode) c.textPrimary else c.textSecondary,
                 maxLines = 1,
@@ -239,7 +241,7 @@ private fun RowTitle(
         }
         Text(
             text = name,
-            style = t.body.copy(fontSize = 17.sp, fontWeight = t.weightBold),
+            style = t.body.copy(fontSize = 19.sp, fontWeight = t.weightBold),
             color = c.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -364,7 +366,7 @@ private fun RowScope.RowChip(
         text = text,
         style =
             t.body.copy(
-                fontSize = 13.sp,
+                fontSize = 15.sp,
                 fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                 fontWeight = if (bold) t.weightBold else t.weightNormal,
             ),
@@ -506,6 +508,8 @@ private fun LineActions(
             )
         }
         if (state.coursesEnabled && !voucher) CourseButton(line, actions)
+        // "Supprimer" stands apart at the right end, never next to "Offrir" (UX review 2026-12-18 section 6.2).
+        Spacer(Modifier.weight(1f).widthIn(min = d.spaceLg))
         RemoveButton(id, actions)
     }
 }
@@ -644,7 +648,7 @@ internal fun QuantityStepper(
     }
 }
 
-/** A 48 dp touch target with an icon; [enabled] false draws it faded and not clickable. */
+/** A 56 dp touch target with an icon; [enabled] false draws it faded and not clickable. */
 @Composable
 internal fun LineControl(
     icon: ImageVector,

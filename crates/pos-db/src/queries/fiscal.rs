@@ -215,7 +215,8 @@ pub struct RefundableEvent {
 }
 
 /// List recent N-type events that can be refunded: sales, not the
-/// ones closed unpaid.
+/// ones closed unpaid, and not the refunds themselves (an order whose
+/// quantities add up below zero, the rule of `refund_sale`).
 pub fn list_refundable_events(
     conn: &Connection,
     limit: i64,
@@ -230,6 +231,10 @@ pub fn list_refundable_events(
            -- A sale closed unpaid (no payment line) has nothing to
            -- pay back.
            AND COALESCE(json_array_length(fe.event_data_json, '$.financials'), 1) > 0
+           -- A refund is refunded by selling again, never from this list
+           -- (UX review 2026-12-18 section 4.2).
+           AND (SELECT COALESCE(SUM(ol.quantity), 0) FROM order_lines ol
+                WHERE ol.order_id = o.id) >= 0
          ORDER BY fe.created_at DESC
          LIMIT ?1",
     )?;
