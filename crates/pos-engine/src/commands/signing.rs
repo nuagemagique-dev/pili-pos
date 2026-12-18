@@ -510,20 +510,15 @@ fn failed(
     }
 }
 
-/// module2's words for a key conflict: "A mutation with the same key
-/// fields but other values was already processed." Either part is
-/// enough, so a rewording of one half still reads as a conflict.
-const KEY_CONFLICT_TEXTS: &[&str] = &["same key fields", "already processed"];
-
 /// The code module2 gives every field it rejects, and the key conflict.
 const INVALID_REQUEST: &str = "INVALID_REQUEST";
 
-/// Whether a refusal's text says the FDM already processed an event
-/// under this request's key (something was signed under it).
-fn is_key_conflict(message: &str) -> bool {
-    let message = message.to_ascii_lowercase();
-    KEY_CONFLICT_TEXTS.iter().any(|t| message.contains(t))
-}
+// Whether a refusal's text says the FDM already processed an event
+// under this request's key (something was signed under it): module2's
+// "same key fields ... already processed", either half. The predicate
+// is pos-fiscal's, so the engine and `FdmError::outcome` read a
+// conflict the same way.
+use pos_fiscal::fdm_client::is_key_conflict;
 
 /// What a failed send says about the event, as the engine acts on it:
 /// [`FdmError::outcome`], except that a key conflict is always

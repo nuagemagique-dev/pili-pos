@@ -266,6 +266,10 @@ async fn a_key_conflict_is_unknown_not_refused() {
             "A mutation with the same key fields but other values was already processed.",
             SignOutcome::Unknown,
         ),
+        // Either half of module2's text is a conflict (the predicate the
+        // engine shares, `fdm_client::is_key_conflict`).
+        ("same key fields but other values", SignOutcome::Unknown),
+        ("Event ALREADY PROCESSED with other values", SignOutcome::Unknown),
         ("posDateTime: more than milliseconds", SignOutcome::Refused),
     ] {
         let server = MockServer::start().await;
@@ -679,4 +683,17 @@ async fn the_mismatch_reaches_the_ui_with_its_code() {
 /// The software identity of the Linux shell at version 1.0.0.
 fn ident() -> pos_fiscal::identity::SoftwareIdentity {
     pos_fiscal::identity::SoftwareIdentity::new("pili-pos/1.0.0").unwrap()
+}
+
+/// The key conflict predicate the engine shares: either half of module2's
+/// text, any case; another refusal is not one.
+#[test]
+fn the_shared_key_conflict_predicate_reads_both_texts() {
+    use pos_fiscal::fdm_client::is_key_conflict;
+    assert!(is_key_conflict(
+        "A mutation with the same key fields but other values was already processed."
+    ));
+    assert!(is_key_conflict("INVALID_REQUEST: SAME KEY FIELDS"));
+    assert!(is_key_conflict("already processed"));
+    assert!(!is_key_conflict("posDateTime is not valid"));
 }

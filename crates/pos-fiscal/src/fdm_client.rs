@@ -170,14 +170,19 @@ const TOKEN_REFUSED_MESSAGE: &str = "Not a valid Token";
 const HTTP_NOT_FOUND: &str = "HTTP_404";
 
 /// module2's `INVALID_REQUEST` text when a request has the key fields
-/// of one already processed with other values: an event with that key
-/// exists, so it is not "nothing was signed".
-const KEY_CONFLICT_MESSAGE: &str = "same key fields";
+/// of one already processed with other values: "A mutation with the
+/// same key fields but other values was already processed." An event
+/// with that key exists, so it is not "nothing was signed". Either part
+/// is enough, so a rewording of one half still reads as a conflict.
+const KEY_CONFLICT_TEXTS: &[&str] = &["same key fields", "already processed"];
 
 /// Whether a refusal's text is the key conflict above (an outcome
 /// [`SignOutcome::Unknown`]: only the same request, sent again, tells).
-fn is_key_conflict(message: &str) -> bool {
-    message.to_ascii_lowercase().contains(KEY_CONFLICT_MESSAGE)
+/// The one predicate of the POS: the engine reads its refusals with it
+/// too (`pos-engine` `commands/signing.rs`).
+pub fn is_key_conflict(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    KEY_CONFLICT_TEXTS.iter().any(|t| message.contains(t))
 }
 
 /// The code of a GraphQL error: its `extensions.code`, else the code of
