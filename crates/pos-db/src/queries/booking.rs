@@ -46,6 +46,62 @@ pub fn current_period(
     })
 }
 
+/// The open booking period, or the one the next event would open with
+/// `new_id` and `today`, WITHOUT writing it: a period exists only once an
+/// event of it is archived ([`open_for_event`]), so a read or an event
+/// the FDM never signed leaves no empty period behind.
+pub fn open_or_proposed(
+    conn: &Connection,
+    new_id: &str,
+    today: &str,
+) -> Result<BookingPeriod, rusqlite::Error> {
+    Ok(open_period(conn)?.unwrap_or_else(|| BookingPeriod {
+        id: new_id.to_string(),
+        booking_date: today.to_string(),
+    }))
+}
+
+/// Make sure the period `id` an event is being archived into exists:
+/// opened with `booking_date` when no period is open (the first archived
+/// event after a Z), else nothing. `Ok(true)` when it was opened here.
+/// Fails when another period is open: the event was built for a period
+/// that cannot be opened, and archiving it would leave it out of every Z.
+pub fn open_for_event(
+    conn: &Connection,
+    id: &str,
+    booking_date: &str,
+) -> Result<bool, rusqlite::Error> {
+    let known: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM booking_periods WHERE id = ?1)",
+        [id],
+        |r| r.get(0),
+    )?;
+    if known {
+        return Ok(false);
+    }
+    if let Some(open) = open_period(conn)? {
+        return Err(rusqlite::Error::InvalidParameterName(format!(
+            "event of booking period {id} while period {} is open",
+            open.id
+        )));
+    }
+    conn.execute(
+        "INSERT INTO booking_periods (id, booking_date) VALUES (?1, ?2)",
+        params![id, booking_date],
+    )?;
+    Ok(true)
+}
+
+/// Whether any fiscal event was archived in the period `id`.
+pub fn has_events(conn: &Connection, id: &str) -> Result<bool, rusqlite::Error> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM fiscal_events
+                        WHERE json_extract(event_data_json, '$.bookingPeriodId') = ?1)",
+        [id],
+        |r| r.get(0),
+    )
+}
+
 /// Close the open period `id` with the Z report that closed it.
 /// Fails if `id` is not the open period.
 pub fn close_period(
@@ -123,6 +179,42 @@ mod tests {
         assert!(close_period(&conn, "bp-unknown", z).is_err());
         close_period(&conn, "bp-1", z).unwrap();
         assert!(close_period(&conn, "bp-1", z_event(&conn, 2)).is_err());
+    }
+
+    /// P18: proposing a period writes nothing; the first archived event
+    /// opens it, later events of it change nothing, and an event of
+    /// another period while one is open is refused.
+    #[test]
+    fn a_period_opens_only_with_its_first_archived_event() {
+        let conn = db();
+        let proposed = open_or_proposed(&conn, "bp-1", "2026-07-03").unwrap();
+        assert_eq!(proposed.id, "bp-1");
+        assert_eq!(
+            open_period(&conn).unwrap(),
+            None,
+            "a proposal writes nothing"
+        );
+        assert!(!has_events(&conn, "bp-1").unwrap());
+
+        assert!(open_for_event(&conn, "bp-1", "2026-07-03").unwrap());
+        assert!(!open_for_event(&conn, "bp-1", "2026-07-03").unwrap());
+        assert_eq!(
+            open_or_proposed(&conn, "bp-2", "2026-07-04").unwrap(),
+            proposed
+        );
+        assert!(open_for_event(&conn, "bp-2", "2026-07-04").is_err());
+
+        conn.execute(
+            "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id, user_insz, event_data_json)
+             VALUES ('N', 1, 'P', 'T', '00000000029', '{\"bookingPeriodId\":\"bp-1\"}')",
+            [],
+        )
+        .unwrap();
+        assert!(has_events(&conn, "bp-1").unwrap());
+        // A closed period stays closed: its events go nowhere else.
+        close_period(&conn, "bp-1", z_event(&conn, 1)).unwrap();
+        assert!(!open_for_event(&conn, "bp-1", "2026-07-03").unwrap());
+        assert_eq!(open_period(&conn).unwrap(), None);
     }
 
     #[test]

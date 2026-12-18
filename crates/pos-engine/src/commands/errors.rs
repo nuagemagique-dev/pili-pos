@@ -47,6 +47,9 @@ pub const PRESENCE_SELF: &str = "presence_self";
 pub const PRESENCE_ALREADY_IN: &str = "presence_already_in";
 /// Clock-out for an employee who is not on shift.
 pub const PRESENCE_NOT_IN: &str = "presence_not_in";
+/// End of shift asked for one employee while another one's session is
+/// open: they lock the screen first.
+pub const END_SHIFT_OTHER_SESSION: &str = "end_shift_other_session";
 
 // Staff badges (`commands::badges`).
 /// The badge reader setting is `off`: nothing reads or links badges.
@@ -104,8 +107,15 @@ pub const LINE_NOT_FOUND: &str = "line_not_found";
 pub const ORDER_NO_LINES: &str = "order_no_lines";
 pub const ORDER_TOTAL_NEGATIVE: &str = "order_total_negative";
 pub const AMOUNT_NEGATIVE: &str = "amount_negative";
+/// A cash movement in or out of nothing.
+pub const AMOUNT_ZERO: &str = "amount_zero";
+/// The reason of a cash movement is empty or too long.
+pub const MONEY_REASON_INVALID: &str = "money_reason_invalid";
 /// The business day before is still open: its automatic Z comes first.
 pub const PREVIOUS_DAY_OPEN: &str = "previous_day_open";
+/// A manual Z with nothing to close: no event was archived since the
+/// last Z (a second tap on Z, or a day without activity).
+pub const Z_REPORT_EMPTY: &str = "z_report_empty";
 pub const ORDER_ALREADY_CLOSED: &str = "order_already_closed";
 
 // Table transfer (a P event, signCostCenterChange).
@@ -308,6 +318,10 @@ pub const PERIOD_CLOSED: &str = "period_closed";
 /// then say the same request is sent again. Starts with "FDM", so the
 /// screen shows it as an FDM message.
 pub const FDM_ANSWER_PENDING: &str = "FDM_ANSWER_PENDING";
+/// A manager asked to close the open sign request, but the FDM did not
+/// refuse it the same way often enough (or the resend got no clear
+/// answer): `sign_request_not_closable|refusals=N|needed=M`.
+pub const SIGN_REQUEST_NOT_CLOSABLE: &str = "sign_request_not_closable";
 
 // Integrity.
 /// The ticket counter moved between number and archive: nothing was
@@ -610,6 +624,7 @@ pub const ALL: &[&str] = &[
     PRESENCE_SELF,
     PRESENCE_ALREADY_IN,
     PRESENCE_NOT_IN,
+    END_SHIFT_OTHER_SESSION,
     BADGE_READER_OFF,
     BADGE_TOKEN_INVALID,
     BADGE_KEY_UNAVAILABLE,
@@ -638,7 +653,10 @@ pub const ALL: &[&str] = &[
     ORDER_NO_LINES,
     ORDER_TOTAL_NEGATIVE,
     AMOUNT_NEGATIVE,
+    AMOUNT_ZERO,
+    MONEY_REASON_INVALID,
     PREVIOUS_DAY_OPEN,
+    Z_REPORT_EMPTY,
     ORDER_ALREADY_CLOSED,
     EVENT_NOT_FOUND,
     ORIGINAL_INCOMPLETE,
@@ -680,6 +698,7 @@ pub const ALL: &[&str] = &[
     SUPPORT_RUNNING,
     SUPPORT_START_FAILED,
     SIGNING_BUSY,
+    SIGN_REQUEST_NOT_CLOSABLE,
     ORDER_SIGN_PENDING,
     PERIOD_CLOSED,
     CONCURRENT_OPERATION,

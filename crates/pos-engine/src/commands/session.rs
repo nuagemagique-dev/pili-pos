@@ -124,7 +124,8 @@ pub struct LockOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PresenceJob {
     /// Clock this employee in unless they are already on shift
-    /// ([`crate::commands::social::clock_in_if_off_shift`]).
+    /// ([`crate::commands::social::clock_in_after_login`], tried again
+    /// when the FDM does not register it).
     ClockIn(String),
 }
 
@@ -226,7 +227,7 @@ impl SessionRules {
         self.presence_rx.lock().ok().and_then(|mut rx| rx.take())
     }
 
-    fn set(&self, order_id: Option<i64>) -> Result<(), String> {
+    pub(crate) fn set(&self, order_id: Option<i64>) -> Result<(), String> {
         *self.active_order.lock().map_err(|e| e.to_string())? = order_id;
         Ok(())
     }

@@ -173,6 +173,10 @@ pub struct EngineTimers {
     /// discounts of the same order (UX audit P8, two minutes). Counted from
     /// the PIN, never extended by a reuse.
     pub manager_pin_grant: Duration,
+    /// The first wait before the presence worker tries again a clock-in
+    /// queued by a login that the FDM did not register (doubled at each
+    /// try, `commands::social::CLOCK_IN_TRIES` tries in all).
+    pub presence_retry: Duration,
 }
 
 impl Default for EngineTimers {
@@ -189,6 +193,7 @@ impl Default for EngineTimers {
             terminal_probe: crate::alerts::TERMINAL_PROBE_TIMEOUT,
             support_reap: Duration::from_secs(60),
             manager_pin_grant: crate::commands::pin_grant::DEFAULT_LIFETIME,
+            presence_retry: Duration::from_secs(10),
         }
     }
 }
@@ -346,6 +351,11 @@ impl Engine {
         });
         if recovered > 0 {
             tracing::warn!(recovered, "boot: recovered orphaned checkout(s)");
+        }
+        match crate::state::void_unsigned_refund_orders(&conn) {
+            Ok(0) => {}
+            Ok(n) => tracing::warn!(n, "boot: voided refund order(s) a crash left unsigned"),
+            Err(e) => tracing::error!(%e, "boot: unsigned refund orders not voided"),
         }
         // Orders a session left empty (a crash on a fresh table): not to
         // block the SPF export, an update or a menu refresh.

@@ -36,6 +36,8 @@ pub fn do_list_refundable_events(
     state: &AppState,
     limit: Option<i64>,
 ) -> Result<Vec<RefundableEvent>, String> {
+    // The archive's sales are not shown on a locked screen.
+    access::operator(state, Access::Staff)?;
     let db = state.db.lock().map_err(|e| e.to_string())?;
     fiscal::list_refundable_events(&db, limit.unwrap_or(20)).map_err(|e| e.to_string())
 }
@@ -260,6 +262,7 @@ pub async fn do_refund_checkout_with(
             delivery: None,
             kitchen_slip: None,
             gift_voucher_prints: Vec::new(),
+            recovered: false,
         });
     }
     refund_sale(
@@ -335,6 +338,7 @@ pub(crate) async fn refund_sale(
                 delivery: recovered.follow_up.delivery,
                 kitchen_slip: None,
                 gift_voucher_prints: Vec::new(),
+                recovered: true,
             });
         }
         Err(e) => return Ok(CheckoutResult::refused(e)),
@@ -718,6 +722,7 @@ pub(crate) async fn refund_sale(
                     delivery: None,
                     kitchen_slip: None,
                     gift_voucher_prints: Vec::new(),
+                    recovered: false,
                 }),
                 Err(failure) => Err(CheckoutResult {
                     success: false,
@@ -728,6 +733,7 @@ pub(crate) async fn refund_sale(
                     delivery: None,
                     kitchen_slip: None,
                     gift_voucher_prints: Vec::new(),
+                    recovered: false,
                 }),
             },
         )
@@ -758,6 +764,7 @@ pub(crate) async fn refund_sale(
         delivery: done.delivery,
         kitchen_slip: None,
         gift_voucher_prints: Vec::new(),
+        recovered: false,
     })
 }
 

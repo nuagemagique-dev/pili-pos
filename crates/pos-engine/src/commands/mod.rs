@@ -91,16 +91,19 @@ pub(crate) fn period_overdue(
     period.booking_date < business_date(now, day_end_hour)
 }
 
-/// The open booking period (POS spec v2.2 §2.2.2), opened by the first
-/// event after a Z report. Its booking date is the business day in
-/// Belgium when it opened, whatever the system time zone.
+/// The open booking period (POS spec v2.2 §2.2.2), or the one the first
+/// event after a Z report will open. Its booking date is the business
+/// day in Belgium when it opened, whatever the system time zone. Nothing
+/// is written here: the period is created in the archive transaction of
+/// its first signed event (`signing::commit`), so an event the FDM never
+/// signed leaves no empty period behind (P18).
 pub(crate) fn booking_period(
     db: &rusqlite::Connection,
     _guard: &signing::SignGuard<'_>,
     config: &pos_core::config::PosConfig,
 ) -> Result<pos_db::queries::booking::BookingPeriod, String> {
     let today = business_date(pos_fiscal::event::now_in_belgium(), config.day_end_hour);
-    pos_db::queries::booking::current_period(db, &uuid::Uuid::new_v4().to_string(), &today)
+    pos_db::queries::booking::open_or_proposed(db, &uuid::Uuid::new_v4().to_string(), &today)
         .map_err(|e| e.to_string())
 }
 

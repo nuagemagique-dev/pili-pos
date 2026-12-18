@@ -323,6 +323,8 @@ export interface CheckoutResult {
   kitchen_slip?: SlipOutcome | null
   /** The gift voucher slips of the sale (vouchers sold, balances left). */
   gift_voucher_prints?: GiftVoucherPrint[]
+  /** Signed on a later send of an earlier attempt: its payment and ticket, not this one's. */
+  recovered?: boolean
 }
 
 /** What became of one gift voucher slip after a sale. */
@@ -364,6 +366,12 @@ export interface DeliveryOutcome {
   paperPrinted: boolean
   /** The customer should have a paper ticket but none printed yet. */
   needsPaper: boolean
+  /**
+   * Sent and recorded as the original, but the printer then reported it stopped
+   * (`paper_end`, `cover_open`, `error`, comma separated): check the printer; a
+   * reprint is a copy. Absent when the printer reported nothing.
+   */
+  printerWarning?: string
 }
 
 /** Email availability for the ticket picker. */

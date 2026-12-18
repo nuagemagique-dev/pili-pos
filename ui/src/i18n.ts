@@ -284,6 +284,16 @@ const coreMessages: Messages = {
     en: 'This employee is already on shift',
     zh: '该员工已在岗',
   },
+  err_sign_request_not_closable: {
+    fr: "Le FDM n'a pas refusé cette demande assez de fois ({refusals} sur {needed}) : elle reste en attente",
+    en: 'The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending',
+    zh: 'FDM 拒绝此请求的次数不足（{refusals}/{needed}）：请求仍在等待',
+  },
+  err_end_shift_other_session: {
+    fr: "Un autre employé est connecté : verrouillez d'abord la caisse",
+    en: 'Another employee is logged in: lock the till first',
+    zh: '另一名员工已登录：请先锁定收银机',
+  },
   err_presence_not_in: {
     fr: "Cet employé n'est pas en service",
     en: 'This employee is not on shift',
@@ -673,10 +683,25 @@ const coreMessages: Messages = {
     en: 'The total cannot be negative.',
     zh: '总额不能为负数。',
   },
+  err_amount_zero: {
+    fr: 'Saisissez un montant supérieur à zéro.',
+    en: 'Enter an amount above zero.',
+    zh: '请输入大于零的金额。',
+  },
+  err_money_reason_invalid: {
+    fr: 'Choisissez le motif du mouvement (100 caractères au plus).',
+    en: 'Choose the reason for the movement (100 characters at most).',
+    zh: '请选择款项变动原因（最多100个字符）。',
+  },
   err_amount_negative: {
     fr: 'Le montant ne peut pas être négatif.',
     en: 'The amount cannot be negative.',
     zh: '金额不能为负数。',
+  },
+  err_z_report_empty: {
+    fr: "Rien à clôturer : aucune opération n'a été enregistrée depuis le dernier rapport Z.",
+    en: 'Nothing to close: no operation was recorded since the last Z report.',
+    zh: '无需结账：自上次Z报表以来没有任何记录。',
   },
   err_previous_day_open: {
     fr: "La journée précédente n'est pas clôturée : son rapport Z automatique est en cours. Réessayez dans une minute.",

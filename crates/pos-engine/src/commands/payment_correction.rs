@@ -20,6 +20,15 @@
 //! - a gift voucher line (`VOUCHER_STORE`) is never corrected and no
 //!   line is ever corrected to a gift voucher: the voucher movement
 //!   written with the sale cannot follow a correction (INT-D19).
+//!
+//! The sale's local `payments` rows are left as they were: nothing reads
+//! their method (checked 2026-12-17: only a "has a payment" test in
+//! `orders::void_if_empty`). The reports, the sales list of this module,
+//! the nightly statistics export (`ticket_payments` from the signed N,
+//! `z_payments` from the signed Z) and the accountant export all read
+//! the signed events, where the sale keeps its signed method and this F
+//! event carries the correction. A new reader of `payments.method` must
+//! account for the corrections itself.
 
 use pos_fiscal::types::Mode;
 use rusqlite::{Connection, OptionalExtension};

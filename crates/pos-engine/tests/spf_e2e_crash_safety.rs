@@ -164,6 +164,8 @@ fn unpoison(app: &TestApp) {
 #[tokio::test]
 async fn z_report_local_commit_failure_on_the_second_archive_rolls_back_the_first_too() {
     let app = TestApp::new().await;
+    // A day with activity: a manual Z refuses an empty period (P18).
+    app.sign_activity(TEST_INSZ).await;
     // The turnover Z will get ticket 1, the user Z ticket 2 (M184
     // pattern: `report.rs::do_generate_z_report`, "un = tn + 1"). Only
     // poison the SECOND slot: the first archive must succeed
@@ -187,7 +189,10 @@ async fn z_report_local_commit_failure_on_the_second_archive_rolls_back_the_firs
          even though its own archive INSERT succeeded before the user Z's failed"
     );
     assert_eq!(
-        app.fiscal_events().len(),
+        app.fiscal_events()
+            .iter()
+            .filter(|e| e.event_type == "R")
+            .count(),
         1,
         "only the pre-seeded poison row - the turnover Z event must not survive \
          a rollback of the transaction it was written in"

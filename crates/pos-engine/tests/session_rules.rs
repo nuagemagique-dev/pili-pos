@@ -34,6 +34,8 @@ use pos_engine::commands::session::{
 use pos_engine::{EngineEvent, EventSink};
 
 const INSZ: &str = "12345678901";
+/// A valid INSZ, for the commands that check it like a login.
+const CASHIER: &str = "84022899837";
 
 /// Keeps every event, with the state of the session at the moment it
 /// was emitted.
@@ -500,4 +502,32 @@ async fn an_order_with_a_terminal_payment_is_never_voided() {
         .await
         .unwrap();
     assert_eq!(app.order_status(id).as_deref(), Some("open"));
+}
+
+/// P20: the end of shift registers the order the employee left on screen
+/// (event P, in their name, as at a lock) and clears it before the
+/// clock-out.
+#[tokio::test]
+async fn ending_the_shift_registers_and_clears_the_active_order() {
+    let (app, _) = app_with_recorder().await;
+    app.login_as(CASHIER, pos_core::user::UserRole::Cashier);
+    pos_db::queries::shifts::open_shift(&app.state.db.lock().unwrap(), CASHIER, None).unwrap();
+    let order_id = dine_in(&app);
+    mock_from_fixture(&app, &load_uc(&basic_set_root(), "M121")).await;
+    mock_from_fixture(&app, &load_uc(&basic_set_root(), "M141")).await;
+    do_set_active_order(&app.state, Some(order_id)).unwrap();
+
+    let result = pos_engine::commands::social::do_end_shift(&app.state, CASHIER.into(), None)
+        .await
+        .expect("end shift");
+    assert!(result.success, "{:?}", result.error);
+    assert_eq!(sign_orders(&app).await, 1, "the order was registered");
+    assert_eq!(app.state.session_rules.active_order(), None);
+    assert!(app.state.session.lock().unwrap().is_none());
+    let labels: Vec<String> = app
+        .fiscal_events()
+        .into_iter()
+        .map(|e| e.event_type)
+        .collect();
+    assert_eq!(labels, vec!["P".to_string(), "S".to_string()]);
 }

@@ -861,6 +861,8 @@ async fn user_x_report_retries_after_fdm_failure_with_the_same_ticket_number() {
 async fn z_report_fdm_failure_modes_archive_neither_r_event() {
     for failure in ALL_MOCK_FAILURES {
         let app = TestApp::new().await;
+        // A day with activity: a manual Z refuses an empty period (P18).
+        app.sign_activity(TEST_INSZ).await;
         failure.mount(&app).await;
 
         let result = do_generate_z_report(&app.state, TEST_INSZ.to_string())
@@ -875,7 +877,18 @@ async fn z_report_fdm_failure_modes_archive_neither_r_event() {
              atomically, so a failure must leave BOTH uncommitted",
             failure.label()
         );
-        assert_eq!(app.fiscal_events().len(), 0, "{}", failure.label());
+        assert_eq!(
+            app.fiscal_events().len(),
+            1,
+            "the work-in only: {}",
+            failure.label()
+        );
+        assert_ne!(
+            result.error.as_deref(),
+            Some("z_report_empty"),
+            "{}: the Z reached the FDM step",
+            failure.label()
+        );
         let z_reports: i64 = {
             let conn = app.state.db.lock().unwrap();
             conn.query_row("SELECT COUNT(*) FROM z_reports", [], |r| r.get(0))
@@ -893,6 +906,7 @@ async fn z_report_fdm_failure_modes_archive_neither_r_event() {
 #[tokio::test]
 async fn z_report_retries_after_fdm_failure_with_the_same_ticket_numbers() {
     let app = TestApp::new().await;
+    app.sign_activity(TEST_INSZ).await;
     FdmFailure::Http500.mount(&app).await;
     mock_from_fixture(&app, &load_uc(&reports_root(), "M184")).await;
 

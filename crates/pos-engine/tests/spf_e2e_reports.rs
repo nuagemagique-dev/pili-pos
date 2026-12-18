@@ -216,6 +216,8 @@ async fn z_report_starts_new_booking_period() {
     // fresh window. The Z closes the open period; the next event
     // opens the next one.
     let app = TestApp::new().await;
+    // A day with activity: a manual Z refuses an empty period (P18).
+    app.sign_activity(TEST_INSZ).await;
     mock_from_fixture(&app, &load_uc(&reports_root(), "M184")).await;
 
     let open = |app: &TestApp| {
@@ -226,8 +228,10 @@ async fn z_report_starts_new_booking_period() {
         .unwrap();
     assert_eq!(open(&app), None, "the Z closes the booking period");
 
+    let events = app.fiscal_events();
+    let z = events.iter().find(|e| e.event_type == "R").unwrap();
     let z_request: serde_json::Value =
-        serde_json::from_str(app.fiscal_events()[0].event_data_json.as_deref().unwrap()).unwrap();
+        serde_json::from_str(z.event_data_json.as_deref().unwrap()).unwrap();
     mock_from_fixture(&app, &load_uc(&basic_set_root(), "M140")).await;
     pos_engine::commands::social::do_work_in(&app.state, TEST_INSZ.to_string())
         .await

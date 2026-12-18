@@ -425,6 +425,7 @@ fn delivery_outcome(full: bool) -> EngineDeliveryOutcome {
         recipient_hint: full.then(|| "j***@example.be".into()),
         paper_printed: full,
         needs_paper: !full,
+        printer_warning: full.then(|| "paper_end".into()),
     }
 }
 
@@ -491,6 +492,7 @@ fn a_checkout_result_with_every_option_set_converts() {
         delivery: Some(delivery_outcome(true)),
         kitchen_slip: Some(EngineSlipOutcome::Failed),
         gift_voucher_prints: Vec::new(),
+        recovered: false,
     };
     let record: ffi::CheckoutResult = out_equal(&engine);
     assert_eq!(record.fiscal_event_id, Some(12));
@@ -509,6 +511,7 @@ fn a_checkout_result_with_every_option_empty_converts() {
         delivery: None,
         kitchen_slip: None,
         gift_voucher_prints: Vec::new(),
+        recovered: false,
     };
     let record: ffi::CheckoutResult = out_equal(&engine);
     assert!(record.ticket.is_none() && record.delivery.is_none() && record.kitchen_slip.is_none());

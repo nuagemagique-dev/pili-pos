@@ -450,6 +450,8 @@ async fn a_user_x_report_answered_inconsistently_is_refused() {
 async fn a_z_report_with_one_inconsistent_half_archives_neither_half() {
     for half in ["signReportTurnoverZ", "signReportUserZ"] {
         let app = TestApp::new().await;
+        // A day with activity: a manual Z refuses an empty period (P18).
+        app.sign_activity(TEST_INSZ).await;
         fdm_answers_broken(
             &app,
             envelope(&reports_root(), "M184"),
@@ -464,7 +466,7 @@ async fn a_z_report_with_one_inconsistent_half_archives_neither_half() {
 
         assert!(!result.success, "{half}");
         assert_refused(result.error.as_deref(), half);
-        assert!(app.fiscal_events().is_empty(), "{half}: nothing archived");
+        assert_eq!(app.fiscal_events().len(), 1, "{half}: only the work-in");
         assert_eq!(app.counter_for(EventLabel::R), 0, "{half}");
         assert!(
             do_list_z_reports(&app.state).unwrap().is_empty(),

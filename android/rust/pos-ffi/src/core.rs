@@ -153,6 +153,7 @@ fn timers_from(options: Option<&EngineTimersMs>) -> Result<EngineTimers, PosErro
         terminal_probe: EngineTimers::default().terminal_probe,
         support_reap: EngineTimers::default().support_reap,
         manager_pin_grant: EngineTimers::default().manager_pin_grant,
+        presence_retry: EngineTimers::default().presence_retry,
     })
 }
 

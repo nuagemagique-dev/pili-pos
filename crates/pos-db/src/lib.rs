@@ -14,6 +14,7 @@ mod schema_integrity;
 mod schema_invoicing;
 mod schema_menu_sync;
 mod schema_owner;
+mod schema_signing;
 mod schema_takeaway;
 mod schema_till;
 mod schema_weight;
