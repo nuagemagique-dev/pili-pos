@@ -44,7 +44,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json, to_value};
 
-use crate::support::{self, MANAGER_INSZ};
+use crate::support::{self, MANAGER_INSZ, MANAGER_PIN};
 
 // ───────────────────────────── helpers ─────────────────────────────
 
@@ -814,8 +814,6 @@ async fn every_command_of_the_domain_is_wired() {
     // The queries that need no operator.
     assert_eq!(e.list_fiscal_events(None).await.unwrap(), vec![]);
     assert_eq!(e.list_fiscal_events(Some(5)).await.unwrap(), vec![]);
-    assert_eq!(e.list_refundable_events(None).await.unwrap(), vec![]);
-    assert_eq!(e.list_ticket_deliveries(Some(10)).await.unwrap(), vec![]);
     assert_eq!(
         e.check_mail_status().await.unwrap(),
         rec::MailStatus {
@@ -875,6 +873,13 @@ async fn every_command_of_the_domain_is_wired() {
         err_of(e.find_ticket_by_number(1).await),
         PosError::Coded { .. }
     ));
+
+    // The refundable sales and the deliveries are read in a session.
+    e.login(MANAGER_INSZ.into(), Some(MANAGER_PIN.into()))
+        .await
+        .unwrap();
+    assert_eq!(e.list_refundable_events(None).await.unwrap(), vec![]);
+    assert_eq!(e.list_ticket_deliveries(Some(10)).await.unwrap(), vec![]);
     e.shutdown().await.unwrap();
 }
 

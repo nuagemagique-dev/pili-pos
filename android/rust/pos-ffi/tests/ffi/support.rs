@@ -80,7 +80,29 @@ pub(crate) fn options_for(dir: &Path) -> EngineOptions {
 
 /// Open an engine on a fresh seeded database, pointed at its own mocks.
 pub(crate) async fn open_seeded() -> TestEngine {
-    open_seeded_on(pos_fdm_mock::app()).await
+    open_seeded_on(pos_fdm_mock::app(), false).await
+}
+
+/// Like [`open_seeded`], with the manager already on shift (see [`seed_on_shift`]).
+pub(crate) async fn open_seeded_on_shift() -> TestEngine {
+    open_seeded_on(pos_fdm_mock::app(), true).await
+}
+
+/// Open a shift for `insz` in the seeded database under `dir`, before the engine opens it, as a
+/// login clock-in leaves it: `end_shift` only ends the shift of an employee on shift (it refuses
+/// the others with `presence_not_in`).
+pub(crate) fn seed_on_shift(dir: &Path, insz: &str) {
+    let sql = dir.join("on_shift.sql");
+    std::fs::write(
+        &sql,
+        format!(
+            "INSERT INTO staff_shifts (user_insz, started_at) \
+             VALUES ('{insz}', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));"
+        ),
+    )
+    .unwrap();
+    pos_engine::install::init_db(&dir.join("data").join("pos.db"), Some(&sql))
+        .expect("open the shift");
 }
 
 /// Holds the first clock-out the FDM mock receives until the test releases it, so a call stays in
@@ -112,7 +134,7 @@ async fn hold_clock_out(State(hold): State<Hold>, req: Request, next: Next) -> R
         .await
 }
 
-/// Like [`open_seeded`], with the FDM mock behind a [`Hold`].
+/// Like [`open_seeded_on_shift`], with the FDM mock behind a [`Hold`].
 pub(crate) async fn open_seeded_with_hold() -> (TestEngine, Hold) {
     let hold = Hold {
         armed: Arc::new(AtomicBool::new(true)),
@@ -123,7 +145,7 @@ pub(crate) async fn open_seeded_with_hold() -> (TestEngine, Hold) {
         hold.clone(),
         hold_clock_out,
     ));
-    (open_seeded_on(app).await, hold)
+    (open_seeded_on(app, true).await, hold)
 }
 
 /// Start `end_shift` for the manager and wait until its clock-out is held at the FDM: from then
@@ -144,7 +166,7 @@ pub(crate) async fn start_held_call(
     task
 }
 
-async fn open_seeded_on(app: axum::Router) -> TestEngine {
+async fn open_seeded_on(app: axum::Router, manager_on_shift: bool) -> TestEngine {
     let fdm = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind the FDM mock");
@@ -172,6 +194,9 @@ async fn open_seeded_on(app: axum::Router) -> TestEngine {
     let seed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../src-tauri/seed_spf_test.sql");
     pos_engine::install::init_db(&dir.path().join("data").join("pos.db"), Some(&seed))
         .expect("seed the database");
+    if manager_on_shift {
+        seed_on_shift(dir.path(), MANAGER_INSZ);
+    }
 
     let engine = PosEngine::open(options_for(dir.path())).unwrap_or_else(|e| panic!("open: {e}"));
     TestEngine {
