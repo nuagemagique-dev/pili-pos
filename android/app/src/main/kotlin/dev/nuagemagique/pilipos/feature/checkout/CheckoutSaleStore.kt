@@ -57,6 +57,7 @@ internal data class SaleRun(
 @Singleton
 internal class CheckoutSaleStore
     @Inject
+    @Suppress("LongParameterList") // Hilt constructor: the engine, the three stores a sale settles, the toast, its text, the scope.
     constructor(
         private val gateway: EngineGateway,
         private val order: OrderStore,

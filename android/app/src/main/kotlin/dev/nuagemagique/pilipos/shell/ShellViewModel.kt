@@ -39,12 +39,15 @@ sealed interface ShellEffect {
 /**
  * State holder of the shell: the [ShellState] to show, the import of a bundle and the effects.
  *
- * The engine owns the idle lock; the shell only navigates when it announces [PosEvent.SessionLocked].
+ * The engine owns the idle lock; the shell goes back to login when it announces [PosEvent.SessionLocked], or when
+ * [SessionStore] finds no session left after missed engine events (its `sessionLost`, review P-and-7). The navigation
+ * host also asks [isLoggedIn] at each screen change.
  * Every state change is logged under the tag `PiliShell` (P4-T12 reads it from logcat).
  */
 @HiltViewModel
 class ShellViewModel
     @Inject
+    @Suppress("LongParameterList") // Hilt constructor: device, engine and events, provisioning, navigation, session, restart.
     constructor(
         private val deviceOwner: DeviceOwner,
         private val holder: EngineHolder,
