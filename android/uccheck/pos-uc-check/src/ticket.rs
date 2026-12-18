@@ -180,10 +180,12 @@ Input device MAC: pos-json-device
 Logiciel de caisse v.: pili-pos/1.1.0
 2 Perrier                                5,00  C
 TOTAL :                                    €5,00
-fdmDateTime: 2026-10-09T23:36:36Z;
-Event: N; eventCounter: 1;
-totalCounter: 2; shortSignature:
-cb06a62957e835291f22118a8afad7651413e291;
+Date et heure FDM : 2026-10-09T23:36:36Z
+Type d'evenement : N
+Compteur d'evenement : 1
+Compteur total : 2
+Signature courte :
+cb06a62957e835291f22118a8afad7651413e291
  [QR: https://www.gs2.be/M0000100002AbCdEfGhI]
 ";
 
@@ -243,8 +245,8 @@ TerminalId                         POS-2-ANDROID
         for changed in [
             SALE.replace("5,00  C", "5,50  C"),
             SALE.replace("2 Perrier", "3 Perrier"),
-            SALE.replace("eventCounter: 1", "eventCounter: 2"),
-            SALE.replace("totalCounter: 2", "totalCounter: 3"),
+            SALE.replace("Compteur d'evenement : 1", "Compteur d'evenement : 2"),
+            SALE.replace("Compteur total : 2", "Compteur total : 3"),
             SALE.replace("TOTAL :   ", "TOTAL : "),
             SALE.replace("Ticketnr.: 000001", "Ticketnr.: 000002"),
         ] {
