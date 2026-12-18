@@ -412,6 +412,9 @@ impl Host {
                 req_i64(a, "amountCents")?,
                 typed(a, "direction")?,
                 req_str(a, "reason")?,
+                // The UI's `openDrawer` flag; the UC journals never kick the drawer.
+                opt_typed::<financial::DrawerAfter>(a, "openDrawer")?
+                    .unwrap_or(financial::DrawerAfter::Leave),
             )
             .await),
             "open_drawer_fiscal" => {
