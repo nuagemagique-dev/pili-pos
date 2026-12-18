@@ -638,6 +638,7 @@ fn applied_versions(conn: &Connection) -> Result<Vec<i64>, rusqlite::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "hubrise")]
     use rusqlite::OptionalExtension;
 
     /// The certified versions, then those of `HubRise` when the feature is on.
