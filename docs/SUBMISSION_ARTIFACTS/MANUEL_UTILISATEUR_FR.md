@@ -166,7 +166,7 @@ remet aussi à zéro.
   de connexion. L'employé **reste en service** : sa tuile affiche "en
   service". Quand il se reconnecte, aucune nouvelle arrivée n'est
   pointée.
-- Après **5 minutes sans toucher l'écran**, la caisse se verrouille
+- Après **115 minutes sans toucher l'écran**, la caisse se verrouille
   d'elle-même, de la même façon. L'employé reste en service.
 - Le départ de l'employé se signe uniquement depuis l'écran de connexion
   ("Fin de service", §3).

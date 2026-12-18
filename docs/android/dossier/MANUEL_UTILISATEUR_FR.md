@@ -184,7 +184,7 @@ remet aussi à zéro. (capture A06 : verrou après des PIN erronés).
   de connexion. L'employé **reste en service** : sa tuile affiche "en
   service". Quand il se reconnecte, aucune nouvelle arrivée n'est
   pointée. (capture A08 : retour à la connexion, tuile "en service").
-- Après **5 minutes sans toucher l'écran**, la caisse se verrouille
+- Après **115 minutes sans toucher l'écran**, la caisse se verrouille
   d'elle-même, de la même façon. L'employé reste en service.
 - Le départ de l'employé se signe uniquement depuis l'écran de connexion
   ("Fin de service", §3).

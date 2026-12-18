@@ -185,7 +185,7 @@ impl Default for EngineTimers {
             auto_z: Duration::from_secs(60),
             mail_outbox: crate::commands::delivery::OUTBOX_INTERVAL,
             printer_status_read: pos_print::transport::DEFAULT_STATUS_READ_TIMEOUT,
-            idle_lock: Duration::from_secs(300),
+            idle_lock: Duration::from_mins(15),
             fdm_poll: Duration::from_secs(30),
             export_outbox: Duration::from_secs(60),
             badge_repeat: Duration::from_secs(10),
@@ -900,7 +900,7 @@ mod tests {
         let t = EngineTimers::default();
         assert_eq!(t.auto_z, Duration::from_secs(60));
         assert_eq!(t.mail_outbox, crate::commands::delivery::OUTBOX_INTERVAL);
-        assert_eq!(t.idle_lock, Duration::from_secs(300));
+        assert_eq!(t.idle_lock, Duration::from_mins(15));
         assert_eq!(t.fdm_poll, Duration::from_secs(30));
         assert_eq!(t.export_outbox, Duration::from_secs(60));
         assert_eq!(t.badge_repeat, Duration::from_secs(10));
