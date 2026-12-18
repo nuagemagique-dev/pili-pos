@@ -722,6 +722,84 @@ class CheckoutViewModelTest {
         }
 
     @Test
+    fun aSaleAnsweredWithNoOrderOnScreenKeepsAnotherFlowsTerminalPaymentAndEmailChoice() =
+        runTest {
+            val r = started(1_152)
+            val gate = kotlinx.coroutines.CompletableDeferred<uniffi.pos_ffi.CheckoutResult>()
+            coEvery { r.f.engine.checkout(ORDER_ID, any(), any()) } coAnswers { gate.await() }
+            r.order.loadOrder(ORDER_ID)
+            runCurrent()
+
+            r.type("2000")
+            r.model.validate()
+            runCurrent()
+            r.model.viewModelScope.cancel()
+            // No order on screen: the online orders screen reads the approved terminal payment of an online order,
+            // and a copy in the reports chose an e-mail ticket.
+            r.order.clearOrder()
+            val card = eftPayment(31, EFT_APPROVED, 900L, orderId = OTHER_ORDER_ID)
+            coEvery { r.f.engine.listEftPayments(OTHER_ORDER_ID) } returns listOf(card)
+            r.eft.load(OTHER_ORDER_ID)
+            r.delivery.setEmail(RequestedMedium.DIGITAL, "copy@example.be")
+            runCurrent()
+            assertNull(r.order.current.value)
+
+            gate.complete(sale(fiscalEventId = 123L))
+            runCurrent()
+
+            // Review P34: wiping the card payment could charge the customer twice; the copy keeps its address.
+            assertEquals(listOf(card), r.eft.payments.value)
+            assertEquals(TicketDeliveryRequest(RequestedMedium.DIGITAL, "copy@example.be"), r.delivery.request.value)
+            assertNotNull(r.sales.runs.value[ORDER_ID]?.outcome)
+        }
+
+    @Test
+    fun aLateSaleResetsAnEmailChoiceThatIsStillItsOwn() =
+        runTest {
+            val r = lateEmailSale(changeChoice = false)
+            // The sold sale's address must not reach the next customer's ticket.
+            assertEquals(TicketDeliveryRequest(RequestedMedium.PAPER, null), r.delivery.request.value)
+            assertEquals(OTHER_ORDER_ID, r.order.current.value?.id)
+        }
+
+    @Test
+    fun aLateSaleKeepsAnEmailChoiceMadeSince() =
+        runTest {
+            val r = lateEmailSale(changeChoice = true)
+            assertEquals(TicketDeliveryRequest(RequestedMedium.PAPER_DIGITAL, "next@example.be"), r.delivery.request.value)
+            assertEquals(OTHER_ORDER_ID, r.order.current.value?.id)
+        }
+
+    /**
+     * A sale of [ORDER_ID] sent with an e-mail ticket, answered after the screen went away and another order was
+     * opened; with [changeChoice] the next operator chose another address before the answer came.
+     */
+    private suspend fun TestScope.lateEmailSale(changeChoice: Boolean): CheckoutRig {
+        val r = started(1_152)
+        val gate = kotlinx.coroutines.CompletableDeferred<uniffi.pos_ffi.CheckoutResult>()
+        coEvery { r.f.engine.checkout(ORDER_ID, any(), any()) } coAnswers { gate.await() }
+        r.order.loadOrder(ORDER_ID)
+        r.delivery.setEmail(RequestedMedium.DIGITAL, "client@example.be")
+        runCurrent()
+
+        r.type("2000")
+        r.model.validate()
+        runCurrent()
+        val sent = TicketDeliveryRequest(RequestedMedium.DIGITAL, "client@example.be")
+        coVerify(exactly = 1) { r.f.engine.checkout(ORDER_ID, any(), sent) }
+        r.model.viewModelScope.cancel()
+        coEvery { r.f.engine.getOrder(OTHER_ORDER_ID) } returns checkoutOrder(900L, id = OTHER_ORDER_ID, table = 9)
+        coEvery { r.f.engine.listCartLines(OTHER_ORDER_ID) } returns listOf(cartLine(2))
+        r.order.loadOrder(OTHER_ORDER_ID)
+        if (changeChoice) r.delivery.setEmail(RequestedMedium.PAPER_DIGITAL, "next@example.be")
+        runCurrent()
+
+        gate.complete(sale(fiscalEventId = 123L))
+        runCurrent()
+        return r
+    }
+
+    @Test
     fun aRefusalAfterTheScreenWentAwayIsShownByTheNextScreen() =
         runTest {
             val r = started(1_152)
