@@ -366,7 +366,7 @@ fn ticket(full: bool) -> EngineFiscalTicket {
             unit_price: 28.0,
             total: 42.0,
             vat_code: "B".into(),
-            weighed: false,
+            weighed: full,
         }],
         subtotal: 37.5,
         total: 42.0,
@@ -425,6 +425,7 @@ fn delivery_outcome(full: bool) -> EngineDeliveryOutcome {
         recipient_hint: full.then(|| "j***@example.be".into()),
         paper_printed: full,
         needs_paper: !full,
+        printer_warning: full.then(|| "paper_end".into()),
     }
 }
 
@@ -440,6 +441,7 @@ fn a_fiscal_ticket_with_every_option_set_converts() {
         Some("abc123")
     );
     assert_eq!(record.lines[0].quantity, 1.5);
+    assert!(record.lines[0].weighed);
     assert_eq!(record.vat_breakdown[0].label, ffi::VatLabel::B);
     assert_eq!(record.payments[0].method, "Cash");
 }
@@ -491,6 +493,7 @@ fn a_checkout_result_with_every_option_set_converts() {
         delivery: Some(delivery_outcome(true)),
         kitchen_slip: Some(EngineSlipOutcome::Failed),
         gift_voucher_prints: Vec::new(),
+        recovered: false,
     };
     let record: ffi::CheckoutResult = out_equal(&engine);
     assert_eq!(record.fiscal_event_id, Some(12));
@@ -509,6 +512,7 @@ fn a_checkout_result_with_every_option_empty_converts() {
         delivery: None,
         kitchen_slip: None,
         gift_voucher_prints: Vec::new(),
+        recovered: false,
     };
     let record: ffi::CheckoutResult = out_equal(&engine);
     assert!(record.ticket.is_none() && record.delivery.is_none() && record.kitchen_slip.is_none());
@@ -538,6 +542,10 @@ fn the_component_records_of_a_ticket_convert_alone() {
     assert_eq!(v.rate, 12.0);
     let l: ffi::TicketLine = both_ways(&ticket(true).lines[0]);
     assert_eq!(l.vat_code, "B");
+    assert!(l.weighed);
+    let plain: ffi::TicketLine = both_ways(&ticket(false).lines[0]);
+    assert!(!plain.weighed);
+    assert!(!json_of(&plain).as_object().unwrap().contains_key("weighed"));
     let p: ffi::TicketPayment = both_ways(&ticket(true).payments[0]);
     assert_eq!(p.amount, 42.0);
     let o: ffi::OriginalControlData = both_ways(&EngineOriginalControlData {

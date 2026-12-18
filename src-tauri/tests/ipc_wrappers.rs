@@ -94,6 +94,7 @@ fn fixture(name: &str) -> Fixture {
         http_tls: HttpTls::Platform,
         device_id_override: None,
         support_program: None,
+        allow_newer_db: false,
     })
     .expect("open the engine");
     {
@@ -124,6 +125,7 @@ fn fixture(name: &str) -> Fixture {
             ipc::tables::transfer_table,
             ipc::financial::correct_payment,
             ipc::financial::list_sale_payments,
+            ipc::refund::refund_preview,
             ipc::discount::apply_discount,
             ipc::discount::remove_discount,
             ipc::order::set_line_note,
@@ -443,6 +445,30 @@ fn list_sale_payments_takes_fiscaleventid() {
         .call("list_sale_payments", json!({ "fiscal_event_id": 1 }))
         .unwrap_err();
     assert!(wrong.to_string().contains("fiscalEventId"), "{wrong}");
+}
+
+#[test]
+fn refund_preview_takes_originalfiscaleventid_and_items() {
+    let f = fixture("refund-preview");
+    // The id reached the engine: no such sale.
+    let code = refusal(f.call(
+        "refund_preview",
+        json!({
+            "originalFiscalEventId": 424242,
+            "items": [{ "menuItemId": 1, "quantity": 1, "lineId": 7 }],
+        }),
+    ));
+    assert!(!code.is_empty());
+    let wrong = f
+        .call(
+            "refund_preview",
+            json!({ "original_fiscal_event_id": 1, "items": [] }),
+        )
+        .unwrap_err();
+    assert!(
+        wrong.to_string().contains("originalFiscalEventId"),
+        "{wrong}"
+    );
 }
 
 #[test]

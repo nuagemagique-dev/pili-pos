@@ -18,11 +18,11 @@ test.describe('Settings View', () => {
       login: () => DEFAULT_USER,
       list_users: () => [DEFAULT_USER],
     })
-    await page.goto('/#/settings')
+    await loginAndGoto(page, '/settings')
   })
 
   test('shows training mode toggle', async ({ page }) => {
-    await expect(page.locator('.toggle')).toBeVisible()
+    await expect(page.getByTestId('training-toggle')).toBeVisible()
   })
 
   test('shows language switcher with 3 options', async ({ page }) => {
@@ -37,7 +37,8 @@ test.describe('Settings View', () => {
     await expect(page.locator('.label-btn.active')).toHaveText('Code')
     await page.locator('.label-btn', { hasText: 'Nom' }).click()
     await expect(page.locator('.label-btn.active')).toHaveText('Nom')
-    await page.reload()
+    // A reload logs out: log in again (the choice is kept on the terminal).
+    await loginAndGoto(page, '/settings')
     await expect(page.locator('.label-btn.active')).toHaveText('Nom')
   })
 
@@ -70,7 +71,7 @@ test.describe('Settings View', () => {
         { ...DEFAULT_USER, insz: '99012345667', name: 'Wei', role: 'cashier', has_pin: false },
       ],
     })
-    await page.reload()
+    await loginAndGoto(page, '/settings')
     await expect(
       page.locator('.worker-row', { hasText: 'Bruno Moyse' }).locator('.worker-meta'),
     ).toHaveText('Gérant · PIN défini')
@@ -141,8 +142,8 @@ test.describe('Settings View', () => {
       ],
       deactivate_user: () => undefined,
     })
-    // beforeEach already opened /#/settings: reload so the new mock installs.
-    await page.reload()
+    // beforeEach already opened the settings: log in again so the new mock installs.
+    await loginAndGoto(page, '/settings')
     const row = page.locator('.worker-row', { hasText: 'Parti' })
     await row.getByRole('button', { name: 'Désactiver' }).click()
     expect(await ipcCalls(page, 'deactivate_user')).toEqual([])
@@ -166,7 +167,7 @@ test.describe('Settings View', () => {
 
   test('training mode: the armed switch disarms itself after 5 s', async ({ page }) => {
     await page.clock.install()
-    await page.reload()
+    await loginAndGoto(page, '/settings')
     const toggle = page.getByTestId('training-toggle')
     await toggle.click()
     await expect(toggle).toContainText('Activer le mode formation ?')
@@ -524,7 +525,7 @@ test.describe('Presence registration by the manager (event S)', () => {
     await overrideIPC(page, 'clock_in_employee', { success: false, error: 'FDM injoignable' })
     await row(page, 'Wei').getByTestId('presence-btn').click()
     // The FDM error goes through the §V mapping.
-    await expect(page.locator('.toast')).toContainText('Erreur boîte noire')
+    await expect(page.locator('.toast')).toContainText('Erreur FDM')
     await expect(row(page, 'Wei').getByTestId('presence-state')).toHaveText('Hors service')
   })
 

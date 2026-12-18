@@ -210,6 +210,27 @@ pub async fn do_generate_z_report(
         Err(e) => return Ok(ReportResult::failed("Z", None, e)),
     };
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    // A Z closes what was recorded since the last one: with nothing
+    // archived (a second tap, a day without activity) there is no
+    // period to close and no empty Z is signed (P18). A training Z
+    // closes no period and is left as it was.
+    if !config.training_mode {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let open = pos_db::queries::booking::open_period(&db).map_err(|e| e.to_string())?;
+        let empty = match open {
+            Some(period) => {
+                !pos_db::queries::booking::has_events(&db, &period.id).map_err(|e| e.to_string())?
+            }
+            None => true,
+        };
+        if empty {
+            return Ok(ReportResult::failed(
+                "Z",
+                None,
+                errors::Z_REPORT_EMPTY.into(),
+            ));
+        }
+    }
     let signed = z_report_locked(state, &guard, &config, employee_insz, op).await?;
     drop(guard);
     Ok(after_z(state, &config, signed).await)
@@ -228,7 +249,10 @@ pub async fn do_generate_z_report(
 /// hand in between is never followed by an empty one.
 ///
 /// A day without any event has no open period, so it gets no Z: only a
-/// day with recorded activity is closed.
+/// day with recorded activity is closed. A period is opened only by the
+/// archive transaction of its first event (`signing::commit`); an empty
+/// open period left by an older version is still closed here, else it
+/// would hold every new event back (`previous_day_open`).
 pub async fn close_overdue_day(state: &AppState) -> Result<bool, String> {
     let Some(guard) = signing::try_acquire(state) else {
         return Ok(false);
@@ -317,13 +341,15 @@ async fn z_report_locked(
         let tn = signing::peek(&db, guard, label)?;
         let un = tn + 1;
         let rn = report_queries::next_z_report_number(&db).map_err(|e| e.to_string())?;
+        // A training Z takes no Z number: none is printed either.
+        let printed_no = (!config.training_mode).then_some(rn);
         let pd = build_print_data(
             config,
             &period,
             &events,
             &data,
             "Z",
-            Some(rn),
+            printed_no,
             tn,
             &employee_insz,
         );
@@ -333,7 +359,7 @@ async fn z_report_locked(
             &events,
             &users,
             "Z",
-            Some(rn),
+            printed_no,
             un,
             &employee_insz,
         );
@@ -393,7 +419,7 @@ async fn z_report_locked(
     let shown_no = (!config.training_mode).then_some(report_no);
     Ok(match signing::sign(state, guard, config, prepared).await {
         Ok(committed) => Ok((context, committed, shown_no)),
-        Err(failure) => Err(ReportResult::failed("Z", Some(report_no), failure.error)),
+        Err(failure) => Err(ReportResult::failed("Z", shown_no, failure.error)),
     })
 }
 
@@ -474,9 +500,41 @@ pub async fn do_generate_user_x_report(
 /// Create a timestamped backup of the live database.
 pub fn do_backup_database(state: &AppState) -> Result<String, String> {
     access::operator(state, Access::Admin)?;
+    let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    if let Some(file) = live_database_file(state)? {
+        return backup_database_file(&file, &config, &state.paths.backups);
+    }
     let db = state.db.lock().map_err(|e| e.to_string())?;
-    let config = state.config.lock().map_err(|e| e.to_string())?;
     backup_database_impl(&db, &config, &state.paths.backups)
+}
+
+/// The file of the live database, read under `state.db` for an instant;
+/// `None` for an in-memory database (tests), which only the live
+/// connection can copy.
+pub(crate) fn live_database_file(state: &AppState) -> Result<Option<std::path::PathBuf>, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    Ok(db
+        .path()
+        .filter(|p| !p.is_empty())
+        .map(std::path::PathBuf::from))
+}
+
+/// The backup after a Z, off the async runtime and, for a database file,
+/// without holding `state.db`: the copy is read through its own
+/// connection, so every other command goes on meanwhile.
+pub(crate) async fn backup_after_z(
+    state: &AppState,
+    config: &pos_core::config::PosConfig,
+) -> Result<String, String> {
+    if let Some(file) = live_database_file(state)? {
+        let config = config.clone();
+        let backups = state.paths.backups.clone();
+        return tokio::task::spawn_blocking(move || backup_database_file(&file, &config, &backups))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    backup_database_impl(&db, config, &state.paths.backups)
 }
 
 /// How many engine backups stay in the backup directory (user decision of
@@ -497,6 +555,47 @@ pub(crate) fn backup_database_impl(
     config: &pos_core::config::PosConfig,
     default_backups: &std::path::Path,
 ) -> Result<String, String> {
+    backup_into(config, default_backups, |dest_path| {
+        let mut dest = rusqlite::Connection::open(dest_path).map_err(|e| e.to_string())?;
+        let backup = rusqlite::backup::Backup::new(conn, &mut dest).map_err(|e| e.to_string())?;
+        backup
+            .run_to_completion(100, std::time::Duration::from_millis(50), None)
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// [`backup_database_impl`] of the database file `source`, read through a
+/// connection of its own (read-only): `VACUUM INTO` copies one snapshot
+/// in a single read transaction, which in WAL mode blocks no writer and
+/// needs no lock of the engine's connection.
+pub(crate) fn backup_database_file(
+    source: &std::path::Path,
+    config: &pos_core::config::PosConfig,
+    default_backups: &std::path::Path,
+) -> Result<String, String> {
+    backup_into(config, default_backups, |dest_path| {
+        let src = rusqlite::Connection::open_with_flags(
+            source,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| e.to_string())?;
+        src.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        let dest = dest_path
+            .to_str()
+            .ok_or_else(|| "backup path is not UTF-8".to_string())?;
+        src.execute("VACUUM INTO ?1", [dest])
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Make a fresh backup file with `copy`, check it, then prune.
+fn backup_into(
+    config: &pos_core::config::PosConfig,
+    default_backups: &std::path::Path,
+    copy: impl FnOnce(&std::path::Path) -> Result<(), String>,
+) -> Result<String, String> {
     let backup_dir = match &config.backup_dir {
         Some(dir) => std::path::PathBuf::from(dir),
         None => default_backups.to_path_buf(),
@@ -504,13 +603,7 @@ pub(crate) fn backup_database_impl(
     std::fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
 
     let dest_path = fresh_backup_path(&backup_dir, chrono::Utc::now());
-    {
-        let mut dest = rusqlite::Connection::open(&dest_path).map_err(|e| e.to_string())?;
-        let backup = rusqlite::backup::Backup::new(conn, &mut dest).map_err(|e| e.to_string())?;
-        backup
-            .run_to_completion(100, std::time::Duration::from_millis(50), None)
-            .map_err(|e| e.to_string())?;
-    }
+    copy(&dest_path)?;
     verify_backup(&dest_path)?;
 
     let path_str = dest_path.to_string_lossy().to_string();
@@ -1266,6 +1359,34 @@ mod tests {
             !names.contains(&"pos-20990100-000000.db".to_string()),
             "oldest name went"
         );
+    }
+
+    /// The copy of a database file goes through its own connection: an
+    /// open write transaction of the live connection neither blocks it
+    /// nor shows in it (P17).
+    #[test]
+    fn a_file_backup_does_not_need_the_live_connection() {
+        let data = tempfile::tempdir().unwrap();
+        let dir = data.path().join("backups");
+        let file = data.path().join("pos.db");
+        let live = rusqlite::Connection::open(&file).unwrap();
+        live.execute_batch(
+            "PRAGMA journal_mode=WAL; CREATE TABLE t (x INTEGER); INSERT INTO t VALUES (1);",
+        )
+        .unwrap();
+        // The live connection is busy writing while the copy is made.
+        live.execute_batch("BEGIN IMMEDIATE; INSERT INTO t VALUES (2);")
+            .unwrap();
+        let config = pos_core::config::PosConfig::default();
+        let path = backup_database_file(&file, &config, &dir).unwrap();
+        live.execute_batch("COMMIT").unwrap();
+
+        let copy = rusqlite::Connection::open(&path).unwrap();
+        let rows: i64 = copy
+            .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 1, "the committed snapshot only");
+        assert_eq!(backup_names(&dir).len(), 1);
     }
 
     #[test]

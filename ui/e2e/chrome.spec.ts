@@ -150,7 +150,7 @@ test.describe('L3 FDM veil under the header', () => {
     const box = (await veil.boundingBox())!
     expect(box.y).toBe(HEADER)
     // The message, the code and the retry stay.
-    await expect(veil.locator('.msg')).toContainText('boîte noire')
+    await expect(veil.locator('.msg')).toContainText('FDM')
     await expect(veil.locator('.code')).toContainText('FDM_NOT_OPERATIONAL')
     await expect(veil.locator('.retry-btn')).toHaveText('Réessayer maintenant')
 
@@ -308,7 +308,7 @@ test.describe('L2 status light sheet', () => {
     await expect(page.getByTestId('light-fdm')).toHaveClass(/warn/u)
     await page.getByTestId('light-fdm').click()
     await expect(page.getByTestId('device-sheet-state')).toHaveText('À surveiller')
-    await expect(page.getByTestId('device-sheet-reason')).toContainText('presque pleine')
+    await expect(page.getByTestId('device-sheet-reason')).toContainText('presque plein')
     const before = (await ipcCalls(page, 'fdm_check_now')).length
     await page.getByTestId('device-sheet-retry').click()
     await expect(page.getByTestId('device-sheet-state')).toHaveText('Fonctionne')

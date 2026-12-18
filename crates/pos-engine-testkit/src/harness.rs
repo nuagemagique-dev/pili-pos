@@ -143,6 +143,9 @@ impl TestApp {
             fdm_ca_file: None,
             fdm_client_cert_file: None,
             fdm_client_key_file: None,
+            // The harness signs on pos-fdm-mock, module2 shape included.
+            fdm_simulator: true,
+            fdm_id: None,
             restaurant_legal_name: None,
             day_end_hour: 5,
             digital_ticket: None,
@@ -157,6 +160,7 @@ impl TestApp {
             config: Mutex::new(config),
             identity: pos_engine::SoftwareIdentity::new("pili-pos/1.0.0").unwrap(),
             http_tls: pos_engine::HttpTls::Platform,
+            fdm_clients: pos_fiscal::fdm_client::FdmClientCache::default(),
             shared_http: pos_pili_api::client::http_builder(reqwest::Client::builder())
                 .build()
                 .expect("http client"),
@@ -313,6 +317,18 @@ impl TestApp {
             assert_eq!(got["eventLabel"], "N");
             assert_eq!(sale.fdm_id.as_deref(), got["fdmId"].as_str());
         }
+    }
+
+    /// Sign one work-in of `insz` (M140) so that a booking period with
+    /// recorded activity is open: a manual Z refuses a period without
+    /// any event (P18). The FDM mock is reset afterwards.
+    pub async fn sign_activity(&self, insz: &str) {
+        mock_from_fixture(self, &crate::load_uc(&crate::basic_set_root(), "M140")).await;
+        let result = pos_engine::commands::social::do_work_in(&self.state, insz.to_string())
+            .await
+            .expect("work-in returns a result");
+        assert!(result.success, "work-in: {:?}", result.error);
+        self.fdm.reset().await;
     }
 
     /// Current counter value for an event label (without incrementing).

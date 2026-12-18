@@ -350,11 +350,22 @@ pub struct DeliveryOutcome {
     /// The customer should have a paper ticket but none printed: the
     /// screen offers to print it (once).
     pub needs_paper: bool,
+    /// The receipt was sent and recorded as the original, but the printer
+    /// then reported it stopped (`paper_end`, `cover_open`, `error`,
+    /// comma separated): the screen tells the operator to check the
+    /// printer. The job waits in the printer and comes out once it is
+    /// fixed, so it is not offered again; a reprint is a copy (event C).
+    /// Absent from the JSON when the printer reported nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub printer_warning: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrintOutcome {
     Printed,
+    /// Sent and recorded as printed, but the printer reported it stopped
+    /// right after (the codes of [`DeliveryOutcome::printer_warning`]).
+    PrintedPrinterStopped(String),
     NoPrinter,
     AlreadyPrinted,
     Failed(String),
@@ -431,25 +442,45 @@ pub async fn print_original_once(
     match pos_print::transport::send_to_printer_with(addr, &data, state.timers.printer_status_read)
         .await
     {
+        // A job the printer accepted is the original, even when the
+        // printer reports itself stopped right after (paper end, cover
+        // open, error): the Epson TM-m30III keeps the job in its buffer and
+        // prints it once fixed, so offering the original again could put
+        // two originals in the customer's hands with no copy event. The
+        // outcome carries the printer's report for the screen; a reprint
+        // goes through the copy path (event C).
         Ok(status) => {
-            if !status.paper_ok {
-                tracing::warn!(?status.warnings, "printer: paper issue after receipt");
-            }
-            if !status.cover_closed {
-                tracing::warn!("printer: cover open after receipt");
+            if !status.warnings.is_empty() {
+                tracing::warn!(?status.warnings, "printer warning after receipt");
             }
             if let Ok(db) = state.db.lock()
                 && let Err(e) = pos_db::queries::prints::record_original_print(&db, fiscal_event_id)
             {
                 tracing::error!(%e, fiscal_event_id, "could not record the original print");
             }
-            PrintOutcome::Printed
+            if status.ready() {
+                PrintOutcome::Printed
+            } else {
+                PrintOutcome::PrintedPrinterStopped(stopped_causes(&status))
+            }
         }
         Err(e) => {
             tracing::warn!(%e, "receipt print failed");
             PrintOutcome::Failed(e.to_string())
         }
     }
+}
+
+/// The causes a stopped printer reported, comma separated: its warnings
+/// that stop it (paper near its end does not).
+fn stopped_causes(status: &pos_print::transport::PrinterStatus) -> String {
+    status
+        .warnings
+        .iter()
+        .filter(|w| matches!(w.as_str(), "paper_end" | "cover_open" | "error"))
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Print and/or email the ticket of a committed event.
@@ -488,6 +519,7 @@ pub async fn deliver(
             recipient_hint,
             paper_printed: false,
             needs_paper: false,
+            printer_warning: None,
         };
     }
 
@@ -506,7 +538,14 @@ pub async fn deliver(
         }
         None => PrintOutcome::NoPrinter,
     };
-    let paper_printed = print == PrintOutcome::Printed;
+    let paper_printed = matches!(
+        print,
+        PrintOutcome::Printed | PrintOutcome::PrintedPrinterStopped(_)
+    );
+    let printer_warning = match &print {
+        PrintOutcome::PrintedPrinterStopped(causes) => Some(causes.clone()),
+        _ => None,
+    };
     if resolved.medium == TicketMedium::Digital
         && paper_printed
         && let Some(id) = delivery_id
@@ -543,6 +582,7 @@ pub async fn deliver(
         recipient_hint,
         paper_printed,
         needs_paper: ticket.is_some() && !paper_printed && print != PrintOutcome::AlreadyPrinted,
+        printer_warning,
     }
 }
 
@@ -593,6 +633,8 @@ pub fn do_list_ticket_deliveries(
     state: &AppState,
     limit: Option<i64>,
 ) -> Result<Vec<DeliveryView>, String> {
+    // Customer addresses (masked) are not shown on a locked screen.
+    access::operator(state, Access::Staff)?;
     let db = state.db.lock().map_err(|e| e.to_string())?;
     let rows = deliveries::list_recent(&db, limit.unwrap_or(50).clamp(1, 500))
         .map_err(|e| e.to_string())?;
@@ -660,7 +702,9 @@ pub async fn do_print_missing_original(
     )
     .await
     {
-        PrintOutcome::Printed => {
+        // A stopped printer keeps the job and prints it once fixed: the
+        // original is recorded either way (see `print_original_once`).
+        PrintOutcome::Printed | PrintOutcome::PrintedPrinterStopped(_) => {
             if let Some((id, _)) = digital_delivery
                 && let Ok(db) = state.db.lock()
                 && let Err(e) = deliveries::mark_fallback_printed(&db, id)
@@ -888,6 +932,8 @@ mod tests {
             fdm_ca_file: None,
             fdm_client_cert_file: None,
             fdm_client_key_file: None,
+            fdm_simulator: false,
+            fdm_id: None,
             restaurant_legal_name: None,
             day_end_hour: 5,
             digital_ticket: Some(d),

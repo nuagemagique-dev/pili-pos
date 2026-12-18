@@ -292,6 +292,13 @@ internal class HeaderViewModel(
     /** The Settings button, managers only. */
     fun goSettings() = leaveThenGo(SettingsRoutes.SETTINGS, stay = area == HeaderArea.SETTINGS || !session.isManager.value)
 
+    /**
+     * The system Back key (review P10). The Tables screen is the home of the staff screens: Back does nothing there.
+     * Anywhere else it is the Tables button, so leaving the order or checkout screen goes through the same leave
+     * guard (the order is registered first, a refusal keeps the operator on the screen).
+     */
+    fun back() = leaveThenGo(TablesRoutes.TABLES, stay = area == HeaderArea.TABLES)
+
     private fun leaveThenGo(
         route: String,
         stay: Boolean,

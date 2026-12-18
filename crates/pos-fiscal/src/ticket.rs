@@ -275,7 +275,8 @@ impl FiscalTicket {
             .into_iter()
             .map(|p| TicketPayment {
                 method: fdm_text(&p.method),
-                brand: p.brand.as_deref().map(fdm_text),
+                // A blank brand is left out of the request: none printed.
+                brand: p.brand.as_deref().map(fdm_text).filter(|b| !b.is_empty()),
                 ..p
             })
             .collect();
@@ -702,6 +703,55 @@ mod tests {
         assert_eq!(ticket.ticket_type_label, "TICKET DE CAISSE T.V.A.");
         assert!(!ticket.is_refund);
         assert!(!ticket.needs_invalid_disclaimer());
+    }
+
+    #[test]
+    fn the_refund_of_a_discounted_sale_is_still_a_refund() {
+        use crate::price_change::{LineChange, LineChanges, ticket_lines};
+        use crate::types::{PriceChangeScope, PriceChangeType};
+        let line = pos_core::order::OrderLine {
+            id: 1,
+            order_id: 1,
+            menu_item_id: 5,
+            quantity: -2,
+            unit_price_cents: 500,
+            vat_code: pos_core::vat::VatCode::B,
+            name: "Maki".into(),
+            modifiers_json: None,
+            created_at: chrono::Utc::now(),
+            department_id: "1".into(),
+            department_name: "Food".into(),
+            weight_grams: None,
+            weighed_amount_cents: None,
+        };
+        let discount = LineChange {
+            grouping_id: 1,
+            id: "TILL-DISCOUNT".into(),
+            name: "Remise".into(),
+            scope: PriceChangeScope::Event,
+            change_type: PriceChangeType::Public,
+            amount_cents: -100,
+        };
+        let changes = LineChanges::from([(1, vec![discount.negated()])]);
+        let result = mock_sign_result(EventLabel::N);
+        let ticket = FiscalTicket::from_sign_result(TicketParams {
+            identity: &ident(),
+            result: &result,
+            restaurant_name: "Test",
+            restaurant_address: "",
+            restaurant_vat: "",
+            restaurant_est_no: "",
+            restaurant_legal_name: "",
+            lines: ticket_lines(&[line], &changes),
+            payments: vec![],
+            total: -9.0,
+            is_training: false,
+            rounding: None,
+            lang: ReceiptLanguage::default(),
+            operator: "Test",
+        });
+        assert_eq!(ticket.lines.len(), 2);
+        assert!(ticket.is_refund, "REMBOURSEMENT is printed");
     }
 
     #[test]

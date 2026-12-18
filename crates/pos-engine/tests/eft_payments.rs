@@ -25,10 +25,12 @@ use pos_engine_testkit as common;
 use common::*;
 use pos_eft::scripted::{Call, Script};
 use pos_eft::{CardType, EftError, Outcome};
+use pos_engine::commands::auth::do_set_pin;
 use pos_engine::commands::checkout::{PaymentPart, do_checkout, do_checkout_split};
 use pos_engine::commands::eft::{
-    EftPayment, PaymentTerminalStatus, do_check_payment_terminal, do_eft_abort, do_eft_check,
-    do_eft_pay, do_list_eft_payments, do_list_unsettled_card_payments,
+    EftPayment, ManualCardKind, ManualEftOutcome, PaymentTerminalStatus, do_check_payment_terminal,
+    do_eft_abort, do_eft_check, do_eft_pay, do_eft_resolve_by_hand, do_list_eft_payments,
+    do_list_unsettled_card_payments,
 };
 use pos_engine::commands::errors;
 use pos_engine::commands::order::{
@@ -583,14 +585,20 @@ async fn a_lost_answer_blocks_everything_until_the_terminal_is_asked_again() {
     assert_eq!(payment.detail.as_deref(), Some("no answer within 180 s"));
     assert_eq!(do_list_eft_payments(&app.state, order).unwrap().len(), 1);
 
-    // No second payment, on this order or another.
+    // No second payment on this order; another table is not blocked by
+    // an answer that may never come (P5), only by a payment in flight.
     let other = app.order_of(800);
-    for o in [order, other] {
-        assert_eq!(
-            do_eft_pay(&app.state, o, 100).await.unwrap_err(),
-            errors::EFT_PENDING
-        );
-    }
+    assert_eq!(
+        do_eft_pay(&app.state, order, 100).await.unwrap_err(),
+        errors::EFT_PENDING
+    );
+    script.on_pay(Ok(Outcome::Declined {
+        reason: "insufficient funds".into(),
+    }));
+    assert_eq!(
+        do_eft_pay(&app.state, other, 100).await.unwrap().status,
+        "declined"
+    );
     // And no sale of the order: the card may be charged.
     let sale = do_checkout_split(&app.state, order, &[PaymentPart::cash()], None)
         .await
@@ -1244,5 +1252,351 @@ async fn a_charged_card_is_listed_until_a_sale_settles_it() {
     assert_eq!(
         do_list_unsettled_card_payments(&app.state).unwrap().len(),
         0
+    );
+}
+
+// ── Manual resolution (P5) ──────────────────────────────────────
+
+const PIN: &str = "4321";
+
+/// A payment of `cents` on a new order whose answer never comes.
+async fn lost(app: &TestApp, script: &Script, cents: i64) -> (i64, EftPayment) {
+    let order = app.order_of(cents);
+    script.on_pay(Ok(Outcome::Unknown {
+        detail: "no answer within 180 s".into(),
+    }));
+    let payment = do_eft_pay(&app.state, order, cents).await.unwrap();
+    assert_eq!(payment.status, "unknown");
+    (order, payment)
+}
+
+fn resolve(
+    app: &TestApp,
+    id: i64,
+    outcome: ManualEftOutcome,
+    reason: &str,
+) -> Result<EftPayment, String> {
+    do_eft_resolve_by_hand(
+        &app.state,
+        id,
+        outcome,
+        reason.into(),
+        MANAGER.into(),
+        PIN.into(),
+    )
+}
+
+fn manual_rows(app: &TestApp) -> Vec<(i64, String, Option<String>, String, String)> {
+    let db = app.state.db.lock().unwrap();
+    let mut stmt = db
+        .prepare(
+            "SELECT payment_id, outcome, terminal_reference, reason, manager_insz
+             FROM eft_manual_resolutions ORDER BY id",
+        )
+        .unwrap();
+    stmt.query_map([], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    })
+    .unwrap()
+    .collect::<Result<_, _>>()
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_provider_that_no_longer_knows_the_payment_is_declined_by_a_manager() {
+    let (app, script) = app().await;
+    do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
+    let (order, payment) = lost(&app, &script, 1500).await;
+    // The provider never gives a final answer: the order stays blocked.
+    script.on_status(Ok(Outcome::Unknown {
+        detail: "no payment with this reference".into(),
+    }));
+    assert_eq!(
+        do_eft_check(&app.state, payment.id).await.unwrap().status,
+        "unknown"
+    );
+    let sale = do_checkout_split(&app.state, order, &[PaymentPart::cash()], None)
+        .await
+        .unwrap();
+    assert_eq!(sale.error.as_deref(), Some(errors::EFT_PENDING));
+
+    let resolved = resolve(
+        &app,
+        payment.id,
+        ManualEftOutcome::Declined,
+        "not on the terminal journal",
+    )
+    .unwrap();
+    assert_eq!(resolved.status, "declined");
+    assert_eq!(
+        manual_rows(&app),
+        vec![(
+            payment.id,
+            "declined".into(),
+            None,
+            "not on the terminal journal".into(),
+            MANAGER.into()
+        )]
+    );
+    // The order is free again, and the answer is final.
+    let calls = script.calls().len();
+    assert_eq!(
+        do_eft_check(&app.state, payment.id).await.unwrap().status,
+        "declined"
+    );
+    assert_eq!(
+        script.calls().len(),
+        calls,
+        "a final answer is not asked again"
+    );
+    assert_eq!(
+        resolve(&app, payment.id, ManualEftOutcome::Declined, "again").unwrap_err(),
+        errors::EFT_PAYMENT_NOT_USABLE
+    );
+    let sale = do_checkout_split(&app.state, order, &[PaymentPart::cash()], None)
+        .await
+        .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+}
+
+#[tokio::test]
+async fn a_charge_seen_on_the_terminal_journal_is_approved_by_hand_and_must_be_settled() {
+    let (app, script) = app().await;
+    do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
+    let (order, payment) = lost(&app, &script, 1500).await;
+    let resolved = resolve(
+        &app,
+        payment.id,
+        ManualEftOutcome::Approved {
+            terminal_reference: " TRM-0042 ".into(),
+            card_type: ManualCardKind::Unknown,
+            brand: None,
+        },
+        "charged, seen on the terminal journal",
+    )
+    .unwrap();
+    assert_eq!(resolved.status, "approved");
+    assert_eq!(resolved.card_type.as_deref(), Some("unknown"));
+    assert_eq!(resolved.terminal_reference.as_deref(), Some("TRM-0042"));
+    // The charged card is never forgotten: a cash sale is refused.
+    let cash = do_checkout_split(&app.state, order, &[PaymentPart::cash()], None)
+        .await
+        .unwrap();
+    assert_eq!(cash.error.as_deref(), Some(errors::EFT_PAYMENT_NOT_USABLE));
+    let sale = do_checkout_split(
+        &app.state,
+        order,
+        &[PaymentPart::terminal(1500, payment.id)],
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    let request = request_of(&app, sale.fiscal_event_id.unwrap());
+    assert_eq!(request["financials"][0]["type"], "CARD_UNKNOWN");
+    assert_eq!(request["financials"][0]["inputMethod"], "AUTOMATIC");
+    assert_eq!(request["financials"][0]["reference"], "TRM-0042");
+}
+
+/// Approve by hand, as the journal shows it, and sign the sale: the
+/// payment line of the signed request.
+async fn sign_hand_approved(
+    card_type: ManualCardKind,
+    brand: &str,
+) -> (EftPayment, serde_json::Value, Vec<(String, String)>) {
+    let (app, script) = app().await;
+    do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
+    let (order, payment) = lost(&app, &script, 1500).await;
+    let resolved = resolve(
+        &app,
+        payment.id,
+        ManualEftOutcome::Approved {
+            terminal_reference: "TRM-7".into(),
+            card_type,
+            brand: Some(brand.into()),
+        },
+        "charged, seen on the terminal journal",
+    )
+    .unwrap();
+    let sale = do_checkout_split(
+        &app.state,
+        order,
+        &[PaymentPart::terminal(1500, payment.id)],
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    let request = request_of(&app, sale.fiscal_event_id.unwrap());
+    let audit = {
+        let db = app.state.db.lock().unwrap();
+        let mut stmt = db
+            .prepare("SELECT card_type, brand FROM eft_manual_resolutions")
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    (resolved, request["financials"][0].clone(), audit)
+}
+
+#[tokio::test]
+async fn a_meal_voucher_charge_approved_by_hand_signs_cheque_meal() {
+    let (resolved, line, audit) = sign_hand_approved(ManualCardKind::Unknown, " edenred ").await;
+    assert!(resolved.meal_voucher);
+    assert_eq!(resolved.brand.as_deref(), Some("Edenred"));
+    assert_eq!(line["type"], "CHEQUE_MEAL");
+    assert_eq!(line["id"], "3");
+    assert_eq!(line["inputMethod"], "AUTOMATIC");
+    assert_eq!(line["provider"], "Edenred");
+    assert_eq!(line["reference"], "TRM-7");
+    assert_eq!(audit, vec![("unknown".into(), "Edenred".into())]);
+}
+
+#[tokio::test]
+async fn a_debit_card_approved_by_hand_signs_card_debit_with_its_brand() {
+    let (resolved, line, audit) = sign_hand_approved(ManualCardKind::Debit, "bancontact").await;
+    assert!(!resolved.meal_voucher);
+    assert_eq!(resolved.card_type.as_deref(), Some("debit"));
+    assert_eq!(line["type"], "CARD_DEBIT");
+    assert_eq!(line["provider"], "Bancontact");
+    assert_eq!(audit, vec![("debit".into(), "Bancontact".into())]);
+}
+
+#[tokio::test]
+async fn a_manual_resolution_needs_the_manager_pin_a_reason_and_an_unknown_payment() {
+    let (app, script) = app().await;
+    do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
+    let (_order, payment) = lost(&app, &script, 1500).await;
+    let wrong = do_eft_resolve_by_hand(
+        &app.state,
+        payment.id,
+        ManualEftOutcome::Declined,
+        "reason".into(),
+        MANAGER.into(),
+        "0000".into(),
+    );
+    assert_eq!(wrong.unwrap_err(), errors::PIN_WRONG);
+    assert_eq!(
+        resolve(&app, payment.id, ManualEftOutcome::Declined, "  ").unwrap_err(),
+        errors::EFT_RESOLUTION_INVALID
+    );
+    assert_eq!(
+        resolve(
+            &app,
+            payment.id,
+            ManualEftOutcome::Approved {
+                terminal_reference: " ".into(),
+                card_type: ManualCardKind::Debit,
+                brand: None,
+            },
+            "seen"
+        )
+        .unwrap_err(),
+        errors::EFT_RESOLUTION_INVALID
+    );
+    assert_eq!(
+        resolve(&app, 4242, ManualEftOutcome::Declined, "x").unwrap_err(),
+        errors::EFT_PAYMENT_NOT_USABLE
+    );
+    // A cashier cannot.
+    app.login_as("12345678960", pos_core::user::UserRole::Cashier);
+    assert_eq!(
+        do_eft_resolve_by_hand(
+            &app.state,
+            payment.id,
+            ManualEftOutcome::Declined,
+            "x".into(),
+            "12345678960".into(),
+            PIN.into()
+        )
+        .unwrap_err(),
+        errors::FORBIDDEN
+    );
+    assert_eq!(manual_rows(&app), vec![]);
+    assert_eq!(app.eft_rows()[0].status.as_str(), "unknown");
+}
+
+#[tokio::test]
+async fn an_approval_for_another_amount_is_resolved_by_hand() {
+    let (app, script) = app().await;
+    do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
+    let order = app.order_of(1500);
+    script.on_pay(Ok(approval(1400, "Bancontact", CardType::Debit)));
+    let payment = do_eft_pay(&app.state, order, 1500).await.unwrap();
+    assert_eq!(payment.status, "unknown");
+    // Reversed on the terminal by the manager: nothing left charged here.
+    let resolved = resolve(
+        &app,
+        payment.id,
+        ManualEftOutcome::Declined,
+        "14,00 reversed on the terminal",
+    )
+    .unwrap();
+    assert_eq!(resolved.status, "declined");
+    script.on_pay(Ok(approval(1500, "Bancontact", CardType::Debit)));
+    assert_eq!(
+        do_eft_pay(&app.state, order, 1500).await.unwrap().status,
+        "approved"
+    );
+}
+
+#[tokio::test]
+async fn a_payment_in_flight_still_blocks_every_order() {
+    let (app, script) = app().await;
+    let order = app.order_of(1500);
+    let other = app.order_of(800);
+    // A row still `sent` (its call is running).
+    {
+        let db = app.state.db.lock().unwrap();
+        pos_db::queries::eft::insert_sent(
+            &db,
+            &pos_db::queries::eft::NewPayment {
+                reference: "in-flight",
+                order_id: order,
+                terminal_kind: "ccv_opi",
+                amount_cents: 1500,
+                user_insz: MANAGER,
+            },
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        do_eft_pay(&app.state, other, 800).await.unwrap_err(),
+        errors::EFT_PENDING
+    );
+    assert_eq!(script.calls(), vec![]);
+}
+
+/// P-int-9: a `do_eft_pay` future dropped while the terminal works
+/// leaves the payment `unknown` (asked again), never `sent` until a
+/// restart.
+#[tokio::test]
+async fn a_dropped_payment_call_leaves_the_payment_unknown() {
+    let (app, script) = app().await;
+    let order = app.order_of(1500);
+    let other = app.order_of(800);
+    // The terminal is still working when the caller gives up.
+    script.set_pay_delay(std::time::Duration::from_millis(2000));
+    let dropped = tokio::time::timeout(
+        std::time::Duration::from_millis(300),
+        do_eft_pay(&app.state, order, 1500),
+    )
+    .await;
+    assert!(dropped.is_err(), "the call was cut off");
+    let rows = app.eft_rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status.as_str(), "unknown");
+    // Another table can pay; this order waits for a check.
+    script.set_pay_delay(std::time::Duration::ZERO);
+    script.on_pay(Ok(approval(800, "Bancontact", CardType::Debit)));
+    assert_eq!(
+        do_eft_pay(&app.state, other, 800).await.unwrap().status,
+        "approved"
+    );
+    assert_eq!(
+        do_eft_pay(&app.state, order, 1500).await.unwrap_err(),
+        errors::EFT_PENDING
     );
 }

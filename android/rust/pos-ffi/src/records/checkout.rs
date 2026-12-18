@@ -96,6 +96,52 @@ pub struct RefundItem {
     pub line_id: Option<i64>,
 }
 
+/// `pos_engine::commands::refund::RefundPreviewLine`: one sold line of the sale in a refund
+/// preview, with what is left to refund of it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RefundPreviewLine {
+    pub line_id: i64,
+    pub menu_item_id: i64,
+    /// What the sale sold on this line.
+    pub sold_quantity: i32,
+    /// The sold quantity less the earlier refunds of this sale.
+    pub remaining_quantity: i32,
+}
+
+/// `pos_engine::commands::refund::RefundPreviewItem`: one requested line as the refund would sign
+/// it (positive amounts: what goes back).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RefundPreviewItem {
+    /// The original sale's line.
+    pub line_id: i64,
+    pub quantity: i32,
+    /// Before the discounts.
+    pub gross_cents: i64,
+    /// The line's discounts given back (negative, or 0).
+    pub discount_cents: i64,
+}
+
+/// `pos_engine::commands::refund::RefundPreview`: what the cash refund of the requested lines
+/// would sign (`refund_preview`, managers only). Nothing is signed or kept.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RefundPreview {
+    /// Every sold line of the sale, with what is left to refund of it.
+    pub lines: Vec<RefundPreviewLine>,
+    /// The requested lines as they would be signed.
+    pub items: Vec<RefundPreviewItem>,
+    /// The signed transaction total, after the discounts (negative).
+    pub total_cents: i64,
+    /// The cash rounding of the refund (signed, as on the ticket).
+    pub rounding_cents: i64,
+    /// What leaves the drawer, rounding included (positive).
+    pub cash_out_cents: i64,
+    /// The error code the refund of these lines would give, if any; then the amounts are 0.
+    pub error: Option<String>,
+}
+
 /// `pos_db::queries::fiscal::CopyableTicket`: a ticket a customer received, for the copy picker.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

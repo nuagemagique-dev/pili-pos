@@ -29,6 +29,7 @@ pub fn terminal_config() -> PaymentTerminalConfig {
         address: Some("127.0.0.1:4100".into()),
         device_port: None,
         timeout_seconds: 180,
+        accept_unvalidated_driver: true,
     }
 }
 

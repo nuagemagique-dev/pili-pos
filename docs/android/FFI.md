@@ -159,6 +159,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | clear_sold_out | sold_out::do_clear_sold_out | blocking | posEngine.clearSoldOut() |
 | clock_in_employee | social::do_clock_in_employee | spawn | posEngine.clockInEmployee() |
 | clock_out_employee | social::do_clock_out_employee | spawn | posEngine.clockOutEmployee() |
+| close_refused_sign_request | signing::do_close_refused_sign_request | spawn | posEngine.closeRefusedSignRequest() |
 | close_unpaid | unpaid::do_close_unpaid | spawn | posEngine.closeUnpaid() |
 | copy_ticket | copy::do_copy_ticket_with | spawn | posEngine.copyTicket() |
 | correct_payment | payment_correction::do_correct_payment | spawn | posEngine.correctPayment() |
@@ -168,6 +169,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | eft_abort | eft::do_eft_abort | spawn | posEngine.eftAbort() |
 | eft_check | eft::do_eft_check | spawn | posEngine.eftCheck() |
 | eft_pay | eft::do_eft_pay | spawn | posEngine.eftPay() |
+| eft_resolve_by_hand | eft::do_eft_resolve_by_hand | blocking | posEngine.eftResolveByHand() |
 | end_shift | social::do_end_shift | spawn | posEngine.endShift() |
 | export_catalog | hubrise::do_export_catalog | spawn | posEngine.exportCatalog() |
 | export_run_now | export::do_export_run_now | spawn | posEngine.exportRunNow() |
@@ -254,6 +256,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | print_webshop_kitchen | print::do_print_webshop_kitchen | spawn | posEngine.printWebshopKitchen() |
 | pull_online_orders | hubrise::do_pull_online_orders | spawn | posEngine.pullOnlineOrders() |
 | refund_checkout | refund::do_refund_checkout_with | spawn | posEngine.refundCheckout() |
+| refund_preview | refund::do_refund_preview | blocking | posEngine.refundPreview() |
 | remote_support_running | support::do_remote_support_running | blocking | posEngine.remoteSupportRunning() |
 | remote_support_status | support::do_remote_support_status | blocking | posEngine.remoteSupportStatus() |
 | remove_discount | discount::do_remove_discount | spawn | posEngine.removeDiscount() |
@@ -305,7 +308,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 161/161.
+Parity: 164/164.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates

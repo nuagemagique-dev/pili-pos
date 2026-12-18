@@ -885,7 +885,7 @@ test.describe('Invoices: preview and signing', () => {
     await expect(page.getByTestId('invoice-result')).toContainText(
       "La facture n'a pas été établie.",
     )
-    await expect(page.getByTestId('invoice-error')).toContainText('La boîte noire est verrouillée')
+    await expect(page.getByTestId('invoice-error')).toContainText('Le FDM est verrouillé')
     await page.getByTestId('invoice-finish').click()
     await expect(page.getByTestId('invoice-action')).toHaveText('Facture (2)')
   })
@@ -965,7 +965,7 @@ test.describe('Invoices: the copy of an invoice is refused', () => {
       __reject: 'FDM error: GraphQL error: FDM_LOCKED: FDM is locked.',
     })
     await page.getByTestId('invoice-copy-3').click()
-    await expect(page.locator('.toast-error')).toContainText('La boîte noire est verrouillée')
+    await expect(page.locator('.toast-error')).toContainText('Le FDM est verrouillé')
     await expect(page.getByTestId('invoice-copy-3')).toBeEnabled()
   })
 })

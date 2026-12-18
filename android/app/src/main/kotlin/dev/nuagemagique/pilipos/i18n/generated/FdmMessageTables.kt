@@ -72,6 +72,18 @@ internal object FdmMessageTables {
             "UPDATE_POS_ESTNO" to R.string.fdm_zh_update_pos_estno,
             "CLIENT_CERT_NEAR_EXPIRATION" to R.string.fdm_zh_client_cert_near_expiration,
             "TRANSACTION_UPLOAD_FAILED" to R.string.fdm_zh_transaction_upload_failed,
+            "INVALID_REQUEST" to R.string.fdm_zh_invalid_request,
+            "INTERNAL_ERROR" to R.string.fdm_zh_internal_error,
+            "UNDEFINED_ERROR" to R.string.fdm_zh_undefined_error,
+            "UNDEFINED_OTHER" to R.string.fdm_zh_undefined_other,
+            "RTC_SYNC_FAILED" to R.string.fdm_zh_rtc_sync_failed,
+            "UPDATE_URLS_FAILED" to R.string.fdm_zh_update_urls_failed,
+            "UPDATE_TRUST_CERT_FAILED" to R.string.fdm_zh_update_trust_cert_failed,
+            "UPDATE_TASK_LIST_FAILED" to R.string.fdm_zh_update_task_list_failed,
+            "TASK_FEEDBACK_FAILED" to R.string.fdm_zh_task_feedback_failed,
+            "NOP_FAILED" to R.string.fdm_zh_nop_failed,
+            "SERVER_CERT_RESOLVE_FAILED" to R.string.fdm_zh_server_cert_resolve_failed,
+            "INITIALIZATION_FAILED" to R.string.fdm_zh_initialization_failed,
         )
 
     val FALLBACK_CONNECTION: Int = R.string.fdm_fallback_connection

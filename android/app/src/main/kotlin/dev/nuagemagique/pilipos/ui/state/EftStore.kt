@@ -149,6 +149,14 @@ class EftStore
             mutablePayments.value = emptyList()
         }
 
+        /**
+         * Forgets the payments of [orderId] only (its sale was signed): the payments of any other order the store
+         * holds stay, so a sale answered late never hides an approved payment another flow must use (review P34).
+         */
+        fun clearOrder(orderId: Long) {
+            mutablePayments.update { list -> list.filter { it.orderId != orderId } }
+        }
+
         private fun close(result: EftPayment?) {
             val done = finish
             finish = null

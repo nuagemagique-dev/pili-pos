@@ -8,9 +8,9 @@ import { useToastStore } from '../stores/toast'
 import { useTablePlanStore } from '../stores/tablePlan'
 import { useDeliveryStore } from '../stores/delivery'
 import { useInvoiceStore } from '../stores/invoice'
-import { formatPrice, formatWeight, round5 } from '../utils/format'
+import { formatPrice, formatWeight } from '../utils/format'
 import type { CheckoutResult, OrderLine, UnsettledCardPayment } from '../types'
-import type { CopyResult, RefundableEvent, RefundItem } from '../api/ipc'
+import type { CopyResult, RefundableEvent, RefundPreview } from '../api/ipc'
 import * as ipc from '../api/ipc'
 import { useI18n } from '../i18n'
 import AppHeader from '../components/AppHeader.vue'
@@ -25,6 +25,15 @@ import KeypadField from '../components/KeypadField.vue'
 import SalesReportPanel from '../components/SalesReportPanel.vue'
 import GiftVouchersReport from '../components/GiftVouchersReport.vue'
 import { useGiftVouchersStore } from '../stores/giftVouchers'
+import { lineNetCents } from '../utils/cartAmounts'
+import { runOnce } from '../utils/inFlight'
+import {
+  adjustQuantity,
+  recapLines,
+  refundItems,
+  remainingQuantity,
+  toggleLine,
+} from '../utils/refundSelection'
 import { hasOlderTickets, matchKindKey, ticketLimits, ticketNumberOf } from '../utils/ticketLookup'
 
 const router = useRouter()
@@ -318,7 +327,7 @@ function handleOtherAmount(cents: number) {
 
 async function handleCashInOut() {
   const insz = auth.currentUser?.insz
-  if (!insz || cashAmountCents.value <= 0 || !cashReason.value) return
+  if (!insz || cashLoading.value || cashAmountCents.value <= 0 || !cashReason.value) return
   cashLoading.value = true
   try {
     const result = await ipc.moneyInOut(
@@ -348,7 +357,7 @@ const declarationOpen = ref(false)
 async function handleDeclaration(amountCents: number) {
   declarationOpen.value = false
   const insz = auth.currentUser?.insz
-  if (!insz) return
+  if (!insz || cashLoading.value) return
   cashLoading.value = true
   try {
     const result = await ipc.moneyInOut(insz, amountCents, 'declaration', 'declaration_tiroir')
@@ -367,16 +376,19 @@ async function handleDeclaration(amountCents: number) {
 async function handleOpenDrawer() {
   const insz = auth.currentUser?.insz
   if (!insz) return
-  try {
-    const result = await ipc.openDrawerFiscal(insz)
-    if (result.success) {
-      toast.show(t('cash_drawer_opened'), 'success')
-    } else {
-      toast.show(result.error ? describeError(result.error) : t('cash_failed'), 'error', 5000)
+  // A double tap would sign two drawer openings (F events).
+  await runOnce(cashLoading, async () => {
+    try {
+      const result = await ipc.openDrawerFiscal(insz)
+      if (result.success) {
+        toast.show(t('cash_drawer_opened'), 'success')
+      } else {
+        toast.show(result.error ? describeError(result.error) : t('cash_failed'), 'error', 5000)
+      }
+    } catch (e) {
+      toast.show(describeError(e), 'error')
     }
-  } catch (e) {
-    toast.show(describeError(e), 'error')
-  }
+  })
 }
 
 // ── Tickets tab: copy and refund from one list ───────────────────
@@ -605,11 +617,39 @@ const refundSelected = ref<RefundableEvent | null>(null)
 const refundLines = ref<OrderLine[]>([])
 const refundChecked = ref<Map<number, number>>(new Map())
 const refundResult = ref<CheckoutResult | null>(null)
+// The engine's figures for the ticked lines (`refund_preview`): what is left
+// of each line and what the refund pays out, discounts and rounding included.
+const refundPreview = ref<RefundPreview | null>(null)
+const refundPreviewPending = ref(false)
+let refundPreviewSeq = 0
+
+/** Ask the engine again for the current selection; a late answer of an older one is dropped. */
+async function refreshRefundPreview() {
+  const ev = refundSelected.value
+  if (!ev) return
+  const seq = ++refundPreviewSeq
+  refundPreviewPending.value = true
+  try {
+    const preview = await ipc.refundPreview(
+      ev.fiscalEventId,
+      refundItems(refundChecked.value, refundLines.value),
+    )
+    if (seq === refundPreviewSeq) refundPreview.value = preview
+  } catch (e) {
+    if (seq === refundPreviewSeq) {
+      refundPreview.value = null
+      toast.show(describeError(e), 'error')
+    }
+  } finally {
+    if (seq === refundPreviewSeq) refundPreviewPending.value = false
+  }
+}
 
 async function openRefund(ev: RefundableEvent) {
   refundSelected.value = ev
   refundChecked.value = new Map()
   refundResult.value = null
+  refundPreview.value = null
   try {
     refundLines.value = await ipc.listOrderLines(ev.orderId)
   } catch {
@@ -617,59 +657,59 @@ async function openRefund(ev: RefundableEvent) {
   }
   refundStep.value = 'items'
   refundOpen.value = true
+  await refreshRefundPreview()
 }
 
 function closeRefund() {
   const signed = refundStep.value === 'result'
   refundOpen.value = false
   refundResult.value = null
+  refundPreview.value = null
+  refundPreviewSeq++
   delivery.reset()
   if (signed) refreshTickets()
 }
 
+function refundRemaining(lineId: number): number {
+  return remainingQuantity(refundPreview.value, lineId)
+}
+
 function toggleRefundLine(line: OrderLine) {
-  const map = new Map(refundChecked.value)
-  if (map.has(line.id)) {
-    map.delete(line.id)
-  } else {
-    map.set(line.id, line.quantity)
-  }
-  refundChecked.value = map
+  refundChecked.value = toggleLine(refundChecked.value, line.id, refundRemaining(line.id))
+  void refreshRefundPreview()
 }
 
 function adjustRefundQty(lineId: number, delta: number) {
-  const map = new Map(refundChecked.value)
-  const current = map.get(lineId) ?? 0
-  const line = refundLines.value.find((l) => l.id === lineId)
-  if (!line) return
-  const next = Math.max(1, Math.min(line.quantity, current + delta))
-  map.set(lineId, next)
-  refundChecked.value = map
+  refundChecked.value = adjustQuantity(
+    refundChecked.value,
+    { lineId, remaining: refundRemaining(lineId) },
+    delta,
+  )
+  void refreshRefundPreview()
 }
 
-function refundTotalCents(): number {
-  let total = 0
-  for (const [lineId, qty] of refundChecked.value) {
-    const line = refundLines.value.find((l) => l.id === lineId)
-    if (line) total += (line.weighed_amount_cents ?? line.unit_price_cents) * qty
-  }
-  // Paid back in cash: rounded to 5 cents, like the signed refund.
-  return round5(total)
-}
+/** The engine's answer for the ticked lines is in and it would sign them. */
+const refundPreviewReady = computed(
+  () =>
+    !refundPreviewPending.value &&
+    refundPreview.value !== null &&
+    refundPreview.value.error === null &&
+    refundChecked.value.size > 0,
+)
 
-/** The ticked lines with the ticked quantity, for the confirmation's VAT summary. */
-const refundSelectedLines = computed(() => {
-  const picked: OrderLine[] = []
-  for (const [lineId, qty] of refundChecked.value) {
-    const line = refundLines.value.find((l) => l.id === lineId)
-    if (line) picked.push({ ...line, quantity: qty })
-  }
-  return picked
-})
+/** What goes back to the customer, as the engine would sign it (no figure while unknown). */
+const refundCashOut = computed(() =>
+  refundPreviewReady.value ? formatPrice(refundPreview.value!.cashOutCents) : '',
+)
+
+/** The ticked lines with the ticked quantity and their discount, for the recap and the VAT. */
+const refundSelectedLines = computed(() =>
+  recapLines(refundChecked.value, refundLines.value, refundPreview.value),
+)
 
 /** To the confirmation step: the lines, the VAT and the total, then the one confirm button. */
 function goToRefundDelivery() {
-  if (refundChecked.value.size === 0) return
+  if (!refundPreviewReady.value) return
   delivery.reset()
   delivery.refreshMailStatus()
   refundStep.value = 'delivery'
@@ -678,19 +718,9 @@ function goToRefundDelivery() {
 async function confirmRefund() {
   const insz = auth.currentUser?.insz
   const ev = refundSelected.value
-  if (!insz || !ev || refundChecked.value.size === 0) return
+  if (!insz || !ev || !refundPreviewReady.value || refundStep.value !== 'delivery') return
 
-  const items: RefundItem[] = []
-  for (const [lineId, qty] of refundChecked.value) {
-    const line = refundLines.value.find((l) => l.id === lineId)
-    if (line) {
-      items.push({
-        menuItemId: line.menu_item_id,
-        quantity: qty,
-        lineId: line.id,
-      })
-    }
-  }
+  const items = refundItems(refundChecked.value, refundLines.value)
 
   refundStep.value = 'processing'
   try {
@@ -844,7 +874,11 @@ function formatRefundTime(iso: string): string {
           </div>
           <div class="spacer"></div>
           <div class="drawer-actions">
-            <button class="secondary-btn drawer-btn" @click="handleOpenDrawer">
+            <button
+              class="secondary-btn drawer-btn"
+              :disabled="cashLoading"
+              @click="handleOpenDrawer"
+            >
               {{ t('reports_open_drawer') }}
             </button>
             <button
@@ -1059,7 +1093,10 @@ function formatRefundTime(iso: string): string {
                 v-for="line in refundLines"
                 :key="line.id"
                 class="refund-line"
-                :class="{ selected: refundChecked.has(line.id) }"
+                :class="{
+                  selected: refundChecked.has(line.id),
+                  'fully-refunded': refundPreview !== null && refundRemaining(line.id) === 0,
+                }"
                 @click="toggleRefundLine(line)"
               >
                 <div class="rl-info">
@@ -1080,17 +1117,26 @@ function formatRefundTime(iso: string): string {
                   <button class="rl-qty-btn" @click.stop="adjustRefundQty(line.id, -1)">-</button>
                   <span>{{ refundChecked.get(line.id) }}</span>
                   <button class="rl-qty-btn" @click.stop="adjustRefundQty(line.id, 1)">+</button>
-                  <span class="rl-max">/ {{ line.quantity }}</span>
+                  <span class="rl-max">/ {{ refundRemaining(line.id) }}</span>
                 </div>
-                <div v-else class="rl-orig-qty">{{ line.quantity }}x</div>
+                <div v-else class="rl-orig-qty" data-testid="refund-line-left">
+                  {{ refundPreview === null ? line.quantity : refundRemaining(line.id) }}x
+                </div>
               </div>
             </div>
+            <p
+              v-if="refundPreview?.error"
+              class="refund-preview-error"
+              data-testid="refund-preview-error"
+            >
+              {{ describeError(refundPreview.error) }}
+            </p>
             <button
               class="refund-confirm-btn"
-              :disabled="refundChecked.size === 0"
+              :disabled="!refundPreviewReady"
               @click="goToRefundDelivery"
             >
-              {{ t('refund_confirm') }} {{ formatPrice(refundTotalCents()) }}
+              {{ t('refund_confirm') }} {{ refundCashOut }}
             </button>
             <button class="refund-cancel" @click="closeRefund">{{ t('back') }}</button>
           </template>
@@ -1106,22 +1152,19 @@ function formatRefundTime(iso: string): string {
             <div class="refund-recap" data-testid="refund-recap">
               <div v-for="line in refundSelectedLines" :key="line.id" class="recap-line">
                 <span class="recap-name">{{ line.quantity }} × {{ line.name }}</span>
-                <span class="recap-amount">{{
-                  formatPrice((line.weighed_amount_cents ?? line.unit_price_cents) * line.quantity)
-                }}</span>
+                <span class="recap-amount">{{ formatPrice(lineNetCents(line)) }}</span>
               </div>
             </div>
             <VatSummary :lines="refundSelectedLines" />
             <div class="refund-recap-total">
               <span>{{ t('refund_cash_total') }}</span>
-              <span class="recap-amount" data-testid="refund-total">{{
-                formatPrice(refundTotalCents())
-              }}</span>
+              <span class="recap-amount" data-testid="refund-total">{{ refundCashOut }}</span>
             </div>
             <TicketMediumPicker />
             <button
               class="refund-confirm-btn"
               data-testid="refund-confirm-final"
+              :disabled="!refundPreviewReady"
               @click="confirmRefund"
             >
               {{ t('refund_confirm_final') }}
@@ -1897,6 +1940,15 @@ function formatRefundTime(iso: string): string {
   font-size: 15px;
   color: var(--text-secondary);
 }
+.refund-line.fully-refunded {
+  opacity: 0.5;
+}
+
+.refund-preview-error {
+  color: var(--accent-danger);
+  margin: var(--space-sm) 0;
+}
+
 .rl-orig-qty {
   font-family: var(--font-mono);
   font-size: 17px;

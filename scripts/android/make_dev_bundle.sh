@@ -18,6 +18,9 @@
 #   export_token file), PILI_BUNDLE_PAYMENT_TERMINAL_OPI (host:port; adds a payment_terminal
 #   section of kind ccv_opi whose address is that value, a CCV terminal on the LAN; the pos-eft-mock OPI side) with
 #   PILI_BUNDLE_PAYMENT_TERMINAL_DEVICE_PORT (the till's channel 1 port, optional: 4102 when absent). Defaults keep the test identity.
+#   PILI_BUNDLE_FDM_SIMULATOR=1 (adds "fdm_simulator": true: the FDM behind --fdm-url is module2's online
+#   simulator, reached through a local proxy, or a pos-fdm-mock run with MOCK_FDM_PLACEHOLDER_SIGNATURES=1; only then
+#   are its placeholder signatures accepted; uc_live_module2.sh sets it),
 #   PILI_BUNDLE_PRINTER_PAPER_MM (58 or 80; adds printer_paper_mm, the ticket printer's roll: 58 lays every document out
 #   on 35 columns),
 #   PILI_BUNDLE_VAT (restaurant_vat, default BE0000000097; a malformed value makes the import refuse the bundle: capture bench),
@@ -159,6 +162,8 @@ mkdir -p "$OUT"
 KITCHEN_LINE=""
 HUBRISE_LINE=""
 [[ "${PILI_BUNDLE_HUBRISE_ENABLED:-0}" == 1 ]] && HUBRISE_LINE=$'\n  "hubrise_enabled": true,'
+SIMULATOR_LINE=""
+[[ "${PILI_BUNDLE_FDM_SIMULATOR:-0}" == 1 ]] && SIMULATOR_LINE=$'\n  "fdm_simulator": true,'
 EXPORT_LINE=""
 if [[ -n "${PILI_BUNDLE_EXPORT_URL:-}" ]]; then
     [[ -n "${PILI_BUNDLE_EXPORT_RECIPIENT:-}" && -n "${PILI_BUNDLE_EXPORT_TOKEN:-}" ]] ||
@@ -211,7 +216,7 @@ cat >"$OUT/pos.json" <<JSON
   "restaurant_address": "${PILI_BUNDLE_RESTAURANT_ADDRESS:-1 Rue du Test, 4000 Liege}",
   "restaurant_vat": "${PILI_BUNDLE_VAT:-BE0000000097}",
   "restaurant_est_no": "2000000042",
-  "fdm_url": "$FDM_URL",
+  "fdm_url": "$FDM_URL",$SIMULATOR_LINE
   "printer_address": "$PRINTER",$KITCHEN_LINE$PAPER_LINE$HUBRISE_LINE$EXPORT_LINE$TERMINAL_LINE$DIGITAL_LINE$HUBRISE_MOCK_LINE$PEPPOL_LINE
   "table_count": 25
 }

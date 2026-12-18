@@ -14,6 +14,7 @@ internal class CheckoutEntry
     constructor() : FeatureEntry {
         override val area: String = "checkout"
         override val routes: List<String> = listOf(CheckoutRoutes.CHECKOUT)
+        override val workspaceRoutes: List<String> = routes
 
         override fun register(
             builder: NavGraphBuilder,

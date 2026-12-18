@@ -38,6 +38,7 @@ fn config(kind: PaymentTerminalKind, mock: &Mock, device_port: u16) -> PaymentTe
         address: (!cloud).then(|| mock.opi_addr().to_string()),
         device_port: (!cloud).then_some(device_port),
         timeout_seconds: 30,
+        accept_unvalidated_driver: true,
     }
 }
 

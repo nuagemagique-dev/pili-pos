@@ -76,6 +76,13 @@ pub fn get_fiscal_event(
     }
 }
 
+/// The query of [`find_by_fdm_ref`]: `idx_fiscal_events_fdm_total` (migration 103) serves it.
+const FIND_BY_FDM_REF_SQL: &str = "SELECT id FROM fiscal_events
+     WHERE json_valid(fdm_response_json)
+       AND fdm_id = ?1 AND event_label = ?2
+       AND json_extract(fdm_response_json, '$.fdmRef.eventCounter') = ?3
+       AND json_extract(fdm_response_json, '$.fdmRef.totalCounter') = ?4";
+
 /// The archived event the FDM signed as `fdm_id` / `event_label` /
 /// `event_counter` / `total_counter`, if any.
 pub fn find_by_fdm_ref(
@@ -87,10 +94,7 @@ pub fn find_by_fdm_ref(
 ) -> Result<Option<FiscalEventRef>, rusqlite::Error> {
     let id: Option<i64> = conn
         .query_row(
-            "SELECT id FROM fiscal_events
-             WHERE fdm_id = ?1 AND event_label = ?2
-               AND json_extract(fdm_response_json, '$.fdmRef.eventCounter') = ?3
-               AND json_extract(fdm_response_json, '$.fdmRef.totalCounter') = ?4",
+            FIND_BY_FDM_REF_SQL,
             params![fdm_id, event_label, event_counter, total_counter],
             |r| r.get(0),
         )
@@ -103,6 +107,63 @@ pub fn find_by_fdm_ref(
         Some(id) => get_fiscal_event(conn, id),
         None => Ok(None),
     }
+}
+
+/// The query of [`find_referencing_events`]: `idx_fiscal_events_request_ref` (migration 103)
+/// serves it, so only the events whose request names the same `totalCounter` are read.
+/// Public for the query plan tests of the callers (pos-engine refunds and payment
+/// corrections).
+pub const REFERENCING_SQL: &str =
+    "SELECT event_data_json, created_at, fdm_response_json FROM fiscal_events
+     WHERE json_valid(event_data_json)
+       AND json_extract(event_data_json, '$.fdmRef.totalCounter') = ?5
+       AND json_extract(event_data_json, '$.fdmRef.fdmId') = ?1
+       AND json_extract(event_data_json, '$.fdmRef.fdmDateTime') = ?2
+       AND json_extract(event_data_json, '$.fdmRef.eventLabel') = ?3
+       AND json_extract(event_data_json, '$.fdmRef.eventCounter') = ?4
+     ORDER BY id";
+
+/// An archived event whose request points at another signed event (its `fdmRef`): a refund
+/// or a payment correction of a sale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferencingEvent {
+    /// The request, as sent to the FDM.
+    pub event_data_json: String,
+    pub created_at: String,
+    /// The FDM's answer, `None` while unsigned.
+    pub fdm_response_json: Option<String>,
+}
+
+/// Every archived event whose request references the signed event `fdm_id` /
+/// `fdm_date_time` / `event_label` / `event_counter` / `total_counter`, in archive order.
+/// Indexed by the referenced `totalCounter`, it reads only the events that name it instead of
+/// parsing every request of the archive.
+pub fn find_referencing_events(
+    conn: &Connection,
+    fdm_id: &str,
+    fdm_date_time: &str,
+    event_label: &str,
+    event_counter: i64,
+    total_counter: i64,
+) -> Result<Vec<ReferencingEvent>, rusqlite::Error> {
+    let mut stmt = conn.prepare(REFERENCING_SQL)?;
+    let rows = stmt.query_map(
+        params![
+            fdm_id,
+            fdm_date_time,
+            event_label,
+            event_counter,
+            total_counter
+        ],
+        |row| {
+            Ok(ReferencingEvent {
+                event_data_json: row.get(0)?,
+                created_at: row.get(1)?,
+                fdm_response_json: row.get(2)?,
+            })
+        },
+    )?;
+    rows.collect()
 }
 
 /// List recent fiscal events (for copy selection).
@@ -260,6 +321,26 @@ pub struct TicketByNumber {
     pub created_at: String,
 }
 
+/// The query of [`find_tickets_by_number`]: `idx_fiscal_events_ticket_no` (migration 103)
+/// serves it.
+const TICKETS_BY_NUMBER_SQL: &str = "SELECT fe.id, fe.event_label,
+                json_extract(fe.event_data_json, '$.posFiscalTicketNo'),
+                fe.order_id, o.status, o.table_number, o.total_cents,
+                CAST(ROUND(COALESCE(json_extract(fe.event_data_json,
+                    '$.transaction.transactionTotal'), 0) * 100) AS INTEGER),
+                COALESCE(json_extract(fe.event_data_json, '$.ticketMedium'), 'NONE'),
+                fe.created_at
+         FROM fiscal_events fe
+         LEFT JOIN orders o ON o.id = fe.order_id
+         WHERE fe.event_type IN ('N', 'P', 'T')
+           AND fe.fdm_id IS NOT NULL
+           AND json_valid(fe.event_data_json)
+           AND json_extract(fe.event_data_json, '$.posFiscalTicketNo') = ?1
+           AND (fe.event_type = 'N'
+                OR COALESCE(json_extract(fe.event_data_json, '$.ticketMedium'), 'NONE') <> 'NONE')
+         ORDER BY fe.id DESC
+         LIMIT ?2";
+
 /// The signed N, P and T events that carry ticket number `number`,
 /// newest first. Each label counts its own numbers, so one number can
 /// name a sale, a pre-bill and a training ticket. A ticket the
@@ -271,24 +352,7 @@ pub fn find_tickets_by_number(
     number: i64,
     limit: i64,
 ) -> Result<Vec<TicketByNumber>, rusqlite::Error> {
-    let mut stmt = conn.prepare(
-        "SELECT fe.id, fe.event_label,
-                json_extract(fe.event_data_json, '$.posFiscalTicketNo'),
-                fe.order_id, o.status, o.table_number, o.total_cents,
-                CAST(ROUND(COALESCE(json_extract(fe.event_data_json,
-                    '$.transaction.transactionTotal'), 0) * 100) AS INTEGER),
-                COALESCE(json_extract(fe.event_data_json, '$.ticketMedium'), 'NONE'),
-                fe.created_at
-         FROM fiscal_events fe
-         LEFT JOIN orders o ON o.id = fe.order_id
-         WHERE fe.event_type IN ('N', 'P', 'T')
-           AND fe.fdm_id IS NOT NULL
-           AND json_extract(fe.event_data_json, '$.posFiscalTicketNo') = ?1
-           AND (fe.event_type = 'N'
-                OR COALESCE(json_extract(fe.event_data_json, '$.ticketMedium'), 'NONE') <> 'NONE')
-         ORDER BY fe.id DESC
-         LIMIT ?2",
-    )?;
+    let mut stmt = conn.prepare(TICKETS_BY_NUMBER_SQL)?;
     let rows = stmt.query_map(params![number, limit], |row| {
         Ok(TicketByNumber {
             fiscal_event_id: row.get(0)?,
@@ -500,5 +564,136 @@ mod tests {
         assert_eq!(by_id(refund).total_cents, -110, "a refund keeps its sign");
         assert_eq!(by_id(training).event_label, "T");
         assert_eq!(list_copyable_tickets(&conn, 2).unwrap().len(), 2);
+    }
+
+    /// The query plan of `sql`, one detail per line.
+    fn plan(conn: &Connection, sql: &str) -> String {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let args: Vec<i64> = vec![1; stmt.parameter_count()];
+        stmt.query_map(rusqlite::params_from_iter(args), |r| r.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n")
+    }
+
+    /// `sql` searches `index` and never reads the archive whole.
+    fn assert_uses(conn: &Connection, sql: &str, index: &str) {
+        let plan = plan(conn, sql);
+        assert!(plan.contains(index), "{index} not used:\n{plan}");
+        assert!(
+            !plan
+                .lines()
+                .any(|l| l == "SCAN fiscal_events" || l == "SCAN fe"),
+            "the archive is scanned:\n{plan}"
+        );
+    }
+
+    /// P-db-2: the archive look-ups search an index on the JSON field they filter on, and a
+    /// malformed answer is still archived (the indexes are partial, `json_valid`).
+    #[test]
+    fn the_archive_lookups_use_an_index() {
+        let conn = setup();
+        // (A malformed request is refused already: `fiscal_events_period_open` reads it.)
+        insert_event(&conn, 1, "N", None, Some("{not json"));
+        assert!(find_by_fdm_ref(&conn, "F1", "N", 1, 1).unwrap().is_none());
+        // The migration builds over an archive that holds such a row.
+        conn.execute_batch(
+            "DROP INDEX idx_fiscal_events_fdm_total; DROP INDEX idx_fiscal_events_response_total;",
+        )
+        .unwrap();
+        for index in crate::schema_integrity::MIGRATION_103_ARCHIVE_LOOKUP_INDEXES
+            .split(';')
+            .filter(|sql| sql.contains("CREATE INDEX"))
+        {
+            conn.execute_batch(index).unwrap();
+        }
+        assert_uses(&conn, FIND_BY_FDM_REF_SQL, "idx_fiscal_events_fdm_total");
+        assert_uses(&conn, TICKETS_BY_NUMBER_SQL, "idx_fiscal_events_ticket_no");
+        assert_uses(&conn, REFERENCING_SQL, "idx_fiscal_events_request_ref");
+        // The engine's refund and payment correction look-ups (refund.rs, payment_correction.rs)
+        // call `find_referencing_events`; any other look-up by the referenced FDM identity
+        // uses the index once it carries the `json_valid` term.
+        assert_uses(
+            &conn,
+            "SELECT event_data_json FROM fiscal_events
+             WHERE json_valid(event_data_json)
+               AND json_extract(event_data_json, '$.fdmRef.fdmId') = ?1
+               AND json_extract(event_data_json, '$.fdmRef.fdmDateTime') = ?2
+               AND json_extract(event_data_json, '$.fdmRef.eventLabel') = ?3
+               AND json_extract(event_data_json, '$.fdmRef.eventCounter') = ?4
+               AND json_extract(event_data_json, '$.fdmRef.totalCounter') = ?5",
+            "idx_fiscal_events_request_ref",
+        );
+        // The original sale of a refund, by the FDM reference of its answer (pos-fiscal).
+        assert_uses(
+            &conn,
+            "SELECT json_extract(event_data_json, '$.transaction.transactionTotal')
+             FROM fiscal_events
+             WHERE json_valid(fdm_response_json)
+               AND json_extract(fdm_response_json, '$.fdmRef.fdmId') = ?1
+               AND json_extract(fdm_response_json, '$.fdmRef.totalCounter') = ?5",
+            "idx_fiscal_events_response_total",
+        );
+        // The events of a booking period (the X and Z reports, pos-fiscal).
+        assert_uses(
+            &conn,
+            "SELECT id FROM fiscal_events
+             WHERE json_valid(event_data_json)
+               AND json_extract(event_data_json, '$.bookingPeriodId') = ?1 ORDER BY id",
+            "idx_fiscal_events_booking_period",
+        );
+        // The last counters of one FDM (the counter regression check, pos-fiscal).
+        assert_uses(
+            &conn,
+            "SELECT MAX(json_extract(fdm_response_json, '$.fdmRef.totalCounter'))
+             FROM fiscal_events WHERE json_valid(fdm_response_json) AND fdm_id = ?1",
+            "idx_fiscal_events_fdm_total",
+        );
+    }
+
+    #[test]
+    fn find_by_fdm_ref_and_the_referencing_events_still_match_exactly() {
+        let conn = setup();
+        let answer = |total: i64| {
+            format!(
+                r#"{{"fdmRef":{{"fdmId":"F1","eventCounter":{total},"totalCounter":{total}}}}}"#
+            )
+        };
+        for seq in 1..=3 {
+            conn.execute(
+                "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id,
+                    user_insz, event_data_json, fdm_response_json, fdm_id, event_label)
+                 VALUES ('N', ?1, 'P', 'T', '00000000029', '{}', ?2, 'F1', 'N')",
+                params![seq, answer(seq)],
+            )
+            .unwrap();
+        }
+        let sale = find_by_fdm_ref(&conn, "F1", "N", 2, 2).unwrap().unwrap();
+        assert_eq!(sale.sequence_number, 2);
+        assert!(find_by_fdm_ref(&conn, "F1", "N", 2, 3).unwrap().is_none());
+        assert!(find_by_fdm_ref(&conn, "F2", "N", 2, 2).unwrap().is_none());
+
+        let refund = |seq: i64, total: i64, time: &str| {
+            let data = format!(
+                r#"{{"fdmRef":{{"fdmId":"F1","fdmDateTime":"{time}","eventLabel":"N","eventCounter":{total},"totalCounter":{total}}}}}"#
+            );
+            conn.execute(
+                "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id,
+                    user_insz, event_data_json)
+                 VALUES ('N', ?1, 'P', 'T', '00000000029', ?2)",
+                params![seq, data],
+            )
+            .unwrap();
+        };
+        refund(10, 2, "20261217120000");
+        refund(11, 2, "20261217130000");
+        refund(12, 3, "20261217120000");
+        refund(13, 2, "20261217120000");
+        let found = find_referencing_events(&conn, "F1", "20261217120000", "N", 2, 2).unwrap();
+        assert_eq!(found.len(), 2, "the same reference only, in archive order");
+        assert!(found.iter().all(|e| e.fdm_response_json.is_none()));
+        let none = find_referencing_events(&conn, "F1", "20261217120000", "N", 2, 9).unwrap();
+        assert_eq!(none, vec![]);
     }
 }

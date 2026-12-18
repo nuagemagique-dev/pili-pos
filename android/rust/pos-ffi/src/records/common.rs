@@ -4,8 +4,8 @@
 //! forced by `UniFFI`: derives (`Deserialize` on output types, `Serialize` on input types, so
 //! `convert::out` and `convert::inp` work both ways), no unsigned integers, JSON values as text.
 //!
-//! The engine's `Display` enum (message display rule) is `FdmMessageDisplay` here, so the Kotlin
-//! side never meets a type called `Display`.
+//! The engine's `ShowPos` enum (message display rule, once called `Display`) is
+//! `FdmMessageDisplay` here.
 //!
 //! Two functions at the bottom, [`contract_out`] and [`contract_inp`], expose `convert::out` and
 //! `convert::inp` to the integration tests (`tests/ffi/common.rs`), which cannot see `pub(crate)`.
@@ -143,6 +143,12 @@ pub struct DeliveryOutcome {
     pub paper_printed: bool,
     /// The customer should have a paper ticket but none printed.
     pub needs_paper: bool,
+    /// Sent and recorded as the original, but the printer then reported it stopped (`paper_end`,
+    /// `cover_open`, `error`, comma separated): check the printer; a reprint is a copy. Absent
+    /// from the engine's JSON when the printer reported nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub printer_warning: Option<String>,
 }
 
 /// `pos_engine::commands::bar_slip::SlipOutcome`: what happened to the bar or kitchen slip.
@@ -245,6 +251,11 @@ pub struct TicketLine {
     pub unit_price: f64,
     pub total: f64,
     pub vat_code: String,
+    /// A weighed line: `quantity` is in kilograms and `unit_price` is per kilo. Absent on every
+    /// other line and in older stored tickets.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[uniffi(default = false)]
+    pub weighed: bool,
 }
 
 /// `pos_fiscal::ticket::TicketPayment`: one payment row of the ticket (euro amount).
@@ -338,6 +349,11 @@ pub struct CheckoutResult {
     #[serde(default)]
     #[uniffi(default = [])]
     pub gift_voucher_prints: Vec<GiftVoucherPrint>,
+    /// Signed on a later send of an earlier attempt's request: the payment and ticket are that
+    /// attempt's. Absent from the engine's JSON when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[uniffi(default = false)]
+    pub recovered: bool,
 }
 
 /// `pos_engine::commands::gift_vouchers::GiftVoucherPrint`: what became of one voucher slip after a
@@ -379,7 +395,7 @@ pub struct FdmHealth {
     pub next_check_at: Option<String>,
 }
 
-/// `pos_fiscal::types::Display` (renamed): whether the POS must show a message.
+/// `pos_fiscal::types::ShowPos` (renamed): whether the POS must show a message.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, uniffi::Enum,
 )]

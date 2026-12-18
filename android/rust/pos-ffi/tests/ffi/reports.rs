@@ -210,6 +210,18 @@ fn a_sales_report_with_every_field_set_converts() {
 async fn z_report_summaries_of_a_real_history_convert() {
     let app = app_on_mock().await;
     assert!(do_list_z_reports(&app.state).unwrap().is_empty());
+    // A Z closes a period with activity: a manual Z of an empty period is refused (`z_report_empty`).
+    let money = do_money_in_out(
+        &app.state,
+        INSZ.into(),
+        5000,
+        EngineMoneyDirection::In,
+        "Fond".into(),
+        DrawerAfter::Leave,
+    )
+    .await
+    .unwrap();
+    assert!(money.success, "money in: {:?}", money.error);
     let z = do_generate_z_report(&app.state, INSZ.into()).await.unwrap();
     assert!(z.success, "Z: {:?}", z.error);
     let rows = do_list_z_reports(&app.state).unwrap();
@@ -548,7 +560,7 @@ async fn commands_that_need_an_operator_are_refused_without_a_session() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn end_shift_checks_the_pin_signs_the_clock_out_and_closes_the_session() {
-    let t = support::open_seeded().await;
+    let t = support::open_seeded_on_shift().await;
     let e = &t.engine;
 
     let err = e
@@ -665,6 +677,8 @@ async fn seeded_on(fdm_url: &str) -> TestEngine {
         .join("../../../src-tauri/seed_spf_test.sql");
     pos_engine::install::init_db(&dir.path().join("data").join("pos.db"), Some(&seed))
         .expect("seed the database");
+    // Every user of this rig ends the manager's shift, or does not care that it is open.
+    support::seed_on_shift(dir.path(), MANAGER_INSZ);
     let engine =
         PosEngine::open(support::options_for(dir.path())).unwrap_or_else(|e| panic!("open: {e}"));
     TestEngine {
@@ -900,5 +914,242 @@ async fn work_out_is_refused_without_a_session_and_signs_with_one() {
     shift.await.unwrap().unwrap();
     let r = work_out.await.unwrap().unwrap();
     assert!(r.success, "work_out: {:?}", r.error);
+    e.shutdown().await.unwrap();
+}
+
+// ───────────────────────────── close_refused_sign_request ─────────────────────────────
+
+/// The cashier of the seed ("John") and their PIN.
+const CASHIER_INSZ: &str = "75061189702";
+const CASHIER_PIN: &str = "4444";
+/// Seeded product: Perrier, 2,50 EUR.
+const PERRIER: i64 = 12007;
+
+#[test]
+fn a_sign_request_closure_with_every_field_set_converts_in_every_state() {
+    use pos_engine::commands::signing::{
+        SignRequestClosure as EngineClosure, SignRequestState as EngineState,
+    };
+    for (engine_state, state) in [
+        (EngineState::NothingOpen, ffi::SignRequestState::NothingOpen),
+        (EngineState::Signed, ffi::SignRequestState::Signed),
+        (
+            EngineState::RefusedByFdm,
+            ffi::SignRequestState::RefusedByFdm,
+        ),
+        (EngineState::Closed, ffi::SignRequestState::Closed),
+    ] {
+        let engine = EngineClosure {
+            state: engine_state,
+            label: Some("N".into()),
+            ticket_no: Some(41),
+            fdm_codes: Some("UNDEFINED_ERROR".into()),
+            refusals: 3,
+        };
+        let record: ffi::SignRequestClosure = out_equal(&engine);
+        assert_eq!(
+            record,
+            ffi::SignRequestClosure {
+                state,
+                label: Some("N".into()),
+                ticket_no: Some(41),
+                fdm_codes: Some("UNDEFINED_ERROR".into()),
+                refusals: 3,
+            }
+        );
+    }
+    let nothing = EngineClosure {
+        state: EngineState::NothingOpen,
+        label: None,
+        ticket_no: None,
+        fdm_codes: None,
+        refusals: 0,
+    };
+    let record: ffi::SignRequestClosure = out_equal(&nothing);
+    assert_eq!(
+        (record.label, record.ticket_no, record.fdm_codes),
+        (None, None, None)
+    );
+    assert_eq!(
+        json_of(&nothing),
+        serde_json::json!({
+            "state": "nothing_open", "label": null, "ticketNo": null, "fdmCodes": null,
+            "refusals": 0
+        })
+    );
+    let mut extra = json_of(&nothing);
+    extra["somethingNew"] = serde_json::json!(1);
+    let result: Result<ffi::SignRequestClosure, PosError> = contract_out(&extra);
+    assert!(
+        matches!(result, Err(PosError::Internal { .. })),
+        "{result:?}"
+    );
+}
+
+/// The FDM mock, but every `signSale` is answered with a well-formed refusal whose code is not
+/// one known to mean "not signed" while `refuse` is set.
+async fn refuse_sales(State(refuse): State<Arc<AtomicBool>>, req: Request, next: Next) -> Response {
+    let (parts, body) = req.into_parts();
+    let bytes = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .unwrap_or_default();
+    if refuse.load(Ordering::SeqCst) && bytes.windows(8).any(|w| w == b"signSale") {
+        let refusal = serde_json::json!({
+            "errors": [{
+                "message": "something the POS does not know",
+                "extensions": {
+                    "category": "SPF_FOD", "code": "UNDEFINED_ERROR", "showPos": "OPTIONAL"
+                }
+            }]
+        });
+        return Response::builder()
+            .status(200)
+            .header("content-type", "application/json")
+            .body(Body::from(refusal.to_string()))
+            .unwrap();
+    }
+    next.run(Request::from_parts(parts, Body::from(bytes)))
+        .await
+}
+
+/// An engine on the seeded database (manager on shift) whose FDM refuses the sales on demand.
+async fn open_refusing() -> (TestEngine, Arc<AtomicBool>) {
+    let refuse = Arc::new(AtomicBool::new(false));
+    let fdm = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let fdm_url = format!("http://{}/graphql", fdm.local_addr().unwrap());
+    let app = pos_fdm_mock::app().layer(axum::middleware::from_fn_with_state(
+        Arc::clone(&refuse),
+        refuse_sales,
+    ));
+    tokio::spawn(async move {
+        axum::serve(fdm, app).await.expect("serve the FDM mock");
+    });
+    (seeded_on(&fdm_url).await, refuse)
+}
+
+/// An open takeaway order of one Perrier.
+async fn perrier_order(engine: &PosEngine) -> i64 {
+    use pos_ffi::records::orders::{AddOrderLineInput, CreateOrderInput, OrderType};
+    let order = engine
+        .create_order(CreateOrderInput {
+            order_type: OrderType::Takeaway,
+            table_number: None,
+            user_insz: MANAGER_INSZ.into(),
+        })
+        .await
+        .expect("create_order");
+    engine
+        .add_order_line(AddOrderLineInput {
+            order_id: order.id,
+            menu_item_id: PERRIER,
+            quantity: 1,
+            modifiers_json: None,
+            unit_price_cents: None,
+        })
+        .await
+        .expect("add_order_line");
+    order.id
+}
+
+fn cash() -> Vec<pos_ffi::records::common::PaymentPart> {
+    vec![pos_ffi::records::common::PaymentPart {
+        method: pos_ffi::records::common::PaymentMethod::Cash,
+        amount_cents: None,
+        eft_payment_id: None,
+        gift_voucher_id: None,
+    }]
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_manager_closes_a_sale_the_fdm_refuses_forever_and_the_next_one_signs() {
+    let (t, refuse) = open_refusing().await;
+    let e = &t.engine;
+    e.login(MANAGER_INSZ.into(), Some(MANAGER_PIN.into()))
+        .await
+        .expect("login");
+
+    // Nothing waits: signing is not blocked.
+    let nothing = e
+        .close_refused_sign_request(MANAGER_INSZ.into(), MANAGER_PIN.into())
+        .await
+        .expect("close with nothing open");
+    assert_eq!(nothing.state, ffi::SignRequestState::NothingOpen);
+    assert_eq!((nothing.label, nothing.refusals), (None, 0));
+
+    let order_id = perrier_order(e).await;
+    refuse.store(true, Ordering::SeqCst);
+    match e.checkout(order_id, cash(), None).await {
+        Ok(sale) => assert!(!sale.success, "a refused sale is not signed"),
+        Err(PosError::Coded { .. } | PosError::Fdm { .. }) => {}
+        Err(other) => panic!("checkout: {other:?}"),
+    }
+
+    // Refusal 2 of 3: the resend counts, the request stays open.
+    match e
+        .close_refused_sign_request(MANAGER_INSZ.into(), MANAGER_PIN.into())
+        .await
+        .unwrap_err()
+    {
+        PosError::Coded { code, params } => {
+            assert_eq!(code, "sign_request_not_closable");
+            assert_eq!(params.get("refusals").map(String::as_str), Some("2"));
+            assert_eq!(params.get("needed").map(String::as_str), Some("3"));
+        }
+        other => panic!("expected sign_request_not_closable, got {other:?}"),
+    }
+
+    // Refusal 3: closed by the manager, its number never used.
+    let closed = e
+        .close_refused_sign_request(MANAGER_INSZ.into(), MANAGER_PIN.into())
+        .await
+        .expect("close");
+    assert_eq!(closed.state, ffi::SignRequestState::Closed);
+    assert_eq!(closed.label.as_deref(), Some("N"));
+    assert!(closed.ticket_no.is_some());
+    assert_eq!(closed.fdm_codes.as_deref(), Some("UNDEFINED_ERROR"));
+    assert_eq!(closed.refusals, 3);
+    assert_eq!(
+        e.close_refused_sign_request(MANAGER_INSZ.into(), MANAGER_PIN.into())
+            .await
+            .unwrap()
+            .state,
+        ffi::SignRequestState::NothingOpen
+    );
+
+    // A healthy FDM: the order signs.
+    refuse.store(false, Ordering::SeqCst);
+    let sale = e.checkout(order_id, cash(), None).await.expect("checkout");
+    assert!(sale.success, "{:?}", sale.error);
+    e.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_manager_with_their_pin_may_close_a_sign_request() {
+    let (t, _refuse) = open_refusing().await;
+    let e = &t.engine;
+    let err = e
+        .close_refused_sign_request(MANAGER_INSZ.into(), MANAGER_PIN.into())
+        .await
+        .unwrap_err();
+    assert!(coded(&err, "not_logged_in"), "{err:?}");
+
+    e.login(CASHIER_INSZ.into(), Some(CASHIER_PIN.into()))
+        .await
+        .expect("login");
+    let err = e
+        .close_refused_sign_request(CASHIER_INSZ.into(), CASHIER_PIN.into())
+        .await
+        .unwrap_err();
+    assert!(coded(&err, "forbidden"), "{err:?}");
+    e.logout().await.unwrap();
+
+    e.login(MANAGER_INSZ.into(), Some(MANAGER_PIN.into()))
+        .await
+        .expect("login");
+    let err = e
+        .close_refused_sign_request(MANAGER_INSZ.into(), "0000".into())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, PosError::Coded { .. }), "{err:?}");
     e.shutdown().await.unwrap();
 }

@@ -279,7 +279,7 @@ test.describe('What a scan shows', () => {
     })
     await scanBadge(page, TOKEN)
     await expect(page.locator('.toast-error')).toContainText('Pointage refusé · Wei')
-    await expect(page.locator('.toast-error')).toContainText('Erreur boîte noire')
+    await expect(page.locator('.toast-error')).toContainText('Erreur FDM')
   })
 
   test('an ignored repeat shows nothing', async ({ page }) => {

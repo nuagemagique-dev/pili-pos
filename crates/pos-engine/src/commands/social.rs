@@ -121,6 +121,23 @@ pub(crate) async fn sign_work_event(
     event: WorkEvent,
     by: Option<String>,
 ) -> Result<SocialResult, String> {
+    sign_work_event_unless(state, employee_insz, event, by, None).await
+}
+
+/// [`sign_work_event`], with the login clock-in's condition checked
+/// again under the signing lock: with `unless_presence_since`, nothing
+/// is signed (and the result is a success) when the employee is on
+/// shift, or clocked out at or after that time, once the lock is held.
+/// The check made before waiting for the lock can be stale: a retry and
+/// a new login's job for the same employee may both pass it, and only
+/// the first to hold the lock may sign the `WorkIn` (P19).
+async fn sign_work_event_unless(
+    state: &AppState,
+    employee_insz: String,
+    event: WorkEvent,
+    by: Option<String>,
+    unless_presence_since: Option<&str>,
+) -> Result<SocialResult, String> {
     let is_in = event == WorkEvent::In;
     let kind = if is_in { Kind::WorkIn } else { Kind::WorkOut };
     let op = Op::new(kind, &employee_insz);
@@ -130,6 +147,13 @@ pub(crate) async fn sign_work_event(
         Ok(Begin::AlreadyDone(_)) => return Ok(SocialResult::done()),
         Err(e) => return Ok(SocialResult::failed(e)),
     };
+    if let Some(since) = unless_presence_since {
+        match presence_since(state, &employee_insz, since) {
+            Ok(true) => return Ok(SocialResult::done()),
+            Ok(false) => {}
+            Err(e) => tracing::warn!(%e, "open shifts unknown under the lock: clocking in anyway"),
+        }
+    }
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
     let bp_id = super::current_booking(state, &guard)?;
     let label = EventLabel::S.in_mode(Mode::from(config.training_mode));
@@ -205,20 +229,62 @@ pub fn do_list_open_shifts(
 /// employee's clock-out and close the session in every case.
 ///
 /// The login checks are [`auth::authenticate`] (a refused PIN is an
-/// `Err` with the login's code, and nothing is signed or opened). The
-/// clock-out is [`do_work_out`]: a failure (an error, or a result that
-/// is not a success) comes back as `success: false` with the error,
-/// never as `presence-failed`. It queues no clock-in and leaves the
-/// active order alone: the shift ends, the screen goes back to the
-/// login, whatever the FDM answered.
+/// `Err` with the login's code, and nothing is signed or opened). Then,
+/// still with nothing signed or opened (P20):
+///
+/// - another employee's session is open: `end_shift_other_session` (the
+///   screen is theirs; they lock it first);
+/// - the employee is not on shift (no clock-in to end): `presence_not_in`,
+///   except in training, whose clock-ins open no shift.
+///
+/// The order left on screen by the employee's own session is registered
+/// (event P, as at a lock) and cleared before the clock-out. The
+/// clock-out is signed in the employee's name: a failure (an error, or a
+/// result that is not a success) comes back as `success: false` with the
+/// error, never as `presence-failed`. It queues no clock-in: the shift
+/// ends, the screen goes back to the login, whatever the FDM answered.
 pub async fn do_end_shift(
     state: &AppState,
     insz: String,
     pin: Option<String>,
 ) -> Result<SocialResult, String> {
     let user = auth::authenticate(state, &insz, pin)?;
+    let current = state
+        .session
+        .lock()
+        .map_err(|e| e.to_string())?
+        .as_ref()
+        .map(|u| u.insz.clone());
+    if current.as_deref().is_some_and(|open| open != insz) {
+        return Err(errors::END_SHIFT_OTHER_SESSION.to_string());
+    }
+    let training = state
+        .config
+        .lock()
+        .map_err(|e| e.to_string())?
+        .training_mode;
+    if !training {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let on_shift =
+            pos_db::queries::shifts::has_open_shift(&db, &insz).map_err(|e| e.to_string())?;
+        if !on_shift {
+            return Err(errors::PRESENCE_NOT_IN.to_string());
+        }
+    }
     access::open_session(state, &user)?;
-    let result = match do_work_out(state, insz).await {
+    if let Some(order_id) = state.session_rules.active_order() {
+        let left = crate::commands::session::do_leave_order(
+            state,
+            order_id,
+            crate::commands::session::LeaveReason::Lock,
+        )
+        .await;
+        if let Err(e) = left {
+            tracing::warn!(order_id, error = %e, "active order not registered at end of shift");
+        }
+    }
+    state.session_rules.set(None)?;
+    let result = match sign_work_event(state, insz, WorkEvent::Out, None).await {
         Ok(result) => result,
         Err(e) => SocialResult::failed(e),
     };
@@ -238,37 +304,123 @@ pub struct PresenceFailed {
     pub error: String,
 }
 
+/// How many times the presence worker tries a clock-in queued by a
+/// login: once at once, then after the `presence_retry` timer, doubled
+/// each time (10 s, 20, 40, 80, 160 s by default: a few minutes, enough
+/// for an automatic Z or a short FDM outage).
+pub(crate) const CLOCK_IN_TRIES: u32 = 6;
+
+/// What one clock-in try of the presence worker came to.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ClockIn {
+    /// Signed now, or nothing to do (on shift, or clocked out meanwhile).
+    Done,
+    /// Not registered: worth another try.
+    Failed(String),
+}
+
 /// Clock `insz` in unless they are already on shift: the rule of the
 /// UI's `clockInIfOffShift`, run by the presence worker after a login.
+///
+/// The login authenticated the employee when it queued the job, so the
+/// clock-in does not depend on the session any more: it is signed in the
+/// employee's name even when the screen was locked or another employee
+/// logged in while the job waited for the signing lock (P19).
 ///
 /// - when the lookup of open shifts fails, clock in anyway (a second
 ///   `WorkIn` is harmless);
 /// - when the employee is already on shift (the screen was only
 ///   locked), do nothing;
-/// - a failure (an error, or a result that is not a success) emits
-///   `presence-failed`; it never reaches the login.
-pub(crate) async fn clock_in_if_off_shift(state: &AppState, insz: &str) {
-    let on_shift = match do_list_open_shifts(state) {
-        Ok(shifts) => shifts.iter().any(|s| s.user_insz == insz),
+/// - when the employee clocked out since `queued_at` (end of shift, a
+///   manager), do nothing: the presence they registered stands;
+/// - both checks are made again once the signing lock is held, so two
+///   jobs for one employee (a retry and a new login) sign one `WorkIn`;
+/// - a failure comes back as [`ClockIn::Failed`]; it never reaches the
+///   login.
+pub(crate) async fn clock_in_if_off_shift(
+    state: &AppState,
+    insz: &str,
+    queued_at: &str,
+) -> ClockIn {
+    let on_shift = match presence_since(state, insz, queued_at) {
+        Ok(settled) => settled,
         Err(e) => {
             tracing::warn!(%e, "open shifts unknown: clocking in anyway");
             false
         }
     };
     if on_shift {
-        return;
+        return ClockIn::Done;
     }
-    let error = match do_work_in(state, insz.to_string()).await {
-        Ok(SocialResult { success: true, .. }) => return,
-        Ok(SocialResult { error, .. }) => error.unwrap_or_else(|| "FDM error".to_string()),
-        Err(e) => e,
+    // Checked again under the signing lock: another job for the same
+    // employee may have signed meanwhile.
+    let signed = sign_work_event_unless(
+        state,
+        insz.to_string(),
+        WorkEvent::In,
+        None,
+        Some(queued_at),
+    )
+    .await;
+    match signed {
+        Ok(SocialResult { success: true, .. }) => ClockIn::Done,
+        Ok(SocialResult { error, .. }) => {
+            ClockIn::Failed(error.unwrap_or_else(|| "FDM error".to_string()))
+        }
+        Err(e) => ClockIn::Failed(e),
+    }
+}
+
+/// Whether `insz` is on shift, or clocked out at or after `since`.
+fn presence_since(state: &AppState, insz: &str, since: &str) -> Result<bool, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM staff_shifts
+                        WHERE user_insz = ?1 AND (ended_at IS NULL OR ended_at >= ?2))",
+        rusqlite::params![insz, since],
+        |row| row.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The presence worker's job for one login: try the clock-in, and when
+/// it fails, raise `presence-failed` once and try again with a growing
+/// delay (`EngineTimers::presence_retry`, doubled each time) until it is
+/// registered, the employee is on shift or clocked out some other way,
+/// the engine stops, or [`CLOCK_IN_TRIES`] tries were made. Only the
+/// first try runs in the worker's order; the later ones run apart, so
+/// the next login's clock-in never waits for them.
+pub(crate) async fn clock_in_after_login(state: std::sync::Arc<AppState>, insz: String) {
+    let queued_at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let ClockIn::Failed(error) = clock_in_if_off_shift(&state, &insz, &queued_at).await else {
+        return;
     };
-    tracing::warn!(%error, "clock-in at login not registered");
+    tracing::warn!(%error, "clock-in at login not registered: retrying");
     state
         .events
         .emit(EngineEvent::PresenceFailed(PresenceFailed {
-            insz: insz.to_string(),
+            insz: insz.clone(),
             clock_in: true,
             error,
         }));
+    tokio::spawn(async move {
+        let mut delay = state.timers.presence_retry;
+        for attempt in 2..=CLOCK_IN_TRIES {
+            tokio::select! {
+                () = state.shutdown_token.cancelled() => return,
+                () = tokio::time::sleep(delay) => {}
+            }
+            match clock_in_if_off_shift(&state, &insz, &queued_at).await {
+                ClockIn::Done => {
+                    tracing::info!(attempt, "clock-in at login registered on a retry");
+                    return;
+                }
+                ClockIn::Failed(error) => {
+                    tracing::warn!(%error, attempt, "clock-in at login still not registered");
+                }
+            }
+            delay = delay.saturating_mul(2);
+        }
+        tracing::error!(tries = CLOCK_IN_TRIES, "clock-in at login given up");
+    });
 }

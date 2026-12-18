@@ -68,6 +68,7 @@ impl Rig {
             address: (kind == Kind::Opi).then(|| mock.opi_addr().to_string()),
             device_port: Some(device),
             timeout_seconds: 60,
+            accept_unvalidated_driver: true,
         };
         Self {
             kind,

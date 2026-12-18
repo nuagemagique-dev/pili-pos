@@ -137,6 +137,8 @@ internal fun CheckoutRoute(
         area = HeaderArea.CHECKOUT,
         navigator = navigator,
         modifier = Modifier.testTag("placeholder_checkout"),
+        // While the sale is being signed the screen may not be left (review P10): Back is swallowed.
+        canLeave = state.step != CheckoutStep.PROCESSING,
         overlay = {
             TicketMediumKeypad(
                 state = picker,

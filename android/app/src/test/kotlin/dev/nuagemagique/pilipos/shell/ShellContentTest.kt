@@ -25,6 +25,7 @@ class ShellContentTest {
     val compose = createComposeRule()
 
     private var inboxClicks = 0
+    private var restarts = 0
 
     private fun show(
         state: ShellState,
@@ -36,6 +37,7 @@ class ShellContentTest {
                     state = state,
                     onImportTree = {},
                     onImportInbox = if (withInbox) ({ inboxClicks++ }) else null,
+                    onRestart = { restarts++ },
                 ) {
                     AppNavHost(registry = registryOf(setOf(LoginEntry())))
                 }
@@ -118,6 +120,13 @@ class ShellContentTest {
         show(ShellState.Fatal("open: boom"))
         compose.onNodeWithTag("shell_fatal").assertIsDisplayed()
         compose.onNodeWithTag("shell_fatal_reason").assertTextContains("open: boom")
+    }
+
+    @Test
+    fun fatalOffersARestart() {
+        show(ShellState.Fatal("open: boom"))
+        compose.onNodeWithTag("shell_fatal_restart").assertIsDisplayed().performClick()
+        assertEquals(1, restarts)
     }
 
     @Test

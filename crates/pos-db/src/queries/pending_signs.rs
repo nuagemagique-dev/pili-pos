@@ -39,6 +39,10 @@ pub struct PendingSign {
     pub attempts: i64,
     pub last_error: Option<String>,
     pub fiscal_event_id: Option<i64>,
+    /// Identical well-formed refusals in a row (migration 105).
+    pub refusals: i64,
+    /// The codes of that refusal, sorted, comma separated.
+    pub refusal_codes: Option<String>,
 }
 
 /// How a request ended without being signed.
@@ -76,7 +80,7 @@ pub fn insert_open(conn: &Connection, new: &NewPendingSign<'_>) -> rusqlite::Res
 
 const COLUMNS: &str = "id, event_label, first_ticket_no, ticket_count, mutation, is_training,
     request_body, archive_json, kind, subject, order_id, context_json, user_insz, status,
-    attempts, last_error, fiscal_event_id";
+    attempts, last_error, fiscal_event_id, refusals, refusal_codes";
 
 fn from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<PendingSign> {
     Ok(PendingSign {
@@ -97,6 +101,8 @@ fn from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<PendingSign> {
         attempts: r.get(14)?,
         last_error: r.get(15)?,
         fiscal_event_id: r.get(16)?,
+        refusals: r.get(17)?,
+        refusal_codes: r.get(18)?,
     })
 }
 
@@ -119,14 +125,100 @@ pub fn get(conn: &Connection, id: i64) -> rusqlite::Result<Option<PendingSign>> 
     .optional()
 }
 
-/// One more send of the open request, and what it got.
+/// One more send of the open request, and what it got: anything but a
+/// well-formed refusal (a lost or unreadable answer, a signature that
+/// did not match or could not be archived). The run of refusals ends.
 pub fn record_attempt(conn: &Connection, id: i64, error: Option<&str>) -> rusqlite::Result<()> {
     conn.execute(
-        "UPDATE pending_signs SET attempts = attempts + 1, last_error = ?2
+        "UPDATE pending_signs SET attempts = attempts + 1, last_error = ?2,
+            refusals = 0, refusal_codes = NULL
          WHERE id = ?1 AND status = 'open'",
         params![id, error],
     )?;
     Ok(())
+}
+
+/// One more send of the open request, answered by the FDM with a
+/// well-formed refusal whose `codes` (sorted, comma separated) do not
+/// say whether it was signed. The run grows when the codes are those of
+/// the previous answer, else starts again at one.
+pub fn record_refusal(
+    conn: &Connection,
+    id: i64,
+    codes: &str,
+    error: &str,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE pending_signs SET attempts = attempts + 1, last_error = ?3,
+            refusals = CASE WHEN refusal_codes IS ?2 THEN refusals + 1 ELSE 1 END,
+            refusal_codes = ?2
+         WHERE id = ?1 AND status = 'open'",
+        params![id, codes, error],
+    )?;
+    Ok(())
+}
+
+/// An open request a manager closed (`pending_sign_closures`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Closure {
+    pub pending_sign_id: i64,
+    pub event_label: String,
+    pub first_ticket_no: i64,
+    pub kind: String,
+    pub refusals: i64,
+    pub refusal_codes: String,
+    pub last_answer: String,
+}
+
+/// Close open request `id` as `refused` for manager `closed_by`, only
+/// when its last `min_refusals` answers (at least) were the same
+/// well-formed refusal, and write the audit row, both or neither.
+/// `None` when the request is not open or not refused enough.
+pub fn close_refused(
+    conn: &Connection,
+    id: i64,
+    min_refusals: i64,
+    closed_by: &str,
+) -> rusqlite::Result<Option<Closure>> {
+    super::with_savepoint(conn, |conn| {
+        let inserted = conn.execute(
+            "INSERT INTO pending_sign_closures (pending_sign_id, event_label, first_ticket_no,
+                kind, subject, refusals, refusal_codes, last_answer, closed_by)
+             SELECT id, event_label, first_ticket_no, kind, subject, refusals, refusal_codes,
+                COALESCE(last_error, ''), ?3
+             FROM pending_signs
+             WHERE id = ?1 AND status = 'open' AND refusals >= ?2 AND ?2 > 0
+                AND refusal_codes IS NOT NULL AND refusal_codes <> ''",
+            params![id, min_refusals, closed_by],
+        )?;
+        if inserted == 0 {
+            return Ok(None);
+        }
+        conn.execute(
+            "UPDATE pending_signs SET status = 'refused',
+                resolved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE id = ?1 AND status = 'open'",
+            [id],
+        )?;
+        conn.query_row(
+            "SELECT pending_sign_id, event_label, first_ticket_no, kind, refusals,
+                refusal_codes, last_answer
+             FROM pending_sign_closures WHERE pending_sign_id = ?1",
+            [id],
+            |r| {
+                Ok(Closure {
+                    pending_sign_id: r.get(0)?,
+                    event_label: r.get(1)?,
+                    first_ticket_no: r.get(2)?,
+                    kind: r.get(3)?,
+                    refusals: r.get(4)?,
+                    refusal_codes: r.get(5)?,
+                    last_answer: r.get(6)?,
+                })
+            },
+        )
+        .map(Some)
+    })
 }
 
 /// The request was not signed: its ticket number was never used.
@@ -271,6 +363,54 @@ mod tests {
             conn.execute("UPDATE pending_signs SET attempts = 9", [])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn only_a_run_of_identical_refusals_lets_a_manager_close_a_request() {
+        let conn = conn();
+        let id = insert_open(&conn, &new("3")).unwrap();
+        // Two identical refusals, then a lost answer: the run ends.
+        record_refusal(&conn, id, "X_ERR", "X_ERR: no").unwrap();
+        record_refusal(&conn, id, "X_ERR", "X_ERR: no").unwrap();
+        assert_eq!(get(&conn, id).unwrap().unwrap().refusals, 2);
+        record_attempt(&conn, id, Some("timeout")).unwrap();
+        let row = get(&conn, id).unwrap().unwrap();
+        assert_eq!((row.refusals, row.refusal_codes), (0, None));
+        assert_eq!(close_refused(&conn, id, 1, "94060242576").unwrap(), None);
+
+        // Another code starts the run again.
+        record_refusal(&conn, id, "X_ERR", "X_ERR: no").unwrap();
+        record_refusal(&conn, id, "Y_ERR", "Y_ERR: no").unwrap();
+        assert_eq!(get(&conn, id).unwrap().unwrap().refusals, 1);
+        assert_eq!(close_refused(&conn, id, 2, "94060242576").unwrap(), None);
+        record_refusal(&conn, id, "Y_ERR", "Y_ERR: no").unwrap();
+        assert_eq!(close_refused(&conn, id, 0, "94060242576").unwrap(), None);
+
+        let closure = close_refused(&conn, id, 2, "94060242576").unwrap().unwrap();
+        assert_eq!(
+            (
+                closure.refusals,
+                closure.refusal_codes.as_str(),
+                closure.last_answer.as_str()
+            ),
+            (2, "Y_ERR", "Y_ERR: no")
+        );
+        let row = get(&conn, id).unwrap().unwrap();
+        assert_eq!(row.status, "refused");
+        assert!(open(&conn).unwrap().is_none());
+        // Closed once; the row and its audit stay as they are.
+        assert_eq!(close_refused(&conn, id, 2, "94060242576").unwrap(), None);
+        assert!(
+            conn.execute("UPDATE pending_signs SET refusals = 0", [])
+                .is_err()
+        );
+        for sql in [
+            "UPDATE pending_sign_closures SET closed_by = 'x'",
+            "DELETE FROM pending_sign_closures",
+        ] {
+            assert!(conn.execute(sql, []).is_err(), "{sql}");
+        }
+        insert_open(&conn, &new("4")).unwrap();
     }
 
     #[test]

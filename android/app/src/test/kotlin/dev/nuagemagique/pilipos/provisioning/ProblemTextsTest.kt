@@ -70,7 +70,7 @@ class ProblemTextsTest {
         assertTrue(text, text.startsWith("La configuration est invalide :"))
         val vat = "• Numéro de TVA du restaurant invalide : BE suivi de 10 chiffres (par exemple BE0499999960). Détail : $badVat"
         assertTrue(text, text.contains(vat))
-        val files = "• Fichiers de la boîte noire (jeton, certificats) manquants ou inutilisables. Détail : fdm_ca_file: cannot read"
+        val files = "• Fichiers du FDM (jeton, certificats) manquants ou inutilisables. Détail : fdm_ca_file: cannot read"
         assertTrue(text, text.contains(files))
     }
 

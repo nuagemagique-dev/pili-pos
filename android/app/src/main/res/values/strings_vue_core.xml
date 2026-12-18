@@ -243,7 +243,7 @@
     <string name="status_state_none">Non configuré</string>
     <string name="status_reason_ok">Aucun problème signalé.</string>
     <string name="status_reason_none">Pas configuré, ou le moteur n\'a pas répondu.</string>
-    <string name="status_reason_fdm_offline">La boîte noire ne répond pas. Vérifiez qu\'elle est allumée et branchée.</string>
+    <string name="status_reason_fdm_offline">Le FDM ne répond pas. Vérifiez qu\'il est allumé et branché.</string>
     <string name="status_reason_printer_err">L\'imprimante ne répond pas. Vérifiez qu\'elle est allumée et sur le réseau.</string>
     <string name="status_reason_hubrise_err">Le service des commandes en ligne refuse l\'accès, ou des envois sont bloqués. Voyez la Config.</string>
     <string name="status_reason_hubrise_warn">Le service des commandes en ligne ne répond pas, des commandes attendent ou des mises à jour n\'ont pas pu partir.</string>

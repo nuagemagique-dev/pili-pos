@@ -206,7 +206,7 @@
     <string name="alerts_label_placeholder">Vide : identifiant de la caisse</string>
     <string name="alerts_language">Langue des messages</string>
     <string name="alerts_kinds">Prévenir quand</string>
-    <string name="alerts_kind_fdm">La boîte noire ne répond plus</string>
+    <string name="alerts_kind_fdm">Le FDM ne répond plus</string>
     <string name="alerts_kind_printer">Une imprimante est injoignable</string>
     <string name="alerts_kind_terminal">Le terminal de paiement est injoignable</string>
     <string name="alerts_kind_z_missing">Le Z du jour n\'est pas fait</string>

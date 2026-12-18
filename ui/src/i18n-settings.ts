@@ -477,9 +477,9 @@ export const settingsMessages: Messages = {
   alerts_language: { fr: 'Langue des messages', en: 'Message language', zh: '消息语言' },
   alerts_kinds: { fr: 'Prévenir quand', en: 'Warn when', zh: '在以下情况提醒' },
   alerts_kind_fdm: {
-    fr: 'La boîte noire ne répond plus',
+    fr: 'Le FDM ne répond plus',
     en: 'The FDM stops answering',
-    zh: '黑匣子无响应',
+    zh: 'FDM无响应',
   },
   alerts_kind_printer: {
     fr: 'Une imprimante est injoignable',

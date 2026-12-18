@@ -101,6 +101,25 @@ class DeliveryStoreTest {
         }
 
     @Test
+    fun resetIfGoesBackToPaperOnlyWhileTheChoiceIsStillTheSentOne() =
+        runTest {
+            val store = rig().store
+            val sent = TicketDeliveryRequest(RequestedMedium.DIGITAL, "client@example.be")
+            store.setEmail(RequestedMedium.DIGITAL, "client@example.be")
+            store.resetIf(sent)
+            assertEquals(TicketDeliveryRequest(RequestedMedium.PAPER, null), store.request.value)
+
+            // A choice made since the sale was sent (review P34) stays.
+            store.setEmail(RequestedMedium.PAPER_DIGITAL, "autre@example.be")
+            store.resetIf(sent)
+            assertEquals(TicketDeliveryRequest(RequestedMedium.PAPER_DIGITAL, "autre@example.be"), store.request.value)
+
+            // A paper sale sent no delivery: nothing changes.
+            store.resetIf(null)
+            assertEquals(TicketDeliveryRequest(RequestedMedium.PAPER_DIGITAL, "autre@example.be"), store.request.value)
+        }
+
+    @Test
     fun theDefaultRequestIsAFreshRecordEachTime() =
         runTest {
             val store = rig().store

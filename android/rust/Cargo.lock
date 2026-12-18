@@ -2339,6 +2339,7 @@ name = "pos-db"
 version = "1.0.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "pos-core",
  "rusqlite",
  "serde",

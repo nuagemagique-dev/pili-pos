@@ -8,6 +8,7 @@
 // a generic line, with the raw text for the technician.
 import { useI18n, hasMessage } from '../i18n'
 import { translateFdmError } from './fdmMessages'
+import { usePosStore } from '../stores/pos'
 
 export interface CodedError {
   code: string
@@ -46,7 +47,7 @@ export function describeError(raw: unknown): string {
   const { t } = useI18n()
   const text = errorText(raw).trim()
   if (!text) return t('err_failed')
-  if (/^FDM\b/u.test(text)) return translateFdmError(text) ?? text
+  if (/^FDM\b/u.test(text)) return translateFdmError(text, usePosStore().language) ?? text
   const coded = parseErrorCode(text)
   if (coded && hasMessage(`err_${coded.code}`)) return t(`err_${coded.code}`, coded.vars)
   return t('err_unexpected', { detail: text })

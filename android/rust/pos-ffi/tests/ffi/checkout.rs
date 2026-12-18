@@ -6,7 +6,7 @@
 //!   from a JSON with absent keys, equal once the record's `null` top-level keys are dropped, so
 //!   no key of the engine JSON is lost and none is invented). Hand-built values cover the
 //!   `Option`s a real run leaves empty or set. Input types are checked field by field.
-//! - wiring tests: every one of the 15 methods called on an engine opened by `support::open_seeded`
+//! - wiring tests: every one of the 16 methods called on an engine opened by `support::open_seeded`
 //!   (no operator is signed in, the FFI has no login yet in this card: a method that needs one
 //!   must answer its coded refusal, never `Internal`).
 //! - the money helpers `settle_preview` and `cash_due_cents` with the engine's own vectors
@@ -32,7 +32,9 @@ use pos_engine::commands::delivery::{
 use pos_engine::commands::order::{
     AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order,
 };
-use pos_engine::commands::refund::{RefundItem as EngineRefundItem, do_list_refundable_events};
+use pos_engine::commands::refund::{
+    RefundItem as EngineRefundItem, do_list_refundable_events, do_refund_preview,
+};
 use pos_engine_testkit::{DigitalOnly, TestApp, tem_accepts, tem_probe};
 use pos_ffi::PosError;
 use pos_ffi::records::checkout as rec;
@@ -44,7 +46,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json, to_value};
 
-use crate::support::{self, MANAGER_INSZ};
+use crate::support::{self, MANAGER_INSZ, MANAGER_PIN};
 
 // ───────────────────────────── helpers ─────────────────────────────
 
@@ -530,6 +532,102 @@ fn a_ticket_lookup_with_a_refused_refund_round_trips() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_refund_preview_of_a_real_sale_converts() {
+    let app = app_on_mock(false).await;
+    let sale = cash_sale(&app, None).await;
+    let event_id = sale.fiscal_event_id.expect("signed");
+
+    // One of the two Dry Martini (12,00 EUR each) back in cash.
+    let preview = do_refund_preview(
+        &app.state,
+        event_id,
+        vec![EngineRefundItem {
+            menu_item_id: 1,
+            quantity: 1,
+            line_id: None,
+        }],
+    )
+    .unwrap();
+    let record: rec::RefundPreview = out_equal(&preview);
+    assert_eq!(record.error, None);
+    assert_eq!(record.lines.len(), 2, "{record:?}");
+    let martini = record.lines.iter().find(|l| l.menu_item_id == 1).unwrap();
+    assert_eq!((martini.sold_quantity, martini.remaining_quantity), (2, 2));
+    assert_eq!(record.items.len(), 1);
+    assert_eq!(record.items[0].line_id, martini.line_id);
+    assert_eq!(record.items[0].quantity, 1);
+    assert_eq!(record.items[0].gross_cents, 1200);
+    assert_eq!(record.items[0].discount_cents, 0);
+    assert_eq!(record.total_cents, -1200);
+    assert_eq!(record.rounding_cents, 0);
+    assert_eq!(record.cash_out_cents, 1200);
+
+    // More than was sold: the refund's own code, the amounts 0.
+    let refused = do_refund_preview(
+        &app.state,
+        event_id,
+        vec![EngineRefundItem {
+            menu_item_id: 1,
+            quantity: 5,
+            line_id: None,
+        }],
+    )
+    .unwrap();
+    let record: rec::RefundPreview = out_equal(&refused);
+    // The engine's coded text, values included (`refund_exceeds_sold|product=1|...`).
+    assert!(
+        record
+            .error
+            .as_deref()
+            .is_some_and(|e| e.starts_with("refund_exceeds_sold|")),
+        "{record:?}"
+    );
+    assert_eq!((record.total_cents, record.cash_out_cents), (0, 0));
+    assert!(record.items.is_empty());
+}
+
+#[test]
+fn a_refund_preview_with_every_field_set_round_trips() {
+    let preview: rec::RefundPreview = json_round_trip(json!({
+        "lines": [{"lineId": 4, "menuItemId": 1, "soldQuantity": 3, "remainingQuantity": 1}],
+        "items": [{"lineId": 4, "quantity": 1, "grossCents": 1204, "discountCents": -120}],
+        "totalCents": -1084, "roundingCents": -1, "cashOutCents": 1085,
+        "error": "refund_exceeds_sold"
+    }));
+    assert_eq!(
+        preview,
+        rec::RefundPreview {
+            lines: vec![rec::RefundPreviewLine {
+                line_id: 4,
+                menu_item_id: 1,
+                sold_quantity: 3,
+                remaining_quantity: 1,
+            }],
+            items: vec![rec::RefundPreviewItem {
+                line_id: 4,
+                quantity: 1,
+                gross_cents: 1204,
+                discount_cents: -120,
+            }],
+            total_cents: -1084,
+            rounding_cents: -1,
+            cash_out_cents: 1085,
+            error: Some("refund_exceeds_sold".into()),
+        }
+    );
+    for extra in [
+        json!({"lines": [], "items": [], "totalCents": 0, "roundingCents": 0, "cashOutCents": 0,
+               "error": null, "extra": 1}),
+        json!({"lines": [{"lineId": 4, "menuItemId": 1, "soldQuantity": 3,
+                          "remainingQuantity": 1, "extra": 1}],
+               "items": [], "totalCents": 0, "roundingCents": 0, "cashOutCents": 0,
+               "error": null}),
+    ] {
+        assert!(contract_out::<_, rec::RefundPreview>(&extra).is_err());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_copy_result_of_a_real_copy_converts() {
     let app = app_on_mock(true).await;
     let sale = cash_sale(&app, None).await;
@@ -814,8 +912,6 @@ async fn every_command_of_the_domain_is_wired() {
     // The queries that need no operator.
     assert_eq!(e.list_fiscal_events(None).await.unwrap(), vec![]);
     assert_eq!(e.list_fiscal_events(Some(5)).await.unwrap(), vec![]);
-    assert_eq!(e.list_refundable_events(None).await.unwrap(), vec![]);
-    assert_eq!(e.list_ticket_deliveries(Some(10)).await.unwrap(), vec![]);
     assert_eq!(
         e.check_mail_status().await.unwrap(),
         rec::MailStatus {
@@ -875,6 +971,14 @@ async fn every_command_of_the_domain_is_wired() {
         err_of(e.find_ticket_by_number(1).await),
         PosError::Coded { .. }
     ));
+    assert_coded(e.refund_preview(1, vec![]).await, "not_logged_in");
+
+    // The refundable sales and the deliveries are read in a session.
+    e.login(MANAGER_INSZ.into(), Some(MANAGER_PIN.into()))
+        .await
+        .unwrap();
+    assert_eq!(e.list_refundable_events(None).await.unwrap(), vec![]);
+    assert_eq!(e.list_ticket_deliveries(Some(10)).await.unwrap(), vec![]);
     e.shutdown().await.unwrap();
 }
 
@@ -1208,4 +1312,86 @@ async fn refused_settlements_answer_the_checkout_codes() {
         PosError::Coded { params, .. } => assert!(params.is_empty()),
         other => panic!("{other:?}"),
     }
+}
+
+// ───────────────────────────── refund_preview through the facade ─────────────────────────────
+
+/// Seeded product: Perrier, 2,50 EUR.
+const PERRIER: i64 = 12007;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refund_preview_answers_for_a_manager_and_refuses_a_cashier() {
+    use pos_ffi::records::orders::{
+        AddOrderLineInput, CreateOrderInput, OrderType as FfiOrderType,
+    };
+    let te = support::open_seeded().await;
+    let e = &te.engine;
+    e.login(MANAGER_INSZ.into(), Some(MANAGER_PIN.into()))
+        .await
+        .unwrap();
+
+    // A sale that does not exist is a coded refusal.
+    assert_coded(e.refund_preview(999_999, vec![]).await, "event_not_found");
+
+    let order = e
+        .create_order(CreateOrderInput {
+            order_type: FfiOrderType::Takeaway,
+            table_number: None,
+            user_insz: MANAGER_INSZ.into(),
+        })
+        .await
+        .unwrap();
+    e.add_order_line(AddOrderLineInput {
+        order_id: order.id,
+        menu_item_id: PERRIER,
+        quantity: 2,
+        modifiers_json: None,
+        unit_price_cents: None,
+    })
+    .await
+    .unwrap();
+    let sale = e.checkout(order.id, cash_only(), None).await.unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    let event_id = sale.fiscal_event_id.expect("signed");
+
+    // Empty items: the lines alone.
+    let lines = e.refund_preview(event_id, vec![]).await.unwrap();
+    assert_eq!(lines.error, None);
+    assert_eq!(lines.lines.len(), 1);
+    assert_eq!(lines.lines[0].menu_item_id, PERRIER);
+    assert_eq!(
+        (
+            lines.lines[0].sold_quantity,
+            lines.lines[0].remaining_quantity
+        ),
+        (2, 2)
+    );
+    assert!(lines.items.is_empty());
+
+    let one = e
+        .refund_preview(
+            event_id,
+            vec![rec::RefundItem {
+                menu_item_id: PERRIER,
+                quantity: 1,
+                line_id: None,
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(one.error, None, "{one:?}");
+    assert_eq!(one.items.len(), 1);
+    assert_eq!(one.items[0].gross_cents, 250);
+    assert_eq!(one.total_cents, -250);
+    assert_eq!(one.cash_out_cents, 250);
+    // Nothing was signed or kept: the sale is still refundable in full.
+    let again = e.refund_preview(event_id, vec![]).await.unwrap();
+    assert_eq!(again.lines[0].remaining_quantity, 2);
+    e.logout().await.unwrap();
+
+    e.login("75061189702".into(), Some("4444".into()))
+        .await
+        .unwrap();
+    assert_coded(e.refund_preview(event_id, vec![]).await, "forbidden");
+    e.shutdown().await.unwrap();
 }

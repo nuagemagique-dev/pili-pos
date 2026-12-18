@@ -153,6 +153,7 @@ fn timers_from(options: Option<&EngineTimersMs>) -> Result<EngineTimers, PosErro
         terminal_probe: EngineTimers::default().terminal_probe,
         support_reap: EngineTimers::default().support_reap,
         manager_pin_grant: EngineTimers::default().manager_pin_grant,
+        presence_retry: EngineTimers::default().presence_retry,
     })
 }
 
@@ -211,6 +212,9 @@ impl PosEngine {
             ),
             device_id_override: options.device_id,
             support_program: None,
+            // Not exposed in `EngineOptions` (a UniFFI record the Kotlin app builds):
+            // Android keeps refusing a database a newer build migrated (review P22).
+            allow_newer_db: false,
         };
         let engine = match Engine::open(config) {
             Ok(engine) => Arc::new(engine),

@@ -52,6 +52,7 @@
     <string name="webshop_action_print_customer">Customer ticket</string>
     <string name="webshop_toast_delay_ok">Delay applied</string>
     <string name="webshop_toast_print_ok">Sent to printer</string>
+    <string name="webshop_eft_overpaid">Approved card payments ({paid} €) exceed the order total ({total} €): nothing is recorded. Call a manager.</string>
     <string name="webshop_toast_printer_missing">Printer not configured</string>
     <string name="status_orders">Orders</string>
     <string name="online_orders_title">Online orders</string>
@@ -87,8 +88,8 @@
     <string name="webshop_attention_unknown_option">Option not on the menu.</string>
     <string name="webshop_attention_unknown_charge">Charge not on the menu.</string>
     <string name="webshop_attention_sold_by_weight">Product sold by weight: nobody weighs it from a distance.</string>
-    <string name="webshop_attention_fractional_quantity">Quantity not a whole number.</string>
-    <string name="webshop_attention_bad_price">Unreadable price.</string>
+    <string name="webshop_attention_fractional_quantity">Quantity not a whole number, or below 1.</string>
+    <string name="webshop_attention_bad_price">Unreadable or negative price.</string>
     <string name="webshop_attention_vat_mismatch">VAT differs from the menu.</string>
     <string name="webshop_attention_discount">Discount larger than the products.</string>
     <string name="webshop_attention_total_mismatch">Lines do not add up to the total.</string>

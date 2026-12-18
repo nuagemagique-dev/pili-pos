@@ -6,7 +6,9 @@ name: CI watch
 #   Dependabot PR once; Security scan alerts list the advisory ids),
 # - reports the outcome of every release tag build,
 # - squash-merges a Dependabot PR once all its checks are green, unless it holds
-#   a major update (those get a Telegram note and wait for a human). Besides
+#   a major update or a runtime dependency of the UI (the "dependencies" of
+#   ui/package.json: vue, pinia, @tauri-apps/api, ...; they ship in the POS
+#   webview): those get a Telegram note and wait for a human. Besides
 #   Dependabot's commits, only the override commit of dependabot-vite-plus.yml
 #   is allowed on the branch.
 # workflow_run always uses this file from main, with the repository secrets,
@@ -34,7 +36,7 @@ jobs:
   watch:
     name: Report and merge
     # Only runs of this repository's own branches: a fork's branch may be named
-    # main or dependabot/* (public repository).
+    # main or dependabot/* (the repository is private, but forks of it can exist).
     if: github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -228,6 +230,23 @@ jobs:
               gh label create needs-review --color d93f0b --description "Major update: green CI, human merge" --force >/dev/null
               gh pr edit "$number" --add-label needs-review >/dev/null
               notify "🟡 $repo: Dependabot PR #$number is green but has a major update, review and merge by hand. $title $url"
+            fi
+            exit 0
+          fi
+
+          # A runtime dependency of the UI ships in the POS webview: a human
+          # merges it. The list is read from main; unreadable, nothing merges.
+          if ! runtime=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/ui/package.json?ref=main" | jq -r '.dependencies // {} | keys[]'); then
+            notify "⚠️ $repo: could not read ui/package.json, Dependabot PR #$number left for a human. $url"
+            exit 0
+          fi
+          updated=$(sed -n 's/^[[:space:]-]*dependency-name:[[:space:]]*//p' <<<"$msg" | tr -d '"' | sort -u)
+          shipped=$(comm -12 <(sort -u <<<"$runtime") <(printf '%s\n' "$updated") | paste -sd, -)
+          if [ -n "$shipped" ]; then
+            if ! jq -e '.labels | any(.name == "needs-review")' <<<"$pr" >/dev/null; then
+              gh label create needs-review --color d93f0b --description "Green CI, human merge" --force >/dev/null
+              gh pr edit "$number" --add-label needs-review >/dev/null
+              notify "🟡 $repo: Dependabot PR #$number is green but updates a runtime UI dependency ($shipped), review and merge by hand. $title $url"
             fi
             exit 0
           fi

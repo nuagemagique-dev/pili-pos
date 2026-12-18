@@ -87,7 +87,7 @@ pub fn apply(transaction: &mut TransactionInput, lines: &[OrderLine], changes: &
                         .map(|c| PriceChangeInput {
                             grouping_id: Some(c.grouping_id),
                             id: c.id.clone(),
-                            name: c.name.clone(),
+                            name: crate::text::or_if_blank(&c.name, &c.id).to_string(),
                             scope: c.scope,
                             price_change_type: c.change_type,
                             amount: eur(c.amount_cents),
@@ -105,16 +105,25 @@ pub fn apply(transaction: &mut TransactionInput, lines: &[OrderLine], changes: &
 
 /// The ticket rows of the lines' public changes, after each line's own
 /// row: "Promo -10 %  -2,00  C". Internal recalculations are not shown.
+///
+/// A change row takes the sign of its line's quantity (1 or -1, the
+/// total unchanged): the rows of a refund are all negative, so the
+/// ticket still reads as a refund (`FiscalTicket::is_refund`).
 pub fn ticket_rows(line: &OrderLine, changes: &LineChanges) -> Vec<TicketLine> {
+    let (sign, quantity) = if line.fiscal_quantity() < 0.0 {
+        (-1, -1.0)
+    } else {
+        (1, 1.0)
+    };
     changes
         .get(&line.id)
         .into_iter()
         .flatten()
         .filter(|c| c.change_type == PriceChangeType::Public)
         .map(|c| TicketLine {
-            quantity: 1.0,
-            description: c.name.clone(),
-            unit_price: eur(c.amount_cents),
+            quantity,
+            description: crate::text::or_if_blank(&c.name, &c.id).to_string(),
+            unit_price: eur(c.amount_cents * sign),
             total: eur(c.amount_cents),
             vat_code: line.vat_code.as_str().to_string(),
             weighed: false,
@@ -128,7 +137,7 @@ pub fn ticket_lines(lines: &[OrderLine], changes: &LineChanges) -> Vec<TicketLin
     for l in lines {
         rows.push(TicketLine {
             quantity: l.fiscal_quantity(),
-            description: l.name.clone(),
+            description: crate::event::product_name(l),
             unit_price: eur(l.unit_price_cents),
             total: eur(l.line_total()),
             vat_code: l.vat_code.as_str().to_string(),
@@ -304,5 +313,28 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!((rows[0].total, rows[0].vat_code.as_str()), (-20.0, "B"));
         assert_eq!(net_line_cents(&l, &changes), 4000 - 2100);
+    }
+
+    #[test]
+    fn the_change_row_of_a_refunded_line_is_negative_too() {
+        // The refund of a line with a discount: the line and its change
+        // are both negated (`LineChange::negated`).
+        let l = line(7, -2, 2000, VatCode::B);
+        let changes = LineChanges::from([(7, vec![change(-500).negated()])]);
+        let rows = ticket_lines(std::slice::from_ref(&l), &changes);
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|r| r.quantity < 0.0), "{rows:?}");
+        // Same total as before: -1 x -5,00 = +5,00.
+        assert_eq!(
+            (rows[1].quantity, rows[1].unit_price, rows[1].total),
+            (-1.0, -5.0, 5.0)
+        );
+        // A sale keeps its change row at quantity 1.
+        let sale = line(8, 2, 2000, VatCode::B);
+        let rows = ticket_rows(&sale, &LineChanges::from([(8, vec![change(-500)])]));
+        assert_eq!(
+            (rows[0].quantity, rows[0].unit_price, rows[0].total),
+            (1.0, -5.0, -5.0)
+        );
     }
 }

@@ -8,15 +8,18 @@ import dev.nuagemagique.pilipos.engine.EngineState
 import dev.nuagemagique.pilipos.nav.FakeEntry
 import dev.nuagemagique.pilipos.nav.NavRegistry
 import dev.nuagemagique.pilipos.nav.registryOf
+import dev.nuagemagique.pilipos.platform.watchdog.ProcessKiller
 import dev.nuagemagique.pilipos.provisioning.BundleImporter
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import dev.nuagemagique.pilipos.provisioning.ProvisioningPaths
+import dev.nuagemagique.pilipos.ui.state.SessionStore
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import uniffi.pos_ffi.PosEvent
+import uniffi.pos_ffi.User
 
 /** Mocks and flows shared by the shell tests; [calls] records the order of the engine and importer calls. */
 internal class ShellFixture(
@@ -47,6 +50,16 @@ internal class ShellFixture(
     val paths: ProvisioningPaths = mockk()
     val registry: NavRegistry = registryOf(setOf(FakeEntry("login", "login")))
     val coordinator = ProvisioningCoordinator(holder, importer)
+    val user = MutableStateFlow<User?>(null)
+    val lost = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val session: SessionStore =
+        mockk {
+            every { currentUser } returns user
+            every { sessionLost } returns lost
+        }
 
-    fun viewModel() = ShellViewModel(deviceOwner, holder, engineEvents, coordinator, paths, registry)
+    var kills = 0
+    val killer = ProcessKiller { kills++ }
+
+    fun viewModel() = ShellViewModel(deviceOwner, holder, engineEvents, coordinator, paths, registry, session, killer)
 }

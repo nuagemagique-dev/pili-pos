@@ -460,7 +460,8 @@ impl CcvPaymentApi {
 
 /// The transaction of a `GET /transaction` answer: an object, or the
 /// array a list query returns. With `merchant_reference`, the sale made
-/// for it: a success before any other, else the latest.
+/// for it (it must carry that `merchantOrderReference`): a success before
+/// any other, else the latest.
 fn pick_transaction(body: &str, merchant_reference: Option<&str>) -> Option<Value> {
     let v: Value = serde_json::from_str(body).ok()?;
     let list = match v {
@@ -472,8 +473,10 @@ fn pick_transaction(body: &str, merchant_reference: Option<&str>) -> Option<Valu
         .iter()
         .filter(|t| {
             let type_ok = str_at(t, &["type"]).is_none_or(|t| t == "sale");
+            // Asked by reference, a transaction that does not carry it
+            // (absent or another) is not this payment's.
             let ref_ok = merchant_reference
-                .is_none_or(|r| str_at(t, &["merchantOrderReference"]).is_none_or(|m| m == r));
+                .is_none_or(|r| str_at(t, &["merchantOrderReference"]) == Some(r));
             type_ok && ref_ok
         })
         .collect();
@@ -620,6 +623,7 @@ mod tests {
             address: None,
             device_port: None,
             timeout_seconds: 60,
+            accept_unvalidated_driver: false,
         };
         CcvPaymentApi::new(&config, reqwest::Client::new()).unwrap()
     }
@@ -734,6 +738,19 @@ mod tests {
         let tx = pick_transaction(&list, Some("R1")).unwrap();
         assert_eq!(tx["reference"], "TL1");
         assert!(pick_transaction("[]", Some("R1")).is_none());
+        // Without its merchantOrderReference, or with another, a
+        // transaction is not the payment's, even a success.
+        let anonymous = json!({"type":"sale","status":"success","created":4,"reference":"TL9"});
+        let other =
+            json!({"type":"sale","status":"success","merchantOrderReference":"R2","created":5});
+        let list = Value::Array(vec![anonymous.clone(), other]).to_string();
+        assert!(pick_transaction(&list, Some("R1")).is_none());
+        assert!(pick_transaction(&anonymous.to_string(), Some("R1")).is_none());
+        // Without a reference asked, the object is taken as it is.
+        assert_eq!(
+            pick_transaction(&anonymous.to_string(), None).unwrap()["reference"],
+            "TL9"
+        );
         assert!(pick_transaction("nope", None).is_none());
     }
 

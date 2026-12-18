@@ -27,10 +27,24 @@ class NavRegistry
         /** Overlays sorted by order. */
         val overlays: List<ShellOverlay> = overlays.sortedBy { it.order }
 
+        /** The workspace route patterns of every entry ([FeatureEntry.workspaceRoutes]). */
+        val workspaceRoutes: Set<String> = entries.flatMap { it.workspaceRoutes }.toSet()
+
         init {
             validateStart()
             validateRoutes()
+            validateWorkspaces()
             validateSettings()
+        }
+
+        private fun validateWorkspaces() {
+            for (entry in entries) {
+                for (route in entry.workspaceRoutes) {
+                    check(route in entry.routes) {
+                        "The entry \"${entry.area}\" marks \"$route\" as a workspace but does not register it"
+                    }
+                }
+            }
         }
 
         private fun validateStart() {

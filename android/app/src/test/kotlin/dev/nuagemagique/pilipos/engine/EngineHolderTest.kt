@@ -9,13 +9,16 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import timber.log.Timber
 import uniffi.pos_ffi.InternalException
 import uniffi.pos_ffi.PosException
 import java.io.File
@@ -24,6 +27,27 @@ import java.io.File
 class EngineHolderTest {
     @get:Rule
     val tmp = TemporaryFolder()
+
+    @After
+    fun uproot() = Timber.uprootAll()
+
+    /** Plants a tree that keeps every formatted log message. */
+    private fun recordLogs(): List<String> {
+        val lines = mutableListOf<String>()
+        Timber.plant(
+            object : Timber.Tree() {
+                override fun log(
+                    priority: Int,
+                    tag: String?,
+                    message: String,
+                    t: Throwable?,
+                ) {
+                    lines += message.lineSequence().first()
+                }
+            },
+        )
+        return lines
+    }
 
     @Test
     fun startsClosedWithInitialReason() =
@@ -230,6 +254,57 @@ class EngineHolderTest {
             assertTrue(f.holder.open() is EngineState.Ready)
             assertEquals(2, f.factory.openCount)
             assertEquals(1, f.log.entries.count { it.startsWith("initLogging") })
+        }
+
+    @Test
+    fun aFatalOpenLogsItsSiteAndKindButTheScreenKeepsTheDetail() =
+        runTest {
+            val lines = recordLogs()
+            val f = EngineFixture(this, tmp.root)
+            f.factory.failure = PosException.Fdm("refused for 85073100123")
+            val result = f.holder.open()
+
+            // Review: the fatal screen and the audit keep the reason; the log line keeps no message.
+            assertEquals(EngineState.Fatal("open: PosException.Fdm: refused for 85073100123"), result)
+            assertTrue(lines.contains("Engine fatal: open: PosException.Fdm"))
+            assertFalse(lines.any { it.contains("85073100123") })
+        }
+
+    @Test
+    fun aPanicLogsItsKindNotItsMessage() =
+        runTest {
+            val lines = recordLogs()
+            val f = EngineFixture(this, tmp.root)
+            f.holder.open()
+            f.holder.markFatal("panic: index out of bounds for 85073100123", InternalException("index out of bounds for 85073100123"))
+            advanceUntilIdle()
+
+            assertTrue(lines.contains("Engine fatal: panic: InternalException"))
+            assertFalse(lines.any { it.contains("85073100123") })
+        }
+
+    @Test
+    fun theFatalLogTextKeepsAFixedReasonWholeAndOnlyTheKindOfACause() {
+        assertEquals("event stream ended while ready", fatalLogText("event stream ended while ready", null))
+        assertEquals("panic: InternalException", fatalLogText("panic: event pump: secret", InternalException("secret")))
+        assertEquals("open: PosException.Coded: db_newer", fatalLogText("open: x", PosException.Coded("db_newer", mapOf("v" to "9"))))
+        val pump = fatalLogText("event pump: IllegalStateException: secret", IllegalStateException("secret"))
+        assertEquals("event pump: IllegalStateException", pump)
+    }
+
+    @Test
+    fun aRefusedCloseLogsItsKindAndKeepsItsDetail() =
+        runTest {
+            val lines = recordLogs()
+            val f = EngineFixture(this, tmp.root)
+            f.holder.open()
+            coEvery { f.engine.shutdown() } throws PosException.Fdm("busy for 85073100123")
+            val result = f.holder.close() as CloseResult.StillOpen
+
+            assertTrue(result.detail.contains("85073100123"))
+            assertEquals("PosException.Fdm", result.kind)
+            assertTrue(lines.contains("Engine still open: PosException.Fdm"))
+            assertFalse(lines.any { it.contains("85073100123") })
         }
 
     @Test

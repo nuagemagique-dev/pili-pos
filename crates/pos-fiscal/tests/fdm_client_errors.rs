@@ -60,6 +60,8 @@ fn config(fdm_url: &str) -> PosConfig {
         fdm_ca_file: None,
         fdm_client_cert_file: None,
         fdm_client_key_file: None,
+        fdm_simulator: false,
+        fdm_id: None,
         restaurant_legal_name: None,
         day_end_hour: 5,
         digital_ticket: None,
@@ -221,6 +223,104 @@ async fn http_500_with_non_json_body_yields_err_not_panic() {
             assert!(msg.contains("Internal Server Error"), "{msg}");
         }
         other => panic!("expected an unusable response, got {other:?}"),
+    }
+}
+
+/// 401, 403 and 404 without a GraphQL answer: the endpoint refused the
+/// request, nothing was signed, the number may be freed. A 5xx stays
+/// unknown: the FDM may have signed before failing.
+#[tokio::test]
+async fn http_401_403_404_are_refusals_and_a_5xx_stays_unknown() {
+    use pos_fiscal::fdm_client::SignOutcome;
+    for (status, outcome, code) in [
+        (401, SignOutcome::Refused, Some("UNAUTHORIZED")),
+        (403, SignOutcome::Refused, Some("UNAUTHORIZED")),
+        (404, SignOutcome::Refused, Some("HTTP_404")),
+        (500, SignOutcome::Unknown, None),
+        (502, SignOutcome::Unknown, None),
+        (503, SignOutcome::Unknown, None),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .respond_with(ResponseTemplate::new(status).set_body_string("<html>nope</html>"))
+            .mount(&server)
+            .await;
+        let cfg = config(&format!("{}/graphql", server.uri()));
+        let client = FdmClient::new(&cfg.fdm_url);
+        let err = sign_work_in_call(&client, &cfg).await.unwrap_err();
+        assert_eq!(err.outcome(), outcome, "HTTP {status}: {err:?}");
+        assert_eq!(err.fdm_code().as_deref(), code, "HTTP {status}");
+    }
+}
+
+/// module2 also uses `INVALID_REQUEST` for a request with the key fields
+/// of one it already processed with other values: an event with that
+/// key exists, the outcome is unknown. A plain `INVALID_REQUEST` is still
+/// not signed.
+#[tokio::test]
+async fn a_key_conflict_is_unknown_not_refused() {
+    use pos_fiscal::fdm_client::SignOutcome;
+    for (message, outcome) in [
+        (
+            "A mutation with the same key fields but other values was already processed.",
+            SignOutcome::Unknown,
+        ),
+        // Either half of module2's text is a conflict (the predicate the
+        // engine shares, `fdm_client::is_key_conflict`).
+        ("same key fields but other values", SignOutcome::Unknown),
+        (
+            "Event ALREADY PROCESSED with other values",
+            SignOutcome::Unknown,
+        ),
+        ("posDateTime: more than milliseconds", SignOutcome::Refused),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "errors": [{
+                    "message": message,
+                    "extensions": { "category": "FDM", "code": "INVALID_REQUEST", "showPos": "ALWAYS" }
+                }]
+            })))
+            .mount(&server)
+            .await;
+        let cfg = config(&format!("{}/graphql", server.uri()));
+        let client = FdmClient::new(&cfg.fdm_url);
+        let err = sign_work_in_call(&client, &cfg).await.unwrap_err();
+        assert_eq!(err.outcome(), outcome, "{message}: {err:?}");
+        assert_eq!(err.fdm_code().as_deref(), Some("INVALID_REQUEST"));
+    }
+}
+
+/// module2 answers a missing or wrong token with a message and no code:
+/// nothing was signed.
+#[tokio::test]
+async fn module2_token_refusal_is_not_signed() {
+    use pos_fiscal::fdm_client::SignOutcome;
+    for status in [200, 401] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .respond_with(
+                ResponseTemplate::new(status).set_body_json(serde_json::json!({
+                    "errors": [{ "message": "Not a valid Token" }]
+                })),
+            )
+            .mount(&server)
+            .await;
+        let cfg = config(&format!("{}/graphql", server.uri()));
+        let client = FdmClient::new(&cfg.fdm_url);
+        let err = sign_work_in_call(&client, &cfg).await.unwrap_err();
+        assert_eq!(
+            err.outcome(),
+            SignOutcome::Refused,
+            "HTTP {status}: {err:?}"
+        );
+        assert_eq!(err.fdm_code().as_deref(), Some("UNAUTHORIZED"));
+        // The UI maps the FDM's own text.
+        assert!(err.to_string().contains("Not a valid Token"), "{err}");
     }
 }
 
@@ -586,4 +686,17 @@ async fn the_mismatch_reaches_the_ui_with_its_code() {
 /// The software identity of the Linux shell at version 1.0.0.
 fn ident() -> pos_fiscal::identity::SoftwareIdentity {
     pos_fiscal::identity::SoftwareIdentity::new("pili-pos/1.0.0").unwrap()
+}
+
+/// The key conflict predicate the engine shares: either half of module2's
+/// text, any case; another refusal is not one.
+#[test]
+fn the_shared_key_conflict_predicate_reads_both_texts() {
+    use pos_fiscal::fdm_client::is_key_conflict;
+    assert!(is_key_conflict(
+        "A mutation with the same key fields but other values was already processed."
+    ));
+    assert!(is_key_conflict("INVALID_REQUEST: SAME KEY FIELDS"));
+    assert!(is_key_conflict("already processed"));
+    assert!(!is_key_conflict("posDateTime is not valid"));
 }

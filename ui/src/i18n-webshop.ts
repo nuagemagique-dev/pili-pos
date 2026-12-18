@@ -130,6 +130,12 @@ export const webshopMessages: Messages = {
     en: 'Sent to printer',
     zh: '已送至打印机',
   },
+  // Encaisser carte: more was approved on the terminal than the order costs.
+  webshop_eft_overpaid: {
+    fr: 'Paiements carte approuvés ({paid} €) supérieurs au total de la commande ({total} €) : rien n’est enregistré. Appelez un responsable.',
+    en: 'Approved card payments ({paid} €) exceed the order total ({total} €): nothing is recorded. Call a manager.',
+    zh: '已批准的刷卡金额（{paid} €）超过订单总额（{total} €）：未登记任何内容。请联系经理。',
+  },
   webshop_toast_printer_missing: {
     fr: 'Imprimante non configurée',
     en: 'Printer not configured',
@@ -297,14 +303,14 @@ export const webshopMessages: Messages = {
     zh: '按重量销售的商品：无法远程称重。',
   },
   webshop_attention_fractional_quantity: {
-    fr: 'Quantité non entière.',
-    en: 'Quantity not a whole number.',
-    zh: '数量不是整数。',
+    fr: 'Quantité non entière ou inférieure à 1.',
+    en: 'Quantity not a whole number, or below 1.',
+    zh: '数量不是整数或小于 1。',
   },
   webshop_attention_bad_price: {
-    fr: 'Prix illisible.',
-    en: 'Unreadable price.',
-    zh: '价格无法识别。',
+    fr: 'Prix illisible ou négatif.',
+    en: 'Unreadable or negative price.',
+    zh: '价格无法识别或为负数。',
   },
   webshop_attention_vat_mismatch: {
     fr: 'TVA différente du menu.',

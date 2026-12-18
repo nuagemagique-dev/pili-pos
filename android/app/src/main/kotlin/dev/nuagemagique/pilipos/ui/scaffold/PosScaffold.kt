@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.ui.scaffold
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -51,12 +52,21 @@ private const val CLOCK_TICK_MS = 10_000L
  * It takes its dependencies from [ScaffoldEntryPoint], builds [HeaderViewModel] with `viewModel { }` and performs the
  * moves the header asks for through [navigator]. It renders with the engine closed (no user, grey lights) and never
  * navigates when it starts. The theme and the texts come from [PosUiRoot], so a screen needs no wrapper of its own.
+ *
+ * It also owns the system Back key of the screen (review P10): by default Back is the Tables button of the header
+ * ([HeaderViewModel.back]: the leave guard of the order and checkout screens, nothing on Tables itself), never a pop
+ * of the navigation stack that would skip the guard.
+ *
+ * @param onBack what Back does instead of the header's Tables move (a sub-screen going back to its parent), or null
+ * @param canLeave false while the screen may not be left (a sale being signed): Back is swallowed
  */
 @Composable
 fun PosScaffold(
     area: HeaderArea,
     navigator: AppNavigator,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    canLeave: Boolean = true,
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -77,6 +87,10 @@ fun PosScaffold(
                 HeaderEffect.ToLogin -> navigator.toLogin()
             }
         }
+    }
+    // Registered before the content, so a dialog or a screen of the content that handles Back itself comes first.
+    BackHandler {
+        if (canLeave) (onBack ?: model::back).invoke()
     }
     val actions = headerActions(model)
     PosUiRoot {

@@ -69,7 +69,7 @@ pub struct VatInput {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProductInput {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "crate::text::is_blank")]
     #[serde(serialize_with = "crate::text::ser_opt")]
     pub gtin: Option<String>,
     #[serde(serialize_with = "crate::text::ser")]
@@ -124,7 +124,7 @@ pub struct PaymentLineInput {
     pub name: String,
     #[serde(rename = "type")]
     pub payment_type: PaymentType,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "crate::text::is_blank")]
     #[serde(serialize_with = "crate::text::ser_opt")]
     pub provider: Option<String>,
     pub input_method: InputMethod,
@@ -132,7 +132,7 @@ pub struct PaymentLineInput {
     pub amount_type: PaymentLineType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreign_currency: Option<ForeignCurrencyInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "crate::text::is_blank")]
     #[serde(serialize_with = "crate::text::ser_opt")]
     pub reference: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -148,7 +148,7 @@ pub struct MoneyInOutLineInput {
     pub name: String,
     #[serde(rename = "type")]
     pub payment_type: PaymentType,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "crate::text::is_blank")]
     #[serde(serialize_with = "crate::text::ser_opt")]
     pub provider: Option<String>,
     pub input_method: InputMethod,
@@ -156,7 +156,7 @@ pub struct MoneyInOutLineInput {
     pub amount_type: MoneyInOutLineType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreign_currency: Option<ForeignCurrencyInput>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "crate::text::is_blank")]
     #[serde(serialize_with = "crate::text::ser_opt")]
     pub reference: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -194,7 +194,7 @@ pub struct CommonFields {
     pub pos_date_time: String,
     #[serde(serialize_with = "crate::text::ser")]
     pub pos_sw_version: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "crate::text::is_blank")]
     #[serde(serialize_with = "crate::text::ser_opt")]
     pub terminal_id: Option<String>,
     #[serde(serialize_with = "crate::text::ser")]
@@ -314,7 +314,7 @@ pub struct CopyInput {
 pub struct PosDeviceInput {
     #[serde(serialize_with = "crate::text::ser")]
     pub pos_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "crate::text::is_blank")]
     #[serde(serialize_with = "crate::text::ser_opt")]
     pub terminal_id: Option<String>,
     #[serde(serialize_with = "crate::text::ser")]

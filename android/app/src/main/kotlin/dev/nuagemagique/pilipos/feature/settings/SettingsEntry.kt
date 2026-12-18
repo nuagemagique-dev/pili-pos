@@ -21,6 +21,7 @@ internal class SettingsEntry
     ) : FeatureEntry {
         override val area: String = "settings"
         override val routes: List<String> = listOf(SettingsRoutes.SETTINGS)
+        override val workspaceRoutes: List<String> = routes
 
         override fun register(
             builder: NavGraphBuilder,

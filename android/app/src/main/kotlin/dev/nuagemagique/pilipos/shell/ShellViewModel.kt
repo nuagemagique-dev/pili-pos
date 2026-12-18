@@ -6,11 +6,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineHolder
 import dev.nuagemagique.pilipos.nav.NavRegistry
+import dev.nuagemagique.pilipos.platform.watchdog.ProcessKiller
 import dev.nuagemagique.pilipos.provisioning.BundleSource
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import dev.nuagemagique.pilipos.provisioning.ImportResult
 import dev.nuagemagique.pilipos.provisioning.ProvisioningPaths
 import dev.nuagemagique.pilipos.provisioning.ProvisioningProblem
+import dev.nuagemagique.pilipos.ui.state.SessionStore
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -37,12 +39,15 @@ sealed interface ShellEffect {
 /**
  * State holder of the shell: the [ShellState] to show, the import of a bundle and the effects.
  *
- * The engine owns the idle lock; the shell only navigates when it announces [PosEvent.SessionLocked].
+ * The engine owns the idle lock; the shell goes back to login when it announces [PosEvent.SessionLocked], or when
+ * [SessionStore] finds no session left after missed engine events (its `sessionLost`, review P-and-7). The navigation
+ * host also asks [isLoggedIn] at each screen change.
  * Every state change is logged under the tag `PiliShell` (P4-T12 reads it from logcat).
  */
 @HiltViewModel
 class ShellViewModel
     @Inject
+    @Suppress("LongParameterList") // Hilt constructor: device, engine and events, provisioning, navigation, session, restart.
     constructor(
         private val deviceOwner: DeviceOwner,
         private val holder: EngineHolder,
@@ -51,6 +56,8 @@ class ShellViewModel
         private val paths: ProvisioningPaths,
         /** The navigation contributions shown when the engine is ready. */
         val registry: NavRegistry,
+        private val session: SessionStore,
+        private val killer: ProcessKiller,
     ) : ViewModel() {
         private val progress = MutableStateFlow(ShellProgress())
         private val effectChannel = Channel<ShellEffect>(Channel.BUFFERED)
@@ -66,6 +73,13 @@ class ShellViewModel
                     mapShellState(deviceOwner.isDeviceOwner(), holder.state.value, progress.value),
                 )
 
+        /**
+         * Whether an operator is logged in now. The navigation host reads it at each screen change: after the process
+         * died, Android restores the back stack (an order, a checkout) while the new engine has no session, and the
+         * SessionLocked event that normally leads to login never comes (review P-and-7).
+         */
+        fun isLoggedIn(): Boolean = session.currentUser.value != null
+
         /** One-shot effects, each delivered once. */
         val effects: Flow<ShellEffect> = effectChannel.receiveAsFlow()
 
@@ -75,6 +89,10 @@ class ShellViewModel
                 engineEvents.events
                     .filterIsInstance<PosEvent.SessionLocked>()
                     .collect { effectChannel.send(ShellEffect.NavigateToLogin) }
+            }
+            // A lock missed with the events (review: SessionStore ignored Resync): the store found no session left.
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                session.sessionLost.collect { effectChannel.send(ShellEffect.NavigateToLogin) }
             }
             viewModelScope.launch {
                 holder.open()
@@ -95,6 +113,16 @@ class ShellViewModel
                     )
                 }
             }
+        }
+
+        /**
+         * The restart button of the fatal screen: ends the process, which the system starts again (persistent HOME,
+         * sticky engine service), the same restart as the watchdog's. After three watchdog restarts in ten minutes the
+         * till stays on the fatal screen, and this is the operator's way out without a power cycle.
+         */
+        fun restart() {
+            Timber.w("shell: restart asked from the fatal screen")
+            killer.kill()
         }
 
         /** Imports from the debug inbox directory (debug builds only call this). */

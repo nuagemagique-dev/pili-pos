@@ -300,6 +300,66 @@ class HeaderViewModelTest {
         }
 
     @Test
+    fun backFromTheOrderScreenRegistersTheOrderThenGoesToTables() =
+        runTest {
+            val f = fixture()
+            val r = start(f, HeaderArea.ORDER)
+            r.login(admin)
+            r.openOrder(order(7, table = 3))
+
+            r.model.back()
+            runCurrent()
+
+            coVerify(exactly = 1) { f.engine.leaveOrder(7, LeaveReason.NAVIGATE) }
+            assertEquals(listOf<HeaderEffect>(HeaderEffect.Navigate(TablesRoutes.TABLES)), r.effects)
+        }
+
+    @Test
+    fun backFromTheCheckoutWhoseLeaveIsRefusedStaysOnTheScreen() =
+        runTest {
+            val f = fixture()
+            val r = start(f, HeaderArea.CHECKOUT)
+            r.login(admin)
+            r.openOrder(order(7, table = 3))
+            coEvery { f.engine.leaveOrder(7, LeaveReason.NAVIGATE) } throws refusal
+
+            r.model.back()
+            runCurrent()
+
+            assertEquals(emptyList<HeaderEffect>(), r.effects)
+            assertEquals(ToastVariant.Error, r.lastToast().variant)
+            assertEquals(7L, r.order.current.value?.id)
+        }
+
+    @Test
+    fun backOnTablesDoesNothing() =
+        runTest {
+            val f = fixture()
+            val r = start(f, HeaderArea.TABLES)
+            r.login(admin)
+
+            r.model.back()
+            runCurrent()
+
+            assertEquals(emptyList<HeaderEffect>(), r.effects)
+            coVerify(exactly = 0) { f.engine.leaveOrder(any(), any()) }
+        }
+
+    @Test
+    fun backFromTheReportsGoesToTables() =
+        runTest {
+            val f = fixture()
+            val r = start(f, HeaderArea.REPORTS)
+            r.login(admin)
+
+            r.model.back()
+            runCurrent()
+
+            assertEquals(listOf<HeaderEffect>(HeaderEffect.Navigate(TablesRoutes.TABLES)), r.effects)
+            coVerify(exactly = 0) { f.engine.leaveOrder(any(), any()) }
+        }
+
+    @Test
     fun leavingAnAreaWithoutAnOrderNeverTouchesTheEngine() =
         runTest {
             val f = fixture()

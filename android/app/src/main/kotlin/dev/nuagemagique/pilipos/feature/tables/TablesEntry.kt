@@ -12,6 +12,7 @@ internal class TablesEntry
     constructor() : FeatureEntry {
         override val area: String = "tables"
         override val routes: List<String> = listOf(TablesRoutes.TABLES)
+        override val workspaceRoutes: List<String> = routes
 
         override fun register(
             builder: NavGraphBuilder,

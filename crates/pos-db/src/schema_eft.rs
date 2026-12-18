@@ -112,3 +112,61 @@ BEGIN
     SELECT RAISE(ABORT, 'eft_payments: only an approved payment is used, once');
 END;
 ";
+
+/// v107 - a card payment without a final answer, resolved by a manager.
+///
+/// Some answers never come: the provider no longer knows the reference,
+/// the terminal was replaced, it keeps returning another message or an
+/// approval for another amount. Such an `unknown` payment would block its
+/// order for good. A manager (PIN) reads the terminal's own journal and
+/// says what happened: `declined` (nothing charged) or `approved` (charged,
+/// with the terminal's reference, card kind and brand as the journal
+/// shows them). One row per payment, written in the
+/// transaction that moves the payment out of `unknown`; never changed,
+/// never deleted. The payment row then holds an ordinary final answer
+/// (the existing triggers keep it final); this row says it was given by
+/// hand, by whom and why.
+pub(crate) const MIGRATION_107_EFT_MANUAL_RESOLUTIONS: &str = r"
+CREATE TABLE IF NOT EXISTS eft_manual_resolutions (
+    id INTEGER PRIMARY KEY,
+    payment_id INTEGER NOT NULL UNIQUE REFERENCES eft_payments(id),
+    outcome TEXT NOT NULL CHECK(outcome IN ('approved','declined')),
+    -- The terminal's reference of the charge, required when approved.
+    terminal_reference TEXT,
+    -- What the terminal's journal shows of the card, when approved: its
+    -- kind (required) and its brand (optional, normalised). They decide
+    -- the signed payment type (a meal-voucher brand is CHEQUE_MEAL).
+    card_type TEXT CHECK(card_type IN ('debit','credit','unknown')),
+    brand TEXT,
+    -- Why the manager settled it by hand (free text, required).
+    reason TEXT NOT NULL CHECK(length(trim(reason)) > 0),
+    -- What the payment said before (its last unknown detail).
+    previous_detail TEXT,
+    manager_insz TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK(outcome <> 'approved'
+        OR (terminal_reference IS NOT NULL AND length(trim(terminal_reference)) > 0)),
+    CHECK(outcome <> 'approved' OR card_type IS NOT NULL),
+    CHECK(outcome = 'approved' OR (card_type IS NULL AND brand IS NULL))
+);
+
+CREATE TRIGGER IF NOT EXISTS eft_manual_resolutions_no_update
+BEFORE UPDATE ON eft_manual_resolutions
+BEGIN
+    SELECT RAISE(ABORT, 'eft_manual_resolutions rows never change');
+END;
+
+CREATE TRIGGER IF NOT EXISTS eft_manual_resolutions_no_delete
+BEFORE DELETE ON eft_manual_resolutions
+BEGIN
+    SELECT RAISE(ABORT, 'eft_manual_resolutions rows are never deleted');
+END;
+
+-- Only a payment still unknown is resolved by hand.
+CREATE TRIGGER IF NOT EXISTS eft_manual_resolutions_of_unknown
+BEFORE INSERT ON eft_manual_resolutions
+WHEN (SELECT status FROM eft_payments WHERE id = NEW.payment_id) IS NOT 'unknown'
+BEGIN
+    SELECT RAISE(ABORT, 'eft_manual_resolutions: only an unknown payment is resolved by hand');
+END;
+";

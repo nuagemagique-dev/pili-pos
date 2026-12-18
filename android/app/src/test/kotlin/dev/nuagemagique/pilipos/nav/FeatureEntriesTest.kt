@@ -49,6 +49,23 @@ class FeatureEntriesTest {
     private lateinit var navigator: AppNavigator
 
     @Test
+    fun theWorkspacesAreTheHeaderScreensAndTheHomeIsTables() {
+        hiltRule.inject()
+        assertEquals(
+            setOf(
+                TablesRoutes.TABLES,
+                OrderRoutes.ORDER,
+                CheckoutRoutes.CHECKOUT,
+                WebshopRoutes.WEBSHOP,
+                ReportsRoutes.REPORTS,
+                SettingsRoutes.SETTINGS,
+            ),
+            registry.workspaceRoutes,
+        )
+        assertEquals(TablesRoutes.TABLES, NavContract.HOME_ROUTE)
+    }
+
+    @Test
     fun theSetHoldsSevenFeaturesAndThePlatform() {
         hiltRule.inject()
         assertEquals(

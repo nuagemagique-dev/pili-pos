@@ -19,6 +19,7 @@ import { useIntegrationsStore } from '../stores/integrations'
 import * as ipc from '../api/ipc'
 import { useEftStore } from '../stores/eft'
 import { useFdmStore } from '../stores/fdm'
+import { usePosStore } from '../stores/pos'
 import { useI18n } from '../i18n'
 import { translateFdmError } from '../utils/fdmMessages'
 import { stateWordKey, type DeviceStatus, type Light } from '../utils/deviceStatus'
@@ -26,6 +27,7 @@ import DeviceStatusSheet from './DeviceStatusSheet.vue'
 import type { PaymentTerminalStatus } from '../types'
 
 const fdm = useFdmStore()
+const pos = usePosStore()
 const { t } = useI18n()
 
 const fdmLight = computed<Light>(() => {
@@ -184,7 +186,7 @@ function plainReason(state: Light, errKey: string): string {
 }
 
 const fdmReason = computed(() => {
-  const said = translateFdmError(fdm.lastError)
+  const said = translateFdmError(fdm.lastError, pos.language)
   if (said !== null) return said
   if (!fdm.connected) return t('status_reason_fdm_offline')
   return t('status_reason_ok')

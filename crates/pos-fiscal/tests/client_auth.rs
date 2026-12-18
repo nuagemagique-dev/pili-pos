@@ -126,3 +126,46 @@ fn check_config_reports_a_missing_or_empty_token_file() {
             .any(|p| p.text().ends_with("is empty"))
     );
 }
+
+/// The cache keeps one client while nothing that makes it changes, and
+/// builds a new one for a new URL, a new token or a new flag (P13).
+#[tokio::test]
+async fn the_cached_client_is_rebuilt_only_when_its_settings_change() {
+    use pos_fiscal::fdm_client::FdmClientCache;
+    use pos_fiscal::http_tls::HttpTls;
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(header("authorization", "Bearer first"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(status_body()))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(header("authorization", "Bearer second"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(status_body()))
+        .mount(&server)
+        .await;
+    let file = token_file("cache", "first\n");
+    let mut cfg = config(&server, Some(file.display().to_string()));
+    let cache = FdmClientCache::default();
+    for _ in 0..3 {
+        cache.get(&cfg, &HttpTls::Platform).status().await.unwrap();
+    }
+    assert_eq!(cache.builds(), 1, "one client for the same settings");
+
+    // A token file rewritten in place: the new token goes at once.
+    std::fs::write(&file, "second").unwrap();
+    cache.get(&cfg, &HttpTls::Platform).status().await.unwrap();
+    assert_eq!(cache.builds(), 2);
+    cache.get(&cfg, &HttpTls::Platform);
+    assert_eq!(cache.builds(), 2);
+
+    cfg.fdm_simulator = true;
+    assert!(cache.get(&cfg, &HttpTls::Platform).is_simulator());
+    assert_eq!(cache.builds(), 3);
+
+    cfg.fdm_url = format!("{}/other", server.uri());
+    assert_eq!(cache.get(&cfg, &HttpTls::Platform).url(), cfg.fdm_url);
+    assert_eq!(cache.builds(), 4);
+}

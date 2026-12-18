@@ -225,7 +225,8 @@ pub fn list(conn: &Connection, limit: i64) -> Result<Vec<VoucherRow>, rusqlite::
 pub struct MovementRow {
     pub kind: String,
     pub amount_cents: i64,
-    /// The local date of the movement (`YYYY-MM-DD`, UTC clock of the row).
+    /// The date of the movement in Brussels (`YYYY-MM-DD`): the row's clock is UTC, so a
+    /// movement after 23:00 (22:00 in summer) belongs to the next local day.
     pub date: String,
     /// The ticket: label and number of the fiscal event (`N 123`).
     pub ticket: String,
@@ -233,7 +234,7 @@ pub struct MovementRow {
 
 pub fn movements(conn: &Connection, voucher_id: i64) -> Result<Vec<MovementRow>, rusqlite::Error> {
     let mut stmt = conn.prepare(
-        "SELECT m.kind, m.amount_cents, substr(m.created_at, 1, 10),
+        "SELECT m.kind, m.amount_cents, m.created_at,
                 e.event_type || ' ' || e.sequence_number
          FROM gift_voucher_movements m
          JOIN fiscal_events e ON e.id = m.fiscal_event_id
@@ -243,11 +244,32 @@ pub fn movements(conn: &Connection, voucher_id: i64) -> Result<Vec<MovementRow>,
         Ok(MovementRow {
             kind: r.get(0)?,
             amount_cents: r.get(1)?,
-            date: r.get(2)?,
+            date: brussels_date(&r.get::<_, String>(2)?),
             ticket: r.get(3)?,
         })
     })?;
     rows.collect()
+}
+
+/// The Brussels date of a UTC timestamp as SQLite stores it (`YYYY-MM-DD HH:MM:SS`, or
+/// RFC 3339). A text in neither form keeps its first ten characters, as before.
+fn brussels_date(utc: &str) -> String {
+    use chrono::{NaiveDateTime, TimeZone};
+    let parsed = NaiveDateTime::parse_from_str(utc, "%Y-%m-%d %H:%M:%S")
+        .ok()
+        .or_else(|| {
+            chrono::DateTime::parse_from_rfc3339(utc)
+                .ok()
+                .map(|d| d.naive_utc())
+        });
+    match parsed {
+        Some(naive) => chrono::Utc
+            .from_utc_datetime(&naive)
+            .with_timezone(&chrono_tz::Europe::Brussels)
+            .format("%Y-%m-%d")
+            .to_string(),
+        None => utc.chars().take(10).collect(),
+    }
 }
 
 /// The ticket of a fiscal event as the movements show it (`N 1234`).
@@ -469,5 +491,17 @@ mod tests {
         let id = voucher(&conn, "123456789012", 7);
         assert!(insert_movement(&conn, id, "redeem", -1, 99, None).is_err());
         assert!(insert_movement(&conn, 99, "redeem", -1, 1, None).is_err());
+    }
+
+    /// Low: a movement shows its Brussels date, not the UTC one.
+    #[test]
+    fn a_movement_shows_its_brussels_date() {
+        // Winter: UTC+1; summer: UTC+2.
+        assert_eq!(brussels_date("2026-12-17 23:30:00"), "2026-12-18");
+        assert_eq!(brussels_date("2026-12-17 22:59:59"), "2026-12-17");
+        assert_eq!(brussels_date("2026-07-01 22:15:00"), "2026-07-02");
+        assert_eq!(brussels_date("2026-07-01T21:59:00Z"), "2026-07-01");
+        assert_eq!(brussels_date("2026-07-01T22:00:00.000Z"), "2026-07-02");
+        assert_eq!(brussels_date("garbage-text"), "garbage-te");
     }
 }

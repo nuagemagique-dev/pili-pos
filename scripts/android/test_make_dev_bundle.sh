@@ -125,6 +125,12 @@ assert pos["hubrise_enabled"] is True and pos["kitchen_printer_address"] == "127
 PY
 then ok "payment-terminal-section"; else bad "payment-terminal-section" "rc=$rc: $out8"; fi
 if python3 -I -c 'import json,sys; sys.exit("payment_terminal" in json.load(open(sys.argv[1]))) ' "$TMP/b2/pos.json"; then ok "no-payment-terminal-by-default"; else bad "no-payment-terminal-by-default" "pos.json has a terminal"; fi
+# Case 8s: PILI_BUNDLE_FDM_SIMULATOR=1 adds "fdm_simulator": true (module2's simulator behind a local proxy);
+# without it pos.json has no such key, so placeholder signatures stay refused.
+out8s="$(PILI_BUNDLE_FDM_SIMULATOR=1 bash "$SCRIPT" --keydir "$KEYS" --out "$TMP/s1" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 ]] && python3 -I -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("fdm_simulator") is not True)' "$TMP/s1/pos.json"; then ok "fdm-simulator-flag"; else bad "fdm-simulator-flag" "rc=$rc: $out8s"; fi
+if python3 -I -c 'import json,sys; sys.exit("fdm_simulator" in json.load(open(sys.argv[1])))' "$TMP/b2/pos.json"; then ok "no-fdm-simulator-by-default"; else bad "no-fdm-simulator-by-default" "pos.json has fdm_simulator"; fi
 out8b="$(PILI_BUNDLE_PAYMENT_TERMINAL_OPI='x"y:1' bash "$SCRIPT" --keydir "$KEYS" --out "$TMP/t2" 2>&1)"
 rc=$?
 if [[ $rc -ne 0 && "$out8b" == *"PILI_BUNDLE_PAYMENT_TERMINAL_OPI"* && ! -e "$TMP/t2/MANIFEST.json" ]]; then ok "payment-terminal-address-checked"; else bad "payment-terminal-address-checked" "rc=$rc: $out8b"; fi

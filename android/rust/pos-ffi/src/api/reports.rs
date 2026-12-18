@@ -1,5 +1,5 @@
 //! Facade of the reports, shifts, financial and settings commands (engine modules `report`,
-//! `social`, `financial`, `settings`, `fdm_monitor`): one method per Tauri command, same
+//! `social`, `financial`, `settings`, `fdm_monitor`, `signing`): one method per Tauri command, same
 //! parameter names, one engine call each.
 
 use crate::convert;
@@ -8,7 +8,7 @@ use crate::error::PosError;
 use crate::records::common::{FdmHealth, PaymentMethod};
 use crate::records::reports::{
     FinancialResult, MoneyDirection, OpenShift, PosSettings, ReportResult, SalePayments,
-    SalesReport, SocialResult, ZReportSummary,
+    SalesReport, SignRequestClosure, SocialResult, ZReportSummary,
 };
 
 // The closures name the engine function at the call, which `check_command_parity.py` looks for.
@@ -290,5 +290,24 @@ impl PosEngine {
             })
             .await?;
         convert::out(&health)
+    }
+
+    /// Close the open sign request the FDM keeps refusing, so that signing can go on (the manager
+    /// `insz` with their PIN). The request is first sent once more, unchanged; it is closed (its
+    /// ticket number never used) only when that resend got the same well-formed refusal as the
+    /// answers before it, three in a row. A lost or unreadable answer is never closable this way
+    /// (`sign_request_not_closable`, with `refusals` and `needed`).
+    pub async fn close_refused_sign_request(
+        &self,
+        insz: String,
+        pin: String,
+    ) -> Result<SignRequestClosure, PosError> {
+        let closure = self
+            .spawn(move |engine| async move {
+                pos_engine::commands::signing::do_close_refused_sign_request(&engine, insz, pin)
+                    .await
+            })
+            .await?;
+        convert::out(&closure)
     }
 }

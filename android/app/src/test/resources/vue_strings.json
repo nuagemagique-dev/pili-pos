@@ -25,9 +25,9 @@
       "area": "settings"
     },
     "alerts_kind_fdm": {
-      "fr": "La boîte noire ne répond plus",
+      "fr": "Le FDM ne répond plus",
       "en": "The FDM stops answering",
-      "zh": "黑匣子无响应",
+      "zh": "FDM无响应",
       "area": "settings"
     },
     "alerts_kind_online_waiting": {
@@ -1746,6 +1746,12 @@
       "zh": "金额不能为负数。",
       "area": "errors"
     },
+    "err_amount_zero": {
+      "fr": "Saisissez un montant supérieur à zéro.",
+      "en": "Enter an amount above zero.",
+      "zh": "请输入大于零的金额。",
+      "area": "errors"
+    },
     "err_badge_already_linked": {
       "fr": "Cet employé a déjà un badge : retirez-le d'abord",
       "en": "This employee already has a badge: remove it first",
@@ -1855,15 +1861,15 @@
       "area": "errors"
     },
     "err_config_fdm_files": {
-      "fr": "Fichiers de la boîte noire (jeton, certificats) manquants ou inutilisables. Détail : {detail}",
+      "fr": "Fichiers du FDM (jeton, certificats) manquants ou inutilisables. Détail : {detail}",
       "en": "FDM files (token, certificates) missing or unusable. Detail: {detail}",
-      "zh": "黑匣子文件（令牌、证书）缺失或无法使用。 详情：{detail}",
+      "zh": "FDM文件（令牌、证书）缺失或无法使用。 详情：{detail}",
       "area": "errors"
     },
     "err_config_fdm_url": {
-      "fr": "Adresse de la boîte noire (fdm_url) invalide : une adresse http ou https est attendue. Détail : {detail}",
+      "fr": "Adresse du FDM (fdm_url) invalide : une adresse http ou https est attendue. Détail : {detail}",
       "en": "Invalid FDM address (fdm_url): an http or https address is expected. Detail: {detail}",
-      "zh": "黑匣子地址（fdm_url）无效：需要 http 或 https 地址。 详情：{detail}",
+      "zh": "FDM地址（fdm_url）无效：需要 http 或 https 地址。 详情：{detail}",
       "area": "errors"
     },
     "err_config_identity": {
@@ -2088,6 +2094,12 @@
       "zh": "支付终端拒绝了请求。未扣款。（{detail}）",
       "area": "errors"
     },
+    "err_eft_resolution_invalid": {
+      "fr": "Indiquez la raison et, pour un paiement approuvé, la référence du terminal (200 caractères au plus). Rien n'a été modifié.",
+      "en": "Give the reason and, for an approved payment, the terminal's reference (at most 200 characters). Nothing was changed.",
+      "zh": "请填写原因；若为已批准付款，还需填写终端参考号（最多 200 个字符）。未做任何更改。",
+      "area": "errors"
+    },
     "err_eft_training": {
       "fr": "Mode formation : aucune carte réelle n'est débitée. Encodez le paiement par carte à la main.",
       "en": "Training mode: no real card is charged. Enter the card payment by hand.",
@@ -2110,6 +2122,12 @@
       "fr": "Le ticket a été envoyé par e-mail : imprimez une copie.",
       "en": "The ticket was sent by email: print a copy.",
       "zh": "票据已通过电子邮件发送：请打印副本。",
+      "area": "errors"
+    },
+    "err_end_shift_other_session": {
+      "fr": "Un autre employé est connecté : verrouillez d'abord la caisse",
+      "en": "Another employee is logged in: lock the till first",
+      "zh": "另一名员工已登录：请先锁定收银机",
       "area": "errors"
     },
     "err_event_label_unknown": {
@@ -2424,6 +2442,12 @@
       "zh": "该产品没有此选项。",
       "area": "errors"
     },
+    "err_money_reason_invalid": {
+      "fr": "Choisissez le motif du mouvement (100 caractères au plus).",
+      "en": "Choose the reason for the movement (100 characters at most).",
+      "zh": "请选择款项变动原因（最多100个字符）。",
+      "area": "errors"
+    },
     "err_name_required": {
       "fr": "Nom requis",
       "en": "Name required",
@@ -2509,9 +2533,9 @@
       "area": "errors"
     },
     "err_order_sign_pending": {
-      "fr": "Cette commande attend la réponse de la boîte noire : elle ne peut pas changer pour l'instant.",
+      "fr": "Cette commande attend la réponse du FDM : elle ne peut pas changer pour l'instant.",
       "en": "This order waits for the FDM's answer: it cannot change for now.",
-      "zh": "此订单正在等待黑匣子的回应：暂时不能修改。",
+      "zh": "此订单正在等待FDM的回应：暂时不能修改。",
       "area": "errors"
     },
     "err_order_total_negative": {
@@ -2940,6 +2964,12 @@
       "zh": "电子秤无响应。请检查是否已开机并连接。",
       "area": "errors"
     },
+    "err_sign_request_not_closable": {
+      "fr": "Le FDM n'a pas refusé cette demande assez de fois ({refusals} sur {needed}) : elle reste en attente",
+      "en": "The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending",
+      "zh": "FDM 拒绝此请求的次数不足（{refusals}/{needed}）：请求仍在等待",
+      "area": "errors"
+    },
     "err_signing_busy": {
       "fr": "La caisse enregistre une autre opération : réessayez dans un instant.",
       "en": "The till is recording another operation: try again in a moment.",
@@ -3094,6 +3124,12 @@
       "fr": "Pas de commande en ligne en mode formation.",
       "en": "No online orders in training mode.",
       "zh": "培训模式下不能处理在线订单。",
+      "area": "errors"
+    },
+    "err_z_report_empty": {
+      "fr": "Rien à clôturer : aucune opération n'a été enregistrée depuis le dernier rapport Z.",
+      "en": "Nothing to close: no operation was recorded since the last Z report.",
+      "zh": "无需结账：自上次Z报表以来没有任何记录。",
       "area": "errors"
     },
     "exact": {
@@ -6447,7 +6483,7 @@
     "settings_fdm_label": {
       "fr": "FDM",
       "en": "FDM",
-      "zh": "黑盒",
+      "zh": "FDM",
       "area": "core"
     },
     "settings_hubrise_pending": {
@@ -6919,9 +6955,9 @@
       "area": "core"
     },
     "status_reason_fdm_offline": {
-      "fr": "La boîte noire ne répond pas. Vérifiez qu'elle est allumée et branchée.",
-      "en": "The black box does not answer. Check that it is on and plugged in.",
-      "zh": "黑匣子没有响应。请检查是否已开机并接好线。",
+      "fr": "Le FDM ne répond pas. Vérifiez qu'il est allumé et branché.",
+      "en": "The FDM does not answer. Check that it is on and plugged in.",
+      "zh": "FDM没有响应。请检查是否已开机并接好线。",
       "area": "core"
     },
     "status_reason_hubrise_err": {
@@ -7435,9 +7471,9 @@
       "area": "webshop"
     },
     "webshop_attention_bad_price": {
-      "fr": "Prix illisible.",
-      "en": "Unreadable price.",
-      "zh": "价格无法识别。",
+      "fr": "Prix illisible ou négatif.",
+      "en": "Unreadable or negative price.",
+      "zh": "价格无法识别或为负数。",
       "area": "webshop"
     },
     "webshop_attention_discount": {
@@ -7447,9 +7483,9 @@
       "area": "webshop"
     },
     "webshop_attention_fractional_quantity": {
-      "fr": "Quantité non entière.",
-      "en": "Quantity not a whole number.",
-      "zh": "数量不是整数。",
+      "fr": "Quantité non entière ou inférieure à 1.",
+      "en": "Quantity not a whole number, or below 1.",
+      "zh": "数量不是整数或小于 1。",
       "area": "webshop"
     },
     "webshop_attention_item_without_ref": {
@@ -7576,6 +7612,12 @@
       "fr": "Retarder",
       "en": "Delay",
       "zh": "延迟",
+      "area": "webshop"
+    },
+    "webshop_eft_overpaid": {
+      "fr": "Paiements carte approuvés ({paid} €) supérieurs au total de la commande ({total} €) : rien n’est enregistré. Appelez un responsable.",
+      "en": "Approved card payments ({paid} €) exceed the order total ({total} €): nothing is recorded. Call a manager.",
+      "zh": "已批准的刷卡金额（{paid} €）超过订单总额（{total} €）：未登记任何内容。请联系经理。",
       "area": "webshop"
     },
     "webshop_empty": {
@@ -7778,55 +7820,67 @@
     }
   },
   "fdm": {
-    "fdm_fallback_connection": "Connexion perdue avec la boîte noire. Vérifiez le câble réseau.",
-    "fdm_fallback_generic": "Erreur boîte noire. Contactez votre technicien.",
-    "fdm_msg_buffer_full": "La boîte noire est pleine. Contactez votre technicien.",
-    "fdm_msg_buffer_near_full": "La boîte noire est presque pleine. Programmez une intervention.",
-    "fdm_msg_client_cert_expired": "Le certificat de la boîte noire a expiré. Contactez votre technicien.",
-    "fdm_msg_client_cert_near_expiration": "Le certificat de la boîte noire expire bientôt.",
-    "fdm_msg_fdm_answer_pending": "La caisse attend la réponse de la boîte noire pour l'opération précédente. Vérifiez la connexion et réessayez.",
-    "fdm_msg_fdm_certificate_refused": "Connexion sécurisée à la boîte noire refusée (certificat). Contactez votre technicien.",
-    "fdm_msg_fdm_locked": "La boîte noire est verrouillée. Contactez votre technicien.",
-    "fdm_msg_fdm_not_initialized": "La boîte noire n'est pas encore initialisée.",
-    "fdm_msg_fdm_not_operational": "La boîte noire ne fonctionne pas. Impossible d'enregistrer les ventes.",
-    "fdm_msg_fdm_response_mismatch": "Réponse de la boîte noire incohérente. Vente non enregistrée. Contactez votre technicien.",
-    "fdm_msg_fdm_retry_same_request": "La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande à la boîte noire.",
-    "fdm_msg_initialization_failed": "L'initialisation de la boîte noire a échoué.",
-    "fdm_msg_internal_error": "Erreur technique de la boîte noire. Contactez votre technicien.",
-    "fdm_msg_invalid_request": "Erreur de communication avec la boîte noire. Contactez votre technicien.",
-    "fdm_msg_nop_failed": "Communication intermédiaire avec la boîte noire échouée.",
-    "fdm_msg_rtc_sync_failed": "L'horloge de la boîte noire n'a pas pu se synchroniser.",
+    "fdm_fallback_connection": "Connexion perdue avec le FDM. Vérifiez le câble réseau.",
+    "fdm_fallback_generic": "Erreur FDM. Contactez votre technicien.",
+    "fdm_msg_buffer_full": "Le FDM est plein. Contactez votre technicien.",
+    "fdm_msg_buffer_near_full": "Le FDM est presque plein. Programmez une intervention.",
+    "fdm_msg_client_cert_expired": "Le certificat du FDM a expiré. Contactez votre technicien.",
+    "fdm_msg_client_cert_near_expiration": "Le certificat du FDM expire bientôt.",
+    "fdm_msg_fdm_answer_pending": "La caisse attend la réponse du FDM pour l'opération précédente. Vérifiez la connexion et réessayez.",
+    "fdm_msg_fdm_certificate_refused": "Connexion sécurisée au FDM refusée (certificat). Contactez votre technicien.",
+    "fdm_msg_fdm_locked": "Le FDM est verrouillé. Contactez votre technicien.",
+    "fdm_msg_fdm_not_initialized": "Le FDM n'est pas encore initialisé.",
+    "fdm_msg_fdm_not_operational": "Le FDM ne fonctionne pas. Impossible d'enregistrer les ventes.",
+    "fdm_msg_fdm_response_mismatch": "Réponse du FDM incohérente. Vente non enregistrée. Contactez votre technicien.",
+    "fdm_msg_fdm_retry_same_request": "La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande au FDM.",
+    "fdm_msg_initialization_failed": "L'initialisation du FDM a échoué.",
+    "fdm_msg_internal_error": "Erreur technique du FDM. Contactez votre technicien.",
+    "fdm_msg_invalid_request": "Erreur de communication avec le FDM. Contactez votre technicien.",
+    "fdm_msg_nop_failed": "Communication intermédiaire avec le FDM échouée.",
+    "fdm_msg_rtc_sync_failed": "L'horloge du FDM n'a pas pu se synchroniser.",
     "fdm_msg_server_cert_resolve_failed": "Impossible de résoudre le certificat du serveur FDM.",
-    "fdm_msg_task_feedback_failed": "La boîte noire n'a pas pu signaler le résultat d'une tâche.",
-    "fdm_msg_transaction_upload_failed": "La boîte noire échoue à transmettre les transactions au SPF Finances.",
-    "fdm_msg_unauthorized": "La caisse n'est pas autorisée à parler à la boîte noire.",
-    "fdm_msg_undefined_error": "Erreur indéfinie de la boîte noire. Contactez votre technicien.",
-    "fdm_msg_undefined_other": "Erreur de la boîte noire. Contactez votre technicien.",
-    "fdm_msg_unknown_pos": "Cette caisse n'est pas reconnue par la boîte noire.",
-    "fdm_msg_update_pos_estno": "Le numéro d'unité d'établissement de la caisse ne correspond pas à celui de la boîte noire. Contactez votre technicien.",
-    "fdm_msg_update_pos_vatno": "Le numéro de TVA de la caisse ne correspond pas à celui de la boîte noire. Contactez votre technicien.",
+    "fdm_msg_task_feedback_failed": "Le FDM n'a pas pu signaler le résultat d'une tâche.",
+    "fdm_msg_transaction_upload_failed": "Le FDM échoue à transmettre les transactions au SPF Finances.",
+    "fdm_msg_unauthorized": "La caisse n'est pas autorisée à parler au FDM.",
+    "fdm_msg_undefined_error": "Erreur indéfinie du FDM. Contactez votre technicien.",
+    "fdm_msg_undefined_other": "Erreur du FDM. Contactez votre technicien.",
+    "fdm_msg_unknown_pos": "Cette caisse n'est pas reconnue par le FDM.",
+    "fdm_msg_update_pos_estno": "Le numéro d'unité d'établissement de la caisse ne correspond pas à celui du FDM. Contactez votre technicien.",
+    "fdm_msg_update_pos_vatno": "Le numéro de TVA de la caisse ne correspond pas à celui du FDM. Contactez votre technicien.",
     "fdm_msg_update_task_list_failed": "Téléchargement des tâches FDM échoué.",
     "fdm_msg_update_trust_cert_failed": "Mise à jour des certificats de confiance échouée.",
-    "fdm_msg_update_urls_failed": "Mise à jour des URLs de la boîte noire échouée.",
-    "fdm_zh_buffer_full": "黑匣子已满。请联系技术人员。",
-    "fdm_zh_buffer_near_full": "黑匣子快满了。请安排维护。",
-    "fdm_zh_client_cert_expired": "黑匣子证书已过期。请联系技术人员。",
-    "fdm_zh_client_cert_near_expiration": "黑匣子证书即将过期。",
-    "fdm_zh_fallback_connection": "与黑匣子的连接中断。请检查网线。",
-    "fdm_zh_fallback_generic": "黑匣子错误。请联系技术人员。",
-    "fdm_zh_fdm_answer_pending": "收银机正在等待黑匣子对上一操作的回应。请检查连接后重试。",
-    "fdm_zh_fdm_certificate_refused": "与黑匣子的安全连接被拒绝（证书）。请联系技术人员。",
-    "fdm_zh_fdm_locked": "黑匣子已锁定。请联系技术人员。",
-    "fdm_zh_fdm_not_initialized": "黑匣子尚未初始化。",
-    "fdm_zh_fdm_not_operational": "黑匣子无法工作，无法登记销售。",
-    "fdm_zh_fdm_response_mismatch": "黑匣子回应不一致，销售未登记。请联系技术人员。",
-    "fdm_zh_fdm_retry_same_request": "销售尚未登记：下次尝试将向黑匣子重新发送同一请求。",
-    "fdm_zh_transaction_upload_failed": "黑匣子无法向财政部传送交易。请检查网络连接。",
-    "fdm_zh_unauthorized": "收银机无权与黑匣子通信。",
-    "fdm_zh_unknown_pos": "黑匣子不认识这台收银机。",
-    "fdm_zh_update_pos_estno": "收银机的营业单位编号与黑匣子不一致。请联系技术人员。",
-    "fdm_zh_update_pos_vatno": "收银机的增值税号与黑匣子不一致。请联系技术人员。",
-    "fdm_zh_vendor_1": "收银机无权与黑匣子通信。"
+    "fdm_msg_update_urls_failed": "Mise à jour des URLs du FDM échouée.",
+    "fdm_zh_buffer_full": "FDM已满。请联系技术人员。",
+    "fdm_zh_buffer_near_full": "FDM快满了。请安排维护。",
+    "fdm_zh_client_cert_expired": "FDM证书已过期。请联系技术人员。",
+    "fdm_zh_client_cert_near_expiration": "FDM证书即将过期。",
+    "fdm_zh_fallback_connection": "与FDM的连接中断。请检查网线。",
+    "fdm_zh_fallback_generic": "FDM错误。请联系技术人员。",
+    "fdm_zh_fdm_answer_pending": "收银机正在等待FDM对上一操作的回应。请检查连接后重试。",
+    "fdm_zh_fdm_certificate_refused": "与FDM的安全连接被拒绝（证书）。请联系技术人员。",
+    "fdm_zh_fdm_locked": "FDM已锁定。请联系技术人员。",
+    "fdm_zh_fdm_not_initialized": "FDM尚未初始化。",
+    "fdm_zh_fdm_not_operational": "FDM无法工作，无法登记销售。",
+    "fdm_zh_fdm_response_mismatch": "FDM回应不一致，销售未登记。请联系技术人员。",
+    "fdm_zh_fdm_retry_same_request": "销售尚未登记：下次尝试将向FDM重新发送同一请求。",
+    "fdm_zh_initialization_failed": "FDM初始化失败。",
+    "fdm_zh_internal_error": "FDM技术错误。请联系技术人员。",
+    "fdm_zh_invalid_request": "与FDM通信出错。请联系技术人员。",
+    "fdm_zh_nop_failed": "与FDM的中间通信失败。",
+    "fdm_zh_rtc_sync_failed": "FDM时钟无法同步。",
+    "fdm_zh_server_cert_resolve_failed": "无法解析FDM服务器证书。",
+    "fdm_zh_task_feedback_failed": "FDM无法报告任务结果。",
+    "fdm_zh_transaction_upload_failed": "FDM无法向财政部传送交易。请检查网络连接。",
+    "fdm_zh_unauthorized": "收银机无权与FDM通信。",
+    "fdm_zh_undefined_error": "FDM未定义错误。请联系技术人员。",
+    "fdm_zh_undefined_other": "FDM错误。请联系技术人员。",
+    "fdm_zh_unknown_pos": "FDM不认识这台收银机。",
+    "fdm_zh_update_pos_estno": "收银机的营业单位编号与FDM不一致。请联系技术人员。",
+    "fdm_zh_update_pos_vatno": "收银机的增值税号与FDM不一致。请联系技术人员。",
+    "fdm_zh_update_task_list_failed": "FDM任务下载失败。",
+    "fdm_zh_update_trust_cert_failed": "信任证书更新失败。",
+    "fdm_zh_update_urls_failed": "FDM网址更新失败。",
+    "fdm_zh_vendor_1": "收银机无权与FDM通信。"
   },
   "engineErrorCodes": [
     "payment_correction_not_a_sale",
@@ -7960,6 +8014,7 @@
     "presence_self",
     "presence_already_in",
     "presence_not_in",
+    "end_shift_other_session",
     "badge_reader_off",
     "badge_token_invalid",
     "badge_key_unavailable",
@@ -7988,7 +8043,10 @@
     "order_no_lines",
     "order_total_negative",
     "amount_negative",
+    "amount_zero",
+    "money_reason_invalid",
     "previous_day_open",
+    "z_report_empty",
     "order_already_closed",
     "event_not_found",
     "original_incomplete",
@@ -8018,6 +8076,7 @@
     "eft_payment_not_usable",
     "eft_below_charged",
     "eft_edit_pending",
+    "eft_resolution_invalid",
     "open_orders_training",
     "digital_unavailable",
     "email_invalid",
@@ -8030,6 +8089,7 @@
     "support_running",
     "support_start_failed",
     "signing_busy",
+    "sign_request_not_closable",
     "order_sign_pending",
     "period_closed",
     "concurrent_operation",

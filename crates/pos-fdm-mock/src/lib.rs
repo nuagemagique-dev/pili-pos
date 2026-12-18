@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use sha1::Digest;
 
 pub mod storecove;
+mod strict;
 mod tem;
 pub mod tls;
 
@@ -76,6 +77,9 @@ pub struct Control {
     /// Sign like module2's online simulator: a `dummy_` placeholder
     /// signature and a short signature not derived from it.
     pub placeholder_signatures: bool,
+    /// Skip the real FDM's field rules (`strict.rs`): header modulo 97,
+    /// texts, totals. Off by default (`MOCK_FDM_LENIENT=1` turns it on).
+    pub lenient: bool,
 }
 
 impl Control {
@@ -95,6 +99,8 @@ impl Control {
                 .filter(|t| !t.trim().is_empty()),
             allowed_pos: parse_codes("MOCK_FDM_ALLOWED_POS"),
             placeholder_signatures: std::env::var("MOCK_FDM_PLACEHOLDER_SIGNATURES")
+                .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
+            lenient: std::env::var("MOCK_FDM_LENIENT")
                 .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
         }
     }
@@ -639,10 +645,10 @@ fn answer(
     if bad_date {
         return invalid_pos_date_time();
     }
-    if let Some(problem) = parts
-        .iter()
-        .find_map(|(mutation, data)| sign_input_problem(mutation, data))
-    {
+    if let Some(problem) = parts.iter().find_map(|(mutation, data)| {
+        sign_input_problem(mutation, data)
+            .or_else(|| (!control.lenient).then(|| strict::problem(data)).flatten())
+    }) {
         return invalid_request(&problem);
     }
 
@@ -870,48 +876,59 @@ fn extract_mutation_name(query: &str) -> String {
     "unknown".to_string()
 }
 
+/// The FDM's VAT calculation (Pili FDM `fdm-core/src/vat.rs`): per VAT
+/// code, in the order the sale first uses it, the prices of the vat
+/// objects plus their price changes (a composite product's from its
+/// sub-products), in cents; the VAT in a VAT-inclusive total rounded
+/// half up on its absolute value.
 fn compute_vat_calc(txn: &serde_json::Value) -> Vec<VatCalcItem> {
-    let mut totals: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
-
-    if let Some(lines) = txn.get("transactionLines").and_then(|v| v.as_array()) {
-        for line in lines {
-            if let Some(vats) = line
-                .get("mainProduct")
-                .and_then(|p| p.get("vats"))
-                .and_then(|v| v.as_array())
-            {
-                for vat in vats {
-                    let label = vat.get("label").and_then(|v| v.as_str()).unwrap_or("B");
-                    let price = vat
-                        .get("price")
-                        .and_then(serde_json::Value::as_f64)
-                        .unwrap_or(0.0);
-                    *totals.entry(label.to_string()).or_default() += price;
-                }
+    let mut totals: Vec<(String, i64)> = Vec::new();
+    for line in txn
+        .get("transactionLines")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+    {
+        for (label, cents) in strict::line_vats(line) {
+            match totals.iter_mut().find(|(l, _)| l == label) {
+                Some((_, total)) => *total += cents,
+                None => totals.push((label.to_string(), cents)),
             }
         }
     }
-
-    let rates: std::collections::HashMap<&str, f64> =
-        [("A", 21.0), ("B", 12.0), ("C", 6.0), ("D", 0.0), ("X", 0.0)].into();
-
     totals
-        .iter()
-        .map(|(label, &total)| {
-            let rate = rates.get(label.as_str()).copied().unwrap_or(0.0);
-            let taxable = if rate > 0.0 {
-                (total / (1.0 + rate / 100.0) * 100.0).round() / 100.0
-            } else {
-                total
+        .into_iter()
+        .map(|(label, total)| {
+            let hundredths: i64 = match label.as_str() {
+                "A" => 2100,
+                "B" => 1200,
+                "C" => 600,
+                _ => 0,
             };
-            let vat_amount = ((total - taxable) * 100.0).round() / 100.0;
+            let numerator = i128::from(total.unsigned_abs()) * i128::from(hundredths);
+            let denominator = 10_000 + i128::from(hundredths);
+            let mut vat = numerator / denominator;
+            if 2 * (numerator % denominator) >= denominator {
+                vat += 1;
+            }
+            let vat = i64::try_from(vat).unwrap_or(i64::MAX);
+            let vat = if total < 0 { -vat } else { vat };
+            let eur = |c: i64| {
+                #[expect(
+                    clippy::cast_precision_loss,
+                    clippy::as_conversions,
+                    reason = "cents of a test FDM"
+                )]
+                let c = c as f64;
+                c / 100.0
+            };
             VatCalcItem {
-                label: label.clone(),
-                rate,
-                taxable_amount: taxable,
-                vat_amount,
-                total_amount: total,
                 out_of_scope: label == "X",
+                label,
+                rate: eur(hundredths),
+                taxable_amount: eur(total - vat),
+                vat_amount: eur(vat),
+                total_amount: eur(total),
             }
         })
         .collect()
@@ -1332,23 +1349,48 @@ mod tests {
     #[test]
     fn the_same_request_again_gets_its_first_answer() {
         let mut fdm = FdmState::default();
-        let first = answer(&mut fdm, &HeaderMap::new(), "signWorkIn", &work_in(1, "1"));
-        let again = answer(&mut fdm, &HeaderMap::new(), "signWorkIn", &work_in(1, "1"));
+        let first = answer(
+            &mut fdm,
+            &HeaderMap::new(),
+            "signWorkIn",
+            &work_in(1, "75061189702"),
+        );
+        let again = answer(
+            &mut fdm,
+            &HeaderMap::new(),
+            "signWorkIn",
+            &work_in(1, "75061189702"),
+        );
         let (a, b) = (&first["data"]["signWorkIn"], &again["data"]["signWorkIn"]);
         assert_eq!(a["fdmRef"], b["fdmRef"]);
         assert_eq!(a["digitalSignature"], b["digitalSignature"]);
         assert_eq!(b["warnings"][0]["extensions"]["code"], "DUPLICATE_REQUEST");
         assert_eq!(b["warnings"][0]["extensions"]["showPos"], "NEVER");
 
-        let next = answer(&mut fdm, &HeaderMap::new(), "signWorkIn", &work_in(2, "1"));
+        let next = answer(
+            &mut fdm,
+            &HeaderMap::new(),
+            "signWorkIn",
+            &work_in(2, "75061189702"),
+        );
         assert_eq!(next["data"]["signWorkIn"]["fdmRef"]["eventCounter"], 2);
     }
 
     #[test]
     fn the_same_key_fields_with_other_content_are_refused() {
         let mut fdm = FdmState::default();
-        answer(&mut fdm, &HeaderMap::new(), "signWorkIn", &work_in(1, "1"));
-        let other = answer(&mut fdm, &HeaderMap::new(), "signWorkIn", &work_in(1, "2"));
+        answer(
+            &mut fdm,
+            &HeaderMap::new(),
+            "signWorkIn",
+            &work_in(1, "75061189702"),
+        );
+        let other = answer(
+            &mut fdm,
+            &HeaderMap::new(),
+            "signWorkIn",
+            &work_in(1, "84022899837"),
+        );
         assert_eq!(other["errors"][0]["extensions"]["code"], "INVALID_REQUEST");
         assert!(other.get("data").is_none());
     }
@@ -1411,6 +1453,35 @@ mod tests {
                 ("A", 24.0, 19.83, 4.17, false),
                 ("B", 33.6, 30.0, 3.6, false),
                 ("X", 3.0, 3.0, 0.0, true),
+            ]
+        );
+    }
+
+    #[test]
+    fn vat_counts_price_changes_and_sub_products_in_cents() {
+        let txn = json!({ "transactionLines": [
+            { "mainProduct": { "vats": [{ "label": "B", "price": 10.0,
+                "priceChanges": [{ "amount": -1.0 }] }] } },
+            { "mainProduct": { "vats": [] }, "subProducts": [
+                { "vats": [{ "label": "A", "price": 0.1 }] },
+                { "vats": [{ "label": "A", "price": 0.2 }] },
+                { "vats": [{ "label": "B", "price": 1.0 }] }
+            ] },
+            { "mainProduct": { "vats": [{ "label": "A", "price": -0.3 }] } },
+            { "mainProduct": { "vats": [{ "label": "C", "price": -10.6 }] } },
+        ]});
+        let rows: Vec<(String, f64, f64, f64)> = compute_vat_calc(&txn)
+            .into_iter()
+            .map(|v| (v.label, v.total_amount, v.taxable_amount, v.vat_amount))
+            .collect();
+        // B first (first use): 9.00 + 1.00; A: 0.10 + 0.20 - 0.30 in cents
+        // (no f64 residue); C negative, rounded on its absolute value.
+        assert_eq!(
+            rows,
+            vec![
+                ("B".into(), 10.0, 8.93, 1.07),
+                ("A".into(), 0.0, 0.0, 0.0),
+                ("C".into(), -10.6, -10.0, -0.6),
             ]
         );
     }

@@ -57,3 +57,31 @@ pub struct UnsettledCardPayment {
     pub brand: Option<String>,
     pub created_at: String,
 }
+
+/// `pos_engine::commands::eft::ManualEftOutcome`: what a manager read on the terminal's journal
+/// for a payment whose answer never comes (`eft_resolve_by_hand`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case", tag = "outcome")]
+pub enum ManualEftOutcome {
+    /// The terminal's journal has no charge for it.
+    Declined,
+    /// The journal shows the charge, for the payment's amount, under `terminal_reference`, with
+    /// the card kind and the brand it shows (free text, optional; a meal-voucher brand such as
+    /// Edenred signs `CHEQUE_MEAL`).
+    Approved {
+        terminal_reference: String,
+        card_type: ManualCardKind,
+        #[serde(default)]
+        brand: Option<String>,
+    },
+}
+
+/// `pos_engine::commands::eft::ManualCardKind`: the card kind the terminal's journal shows for a
+/// charge approved by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ManualCardKind {
+    Debit,
+    Credit,
+    Unknown,
+}

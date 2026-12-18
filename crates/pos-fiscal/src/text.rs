@@ -132,7 +132,7 @@ fn fold_char(ch: char) -> Option<&'static str> {
 /// Plain ASCII text comes back unchanged.
 pub fn fdm_text(text: &str) -> String {
     if text.bytes().all(|b| (0x20..0x7F).contains(&b)) {
-        return text.to_string();
+        return fdm_finish(text);
     }
     let mut out = String::with_capacity(text.len());
     // A transliterated word was just written: a space goes before the
@@ -167,7 +167,44 @@ pub fn fdm_text(text: &str) -> String {
         out.push_str(&s);
         gap |= ends_word;
     }
-    out
+    fdm_finish(&out)
+}
+
+/// The longest text the FDM takes in a free field (POS description
+/// v2.2, 2.2.2: "longueur min. 1 et max. 600 caractères").
+pub const MAX_TEXT: usize = 600;
+
+/// The last step of [`fdm_text`] on printable ASCII: no white space at
+/// either end (FDM description v1.4, 2.2: "Les champs de type chaîne
+/// ne contiennent jamais d'espaces blancs en début ou en fin de
+/// chaîne"), at most [`MAX_TEXT`] characters.
+fn fdm_finish(ascii: &str) -> String {
+    let trimmed = ascii.trim();
+    // Cut on characters, not bytes, so a stray non-ASCII character can
+    // never split.
+    let end = trimmed
+        .char_indices()
+        .nth(MAX_TEXT)
+        .map_or(trimmed.len(), |(i, _)| i);
+    trimmed[..end].trim_end().to_string()
+}
+
+/// `text`, or `fallback` when [`fdm_text`] leaves nothing of it (a name
+/// made of spaces or control characters only). The event builder and
+/// the ticket take the same one, so the paper shows what was signed.
+pub fn or_if_blank<'a>(text: &'a str, fallback: &'a str) -> &'a str {
+    if fdm_text(text).is_empty() {
+        fallback
+    } else {
+        text
+    }
+}
+
+/// `skip_serializing_if` for an optional text field: absent, or nothing
+/// left once folded (a blank card brand or terminal reference). The FDM
+/// refuses an empty text; an optional one is left out instead.
+pub fn is_blank(text: &Option<String>) -> bool {
+    text.as_deref().is_none_or(|t| fdm_text(t).is_empty())
 }
 
 enum Piece {
@@ -190,14 +227,23 @@ pub fn has_unknown(text: &str) -> bool {
 }
 
 /// `serialize_with` for a text field of an FDM input.
+///
+/// A mandatory text with nothing left once folded is refused here,
+/// before anything is sent: the FDM would refuse it (`INVALID_REQUEST`).
 pub fn ser<S: Serializer>(text: &str, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(&fdm_text(text))
+    let folded = fdm_text(text);
+    if folded.is_empty() {
+        return Err(serde::ser::Error::custom(format!(
+            "a mandatory FDM text is empty once folded: {text:?}"
+        )));
+    }
+    serializer.serialize_str(&folded)
 }
 
 /// `serialize_with` for an optional text field of an FDM input.
 pub fn ser_opt<S: Serializer>(text: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
     match text {
-        Some(text) => serializer.serialize_some(&fdm_text(text)),
+        Some(text) => ser(text, serializer),
         None => serializer.serialize_none(),
     }
 }
@@ -248,6 +294,59 @@ mod tests {
         assert_eq!(fdm_text("L’entrée « du chef »"), "L'entree \" du chef \"");
         assert_eq!(fdm_text("Menu – 12 €…"), "Menu - 12 EUR...");
         assert_eq!(fdm_text("Saké 15°\u{00A0}cl"), "Sake 15o cl");
+    }
+
+    #[test]
+    fn no_white_space_at_either_end() {
+        assert_eq!(fdm_text("Coca "), "Coca");
+        assert_eq!(fdm_text("\tCoca\u{00A0}"), "Coca");
+        assert_eq!(fdm_text("  Maki  saumon  "), "Maki  saumon");
+        assert_eq!(fdm_text(" \u{200B}\t"), "");
+    }
+
+    #[test]
+    fn a_text_is_cut_at_600_characters() {
+        let long = "a".repeat(700);
+        assert_eq!(fdm_text(&long).len(), MAX_TEXT);
+        // Chinese grows in pinyin: still capped, still trimmed.
+        let chinese = "餃子".repeat(200);
+        let folded = fdm_text(&chinese);
+        assert!(folded.len() <= MAX_TEXT, "{}", folded.len());
+        assert_eq!(folded.trim(), folded);
+        // A cut that ends on a space does not leave it.
+        let spaced = format!("{} b", "a".repeat(599));
+        assert_eq!(fdm_text(&spaced), "a".repeat(599));
+    }
+
+    #[test]
+    fn a_blank_text_falls_back_or_is_left_out() {
+        assert_eq!(or_if_blank(" \t", "42"), "42");
+        assert_eq!(or_if_blank(" Coca", "42"), " Coca");
+        assert!(is_blank(&None));
+        assert!(is_blank(&Some("  ".into())));
+        assert!(!is_blank(&Some(" Visa ".into())));
+    }
+
+    #[test]
+    fn a_mandatory_text_with_nothing_left_does_not_serialize() {
+        #[derive(serde::Serialize)]
+        struct Input {
+            #[serde(serialize_with = "ser")]
+            name: String,
+        }
+        assert!(
+            serde_json::to_string(&Input {
+                name: "\u{200B} ".into()
+            })
+            .is_err()
+        );
+        assert_eq!(
+            serde_json::to_string(&Input {
+                name: " Coca ".into()
+            })
+            .unwrap(),
+            r#"{"name":"Coca"}"#
+        );
     }
 
     #[test]
