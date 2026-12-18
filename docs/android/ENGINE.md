@@ -26,6 +26,7 @@ The fiscal behaviour is the certified one: P1a is a pure move, guarded by the te
 | `http_tls` | `HttpTls` (`Platform` or `RootsOnly(Vec<DER>)`) | `HttpTls::Platform` (system trust store) | `HttpTls::RootsOnly(<bundled webpki roots, DER>)`. The engine never infers the mode from the OS; an empty `RootsOnly` is refused by `Engine::open`. The FDM mTLS client (`pos-fiscal::fdm_tls`, module2 X.509 v1 certificates) is configured separately by `pos.json` |
 | `device_id_override` | `Option<String>` | `None` (the `device_id` of `pos.json` is kept) | `Some(<Sunmi serial>)`; replaces `device_id` after the configuration is loaded; trimmed, 1 to 600 characters, else `Engine::open` fails |
 | `support_program` | `Option<PathBuf>` | `paths::support_program()` (the RustDesk binary when installed) | `None`: the support commands answer "not available" and a start is refused |
+| `allow_newer_db` | `bool` | `PILI_POS_ALLOW_NEWER_DB=1` (`allow_newer_db_from`; the technician's override after a rollback, deploy/UPDATE-STRATEGY.md) | `false`: a database a newer build migrated is refused (review P22) |
 
 ### EngineTimers
 

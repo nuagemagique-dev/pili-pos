@@ -124,6 +124,7 @@ async fn a_payment_still_sent_at_start_up_becomes_unknown_and_is_checked() {
             http_tls: pos_engine::HttpTls::Platform,
             device_id_override: None,
             support_program: None,
+            allow_newer_db: false,
         })
         .expect("open the engine")
     };

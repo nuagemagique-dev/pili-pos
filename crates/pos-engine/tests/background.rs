@@ -36,6 +36,7 @@ fn open(dir: &std::path::Path, sink: Arc<Recorder>) -> Engine {
         http_tls: pos_engine::HttpTls::Platform,
         device_id_override: None,
         support_program: None,
+        allow_newer_db: false,
     })
     .expect("open the engine")
 }
@@ -136,6 +137,7 @@ async fn the_support_reaper_ends_an_expired_session_on_its_own() {
         http_tls: pos_engine::HttpTls::Platform,
         device_id_override: None,
         support_program: Some(program),
+        allow_newer_db: false,
     })
     .expect("open the engine");
     let state = engine.state();

@@ -96,6 +96,7 @@ impl Rig {
             http_tls: pos_engine::HttpTls::Platform,
             device_id_override: None,
             support_program: None,
+            allow_newer_db: false,
         })
         .expect("open the engine");
 

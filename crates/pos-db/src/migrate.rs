@@ -397,6 +397,10 @@ pub struct MigrateOptions {
 /// The versions of the feature-gated lanes, with their names: a build without the feature
 /// does not run them, but they are not from a newer build, so they never count as a
 /// downgrade. Kept equal to the gated slices below by a test.
+///
+/// Migrations 105 and 107, added on other branches of this campaign, are ungated (every
+/// build runs them), so they do not belong here: a build that lacks them is an older build
+/// and refuses a database that has them, unless overridden.
 const GATED_VERSIONS: &[(i64, &str)] = &[
     (20, "hubrise-transport"),
     (21, "catalog-sync"),
@@ -597,6 +601,32 @@ fn check_applied_names(conn: &Connection, options: MigrateOptions) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// The applied versions this build does not know (from a newer build), with their names, so
+/// a caller that opened the database with [`MigrateOptions::allow_unknown_versions`] can say
+/// which. Empty on a database without the tracker table.
+pub fn unknown_applied_versions(conn: &Connection) -> Result<Vec<(i64, String)>, rusqlite::Error> {
+    if !table_exists(conn, "_migrations_applied")? {
+        return Ok(Vec::new());
+    }
+    let mut stmt =
+        conn.prepare("SELECT version, name FROM _migrations_applied ORDER BY version")?;
+    let applied = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let known = registry();
+    Ok(applied
+        .into_iter()
+        .filter(|(version, name)| {
+            !known.iter().any(|m| m.version == *version)
+                && !GATED_VERSIONS
+                    .iter()
+                    .any(|(v, n)| v == version && n == name)
+        })
+        .collect())
 }
 
 fn applied_versions(conn: &Connection) -> Result<Vec<i64>, rusqlite::Error> {
@@ -1979,6 +2009,10 @@ mod tests {
             },
         )
         .unwrap();
+        assert_eq!(
+            unknown_applied_versions(&conn).unwrap(),
+            vec![(999, "from-a-later-build".to_string())]
+        );
     }
 
     /// P22: the gated versions are known by name in every build, so a build without the
