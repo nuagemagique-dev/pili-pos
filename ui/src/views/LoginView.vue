@@ -285,7 +285,7 @@ function checkAria(c: Check): string {
 }
 
 const footerPlace = computed(() =>
-  [pos.settings?.restaurantName, pos.settings?.terminalId].filter(Boolean).join(' · '),
+  [pos.settings?.restaurantName, pos.settings?.posId].filter(Boolean).join(' · '),
 )
 
 // A device that drops while the login screen stays open must not stay

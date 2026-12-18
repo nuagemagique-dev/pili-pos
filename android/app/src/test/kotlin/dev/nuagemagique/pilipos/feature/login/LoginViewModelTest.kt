@@ -164,7 +164,7 @@ class LoginViewModelTest {
 
             val r = start(f)
 
-            assertEquals("Chez Pili · T1", r.state.footer)
+            assertEquals("Chez Pili · POS1", r.state.footer)
             assertEquals("pili-pos-android/1.2.3", r.state.version)
             assertTrue(r.state.training)
             assertEquals(AppLanguage.FR, r.state.language)

@@ -502,7 +502,7 @@ internal class LoginViewModel(
             base.copy(
                 badgeReaderOn = reader != null && reader.reader != READER_OFF,
                 badgeLoginOn = reader != null && reader.reader != READER_OFF && reader.loginEnabled,
-                footer = listOfNotNull(engine?.restaurantName, engine?.terminalId).filter { it.isNotEmpty() }.joinToString(" · "),
+                footer = listOfNotNull(engine?.restaurantName, engine?.posId).filter { it.isNotEmpty() }.joinToString(" · "),
                 version = engine?.posSwVersion.orEmpty(),
                 language = languages.terminal,
                 userLanguages = languages.users,
