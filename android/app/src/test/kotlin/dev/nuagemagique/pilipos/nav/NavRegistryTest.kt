@@ -19,6 +19,19 @@ class NavRegistryTest {
     }
 
     @Test
+    fun theWorkspacesAreCollectedAndMustBeRegisteredRoutes() {
+        val registry = registryOf(setOf(login, FakeEntry("tables", listOf("tables"), workspace = true)))
+        assertEquals(setOf("tables"), registry.workspaceRoutes)
+
+        val stray =
+            object : FeatureEntry by FakeEntry("odd", "odd") {
+                override val workspaceRoutes = listOf("elsewhere")
+            }
+        val error = assertThrows(IllegalStateException::class.java) { registryOf(setOf(login, stray)) }
+        assertTrue(error.message.orEmpty(), "odd" in error.message.orEmpty() && "elsewhere" in error.message.orEmpty())
+    }
+
+    @Test
     fun missingStartRouteFails() {
         val error =
             assertThrows(IllegalStateException::class.java) { registryOf(setOf(FakeEntry("tables", "tables"))) }

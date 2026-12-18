@@ -210,6 +210,18 @@ fn a_sales_report_with_every_field_set_converts() {
 async fn z_report_summaries_of_a_real_history_convert() {
     let app = app_on_mock().await;
     assert!(do_list_z_reports(&app.state).unwrap().is_empty());
+    // A Z closes a period with activity: a manual Z of an empty period is refused (`z_report_empty`).
+    let money = do_money_in_out(
+        &app.state,
+        INSZ.into(),
+        5000,
+        EngineMoneyDirection::In,
+        "Fond".into(),
+        DrawerAfter::Leave,
+    )
+    .await
+    .unwrap();
+    assert!(money.success, "money in: {:?}", money.error);
     let z = do_generate_z_report(&app.state, INSZ.into()).await.unwrap();
     assert!(z.success, "Z: {:?}", z.error);
     let rows = do_list_z_reports(&app.state).unwrap();
@@ -548,7 +560,7 @@ async fn commands_that_need_an_operator_are_refused_without_a_session() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn end_shift_checks_the_pin_signs_the_clock_out_and_closes_the_session() {
-    let t = support::open_seeded().await;
+    let t = support::open_seeded_on_shift().await;
     let e = &t.engine;
 
     let err = e
@@ -665,6 +677,8 @@ async fn seeded_on(fdm_url: &str) -> TestEngine {
         .join("../../../src-tauri/seed_spf_test.sql");
     pos_engine::install::init_db(&dir.path().join("data").join("pos.db"), Some(&seed))
         .expect("seed the database");
+    // Every user of this rig ends the manager's shift, or does not care that it is open.
+    support::seed_on_shift(dir.path(), MANAGER_INSZ);
     let engine =
         PosEngine::open(support::options_for(dir.path())).unwrap_or_else(|e| panic!("open: {e}"));
     TestEngine {

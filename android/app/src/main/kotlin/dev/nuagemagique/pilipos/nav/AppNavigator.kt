@@ -17,12 +17,34 @@ interface AppNavigator {
     fun replaceAll(route: String)
 }
 
-/** [AppNavigator] backed by a Compose [NavHostController]. */
+/**
+ * [AppNavigator] backed by a Compose [NavHostController].
+ *
+ * A route matching one of [workspaces] (route patterns, see [FeatureEntry.workspaceRoutes]) does not pile up on the
+ * back stack (review P36): everything above [NavContract.HOME_ROUTE] is dropped first, and the home itself is
+ * reused rather than opened twice. Without the home on the stack the workspace becomes the only screen. Any other
+ * route opens on top of the current screen.
+ */
 class NavControllerNavigator(
     private val navController: NavHostController,
+    private val workspaces: Set<String> = emptySet(),
 ) : AppNavigator {
     override fun navigate(route: String) {
-        navController.navigate(route)
+        if (workspaces.none { routeMatches(it, route) }) {
+            navController.navigate(route)
+            return
+        }
+        val home = NavContract.HOME_ROUTE
+        // getBackStackEntry throws when the route is not on the back stack.
+        val homeOnStack = runCatching { navController.getBackStackEntry(home) }.isSuccess
+        navController.navigate(route) {
+            if (homeOnStack) {
+                popUpTo(home)
+            } else {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+            launchSingleTop = route == home
+        }
     }
 
     override fun back() {
@@ -47,4 +69,21 @@ class NavControllerNavigator(
             launchSingleTop = true
         }
     }
+}
+
+/**
+ * True when the concrete [route] (`order/42`, `checkout/7?online=true`) is an instance of the route [pattern]
+ * (`order/{orderId}`, `checkout/{orderId}?online={online}`): the same path segments, a `{argument}` segment
+ * matching any non-empty one. The query part is optional and not compared.
+ */
+internal fun routeMatches(
+    pattern: String,
+    route: String,
+): Boolean {
+    val expected = pattern.substringBefore('?').split('/')
+    val actual = route.substringBefore('?').split('/')
+    return expected.size == actual.size &&
+        expected.zip(actual).all { (want, got) ->
+            if (want.startsWith('{') && want.endsWith('}')) got.isNotEmpty() else want == got
+        }
 }

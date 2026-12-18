@@ -59,4 +59,7 @@ internal interface CheckoutEntryPoint {
 
     /** The barcode reader, claimed while the gift voucher dialog is open (UX audit P7). */
     fun scans(): ScanClaims
+
+    /** The sign call of the sale, run in the application scope (review P34). */
+    fun sales(): CheckoutSaleStore
 }

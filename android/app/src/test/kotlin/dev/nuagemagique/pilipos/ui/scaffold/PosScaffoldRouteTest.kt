@@ -34,9 +34,13 @@ class PosScaffoldRouteTest {
 
     private val navigator = RecordingNavigator()
 
-    private fun show(area: HeaderArea) {
+    private fun show(
+        area: HeaderArea,
+        onBack: (() -> Unit)? = null,
+        canLeave: Boolean = true,
+    ) {
         compose.setContent {
-            PosScaffold(area, navigator, overlay = { Box(Modifier.testTag("screen_overlay")) }) {
+            PosScaffold(area, navigator, onBack = onBack, canLeave = canLeave, overlay = { Box(Modifier.testTag("screen_overlay")) }) {
                 Box(Modifier.fillMaxSize().testTag("screen_content")) { Text("contenu") }
             }
         }
@@ -82,5 +86,49 @@ class PosScaffoldRouteTest {
         compose.waitUntil(timeoutMillis = 5_000) { navigator.calls.isNotEmpty() }
 
         assertEquals(listOf("toLogin"), navigator.calls)
+    }
+
+    private fun pressBack() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun backOnTheCheckoutGoesToTablesThroughTheHeader() {
+        show(HeaderArea.CHECKOUT)
+
+        pressBack()
+        compose.waitUntil(timeoutMillis = 5_000) { navigator.calls.isNotEmpty() }
+
+        assertEquals(listOf("navigate:tables"), navigator.calls)
+    }
+
+    @Test
+    fun backOnTablesStaysThere() {
+        show(HeaderArea.TABLES)
+
+        pressBack()
+
+        assertEquals(emptyList<String>(), navigator.calls)
+    }
+
+    @Test
+    fun backIsSwallowedWhileTheScreenMayNotBeLeft() {
+        show(HeaderArea.CHECKOUT, canLeave = false)
+
+        pressBack()
+
+        assertEquals(emptyList<String>(), navigator.calls)
+    }
+
+    @Test
+    fun aScreenCanGiveBackItsOwnMove() {
+        var backs = 0
+        show(HeaderArea.SETTINGS, onBack = { backs += 1 })
+
+        pressBack()
+
+        assertEquals(1, backs)
+        assertEquals(emptyList<String>(), navigator.calls)
     }
 }

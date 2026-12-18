@@ -8,11 +8,13 @@ import dev.nuagemagique.pilipos.di.AppLifecycleHooks
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import timber.log.Timber
+import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 class PiliApplicationTest {
@@ -25,14 +27,18 @@ class PiliApplicationTest {
 
     @Test
     fun debugBuildPlantsOneTree() {
-        PiliApplication().installLogging(debug = true)
+        PiliApplication().installLogging(debug = true) { error("a debug build has no log file") }
         assertEquals(1, Timber.treeCount)
     }
 
     @Test
-    fun releaseBuildPlantsNoTree() {
-        PiliApplication().installLogging(debug = false)
-        assertEquals(0, Timber.treeCount)
+    fun releaseBuildPlantsTheFileTree() {
+        // It planted nothing before review finding "release builds plant no Timber tree": fatal reasons were lost.
+        val dir = Files.createTempDirectory("pili-logs").toFile()
+        PiliApplication().installLogging(debug = false) { dir }
+        assertEquals(1, Timber.treeCount)
+        assertTrue(Timber.forest().single() is ReleaseLogTree)
+        dir.deleteRecursively()
     }
 
     @Test

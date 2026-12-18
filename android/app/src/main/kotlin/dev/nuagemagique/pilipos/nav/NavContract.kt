@@ -10,4 +10,10 @@ package dev.nuagemagique.pilipos.nav
 object NavContract {
     /** The route shown first: the login screen. Exactly one [FeatureEntry] registers it. */
     const val START_ROUTE = "login"
+
+    /**
+     * The home of the staff screens, the Tables screen: opening a workspace route keeps it at the bottom of the back
+     * stack and drops everything above it ([FeatureEntry.workspaceRoutes]).
+     */
+    const val HOME_ROUTE = "tables"
 }

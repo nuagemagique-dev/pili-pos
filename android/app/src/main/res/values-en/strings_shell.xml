@@ -4,6 +4,7 @@
     <string name="shell_opening">Starting the till…</string>
     <string name="shell_fatal_title">The till must restart</string>
     <string name="shell_fatal_body">An error stops the till from going on. Restart the till. If the problem repeats, call the technician.</string>
+    <string name="shell_fatal_restart">Restart the till</string>
     <!-- Placeholders are written {name} and replaced in Kotlin. -->
     <string name="shell_version">Version {version}</string>
     <string name="shell_owner_adb_hint">Setup command (test build):</string>
