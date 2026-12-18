@@ -1,0 +1,25 @@
+{
+  "_comment": "Amounts the UI shows before the engine signs them, checked against the engine by crates/pos-engine/tests/ui_amount_cases.rs and against the UI by src/utils/amountCases.test.ts. Cents.",
+  "cashRounding": [
+    { "cents": 0, "rounded": 0 },
+    { "cents": 1001, "rounded": 1000 },
+    { "cents": 1002, "rounded": 1000 },
+    { "cents": 1003, "rounded": 1005 },
+    { "cents": 1004, "rounded": 1005 },
+    { "cents": 1633, "rounded": 1635 },
+    { "cents": 1632, "rounded": 1630 },
+    { "cents": -304, "rounded": -305 },
+    { "cents": -1633, "rounded": -1635 },
+    { "cents": -1632, "rounded": -1630 },
+    { "cents": -1001, "rounded": -1000 }
+  ],
+  "percentDiscount": [
+    { "net": 2500, "percent": 10, "discount": 250 },
+    { "net": 1999, "percent": 15, "discount": 300 },
+    { "net": 333, "percent": 33, "discount": 110 },
+    { "net": 1005, "percent": 5, "discount": 50 },
+    { "net": 1010, "percent": 5, "discount": 51 },
+    { "net": 999, "percent": 99, "discount": 989 },
+    { "net": 1, "percent": 50, "discount": 1 }
+  ]
+}

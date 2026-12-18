@@ -5,6 +5,7 @@ import type { CartLine, MenuItem } from '../types'
 // The store talks to the engine through these commands only.
 const ipcMock = vi.hoisted(() => ({
   addOrderLine: vi.fn(),
+  createOrder: vi.fn(),
   updateOrderLineQuantity: vi.fn(),
   getOrder: vi.fn(),
   listCartLines: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock('../api/ipc', () => ipcMock)
 import { MOVE_UNDO_TTL_MS, useOrderStore } from './order'
 import { useToastStore } from './toast'
 import { useTablePlanStore } from './tablePlan'
+import { useAuthStore } from './auth'
 
 const ORDER = { id: 1, order_type: 'dine_in', table_number: 4, status: 'open', total_cents: 0 }
 
@@ -96,6 +98,20 @@ describe('order store: adds and the digit window units (C7, C9)', () => {
     await order.loadOrder(1)
     return order
   }
+
+  it('takes the lines the engine reads after a change, courses off', async () => {
+    const order = await started()
+    // The engine merged the add into a discounted line the store did not know of.
+    const fromEngine = { ...cartLine(9, 1, [3, 1]), discount_cents: -150 }
+    ipcMock.addOrderLine.mockResolvedValue({ ...cartLine(7, 1, [1, 1]) })
+    ipcMock.listCartLines.mockResolvedValue([fromEngine])
+    await order.addItemTracked(item(1), 1)
+    expect(order.lines).toEqual([fromEngine])
+
+    ipcMock.listCartLines.mockResolvedValue([{ ...fromEngine, quantity: 4, unsent_quantity: 2 }])
+    await order.updateQuantity(9, 4)
+    expect(order.lines.map((l) => [l.quantity, l.unsent_quantity])).toEqual([[4, 2]])
+  })
 
   it('answers the line a new add went to and notes it for the beep and the flash', async () => {
     const order = await started()
@@ -507,5 +523,73 @@ describe('order store: covers and zones (T5, T1)', () => {
     toast.runAction(toast.toasts[0].id)
     await vi.advanceTimersByTimeAsync(0)
     expect(toast.toasts.map((t) => t.message)).toEqual(['Table B-9 déplacée en A-4'])
+  })
+})
+
+describe('order store: the order shown is the engine active one', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined })
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    ipcMock.getCourseSettings.mockResolvedValue({ enabled: false, category_courses: [] })
+    ipcMock.listHeldCourses.mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('loadOrder shows nothing when the engine refuses to make it active', async () => {
+    const order = useOrderStore()
+    ipcMock.getOrder.mockResolvedValue(ORDER)
+    ipcMock.listCartLines.mockResolvedValue([cartLine(7, 1, [1, 0])])
+    ipcMock.setActiveOrder.mockRejectedValue(new Error('order_pending_sign'))
+    await expect(order.loadOrder(1)).rejects.toThrow('order_pending_sign')
+    expect(order.currentOrder).toBeNull()
+    expect(order.lines).toEqual([])
+  })
+
+  it('loadOrder shows nothing when the cart cannot be read', async () => {
+    const order = useOrderStore()
+    ipcMock.getOrder.mockResolvedValue(ORDER)
+    ipcMock.listCartLines.mockRejectedValue(new Error('db'))
+    await expect(order.loadOrder(1)).rejects.toThrow('db')
+    expect(order.currentOrder).toBeNull()
+    expect(ipcMock.setActiveOrder).not.toHaveBeenCalled()
+  })
+
+  it('startOrder shows nothing when the engine refuses to make it active', async () => {
+    useAuthStore().currentUser = {
+      insz: '12345678958',
+      name: 'Bruno',
+      role: 'admin',
+      active: true,
+      has_pin: true,
+    }
+    const order = useOrderStore()
+    ipcMock.createOrder.mockResolvedValue(ORDER)
+    ipcMock.listCartLines.mockResolvedValue([cartLine(7, 1, [1, 0])])
+    ipcMock.setActiveOrder.mockRejectedValue(new Error('fdm'))
+    await expect(order.startOrder(4)).rejects.toThrow('fdm')
+    expect(order.currentOrder).toBeNull()
+    expect(order.lines).toEqual([])
+  })
+
+  it('startOrder shows the order once it is active', async () => {
+    useAuthStore().currentUser = {
+      insz: '12345678958',
+      name: 'Bruno',
+      role: 'admin',
+      active: true,
+      has_pin: true,
+    }
+    const order = useOrderStore()
+    ipcMock.createOrder.mockResolvedValue(ORDER)
+    ipcMock.listCartLines.mockResolvedValue([cartLine(7, 1, [1, 0])])
+    ipcMock.setActiveOrder.mockResolvedValue(undefined)
+    ipcMock.getOrderCovers.mockResolvedValue(null)
+    await order.startOrder(4)
+    expect(order.currentOrder?.id).toBe(1)
+    expect(order.lines.map((l) => l.id)).toEqual([7])
   })
 })

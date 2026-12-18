@@ -1239,6 +1239,7 @@ internal object VueStringIds {
         this["webshop_action_print_customer"] = R.string.webshop_action_print_customer
         this["webshop_toast_delay_ok"] = R.string.webshop_toast_delay_ok
         this["webshop_toast_print_ok"] = R.string.webshop_toast_print_ok
+        this["webshop_eft_overpaid"] = R.string.webshop_eft_overpaid
         this["webshop_toast_printer_missing"] = R.string.webshop_toast_printer_missing
         this["status_orders"] = R.string.status_orders
         this["online_orders_title"] = R.string.online_orders_title

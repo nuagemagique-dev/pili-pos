@@ -245,6 +245,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `print_webshop_kitchen` | `print` | `commands::print::do_print_webshop_kitchen` | async |
 | `pull_online_orders` | `hubrise` | `commands::hubrise::do_pull_online_orders` | async |
 | `refund_checkout` | `refund` | `commands::refund::do_refund_checkout_with` | async |
+| `refund_preview` | `refund` | `commands::refund::do_refund_preview` | sync |
 | `remote_support_running` | `support` | `commands::support::do_remote_support_running` | sync |
 | `remote_support_status` | `support` | `commands::support::do_remote_support_status` | sync |
 | `remove_discount` | `discount` | `commands::discount::do_remove_discount` | async |

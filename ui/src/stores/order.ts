@@ -111,17 +111,20 @@ export const useOrderStore = defineStore('order', () => {
     const auth = useAuthStore()
     if (!auth.currentUser) throw new Error('Not logged in')
 
-    currentOrder.value = await ipc.createOrder({
+    const created = await ipc.createOrder({
       order_type: tableNumber !== null && tableNumber !== 0 ? 'dine_in' : 'takeaway',
       table_number: tableNumber,
       user_insz: auth.currentUser.insz,
     })
     // A busy table returns its open order: show its lines.
-    lines.value =
-      tableNumber !== null && tableNumber !== 0
-        ? await ipc.listCartLines(currentOrder.value.id)
-        : []
-    await ipc.setActiveOrder(currentOrder.value.id)
+    const cart =
+      tableNumber !== null && tableNumber !== 0 ? await ipc.listCartLines(created.id) : []
+    // Shown only once the engine holds it as the active order: a failure
+    // above leaves the store as it was, never on an order the engine does
+    // not consider active.
+    await ipc.setActiveOrder(created.id)
+    currentOrder.value = created
+    lines.value = cart
     await loadCourses()
     await loadTakeawayTag()
     await loadCovers()
@@ -237,9 +240,10 @@ export const useOrderStore = defineStore('order', () => {
       ipc.getOrder(orderId),
       ipc.listCartLines(orderId),
     ])
+    // As in startOrder: shown once the engine made it the active order.
+    await ipc.setActiveOrder(orderId)
     currentOrder.value = order
     lines.value = orderLines
-    await ipc.setActiveOrder(orderId)
     await loadCourses()
     await loadTakeawayTag()
     await loadCovers()
@@ -253,22 +257,33 @@ export const useOrderStore = defineStore('order', () => {
     } catch {
       courseSettings.value = { enabled: false, category_courses: [] }
     }
-    await refreshCourses()
+    await refreshCart()
   }
 
-  /** With courses on, the engine owns each line's course and state: read
-   * the cart and the held courses again after any change. */
-  async function refreshCourses() {
+  /** Read the cart again after any change (and, with courses on, the held
+   * courses): the engine owns each line, the store never keeps its own. */
+  async function refreshCart() {
     const current = currentOrder.value
-    if (!courseSettings.value.enabled || !current) {
+    if (!current) {
+      heldCourses.value = []
+      return
+    }
+    // After any change the cart is read again; the local patch is only
+    // what shows if that read fails.
+    try {
+      const fresh = await ipc.listCartLines(current.id)
+      if (currentOrder.value?.id === current.id) lines.value = fresh
+    } catch {
+      // The cart stays as it is; the next action reads it again.
+    }
+    if (!courseSettings.value.enabled) {
       heldCourses.value = []
       return
     }
     try {
-      lines.value = await ipc.listCartLines(current.id)
       heldCourses.value = await ipc.listHeldCourses(current.id)
     } catch {
-      // The cart stays as it is; the next action reads it again.
+      // The held courses stay as they are; the next action reads them again.
     }
   }
 
@@ -276,7 +291,7 @@ export const useOrderStore = defineStore('order', () => {
   function setLineCourse(lineId: number, course: number) {
     return reported(async () => {
       await ipc.setLineCourse(lineId, course)
-      await refreshCourses()
+      await refreshCart()
     })
   }
 
@@ -292,7 +307,7 @@ export const useOrderStore = defineStore('order', () => {
       warnIfSlipFailed(next.slip)
       return next
     } finally {
-      await refreshCourses()
+      await refreshCart()
       if (currentOrder.value) currentOrder.value = await ipc.getOrder(currentOrder.value.id)
     }
   }
@@ -401,7 +416,7 @@ export const useOrderStore = defineStore('order', () => {
     itemCategoryMap.value.set(item.id, item.category_id)
 
     currentOrder.value = await ipc.getOrder(currentOrder.value.id)
-    await refreshCourses()
+    await refreshCart()
     return noteAdd(line.id, item.id, quantity)
   }
 
@@ -423,7 +438,7 @@ export const useOrderStore = defineStore('order', () => {
         kitchen_state: 'printed',
       })
       currentOrder.value = await ipc.getOrder(current.id)
-      await refreshCourses()
+      await refreshCart()
     })
   }
 
@@ -437,7 +452,7 @@ export const useOrderStore = defineStore('order', () => {
     if (currentOrder.value) {
       currentOrder.value = await ipc.getOrder(currentOrder.value.id)
     }
-    await refreshCourses()
+    await refreshCart()
   }
 
   /** Write (or clear, with an empty text) the kitchen note of a line. A
@@ -478,7 +493,7 @@ export const useOrderStore = defineStore('order', () => {
     if (currentOrder.value) {
       currentOrder.value = await ipc.getOrder(currentOrder.value.id)
     }
-    await refreshCourses()
+    await refreshCart()
   }
 
   async function loadOpenOrders() {
@@ -507,7 +522,7 @@ export const useOrderStore = defineStore('order', () => {
     warnIfSlipFailed(await ipc.leaveOrder(current.id, reason))
     // Only a dine-in order sent anything: the badge shows the unsent units.
     if (current.order_type === 'dine_in') markAllSent()
-    await refreshCourses()
+    await refreshCart()
   }
 
   /** Everything ordered so far went out with a signed P (or the sale). */
@@ -528,7 +543,7 @@ export const useOrderStore = defineStore('order', () => {
     warnIfSlipFailed(await ipc.signPreBill(orderId))
     if (currentOrder.value?.id === orderId) {
       markAllSent()
-      await refreshCourses()
+      await refreshCart()
     }
   }
 

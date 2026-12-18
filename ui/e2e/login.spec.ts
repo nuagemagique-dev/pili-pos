@@ -312,7 +312,7 @@ test.describe('Shifts (clock-in / clock-out, event S)', () => {
     })
     await expect(page.locator('.toast-error')).toContainText('Pointage non enregistré')
     await expect(page.locator('.toast-error')).toContainText(
-      'Erreur boîte noire. Contactez votre technicien.',
+      'Erreur FDM. Contactez votre technicien.',
     )
     // The login is not blocked.
     await expect(page).toHaveURL(/tables|order/u)
@@ -368,7 +368,7 @@ test.describe('Shifts (clock-in / clock-out, event S)', () => {
 
     await expect(page.locator('.toast-error')).toContainText('Pointage non enregistré')
     await expect(page.locator('.toast-error')).toContainText(
-      'Erreur boîte noire. Contactez votre technicien.',
+      'Erreur FDM. Contactez votre technicien.',
     )
     await expect(page.locator('.toast-success')).toHaveCount(0)
     await expect(page).toHaveURL(/#\/$/u)

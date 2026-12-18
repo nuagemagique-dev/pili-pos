@@ -309,7 +309,8 @@ test.describe('Order discount', () => {
       list_users: () => [DEFAULT_USER],
       create_order: () => TAKEAWAY,
       get_order: () => TAKEAWAY,
-      list_cart_lines: () => [PLAIN],
+      // A new takeaway has no line, until the product is added below.
+      list_cart_lines: () => [],
       get_categories: () => [DEFAULT_CATEGORY],
       get_menu_items: () => [DEFAULT_MENU_ITEM],
     })
@@ -322,6 +323,7 @@ test.describe('Order discount', () => {
 
     // A takeaway starts empty: the first product makes the discount possible.
     await expectNoMoreRow(page, 'discount-open')
+    await overrideIPC(page, 'list_cart_lines', [PLAIN])
     await page.locator('.item-btn').first().click()
     await expectMoreRow(page, 'discount-open')
     await tapMore(page, 'discount-open')

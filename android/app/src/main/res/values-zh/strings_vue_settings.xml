@@ -206,7 +206,7 @@
     <string name="alerts_label_placeholder">留空：使用收银机标识</string>
     <string name="alerts_language">消息语言</string>
     <string name="alerts_kinds">在以下情况提醒</string>
-    <string name="alerts_kind_fdm">黑匣子无响应</string>
+    <string name="alerts_kind_fdm">FDM无响应</string>
     <string name="alerts_kind_printer">打印机无法连接</string>
     <string name="alerts_kind_terminal">支付终端无法连接</string>
     <string name="alerts_kind_z_missing">当日 Z 报表未完成</string>

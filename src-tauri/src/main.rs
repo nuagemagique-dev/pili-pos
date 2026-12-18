@@ -151,7 +151,6 @@ fn main() {
             // down with the same CancellationToken as the other workers.
             let start_time = std::time::Instant::now();
             tauri::async_runtime::spawn(async move {
-                use tokio::io::AsyncWriteExt;
                 let listener = match tokio::net::TcpListener::bind("127.0.0.1:9999").await {
                     Ok(l) => l,
                     Err(e) => {
@@ -160,35 +159,55 @@ fn main() {
                     }
                 };
                 tracing::info!("healthcheck listening on http://127.0.0.1:9999/health");
+                // Each connection on its own task, at most MAX_CONNECTIONS at
+                // once, each one given up after CONNECTION_TIMEOUT: a client
+                // that never reads or a database that does not answer never
+                // holds the listener.
+                let slots = Arc::new(tokio::sync::Semaphore::new(health::MAX_CONNECTIONS));
                 loop {
-                    tokio::select! {
+                    let accept = tokio::select! {
                         _ = health_cancel.cancelled() => return,
-                        accept = listener.accept() => {
-                            if let Ok((mut stream, _)) = accept {
-                                let uptime_secs = start_time.elapsed().as_secs();
-                                // The query takes the connection's mutex and
-                                // touches the disk: not on an async worker.
-                                let db = Arc::clone(&health_db);
-                                let outbox_pending = tauri::async_runtime::spawn_blocking(move || {
-                                    // A poisoned lock still holds a usable
-                                    // connection; the count below decides.
-                                    let db = db.lock().unwrap_or_else(PoisonError::into_inner);
-                                    db.query_row(
-                                        "SELECT COUNT(*) FROM hubrise_outbox WHERE sent_at IS NULL AND parked_at IS NULL",
-                                        [], |r| r.get::<_, i64>(0),
-                                    ).map_err(|e| e.to_string())
-                                })
-                                .await
-                                .unwrap_or_else(|e| Err(e.to_string()));
-                                if let Err(e) = &outbox_pending {
-                                    tracing::warn!(%e, "healthcheck: database not answering");
-                                }
-                                let resp = health::http_response(uptime_secs, outbox_pending.ok());
-                                let _ = stream.write_all(resp.as_bytes()).await;
-                                let _ = stream.shutdown().await;
+                        accept = listener.accept() => accept,
+                    };
+                    let Ok((mut stream, _)) = accept else { continue };
+                    let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
+                        tracing::warn!("healthcheck: too many connections, one closed");
+                        continue;
+                    };
+                    let uptime_secs = start_time.elapsed().as_secs();
+                    let db = Arc::clone(&health_db);
+                    tauri::async_runtime::spawn(async move {
+                        let _slot = slot;
+                        // The query takes the connection's mutex and
+                        // touches the disk: not on an async worker.
+                        let outbox_pending = async move {
+                            let count = tauri::async_runtime::spawn_blocking(move || {
+                                // A poisoned lock still holds a usable
+                                // connection; the count below decides.
+                                let db = db.lock().unwrap_or_else(PoisonError::into_inner);
+                                db.query_row(
+                                    "SELECT COUNT(*) FROM hubrise_outbox WHERE sent_at IS NULL AND parked_at IS NULL",
+                                    [], |r| r.get::<_, i64>(0),
+                                ).map_err(|e| e.to_string())
+                            })
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()));
+                            if let Err(e) = &count {
+                                tracing::warn!(%e, "healthcheck: database not answering");
                             }
+                            count.ok()
+                        };
+                        if !health::answer(
+                            &mut stream,
+                            uptime_secs,
+                            outbox_pending,
+                            health::CONNECTION_TIMEOUT,
+                        )
+                        .await
+                        {
+                            tracing::warn!("healthcheck: connection given up after its timeout");
                         }
-                    }
+                    });
                 }
             });
 
@@ -327,6 +346,7 @@ fn main() {
         // Refund
         ipc::refund::list_refundable_events,
         ipc::refund::find_ticket_by_number,
+        ipc::refund::refund_preview,
         ipc::refund::refund_checkout,
         // Social (Event S - ONSS clock in/out)
         ipc::social::work_in,

@@ -130,6 +130,12 @@ export const webshopMessages: Messages = {
     en: 'Sent to printer',
     zh: '已送至打印机',
   },
+  // Encaisser carte: more was approved on the terminal than the order costs.
+  webshop_eft_overpaid: {
+    fr: 'Paiements carte approuvés ({paid} €) supérieurs au total de la commande ({total} €) : rien n’est enregistré. Appelez un responsable.',
+    en: 'Approved card payments ({paid} €) exceed the order total ({total} €): nothing is recorded. Call a manager.',
+    zh: '已批准的刷卡金额（{paid} €）超过订单总额（{total} €）：未登记任何内容。请联系经理。',
+  },
   webshop_toast_printer_missing: {
     fr: 'Imprimante non configurée',
     en: 'Printer not configured',

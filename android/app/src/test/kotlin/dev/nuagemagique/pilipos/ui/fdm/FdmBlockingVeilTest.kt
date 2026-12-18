@@ -82,7 +82,7 @@ class FdmBlockingVeilTest {
 
         compose.onNodeWithTag("fdm_veil").assertIsDisplayed()
         compose.onNodeWithTag("fdm_veil_message")
-            .assertTextEquals("La boîte noire ne fonctionne pas. Impossible d'enregistrer les ventes.")
+            .assertTextEquals("Le FDM ne fonctionne pas. Impossible d'enregistrer les ventes.")
         compose.onNodeWithTag("fdm_veil_code").assertTextEquals("FDM_NOT_OPERATIONAL")
         compose.onNodeWithTag("fdm_veil_retry").assertIsDisplayed()
     }
@@ -168,14 +168,14 @@ class FdmBlockingVeilTest {
     fun aRawTransportErrorShowsTheConnectionMessageAndTheFallbackCode() {
         show(blocking.copy(code = "error sending request: connect refused"))
 
-        compose.onNodeWithTag("fdm_veil_message").assertTextEquals("Connexion perdue avec la boîte noire. Vérifiez le câble réseau.")
+        compose.onNodeWithTag("fdm_veil_message").assertTextEquals("Connexion perdue avec le FDM. Vérifiez le câble réseau.")
         compose.onNodeWithTag("fdm_veil_code").assertTextEquals("FDM_NOT_OPERATIONAL")
     }
 
     @Test
     fun theChineseLineIsShownInChinese() {
         show(blocking, AppLanguage.ZH)
-        compose.onNodeWithTag("fdm_veil_message_zh").assertTextEquals("黑匣子无法工作，无法登记销售。")
+        compose.onNodeWithTag("fdm_veil_message_zh").assertTextEquals("FDM无法工作，无法登记销售。")
     }
 
     @Test

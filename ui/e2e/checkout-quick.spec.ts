@@ -254,7 +254,6 @@ test.describe('P2: the done screen leaves by itself', () => {
         { delivery: { ...DELIVERY, medium: 'DIGITAL', email: 'queued', paperPrinted: false } },
         'attente',
       ],
-      ['the FDM was not connected', { fdm_connected: false }, 'ticket sans signature'],
       [
         'a gift voucher slip has a note',
         { gift_voucher_prints: [{ voucher_id: 1, kind: 'voucher', outcome: 'failed' }] },

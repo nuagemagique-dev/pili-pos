@@ -57,7 +57,7 @@ class FdmBannerTest {
     fun aWarningShowsTheFrenchMessage() {
         show(warning)
         assertShown()
-        compose.onNodeWithTag("fdm_banner_message").assertTextEquals("La boîte noire est presque pleine. Programmez une intervention.")
+        compose.onNodeWithTag("fdm_banner_message").assertTextEquals("Le FDM est presque plein. Programmez une intervention.")
     }
 
     @Test
@@ -135,7 +135,7 @@ class FdmBannerTest {
     fun anFdmThatAnswersButIsNotReadyShowsTheBannerWithoutBlocking() {
         show(FdmUiState(connected = false, severity = FdmSeverity.INFO, code = "FDM_NOT_INITIALIZED"))
         assertShown()
-        compose.onNodeWithTag("fdm_banner_message").assertTextEquals("La boîte noire n'est pas encore initialisée.")
+        compose.onNodeWithTag("fdm_banner_message").assertTextEquals("Le FDM n'est pas encore initialisé.")
     }
 
     @Test
@@ -159,8 +159,8 @@ class FdmBannerTest {
     @Test
     fun theChineseLineFollowsTheMessageInChinese() {
         show(warning, AppLanguage.ZH)
-        compose.onNodeWithTag("fdm_banner_message").assertTextEquals("La boîte noire est presque pleine. Programmez une intervention.")
-        compose.onNodeWithTag("fdm_banner_message_zh").assertTextEquals("黑匣子快满了。请安排维护。")
+        compose.onNodeWithTag("fdm_banner_message").assertTextEquals("Le FDM est presque plein. Programmez une intervention.")
+        compose.onNodeWithTag("fdm_banner_message_zh").assertTextEquals("FDM快满了。请安排维护。")
     }
 
     @Test

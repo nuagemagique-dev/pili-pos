@@ -52,3 +52,5 @@ custom-protocol = ["tauri/custom-protocol"]
 # `tauri::test::mock_builder`: the IPC wrapper tests call the commands
 # with the JSON the UI sends. A feature of a crate already locked.
 tauri = { version = "2", features = ["test"] }
+# The healthcheck tests: an in-memory pipe and a paused clock.
+tokio = { workspace = true, features = ["io-util", "test-util"] }

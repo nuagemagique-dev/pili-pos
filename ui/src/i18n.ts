@@ -122,6 +122,9 @@ const coreMessages: Messages = {
   change: { fr: 'Rendu', en: 'Change', zh: '找零' },
   processing_fdm: { fr: 'Communication FDM...', en: 'FDM communication...', zh: 'FDM通信中...' },
   finish: { fr: 'Terminer', en: 'Done', zh: '完成' },
+  // No longer shown by the Vue checkout (the engine never signs without the
+  // FDM), but still used by the Android checkout screen (CheckoutScreen.kt),
+  // which takes its strings from this file.
   fdm_no_sig: {
     fr: 'FDM non connecté : ticket sans signature',
     en: 'FDM offline: ticket unsigned',
@@ -880,9 +883,9 @@ const coreMessages: Messages = {
     zh: '收银机正在登记另一操作：请稍后重试。',
   },
   err_order_sign_pending: {
-    fr: "Cette commande attend la réponse de la boîte noire : elle ne peut pas changer pour l'instant.",
+    fr: "Cette commande attend la réponse du FDM : elle ne peut pas changer pour l'instant.",
     en: "This order waits for the FDM's answer: it cannot change for now.",
-    zh: '此订单正在等待黑匣子的回应：暂时不能修改。',
+    zh: '此订单正在等待FDM的回应：暂时不能修改。',
   },
   err_period_closed: {
     fr: "La journée de cet enregistrement est déjà clôturée : rien n'a été enregistré.",
@@ -925,14 +928,14 @@ const coreMessages: Messages = {
     zh: '每张小票上打印的餐厅名称或地址不能为空。 详情：{detail}',
   },
   err_config_fdm_url: {
-    fr: 'Adresse de la boîte noire (fdm_url) invalide : une adresse http ou https est attendue. Détail : {detail}',
+    fr: 'Adresse du FDM (fdm_url) invalide : une adresse http ou https est attendue. Détail : {detail}',
     en: 'Invalid FDM address (fdm_url): an http or https address is expected. Detail: {detail}',
-    zh: '黑匣子地址（fdm_url）无效：需要 http 或 https 地址。 详情：{detail}',
+    zh: 'FDM地址（fdm_url）无效：需要 http 或 https 地址。 详情：{detail}',
   },
   err_config_fdm_files: {
-    fr: 'Fichiers de la boîte noire (jeton, certificats) manquants ou inutilisables. Détail : {detail}',
+    fr: 'Fichiers du FDM (jeton, certificats) manquants ou inutilisables. Détail : {detail}',
     en: 'FDM files (token, certificates) missing or unusable. Detail: {detail}',
-    zh: '黑匣子文件（令牌、证书）缺失或无法使用。 详情：{detail}',
+    zh: 'FDM文件（令牌、证书）缺失或无法使用。 详情：{detail}',
   },
   err_config_language: {
     fr: 'Langue de la configuration invalide : fr, nl, de, en ou zh. Détail : {detail}',
@@ -1212,7 +1215,7 @@ const coreMessages: Messages = {
   settings_pos_id_label: { fr: 'POS ID', en: 'POS ID', zh: 'POS ID' },
   settings_terminal_label: { fr: 'Terminal', en: 'Terminal', zh: '终端' },
   settings_restaurant_label: { fr: 'Restaurant', en: 'Restaurant', zh: '餐厅' },
-  settings_fdm_label: { fr: 'FDM', en: 'FDM', zh: '黑盒' },
+  settings_fdm_label: { fr: 'FDM', en: 'FDM', zh: 'FDM' },
   settings_printer_label: { fr: 'Imprimante', en: 'Printer', zh: '打印机' },
 
   // Refund
@@ -1396,9 +1399,9 @@ const coreMessages: Messages = {
     zh: '未配置，或引擎没有响应。',
   },
   status_reason_fdm_offline: {
-    fr: "La boîte noire ne répond pas. Vérifiez qu'elle est allumée et branchée.",
-    en: 'The black box does not answer. Check that it is on and plugged in.',
-    zh: '黑匣子没有响应。请检查是否已开机并接好线。',
+    fr: "Le FDM ne répond pas. Vérifiez qu'il est allumé et branché.",
+    en: 'The FDM does not answer. Check that it is on and plugged in.',
+    zh: 'FDM没有响应。请检查是否已开机并接好线。',
   },
   status_reason_printer_err: {
     fr: "L'imprimante ne répond pas. Vérifiez qu'elle est allumée et sur le réseau.",
