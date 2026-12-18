@@ -243,8 +243,6 @@ impl PosEngine {
 
 // ───────────────────────────── Money helpers (PD62) ─────────────────────────────
 
-/// The error `pos_engine::commands::checkout` answers for a refused payment: the code alone, no
-/// values.
 /// The answer of a command that ends a sale or a refund (checkout, unpaid, refund, online order
 /// handover, refund and closing). The engine has already signed and archived the event when it
 /// answers, so a record that does not convert must not reach Kotlin as an error (the till would
@@ -293,6 +291,8 @@ fn signed_or_partial<F>(
     })
 }
 
+/// The error `pos_engine::commands::checkout` answers for a refused payment: the code alone, no
+/// values.
 fn payment_error(e: PaymentError) -> PosError {
     let code = match e {
         PaymentError::Invalid => errors::PAYMENT_INVALID,
