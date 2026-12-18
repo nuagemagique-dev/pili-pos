@@ -1258,9 +1258,6 @@ function goBack() {
             FDM: {{ result.ticket.fdm_ref.fdmId }}
           </div>
         </div>
-        <div v-if="!result?.fdm_connected" class="fdm-warn">
-          {{ t('fdm_no_sig') }}
-        </div>
         <ul v-if="giftVoucherNotes.length" class="gv-notes" data-testid="gv-prints">
           <li v-for="note in giftVoucherNotes" :key="note.key" :class="note.ok ? 'ok' : 'bad'">
             {{ note.text }}
@@ -2098,14 +2095,6 @@ button:active:not(:disabled) {
   font-family: var(--font-mono);
   font-size: 13px;
   color: var(--text-secondary);
-}
-.fdm-warn {
-  padding: 10px 16px;
-  border: 1px solid var(--accent-warning);
-  color: var(--accent-warning);
-  border-radius: 10px;
-  font-size: 16px;
-  font-weight: 700;
 }
 .done-actions {
   display: flex;

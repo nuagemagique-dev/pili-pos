@@ -50,8 +50,8 @@ describe('doneNeedsAttention', () => {
     expect(doneNeedsAttention(sale({ delivery }))).toBe(true)
   })
 
-  it('stays when the FDM was not connected', () => {
-    expect(doneNeedsAttention(sale({ fdm_connected: false }))).toBe(true)
+  it('reads nothing into fdm_connected (a success is always signed)', () => {
+    expect(doneNeedsAttention(sale({ fdm_connected: false }))).toBe(false)
   })
 
   it('stays when a gift voucher slip has a note', () => {

@@ -634,7 +634,7 @@ function defaultHandlers(): Record<string, Handler> {
         success: true,
         ticket: null,
         error: null,
-        fdm_connected: false,
+        fdm_connected: true,
         fiscal_event_id: 1,
         delivery: mockDeliveryOutcome(delivery, 1),
         kitchen_slip: 'printed',
@@ -777,7 +777,7 @@ function defaultHandlers(): Record<string, Handler> {
         success: true,
         ticket: null,
         error: null,
-        fdm_connected: false,
+        fdm_connected: true,
         fiscal_event_id: 2,
         delivery: mockDeliveryOutcome(delivery, 2),
       }
