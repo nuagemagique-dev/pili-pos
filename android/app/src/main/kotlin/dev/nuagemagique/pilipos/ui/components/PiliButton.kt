@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.nuagemagique.pilipos.ui.theme.PiliColors
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
 /** Look of a [PiliButton]; the colours come from the theme (UX guide section 4.1). */
@@ -111,30 +112,9 @@ fun PiliButton(
     val dimens = PiliTheme.dimens
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val fill =
-        when (variant) {
-            PiliButtonVariant.Primary -> if (pressed) darker(colors.accentPrimary) else colors.accentPrimary
-            PiliButtonVariant.Secondary -> if (pressed) colors.bgPressed else colors.bgSurface
-            PiliButtonVariant.Danger -> if (pressed) darker(colors.accentDanger) else colors.accentDanger
-            PiliButtonVariant.Training -> if (pressed) darker(colors.accentTraining) else colors.accentTraining
-            PiliButtonVariant.Selected -> if (pressed) darker(colors.selectedBg) else colors.selectedBg
-            PiliButtonVariant.Ghost, PiliButtonVariant.Outline, PiliButtonVariant.DangerOutline ->
-                if (pressed) colors.bgPressed else Color.Transparent
-        }
-    val foreground =
-        when (variant) {
-            PiliButtonVariant.Primary, PiliButtonVariant.Danger -> colors.textOnAccent
-            PiliButtonVariant.Training -> colors.textPrimary
-            PiliButtonVariant.Selected -> colors.selectedFg
-            PiliButtonVariant.Secondary, PiliButtonVariant.Ghost, PiliButtonVariant.Outline -> colors.textPrimary
-            PiliButtonVariant.DangerOutline -> colors.accentDanger
-        }
-    val outline =
-        when (variant) {
-            PiliButtonVariant.Outline -> colors.textSecondary
-            PiliButtonVariant.DangerOutline -> colors.accentDanger
-            else -> null
-        }
+    val fill = fillOf(variant, colors, pressed)
+    val foreground = foregroundOf(variant, colors)
+    val outline = outlineOf(variant, colors)
     val shape = RoundedCornerShape(dimens.radiusMd)
     Row(
         modifier =
@@ -176,5 +156,42 @@ fun Modifier.tapScale(interactionSource: InteractionSource): Modifier {
         scaleY = scale
     }
 }
+
+private fun fillOf(
+    variant: PiliButtonVariant,
+    colors: PiliColors,
+    pressed: Boolean,
+): Color =
+    when (variant) {
+        PiliButtonVariant.Primary -> if (pressed) darker(colors.accentPrimary) else colors.accentPrimary
+        PiliButtonVariant.Secondary -> if (pressed) colors.bgPressed else colors.bgSurface
+        PiliButtonVariant.Danger -> if (pressed) darker(colors.accentDanger) else colors.accentDanger
+        PiliButtonVariant.Training -> if (pressed) darker(colors.accentTraining) else colors.accentTraining
+        PiliButtonVariant.Selected -> if (pressed) darker(colors.selectedBg) else colors.selectedBg
+        PiliButtonVariant.Ghost, PiliButtonVariant.Outline, PiliButtonVariant.DangerOutline ->
+            if (pressed) colors.bgPressed else Color.Transparent
+    }
+
+private fun foregroundOf(
+    variant: PiliButtonVariant,
+    colors: PiliColors,
+): Color =
+    when (variant) {
+        PiliButtonVariant.Primary, PiliButtonVariant.Danger -> colors.textOnAccent
+        PiliButtonVariant.Training -> colors.textPrimary
+        PiliButtonVariant.Selected -> colors.selectedFg
+        PiliButtonVariant.Secondary, PiliButtonVariant.Ghost, PiliButtonVariant.Outline -> colors.textPrimary
+        PiliButtonVariant.DangerOutline -> colors.accentDanger
+    }
+
+private fun outlineOf(
+    variant: PiliButtonVariant,
+    colors: PiliColors,
+): Color? =
+    when (variant) {
+        PiliButtonVariant.Outline -> colors.textSecondary
+        PiliButtonVariant.DangerOutline -> colors.accentDanger
+        else -> null
+    }
 
 private fun darker(color: Color): Color = lerp(color, Color.Black, PRESSED_DARKEN)

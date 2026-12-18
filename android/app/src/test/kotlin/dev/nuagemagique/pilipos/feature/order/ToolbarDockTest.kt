@@ -33,9 +33,9 @@ import uniffi.pos_ffi.AllergenEntry
 import uniffi.pos_ffi.AllergenNames
 
 /**
- * UX audit C1 (the one toolbar row, 64 dp since the UX review 2026-12-18, between the category tabs and the grid) and C6 (the code pad docked under
- * the grid, which keeps its 5 columns). The behaviour behind the buttons and the keys is tested elsewhere
- * (`SoldOutContentTest`, `AllergenModeTest`, `CodePadFlowTest`); this is the layout.
+ * UX audit C1 (the one toolbar row, 64 dp since the UX review 2026-12-18, between the category tabs and
+ * the grid) and C6 (the code pad docked under the grid, which keeps its 5 columns). The behaviour behind
+ * the buttons and the keys is tested elsewhere (`SoldOutContentTest`, `AllergenModeTest`, `CodePadFlowTest`); this is the layout.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")

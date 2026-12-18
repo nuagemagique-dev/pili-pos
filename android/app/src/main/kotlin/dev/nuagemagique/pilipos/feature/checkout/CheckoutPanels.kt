@@ -808,6 +808,7 @@ internal fun lineNotes(raw: String?): String? {
     }
 }
 
+@Suppress("LongMethod") // Total, rest to collect with its rounding, and change: one row each.
 @Composable
 private fun SummaryFoot(
     state: CheckoutUiState,

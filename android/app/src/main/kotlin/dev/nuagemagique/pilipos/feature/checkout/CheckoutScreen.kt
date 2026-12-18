@@ -260,6 +260,7 @@ private fun ProcessingStep(modifier: Modifier) {
 }
 
 /** The done step: what was sold, the change, the FDM reference, how the ticket reached the customer, and finish. */
+@Suppress("LongMethod") // One block per part of the done step, plus the takeaway shortcut.
 @Composable
 private fun DoneStep(
     state: CheckoutUiState,
