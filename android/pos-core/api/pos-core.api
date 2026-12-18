@@ -7361,6 +7361,26 @@ public final class uniffi/pos_ffi/FfiConverterTypePresenceFailed : uniffi/pos_ff
 	public fun write (Luniffi/pos_ffi/PresenceFailed;Ljava/nio/ByteBuffer;)V
 }
 
+public final class uniffi/pos_ffi/FfiConverterTypePresenceRegistered : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypePresenceRegistered;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/PresenceRegistered;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/PresenceRegistered;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/PresenceRegistered;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/PresenceRegistered;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/PresenceRegistered;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/PresenceRegistered;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/PresenceRegistered;Ljava/nio/ByteBuffer;)V
+}
+
 public final class uniffi/pos_ffi/FfiConverterTypePreviewLine : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypePreviewLine;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
@@ -10650,6 +10670,21 @@ public final class uniffi/pos_ffi/PosEvent$PresenceFailed : uniffi/pos_ffi/PosEv
 public final class uniffi/pos_ffi/PosEvent$PresenceFailed$Companion {
 }
 
+public final class uniffi/pos_ffi/PosEvent$PresenceRegistered : uniffi/pos_ffi/PosEvent {
+	public static final field Companion Luniffi/pos_ffi/PosEvent$PresenceRegistered$Companion;
+	public fun <init> (Luniffi/pos_ffi/PresenceRegistered;)V
+	public final fun component1 ()Luniffi/pos_ffi/PresenceRegistered;
+	public final fun copy (Luniffi/pos_ffi/PresenceRegistered;)Luniffi/pos_ffi/PosEvent$PresenceRegistered;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/PosEvent$PresenceRegistered;Luniffi/pos_ffi/PresenceRegistered;ILjava/lang/Object;)Luniffi/pos_ffi/PosEvent$PresenceRegistered;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRegistered ()Luniffi/pos_ffi/PresenceRegistered;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/PosEvent$PresenceRegistered$Companion {
+}
+
 public final class uniffi/pos_ffi/PosEvent$Resync : uniffi/pos_ffi/PosEvent {
 	public static final field Companion Luniffi/pos_ffi/PosEvent$Resync$Companion;
 	public fun <init> (J)V
@@ -10840,6 +10875,22 @@ public final class uniffi/pos_ffi/PresenceFailed {
 }
 
 public final class uniffi/pos_ffi/PresenceFailed$Companion {
+}
+
+public final class uniffi/pos_ffi/PresenceRegistered {
+	public static final field Companion Luniffi/pos_ffi/PresenceRegistered$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Luniffi/pos_ffi/PresenceRegistered;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/PresenceRegistered;Ljava/lang/String;ILjava/lang/Object;)Luniffi/pos_ffi/PresenceRegistered;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInsz ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun setInsz (Ljava/lang/String;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/PresenceRegistered$Companion {
 }
 
 public final class uniffi/pos_ffi/PreviewLine {

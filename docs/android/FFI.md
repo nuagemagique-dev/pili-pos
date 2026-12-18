@@ -114,6 +114,7 @@ Not every refusal is an exception. The checkout family reports its refusals insi
 | `session-locked` | `SessionLocked(locked)` | `SessionLocked { reason, orderError?, idleAfterMs? }` (idle timeout, `lockSession`; `idleAfterMs` is the idle delay that ran out, idle locks only) |
 | `idle-lock-warning` | `IdleLockWarning(warning)` | `IdleLockWarning { lockInMs? }` (30 s before the idle lock; `null` when the operator was active again) |
 | `presence-failed` | `PresenceFailed(failure)` | `PresenceFailed { insz, clockIn, error }` |
+| `presence-registered` | `PresenceRegistered(registered)` | `PresenceRegistered { insz }` |
 | `webshop-order-received` | `WebshopOrderReceived(event)` | `CallbackEvent` |
 | `webshop-order-updated` | `WebshopOrderUpdated(event)` | `CallbackEvent` |
 | `menu-changed` | `MenuChanged(applied, soldOut)` | `applied`: dashboard changes a menu sync pass wrote (the open menu editor shows its notice only when not 0); `soldOut`: dashboard sold-outs it took. Screens re-fetch on it as on `Resync` (`PosEvent.refetches` in `engine/EngineEvents.kt`) |

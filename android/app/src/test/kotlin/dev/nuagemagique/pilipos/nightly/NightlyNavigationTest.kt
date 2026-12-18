@@ -90,7 +90,7 @@ class NightlyNavigationTest {
         hiltRule.inject()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.setContent { PiliTheme { AppNavHost(registry) { navigator = it } } }
+                activity.setContent { PiliTheme { AppNavHost(registry, onNavigator = { navigator = it }) } }
             }
             compose.waitForIdle()
             compose.runOnUiThread { navigator.navigate(NightlyRoutes.NIGHTLY) }

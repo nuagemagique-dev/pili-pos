@@ -20,6 +20,7 @@ import uniffi.pos_ffi.LockOutcome
 import uniffi.pos_ffi.LockReason
 import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.PresenceFailed
+import uniffi.pos_ffi.PresenceRegistered
 import uniffi.pos_ffi.SessionLocked
 import uniffi.pos_ffi.SocialResult
 import uniffi.pos_ffi.User
@@ -82,6 +83,8 @@ class SessionStore
             MutableSharedFlow<SessionLocked>(extraBufferCapacity = EVENT_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         private val mutablePresence =
             MutableSharedFlow<PresenceFailed>(extraBufferCapacity = EVENT_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        private val mutableRegistered =
+            MutableSharedFlow<PresenceRegistered>(extraBufferCapacity = EVENT_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
         // Who was logged in when the engine last locked the till for inactivity (T6), taken once at the next login.
         private val idleLockedUser = AtomicReference<String?>(null)
@@ -100,6 +103,9 @@ class SessionStore
 
         /** The clock-in queued by a login failed; never blocks anything. */
         val presenceFailures: SharedFlow<PresenceFailed> = mutablePresence.asSharedFlow()
+
+        /** A clock-in queued by a login was registered (a retry, or a later login): its failure toast can go. */
+        val presenceRegistrations: SharedFlow<PresenceRegistered> = mutableRegistered.asSharedFlow()
 
         /** The engine locked the session by itself (idle): the user is already cleared, the caller leaves the screen. */
         val sessionLocked: SharedFlow<SessionLocked> = mutableLocked.asSharedFlow()
@@ -131,6 +137,7 @@ class SessionStore
                 events.events.collect { event ->
                     when (event) {
                         is PosEvent.PresenceFailed -> mutablePresence.tryEmit(event.failure)
+                        is PosEvent.PresenceRegistered -> mutableRegistered.tryEmit(event.registered)
                         is PosEvent.SessionLocked -> onSessionLocked(event.locked)
                         is PosEvent.IdleLockWarning -> onIdleWarning(event.warning)
                         is PosEvent.Resync -> reconcile()

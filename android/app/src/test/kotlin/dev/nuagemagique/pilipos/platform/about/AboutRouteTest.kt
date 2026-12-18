@@ -36,7 +36,7 @@ class AboutRouteTest {
         hiltRule.inject()
         lateinit var navigator: AppNavigator
         val registry = registryOf(setOf(FakeEntry("login", "login"), PlatformEntry()))
-        compose.setContent { AppNavHost(registry) { navigator = it } }
+        compose.setContent { AppNavHost(registry, onNavigator = { navigator = it }) }
         compose.waitForIdle()
         compose.runOnUiThread { navigator.navigate(PlatformRoutes.ABOUT) }
         compose.onNodeWithTag("about_root").assertIsDisplayed()

@@ -10,7 +10,7 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::convert;
 use crate::error::PosError;
 use crate::records::common::{
-    CallbackEvent, FdmHealth, IdleLockWarning, PresenceFailed, SessionLocked, SignMessages,
+    CallbackEvent, FdmHealth, IdleLockWarning, PresenceFailed, PresenceRegistered, SessionLocked, SignMessages,
 };
 use crate::records::scale::ScaleProgress;
 
@@ -28,6 +28,8 @@ pub enum PosEvent {
     IdleLockWarning { warning: IdleLockWarning },
     /// Topic `presence-failed`: the clock-in queued by a login was not registered.
     PresenceFailed { failure: PresenceFailed },
+    /// Topic `presence-registered`: the clock-in queued by a login was registered.
+    PresenceRegistered { registered: PresenceRegistered },
     /// Topic `scale-progress`: where the weighing in progress stands.
     ScaleProgress { progress: ScaleProgress },
     /// Topic `webshop-order-received`: an online order arrived.
@@ -53,6 +55,7 @@ impl PosEvent {
             PosEvent::SessionLocked { .. } => "session-locked",
             PosEvent::IdleLockWarning { .. } => "idle-lock-warning",
             PosEvent::PresenceFailed { .. } => "presence-failed",
+            PosEvent::PresenceRegistered { .. } => "presence-registered",
             PosEvent::ScaleProgress { .. } => "scale-progress",
             PosEvent::WebshopOrderReceived { .. } => "webshop-order-received",
             PosEvent::WebshopOrderUpdated { .. } => "webshop-order-updated",
@@ -79,6 +82,9 @@ fn convert_event(event: EngineEvent) -> Result<PosEvent, PosError> {
         },
         EngineEvent::PresenceFailed(f) => PosEvent::PresenceFailed {
             failure: convert::out(&f)?,
+        },
+        EngineEvent::PresenceRegistered(r) => PosEvent::PresenceRegistered {
+            registered: convert::out(&r)?,
         },
         EngineEvent::ScaleProgress(p) => PosEvent::ScaleProgress {
             progress: convert::out(&p)?,

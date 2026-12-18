@@ -52,6 +52,11 @@ const coreMessages: Messages = {
     en: 'Clock-in/out not registered',
     zh: '打卡未登记',
   },
+  presence_registered: {
+    fr: 'Pointage enregistré',
+    en: 'Clock-in registered',
+    zh: '打卡已登记',
+  },
 
   // Checkout
   cash: { fr: 'CASH', en: 'CASH', zh: '现金' },
