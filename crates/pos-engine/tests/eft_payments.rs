@@ -28,8 +28,8 @@ use pos_eft::{CardType, EftError, Outcome};
 use pos_engine::commands::auth::do_set_pin;
 use pos_engine::commands::checkout::{PaymentPart, do_checkout, do_checkout_split};
 use pos_engine::commands::eft::{
-    EftPayment, ManualEftOutcome, PaymentTerminalStatus, do_check_payment_terminal, do_eft_abort,
-    do_eft_check, do_eft_pay, do_eft_resolve_by_hand, do_list_eft_payments,
+    EftPayment, ManualCardKind, ManualEftOutcome, PaymentTerminalStatus, do_check_payment_terminal,
+    do_eft_abort, do_eft_check, do_eft_pay, do_eft_resolve_by_hand, do_list_eft_payments,
     do_list_unsettled_card_payments,
 };
 use pos_engine::commands::errors;
@@ -1369,6 +1369,8 @@ async fn a_charge_seen_on_the_terminal_journal_is_approved_by_hand_and_must_be_s
         payment.id,
         ManualEftOutcome::Approved {
             terminal_reference: " TRM-0042 ".into(),
+            card_type: ManualCardKind::Unknown,
+            brand: None,
         },
         "charged, seen on the terminal journal",
     )
@@ -1396,6 +1398,72 @@ async fn a_charge_seen_on_the_terminal_journal_is_approved_by_hand_and_must_be_s
     assert_eq!(request["financials"][0]["reference"], "TRM-0042");
 }
 
+/// Approve by hand, as the journal shows it, and sign the sale: the
+/// payment line of the signed request.
+async fn sign_hand_approved(
+    card_type: ManualCardKind,
+    brand: &str,
+) -> (EftPayment, serde_json::Value, Vec<(String, String)>) {
+    let (app, script) = app().await;
+    do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
+    let (order, payment) = lost(&app, &script, 1500).await;
+    let resolved = resolve(
+        &app,
+        payment.id,
+        ManualEftOutcome::Approved {
+            terminal_reference: "TRM-7".into(),
+            card_type,
+            brand: Some(brand.into()),
+        },
+        "charged, seen on the terminal journal",
+    )
+    .unwrap();
+    let sale = do_checkout_split(
+        &app.state,
+        order,
+        &[PaymentPart::terminal(1500, payment.id)],
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    let request = request_of(&app, sale.fiscal_event_id.unwrap());
+    let audit = {
+        let db = app.state.db.lock().unwrap();
+        let mut stmt = db
+            .prepare("SELECT card_type, brand FROM eft_manual_resolutions")
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    (resolved, request["financials"][0].clone(), audit)
+}
+
+#[tokio::test]
+async fn a_meal_voucher_charge_approved_by_hand_signs_cheque_meal() {
+    let (resolved, line, audit) = sign_hand_approved(ManualCardKind::Unknown, " edenred ").await;
+    assert!(resolved.meal_voucher);
+    assert_eq!(resolved.brand.as_deref(), Some("Edenred"));
+    assert_eq!(line["type"], "CHEQUE_MEAL");
+    assert_eq!(line["id"], "3");
+    assert_eq!(line["inputMethod"], "AUTOMATIC");
+    assert_eq!(line["provider"], "Edenred");
+    assert_eq!(line["reference"], "TRM-7");
+    assert_eq!(audit, vec![("unknown".into(), "Edenred".into())]);
+}
+
+#[tokio::test]
+async fn a_debit_card_approved_by_hand_signs_card_debit_with_its_brand() {
+    let (resolved, line, audit) = sign_hand_approved(ManualCardKind::Debit, "bancontact").await;
+    assert!(!resolved.meal_voucher);
+    assert_eq!(resolved.card_type.as_deref(), Some("debit"));
+    assert_eq!(line["type"], "CARD_DEBIT");
+    assert_eq!(line["provider"], "Bancontact");
+    assert_eq!(audit, vec![("debit".into(), "Bancontact".into())]);
+}
+
 #[tokio::test]
 async fn a_manual_resolution_needs_the_manager_pin_a_reason_and_an_unknown_payment() {
     let (app, script) = app().await;
@@ -1419,7 +1487,9 @@ async fn a_manual_resolution_needs_the_manager_pin_a_reason_and_an_unknown_payme
             &app,
             payment.id,
             ManualEftOutcome::Approved {
-                terminal_reference: " ".into()
+                terminal_reference: " ".into(),
+                card_type: ManualCardKind::Debit,
+                brand: None,
             },
             "seen"
         )

@@ -120,7 +120,8 @@ END;
 /// approval for another amount. Such an `unknown` payment would block its
 /// order for good. A manager (PIN) reads the terminal's own journal and
 /// says what happened: `declined` (nothing charged) or `approved` (charged,
-/// with the terminal's reference). One row per payment, written in the
+/// with the terminal's reference, card kind and brand as the journal
+/// shows them). One row per payment, written in the
 /// transaction that moves the payment out of `unknown`; never changed,
 /// never deleted. The payment row then holds an ordinary final answer
 /// (the existing triggers keep it final); this row says it was given by
@@ -132,6 +133,11 @@ CREATE TABLE IF NOT EXISTS eft_manual_resolutions (
     outcome TEXT NOT NULL CHECK(outcome IN ('approved','declined')),
     -- The terminal's reference of the charge, required when approved.
     terminal_reference TEXT,
+    -- What the terminal's journal shows of the card, when approved: its
+    -- kind (required) and its brand (optional, normalised). They decide
+    -- the signed payment type (a meal-voucher brand is CHEQUE_MEAL).
+    card_type TEXT CHECK(card_type IN ('debit','credit','unknown')),
+    brand TEXT,
     -- Why the manager settled it by hand (free text, required).
     reason TEXT NOT NULL CHECK(length(trim(reason)) > 0),
     -- What the payment said before (its last unknown detail).
@@ -139,7 +145,9 @@ CREATE TABLE IF NOT EXISTS eft_manual_resolutions (
     manager_insz TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     CHECK(outcome <> 'approved'
-        OR (terminal_reference IS NOT NULL AND length(trim(terminal_reference)) > 0))
+        OR (terminal_reference IS NOT NULL AND length(trim(terminal_reference)) > 0)),
+    CHECK(outcome <> 'approved' OR card_type IS NOT NULL),
+    CHECK(outcome = 'approved' OR (card_type IS NULL AND brand IS NULL))
 );
 
 CREATE TRIGGER IF NOT EXISTS eft_manual_resolutions_no_update

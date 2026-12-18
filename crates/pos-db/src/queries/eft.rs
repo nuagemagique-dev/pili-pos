@@ -339,8 +339,13 @@ pub enum ManualOutcome {
     /// Nothing was charged.
     Declined,
     /// The card was charged the payment's amount, under the terminal's
-    /// `terminal_reference`.
-    Approved { terminal_reference: String },
+    /// `terminal_reference`, with the card kind and brand the journal
+    /// shows (`brand` already normalised by the caller).
+    Approved {
+        terminal_reference: String,
+        card_type: CardKind,
+        brand: Option<String>,
+    },
 }
 
 /// A manual resolution, as stored.
@@ -350,6 +355,9 @@ pub struct ManualResolutionRow {
     /// `approved` or `declined`.
     pub outcome: String,
     pub terminal_reference: Option<String>,
+    /// `debit`, `credit` or `unknown` when approved.
+    pub card_type: Option<String>,
+    pub brand: Option<String>,
     pub reason: String,
     pub previous_detail: Option<String>,
     pub manager_insz: String,
@@ -359,7 +367,7 @@ pub struct ManualResolutionRow {
 /// Resolve the `unknown` payment `id` by hand, with its audit row, in
 /// the caller's transaction. `Ok(false)` when the payment is not
 /// `unknown` (any more): nothing is written. An approved payment by hand
-/// has card type `unknown` and no brand (the terminal did not say).
+/// takes the card kind and brand the manager read on the journal.
 pub fn resolve_by_hand(
     conn: &Connection,
     id: i64,
@@ -373,20 +381,30 @@ pub fn resolve_by_hand(
     if row.status != Status::Unknown {
         return Ok(false);
     }
-    let (status, terminal_reference) = match outcome {
-        ManualOutcome::Declined => ("declined", None),
-        ManualOutcome::Approved { terminal_reference } => {
-            ("approved", Some(terminal_reference.as_str()))
-        }
+    let (status, terminal_reference, card_type, brand) = match outcome {
+        ManualOutcome::Declined => ("declined", None, None, None),
+        ManualOutcome::Approved {
+            terminal_reference,
+            card_type,
+            brand,
+        } => (
+            "approved",
+            Some(terminal_reference.as_str()),
+            Some(card_type.as_str()),
+            brand.as_deref(),
+        ),
     };
     conn.execute(
         "INSERT INTO eft_manual_resolutions
-            (payment_id, outcome, terminal_reference, reason, previous_detail, manager_insz)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            (payment_id, outcome, terminal_reference, card_type, brand, reason,
+             previous_detail, manager_insz)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             id,
             status,
             terminal_reference,
+            card_type,
+            brand,
             reason,
             row.detail,
             manager_insz
@@ -400,12 +418,16 @@ pub fn resolve_by_hand(
              WHERE id = ?1 AND status = 'unknown'",
             params![id, detail],
         )?,
-        ManualOutcome::Approved { terminal_reference } => conn.execute(
-            "UPDATE eft_payments SET status = 'approved', card_type = 'unknown', brand = NULL,
+        ManualOutcome::Approved {
+            terminal_reference,
+            card_type,
+            brand,
+        } => conn.execute(
+            "UPDATE eft_payments SET status = 'approved', card_type = ?4, brand = ?5,
                 terminal_reference = ?2, authorisation_code = NULL, masked_pan = NULL,
                 customer_receipt = NULL, detail = ?3, resolved_at = datetime('now')
              WHERE id = ?1 AND status = 'unknown'",
-            params![id, terminal_reference, detail],
+            params![id, terminal_reference, detail, card_type.as_str(), brand],
         )?,
     };
     if n != 1 {
@@ -421,8 +443,8 @@ pub fn manual_resolution(
     id: i64,
 ) -> rusqlite::Result<Option<ManualResolutionRow>> {
     conn.query_row(
-        "SELECT payment_id, outcome, terminal_reference, reason, previous_detail,
-                manager_insz, created_at
+        "SELECT payment_id, outcome, terminal_reference, card_type, brand, reason,
+                previous_detail, manager_insz, created_at
          FROM eft_manual_resolutions WHERE payment_id = ?1",
         params![id],
         |r| {
@@ -430,10 +452,12 @@ pub fn manual_resolution(
                 payment_id: r.get(0)?,
                 outcome: r.get(1)?,
                 terminal_reference: r.get(2)?,
-                reason: r.get(3)?,
-                previous_detail: r.get(4)?,
-                manager_insz: r.get(5)?,
-                created_at: r.get(6)?,
+                card_type: r.get(3)?,
+                brand: r.get(4)?,
+                reason: r.get(5)?,
+                previous_detail: r.get(6)?,
+                manager_insz: r.get(7)?,
+                created_at: r.get(8)?,
             })
         },
     )
@@ -920,6 +944,7 @@ mod tests {
         let audit = manual_resolution(&conn, id).unwrap().unwrap();
         assert_eq!(audit.outcome, "declined");
         assert_eq!(audit.terminal_reference, None);
+        assert_eq!((audit.card_type, audit.brand), (None, None));
         assert_eq!(
             audit.previous_detail.as_deref(),
             Some("not found at the provider")
@@ -929,6 +954,8 @@ mod tests {
         assert!(!resolve(&conn, id, &approval()).unwrap());
         let again = ManualOutcome::Approved {
             terminal_reference: "T-9".into(),
+            card_type: CardKind::Debit,
+            brand: None,
         };
         assert!(!resolve_by_hand(&conn, id, &again, "second try", "M2").unwrap());
         assert_eq!(get(&conn, id).unwrap().unwrap().status, Status::Declined);
@@ -941,12 +968,18 @@ mod tests {
         let id = unknown(&conn, o, "ref-1", 1500);
         let outcome = ManualOutcome::Approved {
             terminal_reference: "TRM-0042".into(),
+            card_type: CardKind::Unknown,
+            brand: Some("Edenred".into()),
         };
         assert!(resolve_by_hand(&conn, id, &outcome, "on the terminal journal", "M1").unwrap());
         let row = get(&conn, id).unwrap().unwrap();
         assert_eq!(row.status, Status::Approved);
         assert_eq!(row.card_type, Some(CardKind::Unknown));
+        assert_eq!(row.brand.as_deref(), Some("Edenred"));
         assert_eq!(row.terminal_reference.as_deref(), Some("TRM-0042"));
+        let audit = manual_resolution(&conn, id).unwrap().unwrap();
+        assert_eq!(audit.card_type.as_deref(), Some("unknown"));
+        assert_eq!(audit.brand.as_deref(), Some("Edenred"));
         assert!(row.is_usable());
         assert_eq!(usable_for_order(&conn, o).unwrap().len(), 1);
         let event_id = event(&conn, 1);
@@ -999,6 +1032,29 @@ mod tests {
                 &format!(
                     "INSERT INTO eft_manual_resolutions (payment_id, outcome, reason, manager_insz)
                  VALUES ({id}, 'approved', 'seen', 'M1')"
+                )
+            )
+            .contains("CHECK")
+        );
+        // An approval says the card kind; a decline says no card.
+        assert!(
+            fails(
+                &conn,
+                &format!(
+                    "INSERT INTO eft_manual_resolutions
+                        (payment_id, outcome, terminal_reference, reason, manager_insz)
+                 VALUES ({id}, 'approved', 'T-1', 'seen', 'M1')"
+                )
+            )
+            .contains("CHECK")
+        );
+        assert!(
+            fails(
+                &conn,
+                &format!(
+                    "INSERT INTO eft_manual_resolutions
+                        (payment_id, outcome, card_type, reason, manager_insz)
+                 VALUES ({id}, 'declined', 'debit', 'none', 'M1')"
                 )
             )
             .contains("CHECK")

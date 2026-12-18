@@ -544,8 +544,35 @@ pub enum ManualEftOutcome {
     /// The terminal's journal has no charge for it.
     Declined,
     /// The terminal's journal shows the charge, for the payment's amount,
-    /// under `terminal_reference`.
-    Approved { terminal_reference: String },
+    /// under `terminal_reference`, with the card kind and the brand it
+    /// shows (`brand` free text, optional, normalised like a terminal's;
+    /// a meal-voucher brand such as Edenred signs `CHEQUE_MEAL`).
+    Approved {
+        terminal_reference: String,
+        card_type: ManualCardKind,
+        #[serde(default)]
+        brand: Option<String>,
+    },
+}
+
+/// The card kind the terminal's journal shows for a charge approved by
+/// hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ManualCardKind {
+    Debit,
+    Credit,
+    Unknown,
+}
+
+impl ManualCardKind {
+    fn kind(self) -> CardKind {
+        match self {
+            Self::Debit => CardKind::Debit,
+            Self::Credit => CardKind::Credit,
+            Self::Unknown => CardKind::Unknown,
+        }
+    }
 }
 
 /// The longest reason and terminal reference kept.
@@ -557,10 +584,14 @@ const MANUAL_TEXT_MAX: usize = 200;
 /// (PIN `pin`) read it on the terminal's journal. Only `unknown`
 /// payments: one in flight is waited for, an answered one is final
 /// (`eft_payment_not_usable`). Approved by hand, the payment is for its
-/// asked amount, card type unknown, and the sale must settle it like any
-/// approved payment; declined, nothing was charged and the order is
-/// free. Every resolution is kept in the append-only
-/// `eft_manual_resolutions` (migration 107) with the reason.
+/// asked amount, with the card kind and brand the manager read on the
+/// journal (they decide the signed payment type: a meal-voucher brand is
+/// `CHEQUE_MEAL`), and the sale must settle it like any approved payment;
+/// declined, nothing was charged and the order is free. A charge on the
+/// journal for ANOTHER amount than the payment's is not approved here:
+/// it must be reversed on the terminal, and the payment then declined.
+/// Every resolution is kept in the append-only `eft_manual_resolutions`
+/// (migration 107) with the reason, card kind and brand.
 pub fn do_eft_resolve_by_hand(
     state: &AppState,
     id: i64,
@@ -573,13 +604,28 @@ pub fn do_eft_resolve_by_hand(
     let reason = reason.trim().to_string();
     let outcome = match outcome {
         ManualEftOutcome::Declined => ManualOutcome::Declined,
-        ManualEftOutcome::Approved { terminal_reference } => {
+        ManualEftOutcome::Approved {
+            terminal_reference,
+            card_type,
+            brand,
+        } => {
             let terminal_reference = terminal_reference.trim().to_string();
             if terminal_reference.is_empty() || terminal_reference.chars().count() > MANUAL_TEXT_MAX
             {
                 return Err(errors::EFT_RESOLUTION_INVALID.into());
             }
-            ManualOutcome::Approved { terminal_reference }
+            let brand = brand.as_deref().and_then(pos_eft::brand::normalize);
+            if brand
+                .as_ref()
+                .is_some_and(|b| b.chars().count() > MANUAL_TEXT_MAX)
+            {
+                return Err(errors::EFT_RESOLUTION_INVALID.into());
+            }
+            ManualOutcome::Approved {
+                terminal_reference,
+                card_type: card_type.kind(),
+                brand,
+            }
         }
     };
     if reason.is_empty() || reason.chars().count() > MANUAL_TEXT_MAX {

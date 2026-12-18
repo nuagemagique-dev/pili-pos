@@ -56,7 +56,10 @@ pub fn list_unsettled_card_payments(
 }
 
 /// Settle by hand, as a manager confirmed by PIN, a card payment whose
-/// answer never comes, from the terminal's journal.
+/// answer never comes, from the terminal's journal. An approval carries
+/// the journal's reference, card kind and optional brand
+/// (`{"outcome":"approved","terminal_reference":..,"card_type":"debit"|"credit"|"unknown","brand":..}`);
+/// a charge for another amount is reversed on the terminal, then declined.
 #[tauri::command(async)]
 pub fn eft_resolve_by_hand(
     state: State<'_, Managed>,
