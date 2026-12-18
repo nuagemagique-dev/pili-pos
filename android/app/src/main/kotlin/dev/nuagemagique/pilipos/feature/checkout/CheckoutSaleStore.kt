@@ -49,8 +49,8 @@ internal data class SaleRun(
  * the engine signed and closed.
  *
  * Once the engine answers a signed sale, this store does what must happen whoever looks: the kitchen slip warning,
- * the order leaves the order store (it cannot be submitted twice), the terminal payments and the ticket delivery
- * choice are cleared. The answer is then kept in [runs], by order id, until a checkout screen of that order
+ * and, while the sold order is still the one on screen, the order leaves the order store (it cannot be submitted
+ * twice) and the terminal payments and the ticket delivery choice are cleared (see [settle]). The answer is then kept in [runs], by order id, until a checkout screen of that order
  * [take]s it: the screen that started the sale, or the next one opened on that order, draws the done step (or the
  * refusal) from it.
  */
@@ -89,7 +89,7 @@ internal class CheckoutSaleStore
             if (!started) return false
             scope.launch {
                 val outcome = attempt { sign(request) }
-                outcome.onSuccess { if (it.success) settle(it) }
+                outcome.onSuccess { if (it.success) settle(request.orderId, it) }
                 mutableRuns.update { current -> current + (request.orderId to SaleRun(request, outcome)) }
             }
             return true
@@ -130,13 +130,24 @@ internal class CheckoutSaleStore
                 }
             }
 
-        /** What a signed sale changes in the shared stores, with or without a checkout screen. */
-        private suspend fun settle(result: CheckoutResult) {
+        /**
+         * What a signed sale of [orderId] changes in the shared stores, with or without a checkout screen.
+         *
+         * The answer can come after a lock, a login and a new order (review P34): the stores are then the next
+         * operator's, and only the kitchen slip warning is given. The order store is cleared only while it still
+         * holds the sold order; the terminal payments and the delivery choice are cleared in that case too, or when
+         * no order is on screen at all (nobody's choice to lose, and a stale e-mail address must not reach the next
+         * customer's ticket).
+         */
+        private suspend fun settle(
+            orderId: Long,
+            result: CheckoutResult,
+        ) {
             if (result.kitchenSlip == SlipOutcome.FAILED) {
                 toasts.show(catalog.text("kitchen_slip_failed", settings.language.value), ToastVariant.Warning, SLIP_TOAST_MS)
             }
             // The order leaves the store at once so it cannot be submitted twice; the done step reads from the answer.
-            order.clearOrder()
+            if (!order.clearOrderIf(orderId)) return
             eft.clear()
             // The next customer starts from paper.
             delivery.reset()

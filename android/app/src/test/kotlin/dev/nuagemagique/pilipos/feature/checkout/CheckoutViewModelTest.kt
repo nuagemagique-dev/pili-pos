@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.state.EFT_APPROVED
+import dev.nuagemagique.pilipos.ui.state.eftPayment
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -38,6 +40,9 @@ import uniffi.pos_ffi.RequestedMedium
 import uniffi.pos_ffi.SlipOutcome
 import uniffi.pos_ffi.TicketDeliveryRequest
 import uniffi.pos_ffi.TicketMedium
+
+/** An order the next operator opens while a sale of [ORDER_ID] is still being signed. */
+private const val OTHER_ORDER_ID = 8L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LargeClass", "TooManyFunctions")
@@ -679,6 +684,41 @@ class CheckoutViewModelTest {
             assertEquals(123L, next.state.value.done?.fiscalEventId)
             assertTrue(r.sales.runs.value.isEmpty())
             coVerify(exactly = 1) { r.f.engine.checkout(any(), any(), any()) }
+        }
+
+    @Test
+    fun aSaleAnsweredWhileAnotherOrderIsOnScreenLeavesThatOrderAlone() =
+        runTest {
+            val r = started(1_152)
+            val gate = kotlinx.coroutines.CompletableDeferred<uniffi.pos_ffi.CheckoutResult>()
+            coEvery { r.f.engine.checkout(ORDER_ID, any(), any()) } coAnswers { gate.await() }
+            r.order.loadOrder(ORDER_ID)
+            runCurrent()
+
+            r.type("2000")
+            r.model.validate()
+            runCurrent()
+            r.model.viewModelScope.cancel()
+            // A lock, a login, and the next operator opens another order, takes a card and chooses an e-mail ticket.
+            coEvery { r.f.engine.getOrder(OTHER_ORDER_ID) } returns checkoutOrder(900L, id = OTHER_ORDER_ID, table = 9)
+            coEvery { r.f.engine.listCartLines(OTHER_ORDER_ID) } returns listOf(cartLine(2))
+            val card = eftPayment(31, EFT_APPROVED, 900L, orderId = OTHER_ORDER_ID)
+            coEvery { r.f.engine.listEftPayments(OTHER_ORDER_ID) } returns listOf(card)
+            r.order.loadOrder(OTHER_ORDER_ID)
+            r.eft.load(OTHER_ORDER_ID)
+            r.delivery.setEmail(RequestedMedium.DIGITAL, "next@example.be")
+            runCurrent()
+
+            gate.complete(sale(fiscalEventId = 123L))
+            runCurrent()
+
+            // Review P34: the late answer of order 7 never wipes the next operator's order 8.
+            assertEquals(OTHER_ORDER_ID, r.order.current.value?.id)
+            assertEquals(listOf(card), r.eft.payments.value)
+            assertEquals(TicketDeliveryRequest(RequestedMedium.DIGITAL, "next@example.be"), r.delivery.request.value)
+            coVerify(exactly = 0) { r.f.engine.setActiveOrder(null) }
+            // The answer still waits for a checkout of order 7.
+            assertNotNull(r.sales.runs.value[ORDER_ID]?.outcome)
         }
 
     @Test

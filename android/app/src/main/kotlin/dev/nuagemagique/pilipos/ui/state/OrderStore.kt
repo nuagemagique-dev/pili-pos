@@ -674,6 +674,19 @@ class OrderStore
         suspend fun clearOrder() = mutex.withLock { clearUnlocked() }
 
         /**
+         * Clears the order as [clearOrder] does, but only while [orderId] is the one here (a sale answered after
+         * another order was opened leaves that order alone, review P34).
+         *
+         * @return true when the store now holds no order: [orderId] was cleared, or no order was here at all
+         */
+        suspend fun clearOrderIf(orderId: Long): Boolean =
+            mutex.withLock {
+                val here = mutableCurrent.value?.id
+                if (here == orderId) clearUnlocked()
+                here == null || here == orderId
+            }
+
+        /**
          * The id of the order that was open on screen when the till last locked, once (T6, `takeLockedOrder` of
          * `auth.ts`): the login that finds the same user back reopens it. Null when there was none, or already taken.
          */
