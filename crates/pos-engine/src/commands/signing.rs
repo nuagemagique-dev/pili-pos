@@ -484,7 +484,7 @@ fn failed(
 ) -> SignFailure {
     let detail = e.to_string();
     let recorded = state.db.lock().map_err(errors::internal).and_then(|db| {
-        match e.outcome() {
+        match sign_outcome(e) {
             SignOutcome::NotSent => {
                 pending_signs::mark_unsigned(&db, pending_id, Unsigned::NotSent, &detail)
             }
@@ -498,7 +498,7 @@ fn failed(
     if let Err(e) = recorded {
         return e.into();
     }
-    match e.outcome() {
+    match sign_outcome(e) {
         SignOutcome::Unknown => {
             tracing::error!(%detail, label, ticket_no, "FDM answer lost: request kept to send again");
             answer_pending(label, ticket_no, e.fdm_code().as_deref(), &detail).into()
@@ -510,21 +510,53 @@ fn failed(
     }
 }
 
+/// module2's words for a key conflict: "A mutation with the same key
+/// fields but other values was already processed." Either part is
+/// enough, so a rewording of one half still reads as a conflict.
+const KEY_CONFLICT_TEXTS: &[&str] = &["same key fields", "already processed"];
+
+/// The code module2 gives every field it rejects, and the key conflict.
+const INVALID_REQUEST: &str = "INVALID_REQUEST";
+
+/// Whether a refusal's text says the FDM already processed an event
+/// under this request's key (something was signed under it).
+fn is_key_conflict(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    KEY_CONFLICT_TEXTS.iter().any(|t| message.contains(t))
+}
+
+/// What a failed send says about the event, as the engine acts on it:
+/// [`FdmError::outcome`], except that a key conflict is always
+/// [`SignOutcome::Unknown`] whatever its code, so its number is never
+/// freed (an event exists under that key; only the same request, sent
+/// again, tells which).
+fn sign_outcome(e: &FdmError) -> SignOutcome {
+    match e {
+        FdmError::Refused { message, .. } if is_key_conflict(message) => SignOutcome::Unknown,
+        _ => e.outcome(),
+    }
+}
+
 /// The codes of a well-formed refusal (`errors[]`, each with a code)
 /// that does not tell whether the event was signed, sorted and comma
 /// separated: what [`do_close_refused_sign_request`] may overrule once
 /// the FDM gave it often enough. `None` for every other failure: a lost
 /// or unreadable answer, a response that does not match its request, a
-/// partly signed pair (no codes) or a key conflict (module2 answers an
-/// event whose key it already signed with other values "already
-/// processed": something was signed under that key).
+/// partly signed pair (no codes), a key conflict (module2 answers an
+/// event whose key it already signed with other values "same key fields
+/// ... already processed": something was signed under that key) and any
+/// refusal carrying `INVALID_REQUEST`, the code module2 gives that
+/// conflict, so a reworded conflict text can never make it closable.
 fn refusal_codes(e: &FdmError) -> Option<String> {
     let FdmError::Refused { codes, message } = e else {
         return None;
     };
     if codes.is_empty()
         || codes.iter().any(|c| c.trim().is_empty())
-        || message.to_ascii_lowercase().contains("already processed")
+        || codes
+            .iter()
+            .any(|c| c.trim().eq_ignore_ascii_case(INVALID_REQUEST))
+        || is_key_conflict(message)
     {
         return None;
     }
@@ -1195,7 +1227,7 @@ pub(crate) async fn resolve_open(
 
     let results = match state.fdm_client(&config).send(&request).await {
         Ok(results) => results,
-        Err(e) if e.outcome() == SignOutcome::Refused => {
+        Err(e) if sign_outcome(&e) == SignOutcome::Refused => {
             {
                 let db = state.db.lock().map_err(errors::internal)?;
                 pending_signs::mark_unsigned(&db, row.id, Unsigned::Refused, &e.to_string())
@@ -1507,6 +1539,16 @@ mod tests {
             )),
             None
         );
+        // Either half of the conflict text, or the INVALID_REQUEST code
+        // alone, is enough: a reworded conflict never becomes closable.
+        for (codes, message) in [
+            (&["X_ERR"][..], "a mutation with the SAME KEY FIELDS exists"),
+            (&["X_ERR"][..], "already processed"),
+            (&["INVALID_REQUEST", "X_ERR"][..], "reworded conflict"),
+            (&["invalid_request", "X_ERR"][..], "reworded conflict"),
+        ] {
+            assert_eq!(refusal_codes(&refused(codes, message)), None, "{message}");
+        }
         for lost in [
             FdmError::BadResponse("HTTP 500".into()),
             FdmError::ResponseMismatch("posId".into()),
@@ -1515,6 +1557,20 @@ mod tests {
         ] {
             assert_eq!(refusal_codes(&lost), None, "{lost}");
         }
+    }
+
+    /// A key conflict never frees its number, whatever its code: the
+    /// engine keeps the outcome unknown even where pos-fiscal reads
+    /// `INVALID_REQUEST` as "not signed".
+    #[test]
+    fn a_key_conflict_keeps_the_outcome_unknown() {
+        let conflict = refused(
+            &["INVALID_REQUEST"],
+            "A mutation with the same key fields but other values was already processed.",
+        );
+        assert_eq!(sign_outcome(&conflict), SignOutcome::Unknown);
+        let plain = refused(&["INVALID_REQUEST"], "posDateTime is not valid");
+        assert_eq!(sign_outcome(&plain), plain.outcome());
     }
 
     /// A sale stored before the pili-api move carried `hubrise_echo`

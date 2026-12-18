@@ -277,3 +277,44 @@ async fn only_a_manager_with_their_pin_may_close_a_request() {
     // Nothing was sent for a refused command.
     assert_eq!(app.open_pending().unwrap().attempts, attempts);
 }
+
+/// module2's key conflict, as pos-fdm-mock words it: an event with this
+/// request's key was already signed with other values. Something exists
+/// under that ticket number, so the request may never be closed (its
+/// number freed), however often the FDM repeats it.
+#[tokio::test]
+async fn a_key_conflict_can_never_be_closed() {
+    let (app, order_id) = app().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "errors": [{
+                "message": "A mutation with the same key fields but other values was already processed.",
+                "extensions": { "category": "FDM", "code": "INVALID_REQUEST", "showPos": "OPTIONAL" }
+            }]
+        })))
+        .mount(&app.fdm)
+        .await;
+    let sale = do_checkout(&app.state, order_id, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(!sale.success);
+    assert!(
+        app.open_pending().is_some(),
+        "a key conflict keeps its number"
+    );
+
+    for _ in 0..CLOSE_AFTER_REFUSALS + 2 {
+        let refused = close(&app).await.unwrap_err();
+        assert!(
+            refused.starts_with("sign_request_not_closable|refusals=0|"),
+            "{refused}"
+        );
+    }
+    let pending = app
+        .open_pending()
+        .expect("still open, an event has its key");
+    assert_eq!(pending.refusals, 0);
+    assert_eq!(closures(&app), vec![]);
+    assert_eq!(app.fiscal_events().len(), 0);
+}
