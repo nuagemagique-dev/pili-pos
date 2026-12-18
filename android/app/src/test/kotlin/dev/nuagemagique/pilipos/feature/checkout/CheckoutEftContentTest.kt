@@ -93,7 +93,7 @@ class CheckoutEftContentTest {
     fun manualEntryShowsTheUsualCardHint() {
         show(card.copy(cardManual = true))
 
-        node("checkout_card_hint").assertTextEquals(catalog.text("card_wait", AppLanguage.FR))
+        node("checkout_card_hint").assertTextEquals(ui(R.string.ui_checkout_card_on_terminal))
     }
 
     @Test
@@ -101,7 +101,7 @@ class CheckoutEftContentTest {
         show(card.copy(eftActive = false))
 
         node("checkout_eft_mode").assertDoesNotExist()
-        node("checkout_card_hint").assertTextEquals(catalog.text("card_wait", AppLanguage.FR))
+        node("checkout_card_hint").assertTextEquals(ui(R.string.ui_checkout_card_on_terminal))
     }
 
     @Test

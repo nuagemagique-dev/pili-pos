@@ -139,6 +139,8 @@ internal data class CheckoutDone(
     val fiscalEventId: Long?,
     /** What became of the gift voucher slips (vouchers sold, balances left); empty for a sale without vouchers. */
     val voucherPrints: List<GiftVoucherPrint> = emptyList(),
+    /** A till takeaway: "Nouvelle vente à emporter" is the main button (UX review 2026-12-18 section 2.3). */
+    val takeaway: Boolean = false,
 ) {
     /**
      * Something must be read or decided, so the done step does not leave by itself (`doneNeedsAttention` of the Vue

@@ -185,7 +185,7 @@ private fun MethodRow(
             PiliButton(
                 text = methodLabel(method),
                 onClick = { callbacks.onMethod(method) },
-                variant = if (state.method == method) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+                variant = if (state.method == method) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
                 modifier = Modifier.weight(1f).height(MethodHeight).testTag(methodTag(method)),
             )
         }
@@ -208,7 +208,7 @@ private fun SplitRow(
             PiliButton(
                 text = n.toString(),
                 onClick = { callbacks.onSplit(n) },
-                variant = if (!state.dishMode && state.splitCount == n) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+                variant = if (!state.dishMode && state.splitCount == n) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
                 enabled = (!state.dishMode && state.splitCount == n) || state.splitAllowed(n),
                 modifier =
                     Modifier.width(
@@ -219,7 +219,7 @@ private fun SplitRow(
         PiliButton(
             text = if (state.otherActive) vueText("split_other_n", "n" to state.splitCount) else vueText("split_other"),
             onClick = callbacks.onSplitOther,
-            variant = if (state.otherActive) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+            variant = if (state.otherActive) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
             enabled = state.otherAllowed,
             modifier =
                 Modifier
@@ -241,7 +241,7 @@ private fun SplitRow(
         PiliButton(
             text = vueText("split_dishes"),
             onClick = callbacks.onSplitDishes,
-            variant = if (state.dishMode) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+            variant = if (state.dishMode) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
             enabled = state.dishesAllowed,
             modifier = Modifier.width(SplitDishesWidth).height(SplitHeight).testTag("checkout_split_dishes"),
         )
@@ -360,7 +360,7 @@ private fun ExactButton(
     val shown = if (cash) state.amounts.roundedDueCents else state.amounts.dueCents
     PiliButton(
         onClick = onExact,
-        variant = if (state.exactActive) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+        variant = if (state.exactActive) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
         modifier = Modifier.fillMaxWidth().height(ExactHeight).testTag("checkout_exact"),
     ) {
         Text(vueText("exact"), style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold))
@@ -391,7 +391,7 @@ private fun QuickAmounts(
             PiliButton(
                 text = formatEuro(quick),
                 onClick = { onQuick(quick) },
-                variant = if (state.quickActive(quick)) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+                variant = if (state.quickActive(quick)) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
                 modifier = Modifier.weight(1f).height(QuickHeight).testTag("checkout_quick_$quick"),
             )
         }
@@ -442,7 +442,7 @@ private fun CardHints(
     }
     if (state.method == PaymentMethod.CARD && state.eftActive) CardModeRow(state, callbacks)
     Text(
-        text = if (state.viaTerminal) uiText(R.string.ui_eft_hint_terminal) else vueText("card_wait"),
+        text = if (state.viaTerminal) uiText(R.string.ui_eft_hint_terminal) else uiText(R.string.ui_checkout_card_on_terminal),
         style = t.body,
         color = c.textSecondary,
         modifier = Modifier.testTag("checkout_card_hint"),
@@ -459,13 +459,13 @@ private fun CardModeRow(
         PiliButton(
             text = uiText(R.string.ui_eft_mode_terminal),
             onClick = { callbacks.onCardManual(false) },
-            variant = if (!state.cardManual) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+            variant = if (!state.cardManual) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
             modifier = Modifier.weight(1f).height(QuickHeight).testTag("checkout_eft_mode_terminal"),
         )
         PiliButton(
             text = uiText(R.string.ui_eft_mode_manual),
             onClick = { callbacks.onCardManual(true) },
-            variant = if (state.cardManual) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+            variant = if (state.cardManual) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
             modifier = Modifier.weight(1f).height(QuickHeight).testTag("checkout_eft_mode_manual"),
         )
     }
@@ -836,12 +836,30 @@ private fun SummaryFoot(
         FootRow(vueText("total"), uiText(R.string.ui_checkout_amount_eur, "amount" to formatCents(state.totalCents)), "checkout_total")
         state.taken.forEachIndexed { index, part -> TakenRow(index, part) }
         state.eftOpen.forEach { OpenPaymentRow(it, callbacks.onVerify) }
+        // One figure for the cashier: what to collect, rounded for cash, with the rounding under it in small
+        // (UX review 2026-12-18 section 2.1). The exact total stays the row above.
+        val rounding = state.amounts.restShownCents - state.amounts.restCents
         FootRow(
-            vueText("rest_to_pay"),
+            if (state.method == PaymentMethod.CASH && state.taken.isEmpty()) {
+                uiText(
+                    R.string.ui_checkout_to_collect,
+                )
+            } else {
+                vueText("rest_to_pay")
+            },
             uiText(R.string.ui_checkout_amount_eur, "amount" to formatCents(state.amounts.restShownCents)),
             "checkout_rest",
             emphasised = true,
         )
+        if (rounding != 0L) {
+            Text(
+                text = uiText(R.string.ui_checkout_rounding, "amount" to (if (rounding > 0L) "+" else "") + formatCents(rounding)),
+                style = t.label,
+                color = c.textSecondary,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().testTag("checkout_rest_rounding"),
+            )
+        }
         if (state.eftBlocked) {
             Text(
                 text = uiText(R.string.ui_eft_blocking),

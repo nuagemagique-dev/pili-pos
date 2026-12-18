@@ -875,6 +875,38 @@ class CheckoutViewModelTest {
         }
 
     @Test
+    fun aTakeawaySaleOffersTheNextTakeawayWhichOpensANewOrder() =
+        runTest {
+            val f = checkoutFixture(tmp.root, 1_152)
+            coEvery { f.engine.getOrder(ORDER_ID) } returns checkoutOrder(1_152, table = null)
+            f.engine.stubSale()
+            val r = startCheckout(f, context)
+            r.type("2000")
+            r.model.validate()
+            runCurrent()
+            assertEquals(true, r.state.done?.takeaway)
+
+            coEvery { f.engine.createOrder(any()) } returns checkoutOrder(0, id = NEXT_ORDER_ID, table = null)
+            r.model.newTakeaway()
+            runCurrent()
+
+            coVerify(exactly = 1) { f.engine.createOrder(match { it.orderType == uniffi.pos_ffi.OrderType.TAKEAWAY }) }
+            assertEquals(listOf<CheckoutEffect>(CheckoutEffect.BackToOrder(NEXT_ORDER_ID)), r.effects)
+            assertNull(r.state.done)
+        }
+
+    @Test
+    fun aTableSaleIsNotATakeaway() =
+        runTest {
+            val r = started(1_152)
+            r.type("2000")
+            r.model.validate()
+            runCurrent()
+
+            assertEquals(false, r.state.done?.takeaway)
+        }
+
+    @Test
     fun theRecapListsTheLinesWithTheEnginesVatSplitAmounts() =
         runTest {
             val lines =
@@ -943,3 +975,5 @@ class CheckoutViewModelTest {
             assertEquals(0L, r.state.summary.discountCents)
         }
 }
+
+private const val NEXT_ORDER_ID = 4_242L

@@ -54,6 +54,9 @@ enum class PiliButtonVariant {
     /** No fill, a red outline and red text: an action that takes money out or cannot be undone, not yet confirmed. */
     DangerOutline,
 
+    /** Brume fill: the chosen option of a group (a method, a split, an amount); never an action colour (BRAND.md). */
+    Selected,
+
     /** Violet fill: the confirmation of training mode, in its own colour (red means an error, BRAND.md). */
     Training,
 }
@@ -114,6 +117,7 @@ fun PiliButton(
             PiliButtonVariant.Secondary -> if (pressed) colors.bgPressed else colors.bgSurface
             PiliButtonVariant.Danger -> if (pressed) darker(colors.accentDanger) else colors.accentDanger
             PiliButtonVariant.Training -> if (pressed) darker(colors.accentTraining) else colors.accentTraining
+            PiliButtonVariant.Selected -> if (pressed) darker(colors.selectedBg) else colors.selectedBg
             PiliButtonVariant.Ghost, PiliButtonVariant.Outline, PiliButtonVariant.DangerOutline ->
                 if (pressed) colors.bgPressed else Color.Transparent
         }
@@ -121,6 +125,7 @@ fun PiliButton(
         when (variant) {
             PiliButtonVariant.Primary, PiliButtonVariant.Danger -> colors.textOnAccent
             PiliButtonVariant.Training -> colors.textPrimary
+            PiliButtonVariant.Selected -> colors.selectedFg
             PiliButtonVariant.Secondary, PiliButtonVariant.Ghost, PiliButtonVariant.Outline -> colors.textPrimary
             PiliButtonVariant.DangerOutline -> colors.accentDanger
         }

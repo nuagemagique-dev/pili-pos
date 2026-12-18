@@ -235,7 +235,9 @@ internal fun OrderContent(
                         onSellVoucher = callbacks.onSellVoucher,
                     ),
                 )
-                val results = menu.codePad.results
+                // A code that finds nothing is said once, under the field near the finger; the grid keeps the
+                // category instead of an empty "no dish" page (UX review 2026-12-18 section 3.1).
+                val results = menu.codePad.results?.takeIf { it.isNotEmpty() }
                 MenuGrid(
                     items = results ?: menu.items,
                     categoryColor = if (results != null) null else parseCategoryColor(color),
@@ -246,7 +248,6 @@ internal fun OrderContent(
                     onAdd = callbacks.onItem,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     highlightId = menu.codePad.pick?.id,
-                    emptyText = results?.let { vueText("code_pad_no_result") },
                     categoryColors = if (results == null) tileColors else null,
                 )
                 // UX audit C6: the pad is a dock under the grid, which keeps its 5 columns.

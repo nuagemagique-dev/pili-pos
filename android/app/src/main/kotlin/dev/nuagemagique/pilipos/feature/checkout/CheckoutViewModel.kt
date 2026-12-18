@@ -549,6 +549,33 @@ internal class CheckoutViewModel(
         if (leaving) effectChannel.trySend(if (online) CheckoutEffect.BoardAfterSale else CheckoutEffect.NewOrder)
     }
 
+    /**
+     * "Nouvelle vente à emporter" of the done step of a takeaway (UX review 2026-12-18 section 2.3): leaves the step
+     * like [finish], then opens a new takeaway at once, as the header button does. A refusal is shown and the tables
+     * open instead.
+     */
+    fun newTakeaway() {
+        var leaving = false
+        own.update { local ->
+            leaving = local.step == CheckoutStep.DONE && local.done != null
+            if (leaving) local.copy(done = null) else local
+        }
+        if (!leaving) return
+        val insz = session.currentUser.value?.insz
+        if (insz == null) {
+            effectChannel.trySend(CheckoutEffect.NewOrder)
+            return
+        }
+        viewModelScope.launch {
+            val opened =
+                attempt { order.startOrder(null, insz) }
+                    .onFailure { entry.errors().show(it, settings.language.value) }
+                    .map { order.current.value?.id }
+                    .getOrNull()
+            effectChannel.send(if (opened != null) CheckoutEffect.BackToOrder(opened) else CheckoutEffect.NewOrder)
+        }
+    }
+
     /** The done step leaves by itself after [DONE_AUTO_RETURN_MS] unless it holds something to read or decide. */
     private fun scheduleAutoReturn(done: CheckoutDone) {
         if (done.needsAttention) return
@@ -710,7 +737,8 @@ internal class CheckoutViewModel(
         val request = delivery.request.value.takeUnless { it.medium == RequestedMedium.PAPER }
         // The engine call runs in the application scope (review P34): leaving the screen never loses a signed sale.
         // An online order is sold by its handover (its P is closed by the sale N); the parts are the same.
-        sales.start(SaleRequest(current.id, online, payload(parts), request, totalCents, lastChangeCents))
+        val takeaway = !online && current.orderType == OrderType.TAKEAWAY
+        sales.start(SaleRequest(current.id, online, payload(parts), request, totalCents, lastChangeCents, takeaway))
         awaitSale(current.id)
     }
 
@@ -727,7 +755,7 @@ internal class CheckoutViewModel(
                 }
                 else ->
                     outcome
-                        .onSuccess { result -> onResult(result, run.request.totalCents, run.request.lastChangeCents) }
+                        .onSuccess { result -> onResult(result, run.request) }
                         .onFailure { failure ->
                             failCheckout(entry.errors().text(failure, settings.language.value))
                             // A screen that took a refusal it did not start may not hold the order yet.
@@ -743,9 +771,10 @@ internal class CheckoutViewModel(
      */
     private fun onResult(
         result: CheckoutResult,
-        totalCents: Long,
-        lastChangeCents: Long,
+        request: SaleRequest,
     ) {
+        val totalCents = request.totalCents
+        val lastChangeCents = request.lastChangeCents
         if (!result.success) {
             failCheckout(entry.errors().textRaw(result.error, settings.language.value))
             return
@@ -762,6 +791,7 @@ internal class CheckoutViewModel(
                 delivery = result.delivery,
                 fiscalEventId = result.fiscalEventId,
                 voucherPrints = result.giftVoucherPrints,
+                takeaway = request.takeaway,
             )
         own.update { it.copy(step = CheckoutStep.DONE, taken = emptyList(), done = done) }
         scheduleAutoReturn(done)

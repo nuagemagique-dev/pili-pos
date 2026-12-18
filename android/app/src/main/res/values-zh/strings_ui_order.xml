@@ -2,4 +2,6 @@
 <resources>
     <!-- Order screen: the texts that have no Vue key (the two empty states). -->
     <string name="ui_order_empty">当前没有订单。请在“桌台”页面选择桌台或外带。</string>
+    <!-- Code pad on a menu without codes (UX review 2026-12-18 section 3.2). -->
+    <string name="ui_order_code_none">菜单中没有编号 · 请在菜单编辑器中添加（设置，菜单）</string>
 </resources>

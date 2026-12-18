@@ -65,6 +65,7 @@ private const val PULSE_MS = 180L
 
 private const val PULSE_SCALE = 1.6f
 private const val NONE_ALPHA = 0.4f
+
 /** The dot: 14 dp (2.5 mm on the D3 PRO), readable at a glance (UX review 2026-12-18 section 13.5). */
 private val DotSize = 14.dp
 
