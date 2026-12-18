@@ -391,7 +391,7 @@ OAuth HubRise fourni par le distributeur :
 | `client_id` | Identifiant du client OAuth HubRise de la caisse. |
 | `client_secret_file` | Fichier contenant le seul secret du client, jamais le secret lui-même dans `pos.json`. |
 | `oauth_base_url` | Facultatif, `https://manager.hubrise.com/oauth2/v1` par défaut. |
-| `api_base_url` | Facultatif, `https://api.hubrise.com/v1` par défaut. |
+| `api_base_url` | Facultatif, `https://api.hubrise.com/v1` par défaut. Ces deux adresses sont en `https://` : la caisse refuse de se connecter à HubRise en `http://`, sauf vers la machine elle-même. |
 | `redirect_uri` | Facultatif, `urn:ietf:wg:oauth:2.0:oob` par défaut : HubRise affiche un code à recopier dans la caisse. |
 | `scope` | Facultatif, `location[orders.write,customer_list.read,catalog.read]` par défaut. |
 

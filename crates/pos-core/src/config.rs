@@ -662,15 +662,21 @@ impl HubriseConfig {
         if let Err(e) = self.client_secret() {
             out.push(e);
         }
-        for (key, url) in [
+        out.extend(self.endpoint_problems());
+        out
+    }
+
+    /// Why a URL of this section may not carry the client secret and the
+    /// access token: they go out over `https://`, plain `http://` only
+    /// to this machine (the mock).
+    pub fn endpoint_problems(&self) -> Vec<String> {
+        [
             ("hubrise.oauth_base_url", &self.oauth_base_url),
             ("hubrise.api_base_url", &self.api_base_url),
-        ] {
-            if !(url.starts_with("https://") || url.starts_with("http://")) {
-                out.push(format!("{key}: http(s) URL expected, got {url:?}"));
-            }
-        }
-        out
+        ]
+        .into_iter()
+        .filter_map(|(key, url)| endpoint_problem(key, url))
+        .collect()
     }
 }
 
@@ -1180,7 +1186,8 @@ fn looks_like_age_recipient(s: &str) -> bool {
 }
 
 /// Why `url` is not an acceptable endpoint for the setting `field`
-/// (`export.url`, `alerts.telegram_api_base`), or `None`.
+/// (`export.url`, `alerts.telegram_api_base`, `hubrise.oauth_base_url`,
+/// `hubrise.api_base_url`), or `None`.
 fn endpoint_problem(field: &str, url: &str) -> Option<String> {
     let (secure, rest) = if let Some(r) = url.strip_prefix("https://") {
         (true, r)
@@ -1808,6 +1815,26 @@ mod tests {
         // A problem never shows the secret.
         assert!(problems.iter().all(|p| !p.text().contains("s3cret")));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn hubrise_urls_are_https_or_this_machine() {
+        let config = |url: &str| HubriseConfig {
+            client_id: "123.clients.hubrise.com".into(),
+            client_secret_file: "unused".into(),
+            oauth_base_url: format!("{url}/oauth2/v1"),
+            api_base_url: format!("{url}/v1"),
+            redirect_uri: default_hubrise_redirect_uri(),
+            scope: default_hubrise_scope(),
+        };
+        for url in ["https://hubrise.example", "http://127.0.0.1:3001"] {
+            let problems = config(url).endpoint_problems();
+            assert!(problems.is_empty(), "{url}: {problems:?}");
+        }
+        let problems = config("http://192.168.1.20:3001").endpoint_problems();
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems[0].starts_with("hubrise.oauth_base_url: plain http"));
+        assert!(problems[1].starts_with("hubrise.api_base_url: plain http"));
     }
 
     fn tempfile_dir(tag: &str) -> std::path::PathBuf {

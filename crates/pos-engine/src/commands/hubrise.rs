@@ -83,6 +83,14 @@ pub fn oauth_config(
     build: Build,
 ) -> Result<OAuthConfig, String> {
     if let Some(h) = &config.hubrise {
+        // Never the client secret or a token over a clear connection.
+        let endpoints = h.endpoint_problems();
+        if !endpoints.is_empty() {
+            for problem in &endpoints {
+                tracing::error!(%problem, "pos.json: HubRise endpoint");
+            }
+            return Err(errors::hubrise::NOT_CONFIGURED.to_string());
+        }
         let client_secret = h.client_secret().map_err(|problem| {
             tracing::error!(%problem, "pos.json: HubRise client secret");
             errors::hubrise::SECRET_UNREADABLE.to_string()

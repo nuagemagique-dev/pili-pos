@@ -70,6 +70,39 @@ async fn an_unreadable_secret_is_refused_never_replaced() {
     }
 }
 
+#[test]
+fn a_clear_endpoint_is_refused_before_the_secret_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let secret = dir.path().join("hubrise.secret");
+    std::fs::write(&secret, "s3cret").unwrap();
+    for (oauth_base_url, api_base_url) in [
+        (
+            "http://hubrise.example/oauth2/v1",
+            "https://hubrise.example/v1",
+        ),
+        (
+            "https://hubrise.example/oauth2/v1",
+            "http://hubrise.example/v1",
+        ),
+    ] {
+        let section = serde_json::from_value(serde_json::json!({
+            "client_id": "pili-pos",
+            "client_secret_file": secret,
+            "oauth_base_url": oauth_base_url,
+            "api_base_url": api_base_url,
+        }))
+        .unwrap();
+        let config = PosConfig {
+            hubrise: Some(section),
+            ..PosConfig::default()
+        };
+        for build in [Build::Release, Build::Development] {
+            let refused = oauth_config(&config, build).unwrap_err();
+            assert_eq!(refused, errors::hubrise::NOT_CONFIGURED);
+        }
+    }
+}
+
 #[tokio::test]
 async fn an_installation_connects_with_its_pos_json_client() {
     let (app, _db) = TestApp::with_shared_db().await;
