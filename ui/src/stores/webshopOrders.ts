@@ -22,6 +22,8 @@ import type { CheckoutResult, CheckoutPaymentMethod } from '../types'
 import { describeError, errorCode } from '../utils/errorMessages'
 import { lateCount as countLate } from '../utils/webshopLate'
 import type { RejectReason } from '../utils/webshopRights'
+import { terminalCollectStep } from '../utils/webshopCollect'
+import { formatPrice } from '../utils/format'
 
 /** How often the clock of the late orders moves (milliseconds). */
 export const LATE_CLOCK_TICK_MS = 5000
@@ -168,8 +170,22 @@ export const useWebshopOrdersStore = /* #__PURE__ */ defineStore('webshopOrders'
           if (!(await eft.verify(waiting))) return
         }
         const paid = eft.approved.reduce((sum, p) => sum + p.amount_cents, 0)
-        if (paid < order.total_cents && !(await eft.charge(order.id, order.total_cents - paid)))
+        const step = terminalCollectStep(paid, order.total_cents)
+        if (step.kind === 'overpaid') {
+          // The sale must use every approved payment, exactly: the engine
+          // would refuse it. Say why, sign nothing.
+          const { t } = useI18n()
+          useToastStore().show(
+            t('webshop_eft_overpaid', {
+              paid: formatPrice(step.paidCents),
+              total: formatPrice(step.totalCents),
+            }),
+            'error',
+            8000,
+          )
           return
+        }
+        if (step.kind === 'charge' && !(await eft.charge(order.id, step.cents))) return
         const payments = eft.approved.map((p) => ({
           method: 'card' as const,
           amount_cents: p.amount_cents,
