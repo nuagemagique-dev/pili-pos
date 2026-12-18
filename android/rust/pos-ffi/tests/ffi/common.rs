@@ -425,6 +425,7 @@ fn delivery_outcome(full: bool) -> EngineDeliveryOutcome {
         recipient_hint: full.then(|| "j***@example.be".into()),
         paper_printed: full,
         needs_paper: !full,
+        printer_warning: full.then(|| "paper_end".into()),
     }
 }
 

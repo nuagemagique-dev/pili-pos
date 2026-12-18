@@ -366,6 +366,12 @@ export interface DeliveryOutcome {
   paperPrinted: boolean
   /** The customer should have a paper ticket but none printed yet. */
   needsPaper: boolean
+  /**
+   * Sent and recorded as the original, but the printer then reported it stopped
+   * (`paper_end`, `cover_open`, `error`, comma separated): check the printer; a
+   * reprint is a copy. Absent when the printer reported nothing.
+   */
+  printerWarning?: string
 }
 
 /** Email availability for the ticket picker. */

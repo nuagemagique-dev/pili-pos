@@ -143,6 +143,12 @@ pub struct DeliveryOutcome {
     pub paper_printed: bool,
     /// The customer should have a paper ticket but none printed.
     pub needs_paper: bool,
+    /// Sent and recorded as the original, but the printer then reported it stopped (`paper_end`,
+    /// `cover_open`, `error`, comma separated): check the printer; a reprint is a copy. Absent
+    /// from the engine's JSON when the printer reported nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub printer_warning: Option<String>,
 }
 
 /// `pos_engine::commands::bar_slip::SlipOutcome`: what happened to the bar or kitchen slip.

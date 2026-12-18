@@ -322,36 +322,40 @@ async fn vi_bar_training_mode_marks_the_slip() {
     assert!(slips[0].contains("TRAINING"));
 }
 
-/// The original ticket counts as printed only when the printer reports
-/// nothing that stops it after the job; paper near its end is a warning.
+/// A receipt the printer accepted is the original, even when the printer
+/// reports itself stopped right after: the TM-m30III keeps the job and
+/// prints it once fixed, so the original is recorded, not offered again
+/// (a reprint is a copy, event C), and the outcome carries the printer's
+/// report so the screen tells the operator to check it. Paper near its end
+/// is no stop.
 #[tokio::test]
-async fn the_original_ticket_is_recorded_only_when_the_printer_is_ready() {
+async fn the_original_ticket_is_recorded_and_a_stopped_printer_is_reported() {
     use pos_printer_mock::{Control, Paper, Printer};
     let cases = [
-        (Control::default(), true),
+        (Control::default(), None),
         (
             Control {
                 paper: Paper::NearEnd,
                 ..Control::default()
             },
-            true,
+            None,
         ),
         (
             Control {
                 paper: Paper::End,
                 ..Control::default()
             },
-            false,
+            Some("paper_end"),
         ),
         (
             Control {
                 cover_open: true,
                 ..Control::default()
             },
-            false,
+            Some("cover_open"),
         ),
     ];
-    for (control, printed) in cases {
+    for (control, warning) in cases {
         let app = app().await;
         let printer = Printer::new(control.clone(), None);
         let addr = pos_printer_mock::bind("127.0.0.1:0".parse().unwrap(), printer)
@@ -364,9 +368,18 @@ async fn the_original_ticket_is_recorded_only_when_the_printer_is_ready() {
             .await
             .unwrap();
         assert!(sale.success, "{:?}", sale.error);
+        let event = sale.fiscal_event_id.unwrap();
+        assert!(app.original_printed(event), "{control:?}");
+        let delivery = sale.delivery.expect("a delivery outcome");
+        assert!(delivery.paper_printed, "{control:?}");
+        assert!(!delivery.needs_paper, "not offered again: {control:?}");
+        assert_eq!(delivery.printer_warning.as_deref(), warning, "{control:?}");
+        // The paper again is refused: a second print must be a copy.
         assert_eq!(
-            app.original_printed(sale.fiscal_event_id.unwrap()),
-            printed,
+            pos_engine::commands::delivery::do_print_missing_original(&app.state, event)
+                .await
+                .unwrap_err(),
+            pos_engine::commands::errors::ALREADY_PRINTED,
             "{control:?}"
         );
     }
