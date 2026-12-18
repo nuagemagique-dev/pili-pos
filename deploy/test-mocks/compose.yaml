@@ -1,0 +1,44 @@
+# Homelab test bench: a fake ticket printer and a fake card terminal that a
+# test till (the Sunmi D3 PRO) reaches over the LAN. No route in any tunnel:
+# LAN only. Never on a production server.
+#
+#   cd deploy/test-mocks && docker compose up -d --build
+#
+# Ports (LAN):
+#   9100   printer, raw ESC/POS             -> pos.json printer_address  <host>:9100
+#   9180   printer, web page of the jobs    -> http://<host>:9180/
+#   19410  card terminal, CCV OPI channel 0 -> pos.json payment_terminal.address <host>:19410
+#   19400  card terminal, HTTP control page -> http://<host>:19400/ (next answer, requests)
+name: pili-test-mocks
+services:
+  printer:
+    build:
+      context: ../..
+      dockerfile: deploy/test-mocks/Dockerfile
+    image: pili-test-mocks:local
+    restart: unless-stopped
+    command: ["pos-printer-mock"]
+    environment:
+      PORT: "9100"
+      HTTP_PORT: "9180"
+    ports:
+      - "9100:9100"
+      - "9180:9180"
+  terminal:
+    image: pili-test-mocks:local
+    restart: unless-stopped
+    depends_on: [printer]
+    command: ["pos-eft-mock"]
+    # Published ports, as the printer (the homelab firewall leaves Docker's
+    # published ports open, not the host's own). The OPI terminal prints the
+    # customer receipt by connecting back to the peer it sees on
+    # device_port (4102); behind Docker's NAT that may not be the till, and
+    # a receipt that does not reach the till is not an error for the mock.
+    ports:
+      - "19400:19400"
+      - "19410:19410"
+    environment:
+      PILI_EFT_MOCK_HOST: "0.0.0.0"
+      PILI_EFT_MOCK_PORT: "19400"
+      PILI_EFT_MOCK_OPI_PORT: "19410"
+      PILI_EFT_MOCK_OPI_DEVICE_PORT: "4102"

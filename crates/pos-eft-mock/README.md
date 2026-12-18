@@ -25,7 +25,8 @@ PILI_EFT_MOCK_OPI_DEVICE_PORT=4102 cargo run -p pos-eft-mock
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `PILI_EFT_MOCK_PORT` | 19400 | HTTP port (both cloud APIs, control, page), bound on 127.0.0.1 |
+| `PILI_EFT_MOCK_HOST` | 127.0.0.1 | address both listeners bind (`0.0.0.0` in the homelab container, `deploy/test-mocks`) |
+| `PILI_EFT_MOCK_PORT` | 19400 | HTTP port (both cloud APIs, control, page) |
 | `PILI_EFT_MOCK_OPI_PORT` | 19410 | OPI terminal, channel 0 |
 | `PILI_EFT_MOCK_OPI_DEVICE_PORT` | 4102 | the till's channel 1 port the terminal prints to (0: no receipt) |
 | `PILI_EFT_MOCK_API_KEY` | none | when set, both cloud APIs demand it (Bearer / Basic user) |
