@@ -57,6 +57,18 @@ pub struct PosConfig {
     pub fdm_client_cert_file: Option<String>,
     #[serde(default)]
     pub fdm_client_key_file: Option<String>,
+    /// The FDM is a simulator: module2's online simulator (the
+    /// certification test machine) or a local mock. Only then are its
+    /// placeholder signatures (`dummy_...`, short signature not derived)
+    /// accepted, and only from the simulator's host or a local address.
+    /// Off by default; never on in a restaurant.
+    #[serde(default)]
+    pub fdm_simulator: bool,
+    /// The `fdmId` of this POS's FDM (e.g. `FDM02000425`), when pinned:
+    /// a sign answer from another FDM is then refused and never
+    /// archived. Absent: any FDM the connection reaches is taken.
+    #[serde(default)]
+    pub fdm_id: Option<String>,
     /// Printer address (TCP, e.g. 192.168.1.200:9100)
     #[serde(default)]
     pub printer_address: Option<String>,
@@ -89,15 +101,17 @@ pub struct PosConfig {
     /// Training mode flag
     #[serde(default)]
     pub training_mode: bool,
-    /// Whether the `HubRise` integration runs on this installation (its
-    /// starting value: an admin can change it in Settings, every change
-    /// logged). Off by default.
+    /// Whether external orders (delivery platforms, webshop, through
+    /// pili-api) run on this installation (its starting value: an admin
+    /// can change it in Settings, every change logged). Off by default.
+    /// `hubrise_enabled` is the name older files use.
+    #[serde(default, alias = "hubrise_enabled")]
+    pub online_orders_enabled: bool,
+    /// How this installation reaches pili-api for external orders and the
+    /// catalog export. Absent: no external order reaches the POS. The POS
+    /// never talks to a delivery platform or an order hub itself.
     #[serde(default)]
-    pub hubrise_enabled: bool,
-    /// How this installation connects to `HubRise` (its `OAuth` client).
-    /// Absent: `HubRise` cannot be connected (release builds).
-    #[serde(default)]
-    pub hubrise: Option<HubriseConfig>,
+    pub pili_api: Option<PiliApiConfig>,
     /// Display language (fr, nl, de, en, zh). Printed fiscal mentions
     /// follow this key restricted to national languages (fr/nl/de);
     /// any other value prints FR.
@@ -207,7 +221,7 @@ impl PosConfig {
     /// identity. Only `printer_address`, `kitchen_printer_address`,
     /// `printer_paper_mm`, `kitchen_printer_paper_mm`,
     /// `training_mode`, `language`, `day_end_hour`, `backup_dir`,
-    /// `digital_ticket`, `export`, `hubrise_enabled`, `hubrise` and
+    /// `digital_ticket`, `export`, `online_orders_enabled`, `pili_api` and
     /// `payment_terminal` may be omitted.
     pub fn load_from_file(path: &Path) -> Result<Self, ConfigError> {
         let raw = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
@@ -223,7 +237,7 @@ impl PosConfig {
     /// Make every relative file or directory path of the configuration
     /// absolute by joining it to `base`: `fdm_token_file`, `fdm_ca_file`,
     /// `fdm_client_cert_file`, `fdm_client_key_file`, `backup_dir`,
-    /// `hubrise.client_secret_file`, `digital_ticket.api_key_file`,
+    /// `pili_api.token_file`, `digital_ticket.api_key_file`,
     /// `export.token_file`, `payment_terminal.api_key_file` and
     /// `alerts.telegram_bot_token_file`.
     /// An absolute path, an empty value, a URL or any other field is left
@@ -242,8 +256,8 @@ impl PosConfig {
         {
             resolve_path(path, base);
         }
-        if let Some(h) = &mut self.hubrise {
-            resolve_path(&mut h.client_secret_file, base);
+        if let Some(a) = &mut self.pili_api {
+            resolve_path(&mut a.token_file, base);
         }
         if let Some(d) = &mut self.digital_ticket {
             resolve_path(&mut d.api_key_file, base);
@@ -394,8 +408,8 @@ impl PosConfig {
                 format!("day_end_hour: 0 to 12 expected, got {}", self.day_end_hour),
             ));
         }
-        if let Some(h) = &self.hubrise {
-            out.extend(h.problems());
+        if let Some(a) = &self.pili_api {
+            out.extend(a.problems());
         }
         if let Some(d) = &self.digital_ticket {
             if d.project_id.trim().is_empty() {
@@ -412,6 +426,11 @@ impl PosConfig {
                         d.from_email
                     ),
                 ));
+            }
+            if let Some(base) = &d.api_base
+                && let Some(p) = endpoint_problem("digital_ticket.api_base", base)
+            {
+                out.push(Problem::new("digital_ticket", p));
             }
         }
         if let Some(e) = &self.export {
@@ -488,7 +507,7 @@ pub const PROBLEM_CODES: &[&str] = &[
     "language",
     "day_end_hour",
     "missing",
-    "hubrise",
+    "pili_api",
     "digital_ticket",
     "export",
     "payment_terminal",
@@ -559,10 +578,12 @@ impl Default for PosConfig {
             fdm_ca_file: None,
             fdm_client_cert_file: None,
             fdm_client_key_file: None,
+            fdm_simulator: false,
+            fdm_id: None,
             restaurant_legal_name: None,
             training_mode: false,
-            hubrise_enabled: false,
-            hubrise: None,
+            online_orders_enabled: false,
+            pili_api: None,
             language: "fr".to_string(),
             day_end_hour: default_day_end_hour(),
             backup_dir: None,
@@ -605,70 +626,40 @@ impl From<PaperWidth> for u16 {
     }
 }
 
-fn default_hubrise_oauth_base_url() -> String {
-    "https://manager.hubrise.com/oauth2/v1".to_string()
-}
-
-fn default_hubrise_api_base_url() -> String {
-    "https://api.hubrise.com/v1".to_string()
-}
-
-fn default_hubrise_redirect_uri() -> String {
-    // The installed-app flow: HubRise shows the code to paste back.
-    "urn:ietf:wg:oauth:2.0:oob".to_string()
-}
-
-fn default_hubrise_scope() -> String {
-    "location[orders.write,customer_list.read,catalog.read]".to_string()
-}
-
-/// The installation's `HubRise` `OAuth` client, from `pos.json` as
-/// `hubrise`. Only the client id and the secret's file are required;
-/// the rest defaults to the real `HubRise`.
+/// How the POS reaches pili-api, from `pos.json` as `pili_api`: the
+/// per-installation base URL and the file holding its bearer token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HubriseConfig {
-    /// OAuth client id (`<id>.clients.hubrise.com`).
-    pub client_id: String,
-    /// Path to a file holding the client secret and nothing else
-    /// (trailing whitespace trimmed); never the secret itself in
-    /// `pos.json`.
-    pub client_secret_file: String,
-    #[serde(default = "default_hubrise_oauth_base_url")]
-    pub oauth_base_url: String,
-    #[serde(default = "default_hubrise_api_base_url")]
-    pub api_base_url: String,
-    #[serde(default = "default_hubrise_redirect_uri")]
-    pub redirect_uri: String,
-    #[serde(default = "default_hubrise_scope")]
-    pub scope: String,
+pub struct PiliApiConfig {
+    /// Base URL of the POS API (`https://.../pos/v1`). `https://`; plain
+    /// `http://` only to 127.0.0.1, localhost, `[::1]` or 10.0.2.2.
+    pub url: String,
+    /// File holding the installation's bearer token and nothing else
+    /// (whitespace trimmed). The token stays out of `pos.json`.
+    pub token_file: String,
 }
 
-impl HubriseConfig {
-    /// The client secret, read from `client_secret_file`.
-    pub fn client_secret(&self) -> Result<String, String> {
-        let path = &self.client_secret_file;
-        read_secret("hubrise.client_secret_file", path)
+impl PiliApiConfig {
+    /// The bearer token, read from `token_file`. Refused while `url` is
+    /// not an acceptable endpoint (plain `http://` to a remote host, ...):
+    /// the token is never handed to a client that would send it there.
+    pub fn token(&self) -> Result<String, String> {
+        if let Some(p) = endpoint_problem("pili_api.url", &self.url) {
+            return Err(p);
+        }
+        read_secret("pili_api.token_file", &self.token_file)
     }
 
     fn problems(&self) -> Vec<Problem> {
-        Problem::all("hubrise", self.texts())
+        Problem::all("pili_api", self.texts())
     }
 
     fn texts(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if self.client_id.trim().is_empty() {
-            out.push("hubrise.client_id: must not be empty".to_string());
+        if let Some(p) = endpoint_problem("pili_api.url", &self.url) {
+            out.push(p);
         }
-        if let Err(e) = self.client_secret() {
+        if let Err(e) = read_secret("pili_api.token_file", &self.token_file) {
             out.push(e);
-        }
-        for (key, url) in [
-            ("hubrise.oauth_base_url", &self.oauth_base_url),
-            ("hubrise.api_base_url", &self.api_base_url),
-        ] {
-            if !(url.starts_with("https://") || url.starts_with("http://")) {
-                out.push(format!("{key}: http(s) URL expected, got {url:?}"));
-            }
         }
         out
     }
@@ -852,6 +843,12 @@ impl ScaleConfig {
     }
 }
 
+/// The refusal of a `ccv_opi` terminal without
+/// `accept_unvalidated_driver`.
+pub const OPI_UNVALIDATED: &str = "payment_terminal.accept_unvalidated_driver: the ccv_opi driver \
+     was never run against a real CCV terminal; set it to true only after a trace of this \
+     terminal and CCV's certification of the integration";
+
 /// `payment_terminal`. Which fields a terminal needs depends on `kind`
 /// (see [`PaymentTerminalConfig::problems`]); secrets live in files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -896,6 +893,13 @@ pub struct PaymentTerminalConfig {
     /// seconds (180 when absent). Past it the outcome is asked again.
     #[serde(default = "default_terminal_timeout_seconds")]
     pub timeout_seconds: u64,
+    /// OPI: the installer states that the `ccv_opi` driver may take
+    /// payments although it was never run against a real CCV terminal
+    /// (it follows the public OPI samples; CCV's OPI-NL profile is not
+    /// public). Without it a `ccv_opi` terminal is refused. Ignored by
+    /// the other kinds.
+    #[serde(default)]
+    pub accept_unvalidated_driver: bool,
 }
 
 impl PaymentTerminalConfig {
@@ -944,15 +948,20 @@ impl PaymentTerminalConfig {
                         "payment_terminal.address: host:port expected, got {a:?}"
                     ));
                 }
+                if !self.accept_unvalidated_driver {
+                    out.push(OPI_UNVALIDATED.to_string());
+                }
             }
         }
         if self.kind != PaymentTerminalKind::CcvOpi {
+            // The cloud kinds speak to the vendor's API or to a relay, with
+            // the API key and the payment's answer: https, plain http
+            // only to the loopback (the mock). OPI speaks raw TCP on the
+            // LAN and has no URL.
             if let Some(url) = &self.base_url
-                && !(url.starts_with("https://") || url.starts_with("http://"))
+                && let Some(p) = endpoint_problem("payment_terminal.base_url", url)
             {
-                out.push(format!(
-                    "payment_terminal.base_url: http(s) URL expected, got {url:?}"
-                ));
+                out.push(p);
             }
             if self.api_key_file.is_none() && self.base_url.is_none() {
                 out.push(format!(
@@ -1056,10 +1065,11 @@ impl PeppolConfig {
             ),
             "storecove" => {
                 match &self.base_url {
-                    Some(u) if u.starts_with("https://") || u.starts_with("http://") => {}
-                    other => out.push(format!(
-                        "peppol.base_url: http(s) URL expected for storecove, got {other:?}"
-                    )),
+                    Some(u) => out.extend(endpoint_problem("peppol.base_url", u)),
+                    None => out.push(
+                        "peppol.base_url: an https:// URL expected for storecove, got None"
+                            .to_string(),
+                    ),
                 }
                 if self.api_key_file.is_none() {
                     out.push("peppol.api_key_file: required for storecove".to_string());
@@ -1180,7 +1190,10 @@ fn looks_like_age_recipient(s: &str) -> bool {
 }
 
 /// Why `url` is not an acceptable endpoint for the setting `field`
-/// (`export.url`, `alerts.telegram_api_base`), or `None`.
+/// (`export.url`, `pili_api.url`, `alerts.telegram_api_base`,
+/// `payment_terminal.base_url`, `peppol.base_url`,
+/// `digital_ticket.api_base`: each carries a secret or a payment's
+/// answer), or `None`.
 fn endpoint_problem(field: &str, url: &str) -> Option<String> {
     let (secure, rest) = if let Some(r) = url.strip_prefix("https://") {
         (true, r)
@@ -1283,13 +1296,9 @@ mod tests {
             fdm_client_cert_file: Some("tls/client.pem".into()),
             fdm_client_key_file: Some("tls/client.key".into()),
             backup_dir: Some("backups".into()),
-            hubrise: Some(HubriseConfig {
-                client_id: "123.clients.hubrise.com".into(),
-                client_secret_file: "secrets/hubrise.secret".into(),
-                oauth_base_url: default_hubrise_oauth_base_url(),
-                api_base_url: default_hubrise_api_base_url(),
-                redirect_uri: default_hubrise_redirect_uri(),
-                scope: default_hubrise_scope(),
+            pili_api: Some(PiliApiConfig {
+                url: "https://api.pili.example/pos/v1".into(),
+                token_file: "secrets/pili-api.token".into(),
             }),
             digital_ticket: Some(DigitalTicketConfig {
                 region: "fr-par".into(),
@@ -1316,8 +1325,8 @@ mod tests {
         assert_eq!(c.fdm_client_key_file, Some(join("tls/client.key")));
         assert_eq!(c.backup_dir, Some(join("backups")));
         assert_eq!(
-            c.hubrise.as_ref().unwrap().client_secret_file,
-            join("secrets/hubrise.secret")
+            c.pili_api.as_ref().unwrap().token_file,
+            join("secrets/pili-api.token")
         );
         assert_eq!(
             c.digital_ticket.as_ref().unwrap().api_key_file,
@@ -1333,7 +1342,7 @@ mod tests {
         c.fdm_client_cert_file = Some("/abs/client.pem".into());
         c.fdm_client_key_file = Some("/abs/client.key".into());
         c.backup_dir = Some("/abs/backups".into());
-        c.hubrise.as_mut().unwrap().client_secret_file = "/abs/hubrise.secret".into();
+        c.pili_api.as_mut().unwrap().token_file = "/abs/pili-api.token".into();
         c.digital_ticket.as_mut().unwrap().api_key_file = "/abs/tem.key".into();
         c.printer_address = Some("192.168.1.200:9100".into());
         c.kitchen_printer_address = Some("kitchen.local:9100".into());
@@ -1357,7 +1366,7 @@ mod tests {
             assert_ne!(after[key], expected[key], "{key} should move");
             expected[key] = after[key].clone();
         }
-        expected["hubrise"]["client_secret_file"] = after["hubrise"]["client_secret_file"].clone();
+        expected["pili_api"]["token_file"] = after["pili_api"]["token_file"].clone();
         expected["digital_ticket"]["api_key_file"] =
             after["digital_ticket"]["api_key_file"].clone();
         assert_eq!(after, expected);
@@ -1373,7 +1382,7 @@ mod tests {
         let mut c = valid();
         c.resolve_relative_to(Path::new("/bundle"));
         assert!(c.fdm_token_file.is_none() && c.backup_dir.is_none());
-        assert!(c.hubrise.is_none() && c.digital_ticket.is_none());
+        assert!(c.pili_api.is_none() && c.digital_ticket.is_none());
 
         c.backup_dir = Some(String::new());
         c.resolve_relative_to(Path::new("/bundle"));
@@ -1537,11 +1546,27 @@ mod tests {
             address: Some("no-port".into()),
             device_port: None,
             timeout_seconds: 180,
+            accept_unvalidated_driver: true,
         });
         let problems = c.problems();
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert_eq!(problems[0].code(), "payment_terminal");
         assert!(problems[0].text().starts_with("payment_terminal.address"));
+    }
+
+    #[test]
+    fn an_opi_terminal_needs_the_unvalidated_driver_accepted() {
+        let mut c = valid();
+        let json = r#"{"kind": "ccv_opi", "address": "192.168.1.30:4100"}"#;
+        let mut terminal: PaymentTerminalConfig = serde_json::from_str(json).unwrap();
+        assert!(!terminal.accept_unvalidated_driver, "refused by default");
+        c.payment_terminal = Some(terminal.clone());
+        let problems = c.problems();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert_eq!(problems[0].text(), OPI_UNVALIDATED);
+        terminal.accept_unvalidated_driver = true;
+        c.payment_terminal = Some(terminal);
+        assert!(c.problems().is_empty(), "{:?}", c.problems());
     }
 
     #[test]
@@ -1757,56 +1782,63 @@ mod tests {
     }
 
     #[test]
-    fn hubrise_needs_only_its_client_id_and_secret_file() {
-        let json = r#"{ "client_id": "123.clients.hubrise.com", "client_secret_file": "/etc/pili-pos/hubrise.secret" }"#;
-        let h: HubriseConfig = serde_json::from_str(json).unwrap();
-        assert_eq!(h.oauth_base_url, "https://manager.hubrise.com/oauth2/v1");
-        assert_eq!(h.api_base_url, "https://api.hubrise.com/v1");
-        assert_eq!(h.redirect_uri, "urn:ietf:wg:oauth:2.0:oob");
-        assert!(h.scope.starts_with("location["));
-        // Without its secret file, the section does not parse.
-        assert!(serde_json::from_str::<HubriseConfig>(r#"{ "client_id": "x" }"#).is_err());
-        assert!(PosConfig::default().hubrise.is_none());
+    fn pili_api_needs_its_url_and_token_file() {
+        let json = r#"{ "url": "https://api.pili.example/pos/v1", "token_file": "/etc/pili-pos/pili-api.token" }"#;
+        let a: PiliApiConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(a.url, "https://api.pili.example/pos/v1");
+        assert!(serde_json::from_str::<PiliApiConfig>(r#"{ "url": "https://x" }"#).is_err());
+        assert!(PosConfig::default().pili_api.is_none());
     }
 
     #[test]
-    fn a_hubrise_section_is_checked_with_its_secret() {
-        let dir = tempfile_dir("hubrise");
-        let secret = dir.join("hubrise.secret");
+    fn the_old_switch_name_still_reads() {
+        let mut v = serde_json::to_value(valid()).unwrap();
+        let o = v.as_object_mut().unwrap();
+        o.remove("online_orders_enabled");
+        o.insert("hubrise_enabled".into(), serde_json::Value::Bool(true));
+        let c: PosConfig = serde_json::from_value(v).unwrap();
+        assert!(c.online_orders_enabled);
+    }
+
+    #[test]
+    fn a_pili_api_section_is_checked_with_its_token() {
+        let dir = tempfile_dir("pili-api");
+        let token = dir.join("pili-api.token");
         let config = |file: &std::path::Path| PosConfig {
-            hubrise: Some(HubriseConfig {
-                client_id: "123.clients.hubrise.com".into(),
-                client_secret_file: file.display().to_string(),
-                oauth_base_url: default_hubrise_oauth_base_url(),
-                api_base_url: default_hubrise_api_base_url(),
-                redirect_uri: default_hubrise_redirect_uri(),
-                scope: default_hubrise_scope(),
+            pili_api: Some(PiliApiConfig {
+                url: "https://api.pili.example/pos/v1".into(),
+                token_file: file.display().to_string(),
             }),
             ..valid()
         };
 
-        let missing = config(&secret).problems();
+        let missing = config(&token).problems();
         assert_eq!(missing.len(), 1, "{missing:?}");
-        assert!(missing[0].text().starts_with("hubrise.client_secret_file"));
+        assert!(missing[0].text().starts_with("pili_api.token_file"));
 
-        std::fs::write(&secret, "  \n").unwrap();
-        let empty = config(&secret).problems();
+        std::fs::write(&token, "  \n").unwrap();
+        let empty = config(&token).problems();
         assert!(empty[0].text().contains("is empty"), "{empty:?}");
 
-        std::fs::write(&secret, "s3cret\n").unwrap();
-        let ok = config(&secret);
+        std::fs::write(&token, "t0ken\n").unwrap();
+        let ok = config(&token);
         assert!(ok.problems().is_empty(), "{:?}", ok.problems());
-        assert_eq!(ok.hubrise.unwrap().client_secret().unwrap(), "s3cret");
+        assert_eq!(ok.pili_api.unwrap().token().unwrap(), "t0ken");
 
-        let mut bad = config(&secret);
-        let h = bad.hubrise.as_mut().unwrap();
-        h.client_id = " ".into();
-        h.api_base_url = "api.hubrise.com".into();
+        let mut bad = config(&token);
+        bad.pili_api.as_mut().unwrap().url = "http://api.pili.example/pos/v1".into();
         let problems = bad.problems();
-        assert_eq!(problems.len(), 2, "{problems:?}");
-        assert!(problems.iter().all(|p| p.code() == "hubrise"));
-        // A problem never shows the secret.
-        assert!(problems.iter().all(|p| !p.text().contains("s3cret")));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems.iter().all(|p| p.code() == "pili_api"));
+        assert!(problems.iter().all(|p| !p.text().contains("t0ken")));
+        // The token is not handed out for a plain http remote URL.
+        let refused = bad.pili_api.as_ref().unwrap().token().unwrap_err();
+        assert!(refused.starts_with("pili_api.url"), "{refused}");
+        assert!(!refused.contains("t0ken"));
+        // Plain http to the loopback (the e2e mock) still gets it.
+        let mut local = config(&token);
+        local.pili_api.as_mut().unwrap().url = "http://127.0.0.1:8099/pos/v1".into();
+        assert_eq!(local.pili_api.unwrap().token().unwrap(), "t0ken");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -2117,6 +2149,79 @@ mod tests {
             p.problems()
                 .iter()
                 .any(|t| t.text().starts_with("peppol.sender_id"))
+        );
+    }
+
+    #[test]
+    fn urls_that_carry_a_secret_are_https_or_loopback() {
+        // The payment terminal's cloud API.
+        let terminal = |url: &str| PaymentTerminalConfig {
+            kind: PaymentTerminalKind::CcvPaymentApi,
+            base_url: Some(url.into()),
+            api_key_file: None,
+            merchant_id: None,
+            terminal_id: Some("T1".into()),
+            integrator_id: None,
+            management_system_id: Some("M1".into()),
+            access_protocol: None,
+            address: None,
+            device_port: None,
+            timeout_seconds: 180,
+            accept_unvalidated_driver: false,
+        };
+        let base_url_problem = |t: PaymentTerminalConfig| {
+            t.problems()
+                .iter()
+                .any(|p| p.text().starts_with("payment_terminal.base_url"))
+        };
+        assert!(base_url_problem(terminal("http://relay.example.com/api")));
+        assert!(base_url_problem(terminal("http://192.168.1.10:8080")));
+        assert!(base_url_problem(terminal("ftp://x")));
+        assert!(!base_url_problem(terminal("https://relay.example.com/api")));
+        assert!(!base_url_problem(terminal("http://127.0.0.1:9000")));
+
+        // The Peppol access point.
+        let mut p = peppol();
+        p.provider = "storecove".into();
+        p.base_url = Some("http://api.storecove.com".into());
+        assert!(
+            p.problems()
+                .iter()
+                .any(|t| t.text().starts_with("peppol.base_url: plain http")),
+            "{:?}",
+            p.problems()
+        );
+        p.base_url = Some("http://127.0.0.1:9/storecove".into());
+        assert!(
+            !p.problems()
+                .iter()
+                .any(|t| t.text().starts_with("peppol.base_url"))
+        );
+
+        // The e-mail API.
+        let mut c = valid();
+        c.digital_ticket = Some(DigitalTicketConfig {
+            region: "fr-par".into(),
+            project_id: "p".into(),
+            from_email: "a@b.c".into(),
+            from_name: "Restaurant".into(),
+            api_base: Some("http://api.scaleway.com".into()),
+            api_key_file: "/etc/pili-pos/secrets/tem.key".into(),
+            allow_digital_only: false,
+        });
+        let problems = c.problems();
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.code() == "digital_ticket"
+                    && p.text().starts_with("digital_ticket.api_base")),
+            "{problems:?}"
+        );
+        c.digital_ticket.as_mut().unwrap().api_base = Some("http://localhost:8081".into());
+        assert!(
+            !c.problems()
+                .iter()
+                .any(|p| p.text().starts_with("digital_ticket.api_base"))
         );
     }
 

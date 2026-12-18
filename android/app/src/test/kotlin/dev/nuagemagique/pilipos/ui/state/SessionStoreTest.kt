@@ -451,4 +451,53 @@ class SessionStoreTest {
         assertNull(idleLockedMinutes(LockReason.IDLE, 0L))
         assertNull(idleLockedMinutes(LockReason.MANUAL, 300_000L))
     }
+
+    @Test
+    fun aResyncWithNoSessionInTheEngineForgetsTheUserAndTellsTheShell() =
+        runTest {
+            val s = setup()
+            coEvery { s.f.engine.login("1", null) } returns user()
+            coEvery { s.f.engine.getCurrentUser() } returns null
+            s.store.login("1", null)
+
+            s.store.sessionLost.test {
+                s.feed.send(PosEvent.Resync(missed = 1L))
+                runCurrent()
+                awaitItem()
+            }
+            assertNull(s.store.currentUser.value)
+            assertFalse(s.store.isManager.value)
+        }
+
+    @Test
+    fun aResyncKeepsTheOperatorTheEngineHas() =
+        runTest {
+            val s = setup()
+            val cashier = user(UserRole.CASHIER)
+            coEvery { s.f.engine.getCurrentUser() } returns cashier
+
+            s.store.sessionLost.test {
+                s.feed.send(PosEvent.Resync(missed = 1L))
+                runCurrent()
+                expectNoEvents()
+            }
+            assertSame(cashier, s.store.currentUser.value)
+            assertTrue(s.store.canTakePayment.value)
+            assertFalse(s.store.isManager.value)
+        }
+
+    @Test
+    fun aResyncWhoseReadFailsKeepsTheUser() =
+        runTest {
+            val s = setup()
+            val admin = user()
+            coEvery { s.f.engine.login("1", null) } returns admin
+            coEvery { s.f.engine.getCurrentUser() } throws PosException.Internal("down")
+            s.store.login("1", null)
+
+            s.feed.send(PosEvent.Resync(missed = 1L))
+            runCurrent()
+
+            assertSame(admin, s.store.currentUser.value)
+        }
 }

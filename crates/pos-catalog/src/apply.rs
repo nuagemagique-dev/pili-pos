@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 use pos_core::allergen::AllergenSet;
 use pos_db::queries::allergens::{self, Entity};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::Serialize;
 
 use crate::hash::hash;
@@ -137,7 +137,9 @@ pub fn adopt_and_apply(
 
 fn write_menu(conn: &mut Connection, source: &str, catalog: &Catalog) -> Result<ApplyOutcome> {
     let new_hash = hash(catalog);
-    let tx = conn.transaction()?;
+    // IMMEDIATE: this transaction reads then writes, and a deferred one fails at once
+    // with SQLITE_BUSY when another connection wrote in between (review P23).
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let last: Option<Option<String>> = tx
         .query_row(
             "SELECT hash FROM catalog_sync_state WHERE source = ?1 AND manages_menu = 1",
@@ -501,7 +503,9 @@ pub fn adoption_preview(conn: &Connection, catalog: &Catalog) -> Result<Vec<Adop
 /// Give the chosen local products their catalog key; the next apply
 /// then updates them in place instead of creating new rows.
 pub fn adopt(conn: &mut Connection, adoptions: &[Adoption]) -> Result<usize> {
-    let tx = conn.transaction()?;
+    // IMMEDIATE: this transaction reads then writes, and a deferred one fails at once
+    // with SQLITE_BUSY when another connection wrote in between (review P23).
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut done = 0;
     for a in adoptions {
         done += tx.execute(

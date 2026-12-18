@@ -46,6 +46,8 @@ impl PlaceholderSignatures {
     /// module2 online simulator (`fdm.module2.be`, the certification test
     /// machine) and loopback or emulator-host addresses (the mock FDM)
     /// may use placeholders; any other host is treated as a real FDM.
+    ///
+    /// The URL alone never turns them on: see [`Self::for_config`].
     #[must_use]
     pub fn for_url(fdm_url: &str) -> Self {
         let Ok(url) = reqwest::Url::parse(fdm_url) else {
@@ -64,6 +66,22 @@ impl PlaceholderSignatures {
         );
         if simulator || local {
             Self::Accepted
+        } else {
+            Self::Refused
+        }
+    }
+}
+
+impl PlaceholderSignatures {
+    /// Accepted only when the configuration says the FDM is a simulator
+    /// (`fdm_simulator`, off by default) AND its URL is the simulator's
+    /// host or a local address ([`Self::for_url`]). A production
+    /// configuration pointing at a local address therefore still refuses
+    /// placeholders.
+    #[must_use]
+    pub fn for_config(config: &pos_core::config::PosConfig) -> Self {
+        if config.fdm_simulator {
+            Self::for_url(&config.fdm_url)
         } else {
             Self::Refused
         }
@@ -143,6 +161,21 @@ impl Mismatch {
             expected: expected.to_string(),
             received: received.to_string(),
         }
+    }
+}
+
+/// The answer comes from the pinned FDM (`fdm_id` in the
+/// configuration), when one is pinned.
+///
+/// # Errors
+///
+/// [`Mismatch`] on `fdmRef.fdmId` when another FDM answered.
+pub fn check_fdm_id(pinned: Option<&str>, res: &SignResult) -> Result<(), Mismatch> {
+    match pinned {
+        Some(pinned) if !same_text(pinned, &res.fdm_ref.fdm_id) => {
+            Err(Mismatch::new("fdmRef.fdmId", pinned, &res.fdm_ref.fdm_id))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -277,6 +310,45 @@ pub fn check_sign_result(
     }
 
     Ok(())
+}
+
+/// Oddities of an accepted answer that cannot prove it false, for the
+/// log only (a genuine answer is never refused for them): counters not
+/// above 0, an `fdmDateTime` that does not parse or is more than a day
+/// away from `now`, a verification URL that is not an https address
+/// (its length varies between FDMs and the published fixtures, so it is
+/// not judged).
+#[must_use]
+pub fn sanity_warnings(res: &SignResult, now: chrono::DateTime<chrono::Utc>) -> Vec<String> {
+    let mut out = Vec::new();
+    let fdm = &res.fdm_ref;
+    if fdm.event_counter <= 0 || fdm.total_counter <= 0 {
+        out.push(format!(
+            "counters not above 0: eventCounter {}, totalCounter {}",
+            fdm.event_counter, fdm.total_counter
+        ));
+    }
+    let at = DateTime::parse_from_rfc3339(fdm.fdm_date_time.trim())
+        .or_else(|_| DateTime::parse_from_rfc3339(&format!("{}Z", fdm.fdm_date_time.trim())));
+    match at {
+        Ok(at) if (at.with_timezone(&chrono::Utc) - now).num_hours().abs() > 24 => {
+            out.push(format!(
+                "fdmDateTime {} is more than a day from the POS clock",
+                fdm.fdm_date_time
+            ));
+        }
+        Ok(_) => {}
+        Err(_) => out.push(format!(
+            "fdmDateTime {:?} does not parse",
+            fdm.fdm_date_time
+        )),
+    }
+    if let Some(url) = res.verification_url.as_deref()
+        && !url.trim().starts_with("https://")
+    {
+        out.push(format!("verificationUrl {url:?} is not an https address"));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -541,6 +613,53 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.field, "digitalSignature");
+    }
+
+    #[test]
+    fn odd_but_possible_answers_are_only_warned_about() {
+        let now = chrono::Utc::now();
+        let mut res = simulator_sale();
+        res.fdm_ref.fdm_date_time = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        res.verification_url = Some("https://www.gs2.be/M0000100001AbCdEfGhI".into());
+        assert_eq!(sanity_warnings(&res, now), Vec::<String>::new());
+        res.fdm_ref.event_counter = 0;
+        res.fdm_ref.fdm_date_time = "2020-01-01T00:00:00Z".into();
+        res.verification_url = Some("http://example.com/x".into());
+        let w = sanity_warnings(&res, now);
+        assert_eq!(w.len(), 3, "{w:?}");
+        // A warning never refuses the answer.
+        assert_eq!(
+            check_sign_result(&request(), sale(), &res, PlaceholderSignatures::Accepted),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn placeholders_need_the_simulator_flag_and_a_simulator_host() {
+        use PlaceholderSignatures::{Accepted, Refused};
+        for (simulator, url, want) in [
+            (false, "http://fdm.module2.be/graphql/", Refused),
+            (false, "http://127.0.0.1:8081/graphql", Refused),
+            (true, "http://fdm.module2.be/graphql/", Accepted),
+            (true, "http://127.0.0.1:8081/graphql", Accepted),
+            (true, "http://192.168.1.100:8080/graphql", Refused),
+        ] {
+            let config = pos_core::config::PosConfig {
+                fdm_url: url.into(),
+                fdm_simulator: simulator,
+                ..Default::default()
+            };
+            assert_eq!(
+                PlaceholderSignatures::for_config(&config),
+                want,
+                "{simulator} {url}"
+            );
+        }
+        // The default configuration is no simulator.
+        assert_eq!(
+            PlaceholderSignatures::for_config(&pos_core::config::PosConfig::default()),
+            Refused
+        );
     }
 
     #[test]

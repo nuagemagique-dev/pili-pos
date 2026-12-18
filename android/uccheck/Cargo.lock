@@ -732,6 +732,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7cd812cc2bc1d69d4764bd80df88b4317eaef9e773c75226407d9bc0876b211c"
 
 [[package]]
+name = "deunicode"
+version = "1.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2114,6 +2120,7 @@ name = "pos-db"
 version = "1.0.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "pos-core",
  "rusqlite",
  "serde",
@@ -2159,9 +2166,9 @@ dependencies = [
  "pos-hubrise-types",
  "pos-mail",
  "pos-peppol",
+ "pos-pili-api",
  "pos-print",
  "pos-scale",
- "qrcode",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2179,6 +2186,8 @@ version = "1.0.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "chrono",
+ "pos-catalog",
  "pos-core",
  "pos-db",
  "pos-eft",
@@ -2187,7 +2196,10 @@ dependencies = [
  "pos-fiscal",
  "pos-hubrise",
  "pos-hubrise-mock",
+ "pos-hubrise-types",
  "pos-mail",
+ "pos-pili-api",
+ "pos-pili-api-mock",
  "pos-print",
  "pos-printer-mock",
  "reqwest",
@@ -2248,6 +2260,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "chrono-tz",
+ "deunicode",
  "hex",
  "image",
  "pos-core",
@@ -2268,23 +2281,13 @@ dependencies = [
 name = "pos-hubrise"
 version = "1.0.0"
 dependencies = [
- "anyhow",
- "base64 0.23.1",
- "bytes",
- "chrono",
- "pos-catalog",
  "pos-core",
  "pos-db",
  "pos-hubrise-types",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "url",
 ]
 
 [[package]]
@@ -2295,7 +2298,10 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "chrono",
+ "pos-catalog",
+ "pos-core",
  "pos-hubrise-types",
+ "rusqlite",
  "serde",
  "serde_json",
  "tokio",
@@ -2344,6 +2350,46 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "pos-pili-api"
+version = "1.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "pos-catalog",
+ "pos-core",
+ "pos-db",
+ "pos-hubrise",
+ "pos-hubrise-types",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "pos-pili-api-mock"
+version = "1.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "pos-catalog",
+ "pos-hubrise-mock",
+ "pos-hubrise-types",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
  "uuid",
 ]
 

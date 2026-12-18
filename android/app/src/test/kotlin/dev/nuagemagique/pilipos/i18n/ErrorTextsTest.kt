@@ -15,14 +15,14 @@ class ErrorTextsTest {
     private val errors = I18nTestSupport.errorTexts()
 
     private val pending =
-        "La caisse attend la réponse de la boîte noire pour l'opération précédente. Vérifiez la connexion et réessayez."
+        "La caisse attend la réponse du FDM pour l'opération précédente. Vérifiez la connexion et réessayez."
 
     @Test
     fun anFdmFailureOfASaleShowsWhatTheFdmSaidThenThePendingInstruction() {
         val raw = PosException.Fdm("FDM error: FDM_ANSWER_PENDING|label=N|ticket=3|fdm=INTERNAL_ERROR|cause=x")
         assertEquals(
-            "Erreur technique de la boîte noire. Contactez votre technicien. " +
-                "La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande à la boîte noire.",
+            "Erreur technique du FDM. Contactez votre technicien. " +
+                "La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande au FDM.",
             errors.describe(raw, AppLanguage.FR),
         )
     }
@@ -86,9 +86,9 @@ class ErrorTextsTest {
 
     @Test
     fun anFdmTextWithoutKnownCodeGivesTheGenericFallback() {
-        assertEquals("Erreur boîte noire. Contactez votre technicien.", errors.describe("FDM error: weird", AppLanguage.FR))
+        assertEquals("Erreur FDM. Contactez votre technicien.", errors.describe("FDM error: weird", AppLanguage.FR))
         assertEquals(
-            "Connexion perdue avec la boîte noire. Vérifiez le câble réseau.",
+            "Connexion perdue avec le FDM. Vérifiez le câble réseau.",
             errors.describe("FDM error: connect refused", AppLanguage.EN),
         )
     }
@@ -96,11 +96,11 @@ class ErrorTextsTest {
     @Test
     fun chineseAddsTheChineseLineAfterANewline() {
         assertEquals(
-            "La boîte noire est pleine. Contactez votre technicien.\n黑匣子已满。请联系技术人员。",
+            "Le FDM est plein. Contactez votre technicien.\nFDM已满。请联系技术人员。",
             errors.describe("FDM error BUFFER_FULL", AppLanguage.ZH),
         )
         assertEquals(
-            "Erreur boîte noire. Contactez votre technicien.\n黑匣子错误。请联系技术人员。",
+            "Erreur FDM. Contactez votre technicien.\nFDM错误。请联系技术人员。",
             errors.describe("FDM ???", AppLanguage.ZH),
         )
     }
@@ -131,7 +131,7 @@ class ErrorTextsTest {
     fun fdmExceptionGivesTheFdmText() {
         assertEquals(pending, errors.describe(PosException.Fdm("FDM_ANSWER_PENDING|label=N"), AppLanguage.FR))
         assertEquals(
-            "La boîte noire est verrouillée. Contactez votre technicien.\n黑匣子已锁定。请联系技术人员。",
+            "Le FDM est verrouillé. Contactez votre technicien.\nFDM已锁定。请联系技术人员。",
             errors.describe(PosException.Fdm("FDM error FDM_LOCKED"), AppLanguage.ZH),
         )
     }

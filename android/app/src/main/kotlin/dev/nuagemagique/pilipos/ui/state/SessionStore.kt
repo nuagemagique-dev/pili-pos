@@ -104,6 +104,14 @@ class SessionStore
         /** The engine locked the session by itself (idle): the user is already cleared, the caller leaves the screen. */
         val sessionLocked: SharedFlow<SessionLocked> = mutableLocked.asSharedFlow()
 
+        private val mutableLost = MutableSharedFlow<Unit>(extraBufferCapacity = EVENT_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+        /**
+         * After missed events ([PosEvent.Resync]) the engine had no session any more while this still kept a user
+         * (a lock event was lost): the user is already cleared, the shell goes to the login screen.
+         */
+        val sessionLost: SharedFlow<Unit> = mutableLost.asSharedFlow()
+
         private val mutableIdleWarning = MutableStateFlow<IdleWarning?>(null)
         private val mutableIdleLockedMin = MutableStateFlow<Int?>(null)
         private val warningSequence = AtomicLong(0)
@@ -125,6 +133,7 @@ class SessionStore
                         is PosEvent.PresenceFailed -> mutablePresence.tryEmit(event.failure)
                         is PosEvent.SessionLocked -> onSessionLocked(event.locked)
                         is PosEvent.IdleLockWarning -> onIdleWarning(event.warning)
+                        is PosEvent.Resync -> reconcile()
                         else -> Unit
                     }
                 }
@@ -225,6 +234,33 @@ class SessionStore
             forget()
             mutableIdleLockedMin.value = idleLockedMinutes(locked.reason, locked.idleAfterMs)
             mutableLocked.tryEmit(locked)
+        }
+
+        /**
+         * Events were missed ([PosEvent.Resync]): a lock or a badge login may be among them, so the session is read
+         * from the engine again. No session there: the user is forgotten and [sessionLost] tells the shell. Another
+         * operator there: they are kept. A failed read keeps what is known (the next event will tell).
+         */
+        @Suppress("TooGenericExceptionCaught")
+        private suspend fun reconcile() {
+            if (locking.get()) return
+            val engineUser =
+                try {
+                    gateway.call { engine -> engine.getCurrentUser() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.d(e, "Session not read again after a resync")
+                    return
+                }
+            val known = mutableUser.value
+            when {
+                engineUser == null && known != null -> {
+                    forget()
+                    mutableLost.tryEmit(Unit)
+                }
+                engineUser != null && engineUser != known -> remember(engineUser)
+            }
         }
 
         private fun onIdleWarning(warning: IdleLockWarning) {

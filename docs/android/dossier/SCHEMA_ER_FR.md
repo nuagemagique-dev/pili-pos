@@ -6,7 +6,7 @@
 **Plateforme :** Android 13 (API 33), terminal Sunmi D3 Pro (variante avec services Google)
 **Date :** À effectuer (EV-18 : date de dépôt)
 **Référence :** §II.C "Relations entre les tables" du manuel de certification.
-**Source de vérité :** `crates/pos-db/src/schema.rs`, `schema_hubrise.rs`, `schema_catalog.rs`, `schema_eft.rs`, `schema_till.rs`, `schema_invoicing.rs` et `schema_badges.rs`, assemblés par `crates/pos-db/src/migrate.rs` (le SQL définit le schéma exact ; ce document reflète la révision actuelle : migrations 1 à 11, 20 à 28, 30 et 31, 40 à 42, puis 70).
+**Source de vérité :** `crates/pos-db/src/schema.rs`, `schema_hubrise.rs`, `schema_catalog.rs`, `schema_eft.rs`, `schema_till.rs`, `schema_invoicing.rs`, `schema_owner.rs`, `schema_badges.rs`, `schema_weight.rs`, `schema_takeaway.rs`, `schema_zones.rs`, `schema_favourites.rs` et `schema_menu_sync.rs`, assemblés par `crates/pos-db/src/migrate.rs` (le SQL définit le schéma exact ; ce document reflète la révision actuelle : migrations 1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, 80 et 81, 90 à 99, soit quarante-deux migrations).
 
 Ce document décrit visuellement les relations entre les tables de la
 base SQLite `pos.db`. Pour l'inventaire détaillé champ-par-champ,
@@ -23,7 +23,7 @@ retiré. Le lien est applicatif.
 
 ## 1. Vue d'ensemble par domaines
 
-La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis) :
+La base est organisée en 20 domaines logiques, plus la vente au poids (§6 bis) :
 
 ```
 +-----------------+   +---------------+   +----------------+
@@ -60,14 +60,18 @@ La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis)
 +-----------------------+   +-----------------------------+
 
 +-------------------------------+   +--------------------------+
-|  COMMANDES EN LIGNE (HubRise, |   |  FACTURATION (migration 40)|
-|  migrations 20 à 25)          |   |  b2b_customers, invoices,|
+|  COMMANDES EN LIGNE (pili-api,|   |  FACTURATION (migration 40)|
+|  migrations 20 à 25, 94)      |   |  b2b_customers, invoices,|
 |  webshop_orders,              |   |  invoice_sales,          |
 |  hubrise_channels,            |   |  peppol_deliveries,      |
 |  hubrise_cash_payment_refs,   |   |  peppol_delivery_log     |
-|  hubrise_connection/events/   |   +--------------------------+
-|  outbox, order_price_changes, |
-|  integration_switches/_log    |
+|  hubrise_outbox,              |   +--------------------------+
+|  pili_api_sync,               |
+|  pili_api_failed_orders,      |
+|  order_price_changes,         |
+|  integration_switches/_log ;  |
+|  hubrise_connection (vide),   |
+|  hubrise_events (figée)       |
 +-------------------------------+
 
 +-------------------------------+   +--------------------------------+
@@ -106,6 +110,15 @@ La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis)
 |  order_course_releases,       |   |  gift_voucher_prints (ajout    |
 |  kitchen_slip_entries         |   |  seul)                         |
 +-------------------------------+   +--------------------------------+
+
++----------------------------------------------------+
+|  SYNCHRONISATION DE LA CARTE (migrations 95 à 100) |
+|  catalog_changes (ajout seul), catalog_change_state|
+|  (état final figé), catalog_field_clock,           |
+|  catalog_known_keys, catalog_sync_cursor,          |
+|  catalog_sent_exports, catalog_pending_keys,       |
+|  catalog_publish_requests (jamais supprimée)       |
++----------------------------------------------------+
 ```
 
 `_migrations_applied` (suivi des migrations) est hors domaine.
@@ -194,7 +207,8 @@ La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis)
 | active       INT (21)|      | issues_json   TEXT       |
 +----------------------+      | catalog_json  TEXT       |
                               +--------------------------+
-                              (table autonome, migration 21)
+                              (table autonome, migration 21 ;
+                               ancien import, libérée par la 94)
 ```
 
 ### 2.2 Commandes, lignes, paiements, journal
@@ -376,7 +390,10 @@ La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis)
 (append-only strict : ni DELETE ni UPDATE, même sur printed_at)
 ```
 
-### 2.6 Commandes en ligne (HubRise, migrations 20 à 25)
+### 2.6 Commandes en ligne (pili-api, migrations 20 à 25 et 94)
+
+Les commandes arrivent par pili-api, le serveur Pili. Le préfixe
+`hubrise_` des tables et des colonnes est historique.
 
 ```
 +---------------------------+      +---------------------------+
@@ -424,29 +441,46 @@ La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis)
 +---------------------------+
 
 +---------------------------+  +---------------------------+
-|    hubrise_connection     |  |      hubrise_events       |
+|      pili_api_sync        |  |  pili_api_failed_orders   |
 |---------------------------|  |---------------------------|
-| id INT PK (= 1, singleton)|  | id            TEXT PK     |
-| access_token, account_*,  |  | resource_type, event_type |
-| location_*, catalog_*,    |  | payload_json              |
-| customer_list_*, scope,   |  | received_at, processed_at |
-| base_url, connected_at,   |  | error_msg, attempts,      |
-| last_poll_at,             |  | parked_at                 |
-| last_event_cursor,        |  +---------------------------+
-| last_catalog_sync_at,     |
-| auth_error_at, last_error,|  +---------------------------+
-| callback_registered_at    |  |      hubrise_outbox       |
-+---------------------------+  |---------------------------|
-                               | id INT PK, order_id INT   |
-                               | kind create_order|        |
-                               |   patch_order             |
-                               | body_json, hubrise_order_id|
-                               | private_ref (UNIQUE part.)|
-                               | created_at, attempts,     |
-                               | last_attempt_at, sent_at, |
-                               | next_attempt_at, parked_at|
-                               | error_msg                 |
-                               +---------------------------+
+| id INT PK (= 1, singleton)|  | id            INT PK      |
+| order_seq INT (curseur)   |  | external_id   TEXT        |
+| last_ok_at, last_error    |  | seq           INT         |
+| auth_error_at             |  | error         TEXT        |
+| catalog_exported_at,      |  | raw_json      TEXT        |
+| catalog_version,          |  | failed_at     TEXT        |
+| catalog_export_error      |  +---------------------------+
++---------------------------+  (tables autonomes, migration 94 ;
+                                aucun jeton dans la base)
+
++---------------------------+  +---------------------------+
+|    hubrise_connection     |  |      hubrise_outbox       |
+|---------------------------|  |---------------------------|
+| id INT PK (= 1, singleton)|  | id INT PK, order_id INT   |
+| access_token, account_*,  |  | kind patch_order          |
+| location_*, catalog_*,    |  |  (create_order : anciens  |
+| customer_list_*, scope,   |  |   échos, mis de côté)     |
+| base_url, connected_at,   |  | body_json, hubrise_order_id|
+| last_poll_at,             |  | private_ref (UNIQUE part.)|
+| last_event_cursor,        |  | created_at, attempts,     |
+| last_catalog_sync_at,     |  | last_attempt_at, sent_at, |
+| auth_error_at, last_error,|  | next_attempt_at, parked_at|
+| callback_registered_at    |  | error_msg                 |
++---------------------------+  +---------------------------+
+(vidée par la migration 94,    (statuts envoyés à pili-api)
+ plus jamais écrite)
+
++---------------------------+
+|      hubrise_events       |
+|---------------------------|
+| id            TEXT PK     |
+| resource_type, event_type |
+| payload_json              |
+| received_at, processed_at |
+| error_msg, attempts,      |
+| parked_at                 |
++---------------------------+
+(plus écrite ; lignes d'une ancienne version)
 
 +---------------------------+  +---------------------------+
 |   integration_switches    |  |   integration_switch_log  |
@@ -523,6 +557,79 @@ La base est organisée en 19 domaines logiques, plus la vente au poids (§6 bis)
 +---------------------------+   +---------------------------+
                                 (ajout seul, par déclencheurs)
 ```
+
+### 2.7 ter Synchronisation de la carte (migrations 95 à 100)
+
+```
++---------------------------+  1   1  +---------------------------+
+|      catalog_changes      |---------|   catalog_change_state    |
+|---------------------------|         |---------------------------|
+| id INT PK                 |         | change_id TEXT PK, FK     |
+| change_id TEXT UNIQUE     |         | state pending|applied|    |
+| origin pos|dashboard      |         |   superseded|invalid|     |
+| author                    |         |   baseline|carried        |
+| entity category|item|     |         | remote_version, message   |
+|   group|option            |         | attempts, last_attempt_at |
+| key, field, value_json    |         | settled_at, retry_at (99, |
+| changed_at, recorded_at   |         |   plus utilisé)           |
++---------------------------+         | held_reason, held_entity, |
+                                      |   held_key (100)          |
+                                      +---------------------------+
+                                      (naît pending ; état final figé ;
+(ajout seul, par déclencheurs)          jamais supprimée)
+
++---------------------------+  +---------------------------+
+|    catalog_field_clock    |  |    catalog_known_keys     |
+|---------------------------|  |---------------------------|
+| entity, key, field (PK)   |  | entity, key (PK)          |
+| changed_at, change_id     |  | known_at                  |
+| origin                    |  +---------------------------+
++---------------------------+
+
++---------------------------+  +---------------------------+
+|    catalog_sync_cursor    |  |   catalog_sent_exports    |
+|---------------------------|  |---------------------------|
+| id INT PK (= 1)           |  | id INT PK                 |
+| changes_version, baseline |  | export_id UNIQUE, sha256  |
+| baseline_at, failures     |  | catalog, mark, sent_at    |
+| next_attempt_at           |  +---------------------------+
+| last_error(_code)         |  (99 ; vidée après la première
+| last_push_at              |   synchronisation)
+| sent_catalog, sent_mark,  |
+|   sent_at                 |
+| last_pull_at, pull_error, |
+|   pull_error_code (96-97) |
+| sent_export_id,           |
+|   sent_sha256 (98)        |
+| reset_epoch (99)          |
+| pending_keys_at,          |
+|   restoring (100)         |
++---------------------------+
+
++---------------------------+  +---------------------------+
+|    catalog_pending_keys   |  |  catalog_publish_requests |
+|---------------------------|  |---------------------------|
+| entity, key (PK)          |  | id INT PK                 |
+| reason, message           |  | request_id UNIQUE         |
+| listed_at                 |  | requested_by,             |
++---------------------------+  |   requested_at            |
+(100 ; cache remplacé à        | state sending|queued|     |
+ chaque lecture de la liste)   |   held|published|failed   |
+                               | publish_id, reason,       |
+                               |   changes_version         |
+                               | server_requested_at,      |
+                               |   published_at            |
+                               | error, error_code,        |
+                               |   checked_at              |
+                               +---------------------------+
+                               (100 ; mise à jour en place,
+                                jamais supprimée)
+```
+
+Aucune clé étrangère vers la carte, `orders` ou `fiscal_events` : `entity`
+et `key` désignent un élément de la carte par sa clé stable. Une
+modification reçue écrit la carte et `menu_change_log` (§2.7 bis) comme
+l'éditeur.
 
 ### 2.8 Plan de salle (migration 11)
 
@@ -719,7 +826,7 @@ inactifs et cachés de l'éditeur de carte (`SCHEMA_BD_FR.md` §2.9.5).
 | `invoice_sales` → `invoices`, `fiscal_events` | N → 1 et 1 → 1 | Les ventes N couvertes par la facture ; une vente figure sur une seule facture (unique) |
 | `invoices` → `b2b_customers` | N → 0..1 | Le client ; la facture garde son instantané |
 | `peppol_delivery_log` → `peppol_deliveries` | N → 1 | Une ligne par tentative d'envoi |
-| `menu_item_sold_out`, `sold_out_log`, `hubrise_inventory_sync` → `menu_items` | 0..1 → 1, N → 1, 0..1 → 1 | Produit épuisé et sa transmission au stock HubRise |
+| `menu_item_sold_out`, `sold_out_log`, `hubrise_inventory_sync` → `menu_items` | 0..1 → 1, N → 1, 0..1 → 1 | Produit épuisé et sa transmission à pili-api (`PUT /inventory`) |
 | `menu_item_allergens` → `menu_items`, `modifier_allergens` → `modifiers` | N → 1 | Allergènes déclarés d'un produit ou d'une option (migration 61) ; `allergen_declarations` et `allergen_change_log` désignent l'élément par (`entity_type`, `entity_id`), sans clé étrangère |
 | `order_line_courses`, `order_course_releases` → `orders` | N → 1 | Temps de cuisine des lignes et temps libérés (migration 62) ; `line_id` sans clé étrangère |
 | `kitchen_slip_entries` → `order_entries` | 0..1 → 1 | Ligne du journal imprimée sur un ticket de cuisine ou de bar |
@@ -749,7 +856,7 @@ Les tables ci-dessous sont protégées **au niveau de la base** par des triggers
 | `z_reports` | `z_reports_no_delete`, `z_reports_no_rewrite` | Ni DELETE, ni UPDATE |
 | `scale_weighings` | `scale_weighings_no_delete`, `scale_weighings_no_update` | Ni DELETE, ni UPDATE |
 | `scale_check_log` | `scale_check_log_no_delete`, `scale_check_log_no_update` | Ni DELETE, ni UPDATE |
-| `order_entries` | `order_entries_no_delete`, `order_entries_no_rewrite`, `order_entries_till_op_fixed` | Pas de DELETE ; UPDATE interdit sauf `sent_event_id` ; la marque `till_op` (migration 30) ne change jamais |
+| `order_entries` | `order_entries_no_delete`, `order_entries_no_rewrite`, `order_entries_till_op_fixed`, `order_entries_weight_fixed` | Pas de DELETE ; UPDATE interdit sauf `sent_event_id` ; la marque `till_op` (migration 30) et le poids d'une pesée, `weight_grams` et `weighed_amount_cents` (migration 80), ne changent jamais |
 | `booking_periods` | `booking_periods_no_reopen`, `booking_periods_no_delete` | Une période close ne change plus ; pas de DELETE |
 | `ticket_deliveries` | `ticket_deliveries_no_delete`, `ticket_deliveries_no_rewrite` | Pas de DELETE ; `fiscal_event_id`, `ticket_text`, `medium` immuables (les autres colonnes suivent le cycle de vie de l'envoi : append-only **partiel**) |
 | `original_prints` | `original_prints_no_delete`, `original_prints_no_update` | Ni DELETE, ni UPDATE, aucune exception |
@@ -773,10 +880,13 @@ Les tables ci-dessous sont protégées **au niveau de la base** par des triggers
 | `gift_vouchers` | `gift_vouchers_no_update`, `gift_vouchers_no_delete` | Ni DELETE, ni UPDATE |
 | `gift_voucher_movements` | `gift_voucher_movements_no_update`, `gift_voucher_movements_no_delete` | Ni DELETE, ni UPDATE |
 | `gift_voucher_prints` | `gift_voucher_prints_no_update`, `gift_voucher_prints_no_delete` | Ni DELETE, ni UPDATE |
+| `catalog_changes` | `catalog_changes_no_replace`, `catalog_changes_no_update`, `catalog_changes_no_delete` | Ni DELETE, ni UPDATE, ni INSERT sur une ligne existante (donc pas de `INSERT OR REPLACE`) |
+| `catalog_change_state` | `catalog_change_state_starts_pending`, `catalog_change_state_final`, `catalog_change_state_no_delete` | Une ligne naît `pending`, une fois ; un état final ne change plus ; pas de DELETE |
+| `catalog_publish_requests` | `catalog_publish_requests_no_delete` | Pas de DELETE (une ligne est mise à jour à chaque nouvel état) |
 
-Soit 60 triggers.
+Soit 72 triggers, tous ceux que crée `crates/pos-db` (`CREATE TRIGGER`), sur 31 tables.
 
-Pour les autres tables (catalogue, commandes en cours, paiements, utilisateurs, `staff_shifts`, tables HubRise hors journal) les opérations UPDATE/DELETE sont autorisées via la couche commandes. Les `orders` sont marquées `status='closed'` ou `status='voided'` plutôt que supprimées. Le catalogue synchronisé met à jour ses lignes en place ; l'historique fiscal ne dépend pas de ces lignes (nom et prix sont figés dans `order_lines` / `order_entries`).
+Pour les autres tables (catalogue, commandes en cours, paiements, utilisateurs, `staff_shifts`, tables des commandes en ligne hors journal) les opérations UPDATE/DELETE sont autorisées via la couche commandes. Les `orders` sont marquées `status='closed'` ou `status='voided'` plutôt que supprimées. L'éditeur de carte met à jour ses lignes en place ; l'historique fiscal ne dépend pas de ces lignes (nom et prix sont figés dans `order_lines` / `order_entries`).
 
 La contrainte `UNIQUE(event_type, sequence_number)` de `fiscal_events` empêche tout doublon de compteur fiscal au niveau base, par type d'événement. La table `fiscal_counters` est mise à jour atomiquement dans la même transaction SQLite que l'insert dans `fiscal_events`, sous le verrou de signature unique (cf. *STRATEGIE_COMPTEURS_FR.md* §5). Les requêtes de signature en attente de réponse sont conservées dans `pending_signs` (cf. *SCHEMA_BD_FR.md* §3.9).
 
@@ -797,9 +907,9 @@ Index explicites (hors index implicites des clés primaires et des contraintes U
 | `pending_signs` | `idx_pending_signs_one_open` (unique partiel, `WHERE status = 'open'`) | `(status)` | Au plus une requête de signature ouverte |
 | `pending_signs` | `idx_pending_signs_order` | `order_id, status` | Retrouver la requête en attente d'une commande |
 | `peppol_deliveries` | `idx_peppol_deliveries_invoice` | `invoice_no` | Recherche par numéro de facture (table inutilisée en v1.0.0) |
-| `hubrise_events` | `idx_hubrise_events_pending` (partiel, `WHERE processed_at IS NULL`) | `received_at` | Événements HubRise restant à traiter |
+| `hubrise_events` | `idx_hubrise_events_pending` (partiel, `WHERE processed_at IS NULL`) | `received_at` | Ancienne file d'événements HubRise (plus écrite) |
 | `hubrise_outbox` | `idx_hubrise_outbox_pending` (partiel, `WHERE sent_at IS NULL`) | `created_at` | Statuts restant à envoyer |
-| `hubrise_outbox` | `idx_hubrise_outbox_private_ref` (unique partiel, `WHERE private_ref IS NOT NULL`) | `private_ref` | Une création de commande n'est mise en file qu'une fois |
+| `hubrise_outbox` | `idx_hubrise_outbox_private_ref` (unique partiel, `WHERE private_ref IS NOT NULL`) | `private_ref` | Anciens échos de ventes : un seul par commande |
 | `hubrise_outbox` | `idx_hubrise_outbox_order` (partiel, `WHERE sent_at IS NULL`) | `hubrise_order_id, id` | Envoi dans l'ordre, par commande |
 | `webshop_orders` | `idx_webshop_orders_state` | `fiscal_state, resolution` | Liste des commandes en ligne par état |
 | `order_price_changes` | `idx_order_price_changes_order` | `order_id, entry_id` | Remises d'une commande |
@@ -810,6 +920,9 @@ Index explicites (hors index implicites des clés primaires et des contraintes U
 | `allergen_change_log` | `idx_allergen_change_log_entity` | `entity_type, entity_id, id` | Historique d'un produit ou d'une option |
 | `order_line_courses` | `idx_order_line_courses_order` | `order_id` | Temps des lignes d'une commande |
 | `gift_voucher_movements` | `idx_gift_voucher_movements_voucher` | `voucher_id, id` | Solde et historique d'un bon |
+| `catalog_changes` | `idx_catalog_changes_field` | `entity, key, field` | Changements d'un champ |
+| `catalog_changes` | `idx_catalog_changes_origin` | `origin` | Changements de la caisse à envoyer |
+| `catalog_change_state` | `idx_catalog_change_state_state` | `state` | Changements en attente |
 
 Index implicites utiles : `fiscal_events` (`id`, `UNIQUE(event_type, sequence_number)`), `users` (`insz`), `translations` (`UNIQUE(entity_type, entity_id, field, lang)`), `webshop_orders` (`order_id`, `hubrise_order_id`).
 
@@ -822,8 +935,11 @@ Des indexes additionnels peuvent être ajoutés en post-cert si des problèmes d
 Les tables des commandes en ligne (`webshop_orders`, `hubrise_channels`,
 `hubrise_cash_payment_refs`, `hubrise_outbox`, `hubrise_events`,
 `hubrise_connection`, `order_price_changes`, `integration_switches`,
-`integration_switch_log`, `catalog_sync_state`, migrations 20 à 25 et
-colonnes de la migration 21) sont décrites dans `SCHEMA_BD_FR.md` §5.
+`integration_switch_log`, `catalog_sync_state`, `pili_api_sync`,
+`pili_api_failed_orders`, migrations 20 à 25 et 94, colonnes de la
+migration 21) sont décrites dans `SCHEMA_BD_FR.md` §5. Les commandes
+arrivent par pili-api ; `hubrise_connection` est vidée par la
+migration 94 et `hubrise_events` n'est plus écrite.
 Elles ne sont écrites que si l'intégration est activée pour
 l'installation (`COMMANDES_EN_LIGNE_FR.md` §2), sauf le journal de
 l'interrupteur, qui reçoit au moins la valeur de départ.
@@ -838,12 +954,47 @@ l'interrupteur, qui reçoit au moins la valeur de départ.
 `orders` 1 --- N `scale_weighings` (`order_id`). `scale_weighings.line_id` désigne une ligne de `order_lines` sans clé
 étrangère : la pesée d'une ligne retirée reste. `scale_check_log` n'a pas de relation. Détail : `SCHEMA_BD_FR.md` §5 ter.
 
+## 6 ter. Données locales sans effet fiscal (migrations 81, 90 à 93)
+
+- `bowl_option_lines` (81) : `line_id` (PK, ligne d'option) et
+  `bowl_line_id` désignent des lignes de `order_lines` sans clé
+  étrangère ; `order_id` → `orders` (N → 1). Relie une option payante
+  à son bol pesé.
+- `takeaway_tags` (90) : `order_id` (PK) → `orders` (1 → 0..1). Numéro
+  du jour d'une vente à emporter, unique par `(day, number)`.
+- `order_covers` (91) : `order_id` (PK) → `orders` (1 → 0..1). Nombre de
+  couverts. La migration 91 ajoute aussi la colonne `zone_names` à
+  `table_plan` et `table_plan_log`.
+- `favourites_top_sold` et `favourites_cache_meta` (92) : cache sans
+  clé étrangère (`menu_item_id` désigne `menu_items`, `last_z_id` un
+  rapport Z).
+- `till_discounts.pin_reused` (93) : colonne seule, aucune relation
+  nouvelle.
+
+Aucune de ces données n'entre dans une requête au FDM. Détail :
+`SCHEMA_BD_FR.md` §2.4, §2.10 à §2.12, §5.3 bis, §5 ter.3.
+
+## 6 quater. Synchronisation de la carte (migrations 95 à 100)
+
+Tables locales de la synchronisation avec le tableau de bord pili-api
+(§2.7 ter, `SCHEMA_BD_FR.md` §5.7). `catalog_changes`, `catalog_change_state`
+et `catalog_field_clock` sont écrites à chaque enregistrement de l'éditeur
+et à chaque saisie d'allergènes, sur toute installation ; elles ne sont
+envoyées qu'avec la section `pili_api`, commandes en ligne activées ou non.
+Les changements reçus, `catalog_known_keys`, `catalog_sync_cursor`,
+`catalog_sent_exports` et `catalog_pending_keys` ne sont écrits que par la
+synchronisation, `catalog_publish_requests` par la demande de publication
+d'un Gérant et la relecture de son état. `catalog_change_state.change_id`
+→ `catalog_changes.change_id` (1 → 1) ; les autres tables n'ont pas de clé
+étrangère. Aucune de ces données n'entre dans une requête au FDM, un
+ticket ou un rapport.
+
 ## 7. Versionnement du schéma
 
 Le schéma est versionné via `pos-db::migrate::run_migrations`. La table `_migrations_applied` enregistre chaque migration appliquée (`version`, `name`, `applied_at`). Aucune modification de schéma post-cert n'est possible sans une nouvelle demande de certification (Article 109 du manuel).
 
-Version actuelle du schéma : migrations `1` à `11`, `20` à `28`, `30` et `31`, `40` à `42`, `60` à `63`, `70`, puis `80`
-(trente et une migrations ; 12 à 19 sont réservées aux correctifs du moteur
+Version actuelle du schéma : migrations `1` à `11`, `20` à `28`, `30` et `31`, `40` à `42`, `60` à `63`, `70`, `80` et `81`, puis `90` à `100`
+(quarante-trois migrations ; 12 à 19 sont réservées aux correctifs du moteur
 certifié) : `initial-schema`, `catalogue-fiscal-fields`,
 `booking-periods`, `fiscal-archive-append-only`, `ticket-deliveries`,
 `original-prints`, `german-language`, `meal-voucher-payments`,
@@ -852,8 +1003,16 @@ certifié) : `initial-schema`, `catalogue-fiscal-fields`,
 `platform-charges`, `integration-switch`, `product-codes`,
 `eft-payments`, `presence-registration`, `till-discounts`, `kitchen-notes`,
 `invoicing`, `sold-out`, `menu-editor`, `owner-settings-alerts`,
-`allergens`, `courses`, `gift-vouchers`, `staff-badges`, `sale-by-weight` - liste exacte dans
-`SCHEMA_BD_FR.md` §6 et `crates/pos-db/src/migrate.rs`
-(`MIGRATIONS`, `HUBRISE_MIGRATIONS`, `CATALOG_MIGRATIONS`,
-`OWNER_MIGRATIONS`). Les migrations 20 à 28, 30, 31, 40 à 42, 60 à 63 et
-70 font partie du moteur de l'APK.
+`allergens`, `courses`, `gift-vouchers`, `staff-badges`, `sale-by-weight`, `bowl-options`,
+`takeaway-tags`, `table-zones-covers`, `favourites-cache`,
+`till-discount-pin-reuse`, `pili-api`, `catalog-changes`, `catalog-pull`,
+`catalog-error-codes`, `catalog-export-id`, `catalog-sent-exports`,
+`catalog-holds-publish` - liste exacte dans
+`SCHEMA_BD_FR.md` §6 et `crates/pos-db/src/migrate.rs` (fonction
+`registry` : `MIGRATIONS`, `EFT_MIGRATIONS`, `TILL_MIGRATIONS`,
+`INVOICING_MIGRATIONS`, `OWNER_MIGRATIONS`, `WEIGHT_MIGRATIONS`,
+`TAKEAWAY_MIGRATIONS`, `ZONES_MIGRATIONS`, `FAVOURITES_MIGRATIONS`,
+`PIN_REUSE_MIGRATIONS`, `CATALOG_CHANGES_MIGRATIONS`, `HUBRISE_MIGRATIONS`,
+`CATALOG_MIGRATIONS`).
+Toutes font partie du moteur de l'APK (build `cert`, qui inclut
+`hubrise` et `catalog-sync`).

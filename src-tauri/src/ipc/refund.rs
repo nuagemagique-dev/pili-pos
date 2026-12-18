@@ -3,7 +3,7 @@ use tauri::State;
 
 use pos_engine::commands::checkout::CheckoutResult;
 use pos_engine::commands::delivery::TicketDeliveryRequest;
-use pos_engine::commands::refund::{RefundItem, TicketLookup};
+use pos_engine::commands::refund::{RefundItem, RefundPreview, TicketLookup};
 
 use super::Managed;
 
@@ -24,6 +24,18 @@ pub fn find_ticket_by_number(
     number: i64,
 ) -> Result<TicketLookup, String> {
     pos_engine::commands::refund::do_find_ticket_by_number(state.inner(), number)
+}
+
+/// What the cash refund of `items` would sign (discounts and rounding
+/// included) and what is left to refund of each line (managers only).
+/// Nothing is signed or kept.
+#[tauri::command(async)]
+pub fn refund_preview(
+    state: State<'_, Managed>,
+    original_fiscal_event_id: i64,
+    items: Vec<RefundItem>,
+) -> Result<RefundPreview, String> {
+    pos_engine::commands::refund::do_refund_preview(state.inner(), original_fiscal_event_id, items)
 }
 
 /// Process a full or partial refund for a previously signed ticket.

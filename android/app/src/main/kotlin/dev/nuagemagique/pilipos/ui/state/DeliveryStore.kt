@@ -74,6 +74,15 @@ class DeliveryStore
         }
 
         /**
+         * Back to paper, but only while the choice is still [sent], the delivery a sale was sent with: a choice made
+         * since (another order, a copy or a refund) stays (review P34). A null [sent] (paper) changes nothing.
+         */
+        fun resetIf(sent: TicketDeliveryRequest?) {
+            if (sent == null) return
+            mutableRequest.compareAndSet(sent, paper())
+        }
+
+        /**
          * Prints the paper original that an e-mail-only ticket still lacks (the one print action of the done
          * screen; the engine never prints a second original).
          *

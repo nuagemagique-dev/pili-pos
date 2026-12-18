@@ -1,5 +1,5 @@
 //! Tests of the card payment terminal facade (engine module eft): `eft_pay`, `eft_abort`,
-//! `eft_check`, `list_eft_payments`, `check_payment_terminal`.
+//! `eft_check`, `eft_resolve_by_hand`, `list_eft_payments`, `check_payment_terminal`.
 //!
 //! (a) Contract: the FFI `EftPayment` is the engine's field by field, with every option set and
 //! with every option `None`; an unknown key is a contract error; `PaymentPart` carries the
@@ -18,7 +18,9 @@ use std::time::Duration;
 use pos_eft_mock::{Behaviour, Mock, Next};
 use pos_engine::commands::eft::EftPayment as EngineEftPayment;
 use pos_ffi::records::common::{PaymentMethod, PaymentPart, contract_inp, contract_out};
-use pos_ffi::records::eft::{EftPayment, PaymentTerminalStatus, UnsettledCardPayment};
+use pos_ffi::records::eft::{
+    EftPayment, ManualCardKind, ManualEftOutcome, PaymentTerminalStatus, UnsettledCardPayment,
+};
 use pos_ffi::records::orders::{AddOrderLineInput, CreateOrderInput, OrderType};
 use pos_ffi::{EngineOptions, PosEngine, PosError};
 use serde_json::{json, to_value};
@@ -198,6 +200,75 @@ fn a_payment_part_carries_the_terminal_payment_id() {
     assert_eq!(to_value(part).unwrap()["eft_payment_id"], json!(7));
 }
 
+/// The outcome a manager read on the terminal's journal reaches the engine variant by variant,
+/// in the wire form the Tauri wrapper documents.
+#[test]
+fn a_manual_outcome_reaches_the_engine_field_by_field() {
+    use pos_engine::commands::eft::{
+        ManualCardKind as EngineCardKind, ManualEftOutcome as EngineOutcome,
+    };
+    let declined: EngineOutcome = contract_inp(&ManualEftOutcome::Declined).expect("convert::inp");
+    assert_eq!(declined, EngineOutcome::Declined);
+    assert_eq!(
+        to_value(ManualEftOutcome::Declined).unwrap(),
+        json!({"outcome": "declined"})
+    );
+    for (kind, engine_kind, wire) in [
+        (ManualCardKind::Debit, EngineCardKind::Debit, "debit"),
+        (ManualCardKind::Credit, EngineCardKind::Credit, "credit"),
+        (ManualCardKind::Unknown, EngineCardKind::Unknown, "unknown"),
+    ] {
+        let approved = ManualEftOutcome::Approved {
+            terminal_reference: "T-9".into(),
+            card_type: kind,
+            brand: Some("Edenred".into()),
+        };
+        assert_eq!(
+            to_value(&approved).unwrap(),
+            json!({
+                "outcome": "approved", "terminal_reference": "T-9", "card_type": wire,
+                "brand": "Edenred"
+            })
+        );
+        let engine: EngineOutcome = contract_inp(&approved).expect("convert::inp");
+        assert_eq!(
+            engine,
+            EngineOutcome::Approved {
+                terminal_reference: "T-9".into(),
+                card_type: engine_kind,
+                brand: Some("Edenred".into()),
+            }
+        );
+    }
+    let no_brand: EngineOutcome = contract_inp(&ManualEftOutcome::Approved {
+        terminal_reference: "T-9".into(),
+        card_type: ManualCardKind::Debit,
+        brand: None,
+    })
+    .expect("convert::inp");
+    assert_eq!(
+        no_brand,
+        EngineOutcome::Approved {
+            terminal_reference: "T-9".into(),
+            card_type: EngineCardKind::Debit,
+            brand: None,
+        }
+    );
+    // The record reads its own wire form back, an absent brand included.
+    let back: ManualEftOutcome = serde_json::from_value(json!({
+        "outcome": "approved", "terminal_reference": "T-9", "card_type": "credit"
+    }))
+    .unwrap();
+    assert_eq!(
+        back,
+        ManualEftOutcome::Approved {
+            terminal_reference: "T-9".into(),
+            card_type: ManualCardKind::Credit,
+            brand: None,
+        }
+    );
+}
+
 // ───────────────────────────── (b) without a terminal ─────────────────────────────
 
 #[tokio::test(flavor = "multi_thread")]
@@ -223,6 +294,21 @@ async fn without_a_terminal_every_method_is_eft_not_configured() {
     );
     assert_eq!(e.list_eft_payments(1).await.unwrap(), vec![]);
     assert_eq!(e.list_unsettled_card_payments().await.unwrap(), vec![]);
+    // A payment that does not exist cannot be settled by hand.
+    assert_eq!(
+        coded(
+            &e.eft_resolve_by_hand(
+                99,
+                ManualEftOutcome::Declined,
+                "lost".into(),
+                MANAGER_INSZ.into(),
+                MANAGER_PIN.into()
+            )
+            .await
+            .unwrap_err()
+        ),
+        "eft_payment_not_usable"
+    );
     // Nothing linked: the header shows no light, nothing is probed.
     assert_eq!(
         e.check_payment_terminal().await.unwrap(),
@@ -255,6 +341,44 @@ async fn without_an_operator_the_methods_refuse() {
     assert_eq!(
         coded(&e.list_unsettled_card_payments().await.unwrap_err()),
         "not_logged_in"
+    );
+    assert_eq!(
+        coded(
+            &e.eft_resolve_by_hand(
+                1,
+                ManualEftOutcome::Declined,
+                "lost".into(),
+                MANAGER_INSZ.into(),
+                MANAGER_PIN.into()
+            )
+            .await
+            .unwrap_err()
+        ),
+        "not_logged_in"
+    );
+    e.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cashier_cannot_settle_a_payment_by_hand() {
+    let te = crate::support::open_seeded().await;
+    let e = &te.engine;
+    e.login("75061189702".into(), Some("4444".into()))
+        .await
+        .expect("login");
+    assert_eq!(
+        coded(
+            &e.eft_resolve_by_hand(
+                1,
+                ManualEftOutcome::Declined,
+                "lost".into(),
+                "75061189702".into(),
+                "4444".into()
+            )
+            .await
+            .unwrap_err()
+        ),
+        "forbidden"
     );
     e.shutdown().await.unwrap();
 }
@@ -538,5 +662,150 @@ async fn an_unknown_answer_blocks_until_it_is_checked() {
     let checked = e.eft_check(payment.id).await.expect("eft_check");
     assert_eq!(checked.status, "approved", "{checked:?}");
     assert_eq!(checked.id, payment.id);
+    e.shutdown().await.unwrap();
+}
+
+/// A payment whose answer is lost and that the terminal cannot answer for any more.
+async fn unknown_payment(rig: &Rig) -> (i64, EftPayment) {
+    let order_id = order(&rig.engine).await;
+    rig.mock.next(next(Behaviour::Timeout, 0));
+    let payment = rig.engine.eft_pay(order_id, 250).await.expect("eft_pay");
+    assert_eq!(payment.status, "unknown", "{payment:?}");
+    (order_id, payment)
+}
+
+async fn resolve(
+    e: &PosEngine,
+    id: i64,
+    outcome: ManualEftOutcome,
+    reason: &str,
+) -> Result<EftPayment, PosError> {
+    e.eft_resolve_by_hand(
+        id,
+        outcome,
+        reason.into(),
+        MANAGER_INSZ.into(),
+        MANAGER_PIN.into(),
+    )
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unknown_payment_approved_by_hand_is_settled_by_the_checkout() {
+    let rig = open_with_terminal().await;
+    let e = &rig.engine;
+    let (order_id, payment) = unknown_payment(&rig).await;
+    let approved = |reference: &str| ManualEftOutcome::Approved {
+        terminal_reference: reference.into(),
+        card_type: ManualCardKind::Debit,
+        brand: Some("bcmc".into()),
+    };
+
+    // No reason, no reference: refused, nothing changes.
+    assert_eq!(
+        coded(
+            &resolve(e, payment.id, approved("T-9"), "  ")
+                .await
+                .unwrap_err()
+        ),
+        "eft_resolution_invalid"
+    );
+    assert_eq!(
+        coded(
+            &resolve(e, payment.id, approved(" "), "journal")
+                .await
+                .unwrap_err()
+        ),
+        "eft_resolution_invalid"
+    );
+    assert_eq!(
+        coded(
+            &resolve(e, payment.id, approved(&"x".repeat(201)), "journal")
+                .await
+                .unwrap_err()
+        ),
+        "eft_resolution_invalid"
+    );
+    assert_eq!(
+        e.list_eft_payments(order_id).await.unwrap(),
+        vec![payment.clone()]
+    );
+
+    let resolved = resolve(e, payment.id, approved("T-9"), "terminal journal, 14:02")
+        .await
+        .expect("eft_resolve_by_hand");
+    assert_eq!(resolved.id, payment.id);
+    assert_eq!(resolved.status, "approved", "{resolved:?}");
+    assert_eq!(resolved.amount_cents, 250);
+    assert_eq!(resolved.terminal_reference.as_deref(), Some("T-9"));
+    assert_eq!(resolved.card_type.as_deref(), Some("debit"));
+    assert_eq!(resolved.brand.as_deref(), Some("Bancontact"));
+    assert!(!resolved.meal_voucher && !resolved.used);
+    // Final: a second resolution is refused.
+    assert_eq!(
+        coded(
+            &resolve(e, payment.id, ManualEftOutcome::Declined, "again")
+                .await
+                .unwrap_err()
+        ),
+        "eft_payment_not_usable"
+    );
+
+    let sale = e
+        .checkout(
+            order_id,
+            vec![PaymentPart {
+                method: PaymentMethod::Card,
+                amount_cents: Some(250),
+                eft_payment_id: Some(payment.id),
+                gift_voucher_id: None,
+            }],
+            None,
+        )
+        .await
+        .expect("checkout");
+    assert!(sale.success, "{:?}", sale.error);
+    assert_eq!(e.list_eft_payments(order_id).await.unwrap(), vec![]);
+    e.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unknown_payment_declined_by_hand_frees_the_order() {
+    let rig = open_with_terminal().await;
+    let e = &rig.engine;
+    let (order_id, payment) = unknown_payment(&rig).await;
+    assert_eq!(
+        coded(&e.eft_pay(order_id, 250).await.unwrap_err()),
+        "eft_pending"
+    );
+    // Another manager's INSZ is not the operator's.
+    assert_eq!(
+        coded(
+            &e.eft_resolve_by_hand(
+                payment.id,
+                ManualEftOutcome::Declined,
+                "journal".into(),
+                "75061189702".into(),
+                "4444".into()
+            )
+            .await
+            .unwrap_err()
+        ),
+        "not_the_operator"
+    );
+    let declined = resolve(
+        e,
+        payment.id,
+        ManualEftOutcome::Declined,
+        "no charge on the journal",
+    )
+    .await
+    .expect("eft_resolve_by_hand");
+    assert_eq!(declined.status, "declined", "{declined:?}");
+    assert_eq!(e.list_eft_payments(order_id).await.unwrap(), vec![]);
+    // The order is free: the card can be asked again.
+    rig.mock.next(next(Behaviour::Approve, 0));
+    let again = e.eft_pay(order_id, 250).await.expect("eft_pay again");
+    assert_eq!(again.status, "approved", "{again:?}");
     e.shutdown().await.unwrap();
 }

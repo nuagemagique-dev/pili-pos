@@ -67,7 +67,6 @@ const EXPORT_STATUS_DISABLED = {
 
 // The menu editor's view of a menu with nothing in it (languages as a French till offers them).
 const MENU_ADMIN_EMPTY = {
-  managed_by: null,
   languages: ['fr', 'nl', 'en', 'zh'],
   categories: [],
   products: [],
@@ -635,7 +634,7 @@ function defaultHandlers(): Record<string, Handler> {
         success: true,
         ticket: null,
         error: null,
-        fdm_connected: false,
+        fdm_connected: true,
         fiscal_event_id: 1,
         delivery: mockDeliveryOutcome(delivery, 1),
         kitchen_slip: 'printed',
@@ -697,6 +696,42 @@ function defaultHandlers(): Record<string, Handler> {
       corrected: null,
     }),
     correct_payment: () => ({ success: true, error: null }),
+    // The engine's refund preview, from the lines the test serves: nothing
+    // refunded yet, no discount, the cash total rounded to 5 cents.
+    refund_preview: live(async ({ items }: any = {}) => {
+      const w = window as any
+      // The lines the test serves, read without counting as a call of the app.
+      const pending = w.__TAURI_INTERNALS__.invoke('list_order_lines', { orderId: 0 })
+      w.__ipcCalls.splice(w.__ipcCalls.length - 1, 1)
+      const lines: any[] = (await pending) ?? []
+      const picked = (items ?? []).map((it: any) => {
+        const l = lines.find((x) => x.id === it.lineId) ?? lines[0]
+        const unit = l?.weighed_amount_cents ?? l?.unit_price_cents ?? 0
+        return {
+          lineId: it.lineId,
+          quantity: it.quantity,
+          grossCents: unit * it.quantity,
+          discountCents: 0,
+        }
+      })
+      const gross = picked.reduce((sum: number, i: any) => sum + i.grossCents, 0)
+      const cashOut = Math.floor((gross + 2) / 5) * 5
+      return {
+        lines: lines
+          .filter((l) => l.quantity > 0)
+          .map((l) => ({
+            lineId: l.id,
+            menuItemId: l.menu_item_id,
+            soldQuantity: l.quantity,
+            remainingQuantity: l.quantity,
+          })),
+        items: picked,
+        totalCents: -gross,
+        roundingCents: gross - cashOut,
+        cashOutCents: cashOut,
+        error: null,
+      }
+    }),
     refund_checkout: live(({ delivery }: any = {}) => {
       function maskEmailForMock(email: string): string {
         const at = email.indexOf('@')
@@ -742,7 +777,7 @@ function defaultHandlers(): Record<string, Handler> {
         success: true,
         ticket: null,
         error: null,
-        fdm_connected: false,
+        fdm_connected: true,
         fiscal_event_id: 2,
         delivery: mockDeliveryOutcome(delivery, 2),
       }
@@ -1098,30 +1133,64 @@ function defaultHandlers(): Record<string, Handler> {
         },
       ],
     }),
-    hubrise_get_connection_status: () => ({ connected: false }),
-    hubrise_status: () => ({
-      connected: false,
-      last_poll_at: null,
-      auth_error_at: null,
-      last_error: null,
-      callback_registered_at: null,
-      last_catalog_sync_at: null,
+    online_orders_status: () => ({
+      configured: false,
+      auth_error: false,
+      sync: {
+        order_seq: 0,
+        last_ok_at: null,
+        last_error: null,
+        auth_error_at: null,
+        catalog_exported_at: null,
+        catalog_version: null,
+        catalog_export_error: null,
+      },
       outbox: { pending: 0, parked: 0 },
       outbox_error: null,
-      parked_events: 0,
+      failed_orders: 0,
       stale_orders: 0,
-      catalog: null,
-      catalog_awaiting_adoption: false,
+    }),
+    pull_online_orders: () => 0,
+    // The menu sync panel: hidden unless a test sets up pili_api (configured: true).
+    catalog_sync_status: () => ({
+      configured: false,
+      baseline: 'none',
+      pending: 0,
+      last_sync_at: null,
+      error: null,
+      error_detail: null,
+      held: 0,
+      rejected: 0,
+      refused: [],
+      waiting_link: 0,
+      waiting_keys: [],
+      publish: null,
+    }),
+    sync_catalog_now: () => ({
+      baseline_sent: false,
+      sent: 0,
+      applied_remote: 0,
+      superseded: 0,
+      invalid: 0,
+      received: 0,
+      applied_local: 0,
+      kept_local: 0,
+      held: 0,
+      rejected: 0,
+      pending: 0,
+      snapshot_applied: false,
+      snapshot_kept_local: 0,
+      snapshot_pushed_creates: 0,
+      baseline: 'done',
+      first_sync_done: false,
+      waiting_link: 0,
+      publish: null,
+      publish_skipped: null,
+      error: null,
+      error_detail: null,
     }),
     hubrise_list_channels: () => [],
     get_item_modifiers: () => [],
-    hubrise_start_oauth_flow: () => ({
-      url: 'http://localhost:3001/oauth2/v1/authorize',
-      qr_svg:
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>',
-    }),
-    hubrise_complete_oauth: () => ({ connected: true }),
-    hubrise_disconnect: () => undefined,
     hubrise_list_webshop_orders: () => [],
     hubrise_patch_order_status: () => undefined,
     hubrise_set_confirmed_time: () => undefined,
@@ -1217,10 +1286,27 @@ export async function mockTauriIPC(page: Page, overrides?: Record<string, Handle
           return Promise.resolve()
         }
 
+        // Like the engine, a removed line is gone from the cart read after it
+        // (the store reads the cart again after every change). The list is
+        // trimmed in place: a static answer is one array the store keeps
+        // and adds to, which stands in for the engine's cart.
+        const w = window as any
+        w.__removedLines ??= new Set<number>()
+        const removed: Set<number> = w.__removedLines
+        if (cmd === 'remove_order_line' && typeof args?.lineId === 'number')
+          removed.add(args.lineId)
         if (cmd in map) {
           const val = map[cmd]
           if (val === '__THROW__') return Promise.reject(val)
-          return Promise.resolve(typeof val === 'function' ? val(args ?? {}) : val)
+          const answer = Promise.resolve(typeof val === 'function' ? val(args ?? {}) : val)
+          if (cmd !== 'list_cart_lines') return answer
+          return answer.then((lines: any) => {
+            if (!Array.isArray(lines)) return lines
+            for (let i = lines.length - 1; i >= 0; i--) {
+              if (removed.has(lines[i]?.id)) lines.splice(i, 1)
+            }
+            return lines
+          })
         }
         console.warn(`[mock-ipc] unmocked command: ${cmd}`, args)
         return Promise.resolve(null)

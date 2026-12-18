@@ -47,6 +47,9 @@ pub const PRESENCE_SELF: &str = "presence_self";
 pub const PRESENCE_ALREADY_IN: &str = "presence_already_in";
 /// Clock-out for an employee who is not on shift.
 pub const PRESENCE_NOT_IN: &str = "presence_not_in";
+/// End of shift asked for one employee while another one's session is
+/// open: they lock the screen first.
+pub const END_SHIFT_OTHER_SESSION: &str = "end_shift_other_session";
 
 // Staff badges (`commands::badges`).
 /// The badge reader setting is `off`: nothing reads or links badges.
@@ -92,12 +95,27 @@ pub const PRODUCT_SOLD_OUT: &str = "product_sold_out";
 pub const MENU_INVALID: &str = "menu_invalid";
 /// The category, product, option group or option an edit names does not exist.
 pub const MENU_NOT_FOUND: &str = "menu_not_found";
+/// An option group stays on its product and an option in its group: the
+/// catalog sync keys them by their parent (contract v1.1, section 5), so a
+/// move is refused. `entity`: `modifier_group` or `modifier`.
+pub const MENU_PARENT_FIXED: &str = "menu_parent_fixed";
+/// A menu editor save changes a field that changed since the form was loaded (a dashboard
+/// edit pulled from pili-api meanwhile): nothing is written, the form reloads. `entity`,
+/// `field`: the entry type and the field (`names.fr`, `price_cents`, ...).
+pub const MENU_CHANGED_MEANWHILE: &str = "menu_changed_meanwhile";
 pub const LINE_NOT_FOUND: &str = "line_not_found";
 pub const ORDER_NO_LINES: &str = "order_no_lines";
 pub const ORDER_TOTAL_NEGATIVE: &str = "order_total_negative";
 pub const AMOUNT_NEGATIVE: &str = "amount_negative";
+/// A cash movement in or out of nothing.
+pub const AMOUNT_ZERO: &str = "amount_zero";
+/// The reason of a cash movement is empty or too long.
+pub const MONEY_REASON_INVALID: &str = "money_reason_invalid";
 /// The business day before is still open: its automatic Z comes first.
 pub const PREVIOUS_DAY_OPEN: &str = "previous_day_open";
+/// A manual Z with nothing to close: no event was archived since the
+/// last Z (a second tap on Z, or a day without activity).
+pub const Z_REPORT_EMPTY: &str = "z_report_empty";
 pub const ORDER_ALREADY_CLOSED: &str = "order_already_closed";
 
 // Table transfer (a P event, signCostCenterChange).
@@ -263,6 +281,10 @@ pub const EFT_BELOW_CHARGED: &str = "eft_below_charged";
 /// unknown): its amount is not final, so the order cannot be edited
 /// until it is checked. Nothing was changed.
 pub const EFT_EDIT_PENDING: &str = "eft_edit_pending";
+/// A manual resolution of a card payment without a reason, or approved
+/// without the terminal's reference (each at most 200 characters).
+/// Nothing was changed.
+pub const EFT_RESOLUTION_INVALID: &str = "eft_resolution_invalid";
 
 // Settings.
 pub const OPEN_ORDERS_TRAINING: &str = "open_orders_training";
@@ -300,6 +322,10 @@ pub const PERIOD_CLOSED: &str = "period_closed";
 /// then say the same request is sent again. Starts with "FDM", so the
 /// screen shows it as an FDM message.
 pub const FDM_ANSWER_PENDING: &str = "FDM_ANSWER_PENDING";
+/// A manager asked to close the open sign request, but the FDM did not
+/// refuse it the same way often enough (or the resend got no clear
+/// answer): `sign_request_not_closable|refusals=N|needed=M`.
+pub const SIGN_REQUEST_NOT_CLOSABLE: &str = "sign_request_not_closable";
 
 // Integrity.
 /// The ticket counter moved between number and archive: nothing was
@@ -323,7 +349,7 @@ pub const CONFIG_FDM_FILES: &str = "config_fdm_files";
 pub const CONFIG_LANGUAGE: &str = "config_language";
 pub const CONFIG_DAY_END_HOUR: &str = "config_day_end_hour";
 pub const CONFIG_MISSING: &str = "config_missing";
-pub const CONFIG_HUBRISE: &str = "config_hubrise";
+pub const CONFIG_PILI_API: &str = "config_pili_api";
 pub const CONFIG_DIGITAL_TICKET: &str = "config_digital_ticket";
 pub const CONFIG_EXPORT: &str = "config_export";
 pub const CONFIG_PAYMENT_TERMINAL: &str = "config_payment_terminal";
@@ -516,7 +542,7 @@ pub const ALL: &[&str] = &[
     CONFIG_LANGUAGE,
     CONFIG_DAY_END_HOUR,
     CONFIG_MISSING,
-    CONFIG_HUBRISE,
+    CONFIG_PILI_API,
     CONFIG_DIGITAL_TICKET,
     CONFIG_EXPORT,
     CONFIG_PAYMENT_TERMINAL,
@@ -602,6 +628,7 @@ pub const ALL: &[&str] = &[
     PRESENCE_SELF,
     PRESENCE_ALREADY_IN,
     PRESENCE_NOT_IN,
+    END_SHIFT_OTHER_SESSION,
     BADGE_READER_OFF,
     BADGE_TOKEN_INVALID,
     BADGE_KEY_UNAVAILABLE,
@@ -624,11 +651,16 @@ pub const ALL: &[&str] = &[
     PRODUCT_SOLD_OUT,
     MENU_INVALID,
     MENU_NOT_FOUND,
+    MENU_PARENT_FIXED,
+    MENU_CHANGED_MEANWHILE,
     LINE_NOT_FOUND,
     ORDER_NO_LINES,
     ORDER_TOTAL_NEGATIVE,
     AMOUNT_NEGATIVE,
+    AMOUNT_ZERO,
+    MONEY_REASON_INVALID,
     PREVIOUS_DAY_OPEN,
+    Z_REPORT_EMPTY,
     ORDER_ALREADY_CLOSED,
     EVENT_NOT_FOUND,
     ORIGINAL_INCOMPLETE,
@@ -658,6 +690,7 @@ pub const ALL: &[&str] = &[
     EFT_PAYMENT_NOT_USABLE,
     EFT_BELOW_CHARGED,
     EFT_EDIT_PENDING,
+    EFT_RESOLUTION_INVALID,
     OPEN_ORDERS_TRAINING,
     DIGITAL_UNAVAILABLE,
     EMAIL_INVALID,
@@ -670,6 +703,7 @@ pub const ALL: &[&str] = &[
     SUPPORT_RUNNING,
     SUPPORT_START_FAILED,
     SIGNING_BUSY,
+    SIGN_REQUEST_NOT_CLOSABLE,
     ORDER_SIGN_PENDING,
     PERIOD_CLOSED,
     CONCURRENT_OPERATION,
@@ -689,12 +723,6 @@ pub mod hubrise {
     pub const STATUS_NOT_ALLOWED: &str = "hubrise_status_not_allowed";
     /// Not an RFC 3339 time.
     pub const TIME_INVALID: &str = "hubrise_time_invalid";
-    /// The menu mirrors an external catalog: it is edited there.
-    pub const MENU_MANAGED: &str = "hubrise_menu_managed";
-    /// Taking over the menu waits until every POS order is closed.
-    pub const OPEN_ORDERS: &str = "hubrise_open_orders";
-    /// No catalog is waiting for the manager's adoption.
-    pub const NOTHING_PENDING: &str = "hubrise_nothing_pending";
     /// A channel setting outside platform/webshop, APP/ONLINE,
     /// include/exclude, or without a name.
     pub const CHANNEL_INVALID: &str = "hubrise_channel_invalid";
@@ -723,24 +751,32 @@ pub mod hubrise {
     /// `pos.json` has no `hubrise` section: this installation has no
     /// `HubRise` client to connect with.
     pub const NOT_CONFIGURED: &str = "hubrise_not_configured";
-    /// The `hubrise.client_secret_file` of `pos.json` is missing or
-    /// empty.
-    pub const SECRET_UNREADABLE: &str = "hubrise_secret_unreadable";
     /// Switching off waits until every online order is settled
     /// ({count}).
     pub const ONLINE_ORDERS_OPEN: &str = "hubrise_online_orders_open";
-    /// `HubRise` refused the code of the connection, or did not answer
-    /// (`detail`: what it said, for the installer).
-    pub const OAUTH_FAILED: &str = "hubrise_oauth_failed";
+    /// pili-api did not answer a pull or an export asked by staff
+    /// (`detail`: what failed, for the installer). The POS keeps working offline.
+    pub const UNREACHABLE: &str = "hubrise_unreachable";
+    /// pili-api answered and refused what the POS sent (a 4xx other
+    /// than 401): the detail says why.
+    pub const REFUSED: &str = "hubrise_refused";
+    /// The menu sync: pili-api refused the menu changes sent (a 4xx other
+    /// than 401, 413 and 429; `detail`). They wait for a fix, the menu
+    /// stays usable.
+    pub const CATALOG_SYNC_REFUSED: &str = "catalog_sync_refused";
+    /// The menu sync is held for a while: pili-api asked to wait (429), the
+    /// batch was too large for it (413), or it settled none of the changes
+    /// (`detail`). Retried by itself.
+    pub const CATALOG_SYNC_HELD: &str = "catalog_sync_held";
+    /// The menu sync failed otherwise: a server error, an answer or a menu
+    /// of pili-api that could not be read, a local fault (`detail`).
+    pub const CATALOG_SYNC_FAILED: &str = "catalog_sync_failed";
 
     pub const ALL: &[&str] = &[
         NOT_CONNECTED,
         ORDER_UNKNOWN,
         STATUS_NOT_ALLOWED,
         TIME_INVALID,
-        MENU_MANAGED,
-        OPEN_ORDERS,
-        NOTHING_PENDING,
         CHANNEL_INVALID,
         TRAINING,
         ALREADY_HANDLED,
@@ -755,8 +791,11 @@ pub mod hubrise {
         DISABLED,
         ONLINE_ORDERS_OPEN,
         NOT_CONFIGURED,
-        SECRET_UNREADABLE,
-        OAUTH_FAILED,
+        UNREACHABLE,
+        REFUSED,
+        CATALOG_SYNC_REFUSED,
+        CATALOG_SYNC_HELD,
+        CATALOG_SYNC_FAILED,
     ];
 }
 

@@ -61,7 +61,7 @@ Catégories de menu (ex. "Sushi", "Boissons").
 | Champ | Type | Description |
 |---|---|---|
 | `id` | INTEGER | Clé primaire |
-| `external_id` | TEXT (unique) | Référence de la catégorie dans le catalogue externe (HubRise) ; NULL pour une catégorie créée à la caisse |
+| `external_id` | TEXT (unique) | Clé stable de la catégorie dans le catalogue de pili-api : `pos-c<id>`, donnée au premier enregistrement dans l'éditeur ou au premier export ; `d-<uuid>` pour une catégorie créée dans le tableau de bord pili-api ; ou clé d'un ancien catalogue importé. NULL pour une catégorie jamais enregistrée dans l'éditeur ni exportée |
 | `sort_order` | INTEGER | Ordre d'affichage |
 | `color` | TEXT | Couleur hexadécimale optionnelle |
 | `active` | INTEGER | Drapeau actif (0/1) |
@@ -75,7 +75,7 @@ catégorie et porte UN code TVA SCE 2.0 (A/B/C/D/X).
 | Champ | Type | Description |
 |---|---|---|
 | `id` | INTEGER | Clé primaire |
-| `external_id` | TEXT (unique) | Référence de l'article dans le catalogue externe (HubRise) ; NULL pour un article créé à la caisse |
+| `external_id` | TEXT (unique) | Clé stable de l'article dans le catalogue de pili-api : `pos-i<id>` (`charge:pos-i<id>` pour un frais), donnée au premier enregistrement dans l'éditeur ou au premier export ; `d-<uuid>` pour un article créé dans le tableau de bord pili-api ; ou clé d'un ancien catalogue importé. Les commandes en ligne la renvoient. NULL pour un article jamais enregistré dans l'éditeur ni exporté |
 | `category_id` | INTEGER (FK → `categories.id`) | Catégorie parente |
 | `price_cents` | INTEGER | Prix unitaire TVA incluse en centimes d'euro |
 | `vat_code` | TEXT | Code TVA SCE en salle : `A`, `B`, `C`, `D`, `X` |
@@ -96,7 +96,7 @@ sushi).
 | Champ | Type | Description |
 |---|---|---|
 | `id` | INTEGER | Clé primaire |
-| `external_id` | TEXT (unique) | Référence dans le catalogue externe ; NULL pour un groupe créé à la caisse |
+| `external_id` | TEXT (unique) | Clé stable dans le catalogue de pili-api : `pos-g<id>`, donnée au premier enregistrement dans l'éditeur ou au premier export ; `d-<uuid>` pour un groupe créé dans le tableau de bord. NULL pour un groupe jamais enregistré dans l'éditeur ni exporté |
 | `min_select` | INTEGER | Nombre minimum de modificateurs à sélectionner (défaut 0) |
 | `max_select` | INTEGER | Nombre maximum (défaut 1) |
 | `menu_item_id` | INTEGER (FK → `menu_items.id`) | Article parent |
@@ -110,7 +110,7 @@ Options individuelles d'un groupe (ex. "Sauce soja").
 | Champ | Type | Description |
 |---|---|---|
 | `id` | INTEGER | Clé primaire |
-| `external_id` | TEXT (unique) | Référence dans le catalogue externe ; NULL pour une option créée à la caisse |
+| `external_id` | TEXT (unique) | Clé stable dans le catalogue de pili-api : `pos-g<groupe>\|pos-o<id>`, donnée au premier enregistrement dans l'éditeur ou au premier export ; `d-<uuid>` pour une option créée dans le tableau de bord. NULL pour une option jamais enregistrée dans l'éditeur ni exportée |
 | `group_id` | INTEGER (FK → `modifier_groups.id`) | Groupe parent |
 | `price_cents` | INTEGER | Supplément de prix (peut être 0) |
 | `sort_order` | INTEGER | Ordre dans le groupe |
@@ -137,12 +137,12 @@ Commandes (dine-in et takeaway). Une commande peut être ouverte
 | `closed_at` | TEXT (nullable) | Date / heure d'encaissement |
 | `subtotal_cents` | INTEGER | Sous-total TVA incluse |
 | `total_cents` | INTEGER | Total payé en centimes |
-| `hubrise_order_id` | TEXT (nullable) | Identifiant HubRise d'une commande en ligne ; NULL pour une commande de la caisse |
+| `hubrise_order_id` | TEXT (nullable) | Identifiant pili-api d'une commande en ligne (`id` de la commande externe ; nom de colonne historique) ; NULL pour une commande de la caisse |
 | `is_fiscal` | INTEGER | 1 = commande soumise au FDM ; une commande en ligne passe à 1 dès sa signature (P ou N) |
 | `source` | TEXT | `pos_local` (caisse), ou canal de la commande en ligne (par exemple `deliveroo` ; `webshop` sans canal) |
-| `hubrise_status` | TEXT (nullable) | Statut HubRise de la commande en ligne |
+| `hubrise_status` | TEXT (nullable) | Statut de la commande en ligne, tel que reçu de pili-api ou envoyé par la caisse (nom de colonne historique) |
 | `service_type` | TEXT (nullable) | Livraison, enlèvement ou sur place (commande en ligne) |
-| `raw_hubrise_json` | TEXT (nullable) | Commande en ligne telle que reçue de HubRise, **y compris les données du client** (nom, téléphone, adresse) ; NULL pour une commande de la caisse |
+| `raw_hubrise_json` | TEXT (nullable) | Commande en ligne reçue de pili-api, convertie au modèle interne, **y compris les données du client** (nom, téléphone, adresse) ; NULL pour une commande de la caisse |
 | `pre_bill_at` | TEXT (nullable, migration `009`) | Horodatage de la dernière addition provisoire signée et imprimée (pre-bill), pour que l'écran des tables signale la table dont l'addition est posée ; remis à NULL dès qu'une ligne de la commande change |
 
 ### 2.2 `order_lines`
@@ -204,14 +204,15 @@ ticket, ni la charge utile envoyée au FDM.
 | `config_plan` | TEXT | Plan que `pos.json` (clé `tables`, ou 1 à `table_count`) donnait au dernier démarrage |
 | `changed_at` | TEXT | Date du dernier changement |
 | `changed_by` | TEXT (nullable) | INSZ du Gérant ; NULL pour un changement venu de `pos.json` (pas de clé étrangère) |
+| `zone_names` | TEXT (défaut `''`, migration `091`) | Noms facultatifs des lettres de zone (`A · Salle, B · Terrasse`) ; affichage seul |
 
 `table_plan_log` (ajout seul) : une ligne par changement. Champs `id`,
-`plan`, `source` (`config` ou `admin`, contraint), `changed_by` (INSZ du
+`plan`, `zone_names` (migration `091`), `source` (`config` ou `admin`, contraint), `changed_by` (INSZ du
 Gérant, NULL pour `config`) et `changed_at` (défaut `datetime('now')`).
 Les déclencheurs `table_plan_log_no_update` et `table_plan_log_no_delete`
 refusent `UPDATE` et `DELETE`.
 
-Même règle que l'interrupteur HubRise (§5.4) : au premier démarrage, ou
+Même règle que l'interrupteur des commandes en ligne (§5.4) : au premier démarrage, ou
 quand `pos.json` donne un plan nouveau, ce plan s'applique et est
 journalisé (source `config`) ; sinon la dernière valeur reste, y compris
 celle qu'un Gérant a fixée dans Réglages (source `admin`). L'écran des
@@ -360,7 +361,7 @@ du §1 ; rien n'y est supprimé (le champ `active` masque un élément).
 | `action` | TEXT | `create` ou `update` (contraint) |
 | `before_json` | TEXT (nullable) | La ligne avant la modification (noms par langue compris) ; NULL à la création |
 | `after_json` | TEXT | La ligne après la modification |
-| `changed_by` | TEXT | INSZ du gérant |
+| `changed_by` | TEXT | INSZ du gérant ; `pili-api:<auteur>`, `pili-api:pili-api` ou `pili-api:pili-api snapshot` pour une écriture de la synchronisation (§5.7) |
 | `changed_at` | TEXT | Date / heure |
 
 Index : `idx_menu_change_log_entity(entity_type, entity_id)`.
@@ -440,8 +441,8 @@ modification de prix (`PRICE_CHANGE`) n'est jamais retenue par un temps.
 
 Bons cadeaux à usage multiple, vendus au taux X et encaissés par le moyen
 de paiement `VOUCHER_STORE`. Deux lignes système sont ajoutées à la carte,
-inactives (jamais affichées sur la grille, jamais touchées par la
-synchronisation du catalogue, jamais montrées par l'éditeur de carte) :
+inactives (jamais affichées sur la grille, jamais touchées par
+l'export du catalogue, jamais montrées par l'éditeur de carte) :
 
 | Table | Ligne | Contenu |
 |---|---|---|
@@ -463,6 +464,44 @@ d'archive de la vente qui l'a vendu, un mouvement dans celle de la vente
 qui l'a utilisé. Une vente qui vend un bon ne peut pas être facturée et
 une ligne `VOUCHER_STORE` n'est jamais corrigée par une correction de
 moyen de paiement.
+
+### 2.10 `takeaway_tags` (migration `090`)
+
+Numéro du jour d'une vente à emporter (« E-61 »), avec le nom et le
+téléphone facultatifs du client. Données locales : rien n'entre dans
+une requête au FDM, un ticket signé ou un export.
+
+| Champ | Type | Description |
+|---|---|---|
+| `order_id` | INTEGER (PK, FK → `orders.id`) | Commande à emporter |
+| `day` | TEXT | Jour d'exploitation (même jour que le Z) |
+| `number` | INTEGER | Numéro du jour, 1 à 9999 (contraint) |
+| `customer_name` | TEXT (nullable) | Nom du client, 60 caractères au plus (contraint) |
+| `customer_phone` | TEXT (nullable) | Téléphone du client, 30 caractères au plus (contraint) ; jamais imprimé |
+| `created_at` | TEXT | Horodatage |
+| `contact_cleared_at` | TEXT (nullable) | Effacement du nom et du téléphone, 72 heures après `created_at` |
+
+Index unique `idx_takeaway_tags_day_number(day, number)`.
+
+### 2.11 `order_covers` (migration `091`)
+
+Nombre de couverts d'une commande. Données locales, jamais signées.
+
+| Champ | Type | Description |
+|---|---|---|
+| `order_id` | INTEGER (PK, FK → `orders.id`) | Commande |
+| `covers` | INTEGER | 1 à 30 (contraint) |
+| `set_at` | TEXT | Horodatage |
+
+### 2.12 `favourites_top_sold`, `favourites_cache_meta` (migration `092`)
+
+Cache de l'onglet « Favoris » de l'écran de commande, recalculé depuis
+les N signés archivés. Aucune donnée fiscale n'en dépend.
+
+`favourites_top_sold` : `rank` (INTEGER PK), `menu_item_id` (INTEGER,
+sans clé étrangère), `units` (INTEGER, unités vendues).
+`favourites_cache_meta` (une seule ligne, `id` = 1) : `computed_at`
+(TEXT, date du calcul), `last_z_id` (INTEGER, dernier Z vu au calcul).
 
 ## 3. Tables fiscales (append-only)
 
@@ -834,11 +873,14 @@ codes A, B et C (`base_a_cents`, `vat_a_cents`, ...), base D et X, total,
 de l'événement I) et `peppol_status` (état du dernier envoi). La requête
 d'audit est dans *FACTURATION_PEPPOL_FR.md* §5.
 
-## 5. Tables des commandes en ligne (migrations 20 à 25)
+## 5. Tables des commandes en ligne (migrations 20 à 25 et 94)
 
 Présentes sur toute installation ; écrites seulement quand les
 commandes en ligne sont activées pour l'installation
 (`COMMANDES_EN_LIGNE_FR.md` §2), sauf le journal de l'interrupteur.
+Les commandes arrivent par pili-api, le serveur Pili ; la caisse ne
+parle ni à HubRise ni à une plateforme. Plusieurs tables gardent le
+préfixe `hubrise_` de leur première version.
 
 ### 5.1 `webshop_orders`
 
@@ -847,7 +889,8 @@ Une ligne par commande en ligne, à côté de sa ligne `orders`.
 | Colonne | Type | Description |
 |---|---|---|
 | `order_id` | INTEGER PK | Référence `orders(id)` |
-| `hubrise_order_id` | TEXT UNIQUE | Identifiant HubRise ; `reference` du `costCenter` |
+| `hubrise_order_id` | TEXT UNIQUE | Identifiant pili-api de la commande (nom historique) : clé de rapprochement des lectures et des statuts envoyés |
+| `fiscal_reference` | TEXT (nullable, migration `094`) | `reference` du `costCenter` de toutes les signatures de la commande quand elle diffère de `hubrise_order_id` : une commande reçue par HubRise avant le passage à pili-api garde son identifiant HubRise, si bien que son N (et un N de remboursement) porte la référence de son P (FAQ Q211/Q212). NULL : la référence est `hubrise_order_id` |
 | `channel` / `channel_kind` | TEXT | Canal (par exemple `deliveroo`) ; `platform` ou `webshop` |
 | `service_type` | TEXT | `delivery`, `collection` ou `eat_in` |
 | `payment_mode` / `payment_type` | TEXT | `prepaid` ou `unpaid` ; `APP` ou `ONLINE` pour une commande payée |
@@ -866,9 +909,14 @@ Index : `idx_webshop_orders_state(fiscal_state, resolution)`.
 `hubrise_channels` associe un canal à son type (`platform` /
 `webshop`), au type de paiement FDM d'une commande payée (`APP` /
 `ONLINE`) et au traitement de ses frais (`charge_policy` : `include`
-ou `exclude`, `exclude` par défaut pour les plateformes depuis la
-migration 24). `hubrise_cash_payment_refs` liste les références de
-paiement HubRise qui désignent des espèces.
+ou `exclude`). La migration 24 avait mis `exclude` pour les
+plateformes ; la migration 94 remet `include` pour tous les canaux
+connus et ajoute le canal `other` (plateforme, `APP`) : les frais
+propres à la plateforme (`kept_by_restaurant: false`) sont écartés par
+la caisse à la réception (`crates/pos-pili-api/src/convert.rs`) et
+n'atteignent jamais ce réglage. Un canal ajouté à la main par un Gérant
+commence en `exclude` (« Frais exclus »). `hubrise_cash_payment_refs` liste
+les références de paiement qui désignent des espèces.
 
 ### 5.3 `order_price_changes` (ajout seul)
 
@@ -897,107 +945,287 @@ et `DELETE`. La migration ajoute aussi `order_entries.till_op`
 (`price_change` ou NULL) qui marque les lignes du journal portant une
 remise de caisse, non modifiable une fois posée. Les montants signés
 sont dans `order_price_changes` (§5.3) avec les identifiants
-`TILL-DISCOUNT`, `TILL-FREE` et `TILL-FREE-LINE`.
+`TILL-DISCOUNT`, `TILL-FREE` et `TILL-FREE-LINE`. La migration 93
+ajoute `pin_reused` (INTEGER, 0 ou 1, défaut 0) : 1 quand la remise a
+été posée sans retaper le PIN, sous l'autorisation de 2 minutes du même
+Gérant sur la même commande.
 
 ### 5.4 `integration_switches`, `integration_switch_log` (ajout seul)
 
-`integration_switches` : état de l'interrupteur (`name` = `hubrise`,
+`integration_switches` : état de l'interrupteur des commandes en ligne (`name` = `hubrise`, nom historique ;
 `enabled`, `config_value` = valeur de `pos.json` au dernier démarrage,
 `changed_at`, `changed_by`). `integration_switch_log` : chaque
 changement (`enabled`, `source` = `config` ou `admin`, `changed_by` =
 INSZ du Gérant, `changed_at`). Déclencheurs refusant `UPDATE` et
 `DELETE`.
 
-### 5.5 Liaison HubRise
+### 5.5 Liaison pili-api (migration `094`)
 
-**`hubrise_connection`** (une seule ligne, `id` = 1) : connexion de
-l'installation à son établissement HubRise.
-
-| Colonne | Type | Description |
-|---|---|---|
-| `access_token` | TEXT | Jeton d'accès OAuth HubRise, **en clair** (voir `SECURITE_BD_FR.md` §5) |
-| `account_id` / `account_name` | TEXT | Compte HubRise |
-| `location_id` / `location_name` | TEXT | Établissement HubRise |
-| `catalog_id` / `catalog_name` | TEXT | Catalogue lié |
-| `customer_list_id` / `customer_list_name` | TEXT (nullable) | Liste de clients liée |
-| `scope` | TEXT | Portée OAuth accordée |
-| `base_url` | TEXT | URL de l'API HubRise |
-| `connected_at` | TEXT | Date de connexion |
-| `last_poll_at` | TEXT (nullable) | Dernière lecture des événements |
-| `last_event_cursor` | TEXT (nullable) | Curseur des événements |
-| `last_catalog_sync_at` | TEXT (nullable) | Dernière synchronisation du catalogue |
-| `auth_error_at` | TEXT (nullable, migration `020`) | Date du dernier refus d'autorisation |
-| `last_error` | TEXT (nullable, migration `020`) | Dernière erreur de transport |
-| `callback_registered_at` | TEXT (nullable, migration `020`) | Date d'enregistrement du rappel |
-
-**`hubrise_events`** : événements reçus (idempotence par l'identifiant
-HubRise).
+**`pili_api_sync`** (une seule ligne, `id` = 1) : curseur de lecture
+des commandes et état de la liaison avec pili-api. Aucun jeton : le
+jeton d'accès est un fichier (`pili_api.token_file` de `pos.json`,
+voir `SECURITE_BD_FR.md` §6).
 
 | Colonne | Type | Description |
 |---|---|---|
-| `id` | TEXT PK | Identifiant de l'événement HubRise |
-| `resource_type` / `event_type` | TEXT | Ressource et type d'événement |
-| `payload_json` | TEXT | Contenu reçu |
-| `received_at` / `processed_at` | TEXT | Réception ; traitement (NULL = à traiter) |
-| `error_msg` | TEXT (nullable) | Dernière erreur de traitement |
-| `attempts` | INTEGER (migration `020`) | Nombre de tentatives de traitement |
-| `parked_at` | TEXT (nullable, migration `020`) | Mis de côté après échecs répétés |
+| `id` | INTEGER PK | Toujours 1 (contrainte) |
+| `order_seq` | INTEGER (défaut 0) | Curseur : dernier `seq` lu et enregistré |
+| `last_ok_at` | TEXT (nullable) | Dernier échange réussi avec pili-api (lecture des commandes, envoi d'un statut ou de l'état « épuisé ») |
+| `last_error` | TEXT (nullable) | Dernière erreur d'un de ces échanges ; effacée au prochain échange réussi |
+| `auth_error_at` | TEXT (nullable) | Date du dernier refus du jeton (401) |
+| `catalog_exported_at` | TEXT (nullable) | Dernier export du catalogue réussi |
+| `catalog_version` | TEXT (nullable) | Version rendue par pili-api au dernier export |
+| `catalog_export_error` | TEXT (nullable) | Erreur du dernier export manqué |
 
-Index : `idx_hubrise_events_pending(received_at) WHERE processed_at IS NULL`.
-
-**`hubrise_outbox`** : messages à envoyer à HubRise (création d'une
-vente de la caisse, changement de statut), dans l'ordre par commande.
+**`pili_api_failed_orders`** : commande envoyée par pili-api que la
+caisse ne peut pas lire, ou qu'elle refuse telle quelle (la même commande
+HubRise déjà détenue sous un autre identifiant pili-api), gardée avec sa
+raison pour que le curseur avance et qu'une personne la regarde. Jamais
+signée. Une erreur locale (base de données) n'y mène pas : la page de
+commandes est annulée en entier, le curseur ne bouge pas et la même page
+est relue au passage suivant. Le nombre de lignes est affiché dans l'état
+des commandes en ligne.
 
 | Colonne | Type | Description |
 |---|---|---|
 | `id` | INTEGER PK | Identifiant |
+| `external_id` | TEXT (nullable) | `id` de la commande, s'il est lisible |
+| `seq` | INTEGER (nullable) | `seq` de la commande, s'il est lisible |
+| `error` | TEXT | Raison du refus |
+| `raw_json` | TEXT | Commande telle que reçue |
+| `failed_at` | TEXT (défaut `datetime('now')`) | Date |
+
+**`hubrise_outbox`** : changements de statut et d'heure des commandes
+en ligne à envoyer à pili-api (`PATCH /orders/{id}`), dans l'ordre par
+commande. Nom historique.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Identifiant ; la clé d'idempotence envoyée est `pili-pos-<id>` |
 | `order_id` | INTEGER | Commande de la caisse |
 | `body_json` | TEXT | Corps du message |
 | `created_at` | TEXT | Mise en file |
 | `attempts` / `last_attempt_at` | INTEGER / TEXT | Tentatives d'envoi |
 | `sent_at` | TEXT (nullable) | Envoi réussi (NULL = en file) |
-| `error_msg` | TEXT (nullable) | Dernière erreur |
-| `kind` | TEXT (migration `020`) | `create_order` (défaut) ou `patch_order` ; contraint |
-| `hubrise_order_id` | TEXT (nullable, migration `020`) | Commande HubRise visée par un `patch_order` |
-| `private_ref` | TEXT (nullable, migration `020`) | Référence privée dédoublonnant les créations |
+| `error_msg` | TEXT (nullable) | Dernière erreur, ou raison de la mise de côté |
+| `kind` | TEXT (migration `020`) | `patch_order` ; `create_order` (défaut de la colonne) ne désigne que les échos de ventes laissés par une version antérieure, jamais envoyés ; contraint |
+| `hubrise_order_id` | TEXT (nullable, migration `020`) | Identifiant pili-api de la commande visée par un `patch_order` (nom historique) |
+| `private_ref` | TEXT (nullable, migration `020`) | Référence privée des anciens échos de ventes |
 | `next_attempt_at` / `parked_at` | TEXT (nullable, migration `020`) | Prochaine tentative ; mis de côté |
 
 Index : `idx_hubrise_outbox_pending(created_at) WHERE sent_at IS NULL` ;
 `idx_hubrise_outbox_private_ref(private_ref)` (unique, partiel) ;
 `idx_hubrise_outbox_order(hubrise_order_id, id) WHERE sent_at IS NULL`.
 
-Les ventes de la caisse ne sont mises en file (`create_order`) que si
-l'intégration est activée pour l'installation.
+Les ventes de la caisse ne sont plus mises en file. La migration 94 met
+de côté (`parked_at`, `error_msg` « HubRise link removed (migration
+94) ») tout ce qui attendait encore l'ancienne liaison HubRise ; rien de
+cela n'est envoyé.
 
-### 5.6 Menu reflet : `catalog_sync_state` (migration `021`)
+**Tables de l'ancienne liaison directe, vides ou figées.**
+`hubrise_connection` (une ligne au plus, `id` = 1 : `access_token`,
+`account_id` / `account_name`, `location_id` / `location_name`,
+`catalog_id` / `catalog_name`, `customer_list_id` /
+`customer_list_name`, `scope`, `base_url`, `connected_at`,
+`last_poll_at`, `last_event_cursor`, `last_catalog_sync_at`,
+`auth_error_at`, `last_error`, `callback_registered_at`) est vidée par
+la migration 94 et n'est plus écrite : aucun jeton HubRise ne reste
+dans la base. `hubrise_events` (`id`, `resource_type`, `event_type`,
+`payload_json`, `received_at`, `processed_at`, `error_msg`, `attempts`,
+`parked_at` ; index `idx_hubrise_events_pending`) n'est plus écrite ;
+les lignes d'une ancienne version y restent telles quelles.
 
-Une ligne par source de catalogue.
+### 5.6 `catalog_sync_state` (migration `021`)
+
+Une ligne par source d'un ancien import de catalogue. Le menu est
+celui de la caisse : aucun catalogue externe ne le remplace ni ne le
+verrouille plus (les changements du tableau de bord pili-api passent
+champ par champ, §5.7). La
+migration 94 remet `manages_menu` à 0 et vide `hash` et `catalog_json`
+pour la source `hubrise` ; le menu reste tel qu'à la dernière
+synchronisation, modifiable à la caisse.
 
 | Colonne | Type | Description |
 |---|---|---|
-| `source` | TEXT PK | Source du catalogue (ex. `hubrise`) |
-| `manages_menu` | INTEGER | 1 = cette source gère le menu, l'édition locale est verrouillée |
-| `hash` | TEXT (nullable) | Empreinte du dernier catalogue |
+| `source` | TEXT PK | Source de l'ancien import (ex. `hubrise`) |
+| `manages_menu` | INTEGER | Ancien verrou de l'édition locale ; 0 après la migration 94 |
+| `hash` | TEXT (nullable) | Empreinte du dernier catalogue importé |
 | `applied_at` / `rejected_at` | TEXT (nullable) | Dernier catalogue appliqué ; dernier refusé |
 | `issues_json` | TEXT (nullable) | Problèmes relevés au dernier refus |
-| `catalog_json` | TEXT (nullable) | Dernier catalogue brut reçu |
+| `catalog_json` | TEXT (nullable) | Catalogue brut en attente d'adoption ; vidé par la migration 94 |
 
 La migration 21 ajoute aussi `categories.hidden`, `menu_items.kind`,
 `menu_items.on_pos`, `modifier_groups.active` / `sort_order` et
-`modifiers.active` (§1.3 à 1.6). La synchronisation met à jour ces
-lignes en place (jamais de suppression) ; l'historique fiscal est figé
-dans `order_lines` et `order_entries`.
+`modifiers.active` (§1.3 à 1.6). L'historique fiscal est figé dans
+`order_lines` et `order_entries`.
+
+### 5.7 Synchronisation de la carte (migrations `095` à `100`)
+
+`crates/pos-db/src/schema_menu_sync.rs`, présentes sur toute installation
+(pas de fonctionnalité de compilation). `catalog_changes` (`origin = 'pos'`),
+`catalog_change_state` et `catalog_field_clock` sont écrites à chaque
+enregistrement de l'éditeur de carte et à chaque saisie d'allergènes, sur
+toute installation, avec ou sans la section `pili_api` ; elles ne sont
+**envoyées** à pili-api qu'avec cette section (*COMMANDES_EN_LIGNE_FR.md*
+§8). Les changements reçus (`origin = 'dashboard'`), `catalog_known_keys`,
+`catalog_sync_cursor`, `catalog_sent_exports`, `catalog_pending_keys` et
+`catalog_publish_requests` ne sont écrits que par la synchronisation (ou,
+pour `catalog_publish_requests`, par la demande de publication d'un Gérant
+qui la suit), donc avec la section `pili_api`. Données de carte locales,
+jamais fiscales : aucune n'est lue par la signature, un ticket ou un
+rapport.
+
+**`catalog_changes`** Attention : APPEND-ONLY. Journal des changements de
+la carte, un champ d'un élément par ligne : ceux faits à la caisse
+(`origin = 'pos'`, écrits dans la transaction de la modification) et ceux
+reçus du tableau de bord (`origin = 'dashboard'`).
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Identifiant |
+| `change_id` | TEXT NOT NULL UNIQUE | Identifiant du changement (UUID), clé d'idempotence envoyée à pili-api |
+| `origin` | TEXT NOT NULL | `pos` ou `dashboard` (contrainte) |
+| `author` | TEXT NOT NULL | Auteur : nom (`users.name`) du Gérant qui a enregistré la modification à la caisse, sur toute installation ; ou auteur donné par le tableau de bord (texte libre de pili-api) |
+| `entity` | TEXT NOT NULL | `category`, `item`, `group`, `option` (contrainte) |
+| `key` | TEXT NOT NULL | Clé stable de l'élément (`pos-i<id>`, identifiant externe, `d-<uuid>`) |
+| `field` | TEXT NOT NULL | Champ (`price_cents`, `vat_eat_in`, `names.fr`, `allergens`...), ou `_create` pour un élément neuf |
+| `value_json` | TEXT NOT NULL | Nouvelle valeur en JSON |
+| `changed_at` | TEXT NOT NULL | Date de la modification, avec son décalage horaire |
+| `recorded_at` | TEXT (défaut l'instant, UTC) | Date d'inscription dans la base |
+
+Index : `idx_catalog_changes_field(entity, key, field)`,
+`idx_catalog_changes_origin(origin)` (migration 96). Déclencheurs :
+`catalog_changes_no_replace` (refuse une insertion sur un `change_id` ou un
+`id` existant, donc aussi `INSERT OR REPLACE`), `catalog_changes_no_update`,
+`catalog_changes_no_delete`.
+
+**`catalog_change_state`** : l'état d'un changement, une ligne par
+`change_id`.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `change_id` | TEXT PK (FK → `catalog_changes.change_id`) | Changement |
+| `state` | TEXT (défaut `pending`) | `pending`, `applied`, `superseded`, `invalid`, `baseline` (porté par la première carte envoyée), `carried` (porté par un `_create` ultérieur) ; contrainte |
+| `remote_version` | INTEGER (nullable) | Version donnée par pili-api |
+| `message` | TEXT (nullable) | Motif d'un refus |
+| `attempts` / `last_attempt_at` | INTEGER / TEXT | Tentatives d'envoi |
+| `settled_at` | TEXT (nullable) | Date de l'état final |
+| `retry_at` | TEXT (nullable, migration 99) | Plus utilisé depuis l'étape 6b (migration 100) : la colonne reste, rien ne l'écrit ni ne la lit |
+| `held_reason` | TEXT (nullable, migration 100) | Changement `pending` mis de côté : `manual_link` (pili-api a répondu `held`, ou la caisse le retient elle-même avant l'envoi parce qu'il touche une clé en attente de liaison manuelle ou un élément sous elle) ; NULL sinon |
+| `held_entity` / `held_key` | TEXT (nullable, migration 100) | Élément et clé en attente dont le changement dépend ; le changement repart, même `change_id` et même `changed_at`, quand cette clé n'est plus en attente |
+
+Index : `idx_catalog_change_state_state(state)`. Déclencheurs :
+`catalog_change_state_starts_pending` (une ligne naît `pending`, une seule
+fois), `catalog_change_state_final` (un état final ne change plus),
+`catalog_change_state_no_delete`.
+
+**`catalog_field_clock`** : par champ, la dernière modification qui l'a
+fixé (`entity`, `key`, `field` en clé primaire ; `changed_at`,
+`change_id`, `origin`). Sert à la règle « la dernière modification
+l'emporte ». Cache du journal, réécrit sur place.
+
+**`catalog_known_keys`** : les clés que pili-api connaît (`entity`, `key`
+en clé primaire ; `known_at`). Le premier changement d'une clé inconnue
+part comme `_create` de l'élément entier.
+
+**`catalog_sync_cursor`** (une seule ligne, `id` = 1) : état de la
+synchronisation.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Toujours 1 (contrainte) |
+| `changes_version` | INTEGER (nullable) | Curseur du flux du tableau de bord ; NULL avant la première synchronisation |
+| `baseline` | TEXT (défaut `none`) | Première synchronisation : `none`, `done`, `pending_pull` (carte de pili-api à fusionner d'abord) ; contrainte |
+| `baseline_at` | TEXT (nullable) | Date de la première synchronisation |
+| `failures` / `next_attempt_at` | INTEGER / TEXT | Échecs consécutifs de l'envoi et prochaine tentative |
+| `last_error` / `last_error_code` | TEXT (nullable ; code : migration 97) | Dernière erreur de l'envoi et sa nature (`unreachable`, `refused`, `held`, `failed`) |
+| `last_push_at` | TEXT (nullable) | Dernier envoi réussi |
+| `sent_catalog` / `sent_mark` / `sent_at` | TEXT / INTEGER / TEXT (nullable) | Première carte envoyée, en attente de réponse |
+| `last_pull_at` / `pull_error` / `pull_error_code` | TEXT (nullable ; migrations 96 et 97) | Dernière réception réussie, dernière erreur de réception et sa nature |
+| `sent_export_id` / `sent_sha256` | TEXT (nullable, migration 98) | `export_id` et empreinte SHA-256 de la première carte envoyée |
+| `reset_epoch` | INTEGER (défaut 0, migration 99) | Nombre de remises à zéro du flux (pili-api restauré) |
+| `pending_keys_at` | TEXT (nullable, migration 100) | Dernière lecture de la liste des clés en attente (`pending_keys` de `GET /catalog`) |
+| `restoring` | INTEGER (défaut 0, migration 100) | 1 pendant la fusion qui suit une remise à zéro du flux : chaque champ local plus récent est renvoyé, quel qu'en soit l'auteur |
+
+**`catalog_sent_exports`** (migration 99) : chaque carte envoyée
+(`PUT /catalog`) tant que la première synchronisation n'est pas faite,
+pour reconnaître une réponse perdue ; vidée une fois la première
+synchronisation faite.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Identifiant |
+| `export_id` | TEXT UNIQUE (nullable) | Identifiant de l'envoi (UUID) |
+| `sha256` | TEXT (nullable) | Empreinte des octets de la carte envoyée |
+| `catalog` | TEXT NOT NULL | Carte envoyée |
+| `mark` | INTEGER NOT NULL | Dernier changement du journal lu pour la composer |
+| `sent_at` | TEXT NOT NULL | Date de l'envoi |
+
+**`catalog_pending_keys`** (migration 100) : les clés de la caisse que
+pili-api donne dans `pending_keys` (réponse de la première carte envoyée,
+`GET /catalog`), en attente d'une liaison manuelle par le propriétaire
+dans le tableau de bord. Cache, remplacé à chaque lecture de la liste ;
+une clé en sort quand un changement d'elle arrive dans le flux, quand un
+changement d'elle est appliqué ou dépassé, ou quand une liste plus
+récente ne la contient plus.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `entity` / `key` | TEXT NOT NULL (clé primaire) | Élément (`category`, `item`, `group`, `option` ; contrainte) et sa clé |
+| `reason` | TEXT NOT NULL (défaut `manual_link`) | Motif donné par pili-api |
+| `message` | TEXT (nullable) | Message de pili-api |
+| `listed_at` | TEXT NOT NULL (défaut l'instant, UTC) | Date d'inscription |
+
+**`catalog_publish_requests`** (migration 100) : chaque publication de la
+carte fusionnée vers les plateformes demandée par un Gérant
+(`POST /catalog/publish`, après un passage de synchronisation complet
+demandé par « Synchroniser le menu » ou « Exporter le catalogue »). Une
+ligne par demande, mise à jour à chaque nouvel état ; jamais supprimée.
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | INTEGER PK | Identifiant |
+| `request_id` | TEXT NOT NULL UNIQUE | Identifiant de la demande (UUID), écrit avant l'envoi ; renvoyé tel quel seulement pour une demande restée sans réponse, dans les 24 heures |
+| `requested_by` | TEXT NOT NULL | Nom du Gérant qui a demandé (le dernier, pour une demande renvoyée) |
+| `requested_at` | TEXT NOT NULL (défaut l'instant, UTC) | Date de la demande |
+| `state` | TEXT NOT NULL (défaut `sending`) | `sending` (pas encore de réponse), `queued`, `held`, `published`, `failed` ; contrainte |
+| `publish_id` / `reason` / `changes_version` | TEXT / TEXT / INTEGER (nullable) | Réponse de pili-api : identifiant de la publication, motif (`held`, `failed`), version du flux publiée |
+| `server_requested_at` / `published_at` | TEXT (nullable) | Dates données par pili-api |
+| `error` / `error_code` | TEXT (nullable) | Dernière erreur de l'envoi ou de la relecture et sa nature |
+| `checked_at` | TEXT (nullable) | Date de la dernière réponse ou erreur |
+
+Déclencheur : `catalog_publish_requests_no_delete`.
+
+Une modification reçue du tableau de bord est écrite dans `categories`,
+`menu_items`, `modifier_groups`, `modifiers` et `translations` par les
+requêtes de l'éditeur, avec sa ligne dans `menu_change_log` (§2.8) ou
+`allergen_change_log` (§2.9.3, source `catalog`). Le `changed_by` de ces
+lignes est l'un de :
+
+- `pili-api:<auteur>` : une modification du tableau de bord, `<auteur>`
+  étant le texte libre donné par pili-api (60 caractères gardés) ;
+- `pili-api:pili-api` : la valeur gagnante qu'une réponse de pili-api à
+  un envoi de la caisse rapporte ;
+- `pili-api:pili-api snapshot` : la fusion de la carte que pili-api
+  détenait déjà (première synchronisation, ou remise à zéro de son flux).
+
+Aucun contrôle de droits de la caisse ne s'applique à ces écritures :
+elles sont autorisées par le compte du restaurant sur le tableau de bord
+pili-api (*EDITEUR_CARTE_FR.md* §4 bis). Aucune
+de ces tables n'est référencée par `order_lines`, `order_entries` ou
+`fiscal_events`, qui gardent leur propre instantané.
 
 ### 5.8 `hubrise_inventory_sync` (migration `041`)
 
-État de stock d'un produit épuisé à transmettre à HubRise (seulement si
-HubRise est activé et si le produit a une référence de SKU ; voir
-*PRODUIT_EPUISE_FR.md* §4). Une ligne par produit.
+État « épuisé » d'un produit à transmettre à pili-api (`PUT /inventory` ;
+seulement si les commandes en ligne sont activées et si le produit a une
+clé de catalogue ; voir *PRODUIT_EPUISE_FR.md* §4). Une ligne par
+produit. Nom historique.
 
 | Champ | Type | Description |
 |---|---|---|
 | `menu_item_id` | INTEGER (PK, FK → `menu_items.id`) | Produit |
-| `sku_ref` | TEXT | Référence de SKU dans le catalogue HubRise |
+| `sku_ref` | TEXT | Clé du produit dans le catalogue exporté (`key` envoyée) |
 | `dirty` | INTEGER | 1 = à transmettre |
 | `version` | INTEGER | Compte les changements : un changement fait pendant un envoi n'est pas perdu |
 | `attempts`, `next_attempt_at`, `last_attempt_at`, `parked_at`, `error_msg` | | File de nouvelles tentatives, comme `hubrise_outbox` |
@@ -1034,11 +1262,27 @@ et jamais réécrites (`order_entries_weight_fixed`). Vides sur une ligne vendue
 | `detail` | TEXT (nullable) | Précision de l'étape |
 | `created_at` | TEXT | Horodatage |
 
+### 5 ter.3 `bowl_option_lines` (migration `081`)
+
+Option payante d'un bol pesé, vendue à la pièce sur sa propre ligne
+(FAQ Q201 b) et reliée à son bol pour les écrans, le bon de cuisine et
+le remboursement. Données locales, jamais dans un message au FDM ; la
+ligne part avec sa ligne d'option quand celle-ci est retirée d'une
+commande ouverte.
+
+| Champ | Type | Description |
+|---|---|---|
+| `line_id` | INTEGER (PK) | Ligne d'option (`order_lines`, sans clé étrangère) |
+| `bowl_line_id` | INTEGER | Ligne du bol (`order_lines`, sans clé étrangère) ; différente de `line_id` (contraint) |
+| `order_id` | INTEGER (FK → `orders.id`) | Commande |
+
+Index `idx_bowl_option_lines_bowl(bowl_line_id)`.
+
 ## 6. Migrations
 
 Système de migrations versionné dans
-`crates/pos-db/src/migrate.rs`. À la version actuelle, **trente et une
-migrations** existent (1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, puis 80 ; 12 à 19 sont réservées aux
+`crates/pos-db/src/migrate.rs`. À la version actuelle, **quarante-deux
+migrations** existent (1 à 11, 20 à 28, 30 et 31, 40 à 42, 60 à 63, 70, 80 et 81, puis 90 à 99 ; 12 à 19 sont réservées aux
 correctifs du moteur certifié), appliquées dans l'ordre et consignées dans la
 table `_migrations_applied` (`version`, `name`, `applied_at`) :
 
@@ -1056,10 +1300,10 @@ table `_migrations_applied` (`version`, `name`, `applied_at`) :
 | 10 | `pending-signs` | Ajoute `pending_signs` (requêtes de signature stockées avant envoi, §3.9) et le déclencheur `fiscal_events_period_open` (§3.10). |
 | 11 | `table-plan` | Ajoute `table_plan`, `table_plan_log` et ses déclencheurs (§2.4, plan de salle). |
 | 20 | `hubrise-transport` | Colonnes de nouvelle tentative et d'erreur sur `hubrise_connection`, `hubrise_events`, `hubrise_outbox` (§5.5). |
-| 21 | `catalog-sync` | Menu reflet d'un catalogue externe, `catalog_sync_state` (§5.5). |
+| 21 | `catalog-sync` | Ancien menu reflet d'un catalogue externe, `catalog_sync_state` (§5.6). |
 | 22 | `webshop-orders` | `webshop_orders`, `hubrise_channels`, `hubrise_cash_payment_refs` (§5.1, §5.2). |
 | 23 | `price-changes` | `order_price_changes` et ses déclencheurs (§5.3). |
-| 24 | `platform-charges` | Frais des plateformes exclus par défaut (§5.2). |
+| 24 | `platform-charges` | Frais des plateformes exclus par défaut (§5.2) ; remis à `include` par la migration 94. |
 | 25 | `integration-switch` | `integration_switches`, `integration_switch_log` et ses déclencheurs (§5.4). |
 | 26 | `product-codes` | Colonne `code` de `menu_items` (code de menu affiché, sans effet fiscal). |
 | 27 | `eft-payments` | `eft_payments`, ses index et ses six déclencheurs (§2.5, terminal de paiement relié). |
@@ -1075,6 +1319,18 @@ table `_migrations_applied` (`version`, `name`, `applied_at`) :
 | 63 | `gift-vouchers` | Catégorie et produit système, `gift_vouchers`, `gift_voucher_movements`, `gift_voucher_prints` et leurs déclencheurs (§2.9.5). |
 | 70 | `staff-badges` | Les quatre tables des badges du personnel : `badge_settings`, `staff_badges`, `badge_log`, `badge_scans`, leurs index uniques partiels et leurs six déclencheurs (§2.6). Pas de colonne ajoutée aux tables existantes. Non conditionnée par une fonctionnalité de compilation : les tables existent sur toute installation et ne sont écrites que si le Gérant active le lecteur de badges. |
 | 80 | `sale-by-weight` | Colonnes de la vente au poids, `scale_weighings`, `scale_check_log` et leurs déclencheurs, `owner_alert_log` reconstruite pour accepter `scale` (§5 ter). |
+| 81 | `bowl-options` | `bowl_option_lines` et son index (§5 ter.3) : l'option payante d'un bol pesé. Données locales. |
+| 90 | `takeaway-tags` | `takeaway_tags` et son index unique `(day, number)` (§2.10). Données locales. |
+| 91 | `table-zones-covers` | Colonne `zone_names` de `table_plan` et `table_plan_log` (§2.4), table `order_covers` (§2.11). Données locales. |
+| 92 | `favourites-cache` | `favourites_top_sold`, `favourites_cache_meta` (§2.12). Cache local. |
+| 93 | `till-discount-pin-reuse` | Colonne `till_discounts.pin_reused` (§5.3 bis). |
+| 94 | `pili-api` | `pili_api_sync`, `pili_api_failed_orders`, colonne `webshop_orders.fiscal_reference` (§5.1) ; frais des canaux remis à `include`, canal `other` ; met de côté ce qui attendait l'ancienne liaison HubRise dans `hubrise_outbox`, libère le menu (`catalog_sync_state`) et vide `hubrise_connection` (§5.2, §5.5, §5.6). |
+| 95 | `catalog-changes` | `catalog_changes`, `catalog_change_state` et leurs déclencheurs, `catalog_field_clock`, `catalog_known_keys`, `catalog_sync_cursor` (§5.7). Données locales. |
+| 96 | `catalog-pull` | Colonnes `last_pull_at`, `pull_error` de `catalog_sync_cursor`, index `idx_catalog_changes_origin` (§5.7). |
+| 97 | `catalog-error-codes` | Colonnes `last_error_code`, `pull_error_code` de `catalog_sync_cursor` (§5.7). |
+| 98 | `catalog-export-id` | Colonnes `sent_export_id`, `sent_sha256` de `catalog_sync_cursor` (§5.7). |
+| 99 | `catalog-sent-exports` | `catalog_sent_exports` (reprend la carte déjà envoyée d'une base antérieure), colonnes `catalog_sync_cursor.reset_epoch` et `catalog_change_state.retry_at` (plus utilisée depuis l'étape 6b) (§5.7). |
+| 100 | `catalog-holds-publish` | `catalog_pending_keys`, colonnes `held_reason`, `held_entity`, `held_key` de `catalog_change_state`, colonnes `pending_keys_at`, `restoring` de `catalog_sync_cursor`, `catalog_publish_requests` et son déclencheur `catalog_publish_requests_no_delete` (§5.7). Données locales. |
 
 Chaque migration s'exécute dans sa propre transaction `BEGIN
 IMMEDIATE` ; un échec entraîne un `ROLLBACK` complet de cette

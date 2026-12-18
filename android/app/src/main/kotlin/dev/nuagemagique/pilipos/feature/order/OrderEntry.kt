@@ -14,6 +14,7 @@ internal class OrderEntry
     constructor() : FeatureEntry {
         override val area: String = "order"
         override val routes: List<String> = listOf(OrderRoutes.ORDER)
+        override val workspaceRoutes: List<String> = routes
 
         override fun register(
             builder: NavGraphBuilder,

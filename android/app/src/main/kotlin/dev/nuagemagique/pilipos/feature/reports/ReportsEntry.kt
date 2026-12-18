@@ -12,6 +12,7 @@ internal class ReportsEntry
     constructor() : FeatureEntry {
         override val area: String = "reports"
         override val routes: List<String> = listOf(ReportsRoutes.REPORTS)
+        override val workspaceRoutes: List<String> = routes
 
         override fun register(
             builder: NavGraphBuilder,

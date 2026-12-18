@@ -13,7 +13,7 @@
 
 use pos_engine_testkit as common;
 
-use common::hubrise::{HubriseMock, connected_app, drain_outbox, poller};
+use common::pili_api::{PiliApiMock, connected_app, drain_outbox, poller};
 use common::{PrinterSink, TestApp};
 use pos_core::user::UserRole;
 use pos_engine::commands::checkout::PaymentPart;
@@ -24,8 +24,8 @@ use pos_engine::commands::webshop::{
     do_accept_webshop_order, do_close_cancelled_webshop_order, do_handover_webshop_order,
     do_refund_webshop_order,
 };
-use pos_hubrise::poller::{poll_once, start};
 use pos_hubrise_mock::builders::template;
+use pos_pili_api::poller::poll_once;
 use serde_json::{Value, json};
 
 const CASHIER: &str = "12345678958";
@@ -34,7 +34,7 @@ const MANAGER: &str = "85073003328";
 struct World {
     app: TestApp,
     _db: tempfile::TempDir,
-    mock: HubriseMock,
+    mock: PiliApiMock,
     _printer: PrinterSink,
 }
 
@@ -43,7 +43,6 @@ async fn world() -> World {
     app.use_admission_mock().await;
     let printer = PrinterSink::start().await;
     app.set_printer(&printer.addr);
-    start(&poller(&app)).await.unwrap();
     app.login_as(CASHIER, UserRole::Cashier);
     World {
         app,

@@ -2,7 +2,7 @@
 /**
  * Device lights in the header (UX guide §8.1): the FDM, the ticket
  * printer, the kitchen printer, the linked card terminal (only when one
- * is configured; amber while a payment runs on it) and HubRise.
+ * is configured; amber while a payment runs on it) and the online orders link.
  * Green = OK, amber = warning, red = error, grey = not configured.
  *
  * The FDM light follows the engine's monitor (store fdm, event
@@ -19,6 +19,7 @@ import { useIntegrationsStore } from '../stores/integrations'
 import * as ipc from '../api/ipc'
 import { useEftStore } from '../stores/eft'
 import { useFdmStore } from '../stores/fdm'
+import { usePosStore } from '../stores/pos'
 import { useI18n } from '../i18n'
 import { translateFdmError } from '../utils/fdmMessages'
 import { stateWordKey, type DeviceStatus, type Light } from '../utils/deviceStatus'
@@ -26,6 +27,7 @@ import DeviceStatusSheet from './DeviceStatusSheet.vue'
 import type { PaymentTerminalStatus } from '../types'
 
 const fdm = useFdmStore()
+const pos = usePosStore()
 const { t } = useI18n()
 
 const fdmLight = computed<Light>(() => {
@@ -66,7 +68,7 @@ const scaleLight = computed(() => {
 // Only while the integration runs.
 const integrations = useIntegrationsStore()
 const hubriseLights = computed(() =>
-  integrations.hubriseEnabled ? [{ label: 'HubRise', state: hubrise.value }] : [],
+  integrations.hubriseEnabled ? [{ label: t('online_orders_title'), state: hubrise.value }] : [],
 )
 
 // §4.2: no continuous loops. Pulse once when the FDM degrades.
@@ -135,7 +137,7 @@ watch(
 async function checkHubrise() {
   if (!integrations.hubriseEnabled) return
   try {
-    hubrise.value = hubriseLight(await ipc.hubriseStatus())
+    hubrise.value = onlineOrdersLight(await ipc.onlineOrdersStatus())
   } catch {
     hubrise.value = 'none'
   }
@@ -143,24 +145,18 @@ async function checkHubrise() {
 }
 
 /**
- * Red: HubRise refuses the token, the last catalog was refused, or
- * something is parked (an event or an update HubRise refused). Amber:
- * not connected, online orders waiting over 5 minutes, a menu to take
- * over, or updates waiting after a failed send.
+ * Red: pili-api refuses the token, an update was refused (parked), or
+ * an order could not be read. Amber: no pili-api set up, the last pull
+ * failed, online orders waiting over 5 minutes, or updates waiting
+ * after a failed send.
  */
-function hubriseLight(h: ipc.HubriseHealth): Light {
-  const catalogRefused =
-    typeof h.catalog?.rejected_at === 'string' &&
-    h.catalog.rejected_at !== '' &&
-    (!h.catalog.applied_at || h.catalog.rejected_at >= h.catalog.applied_at)
-  if (h.auth_error_at || catalogRefused || h.parked_events > 0 || h.outbox.parked > 0) {
-    return 'err'
-  }
+function onlineOrdersLight(h: ipc.OnlineOrdersStatus): Light {
+  if (h.auth_error || h.outbox.parked > 0 || h.failed_orders > 0) return 'err'
   if (
-    !h.connected ||
+    !h.configured ||
+    h.sync.last_error !== null ||
     h.stale_orders > 0 ||
-    h.catalog_awaiting_adoption ||
-    (h.outbox.pending > 0 && h.outbox_error)
+    (h.outbox.pending > 0 && h.outbox_error !== null)
   ) {
     return 'warn'
   }
@@ -190,7 +186,7 @@ function plainReason(state: Light, errKey: string): string {
 }
 
 const fdmReason = computed(() => {
-  const said = translateFdmError(fdm.lastError)
+  const said = translateFdmError(fdm.lastError, pos.language)
   if (said !== null) return said
   if (!fdm.connected) return t('status_reason_fdm_offline')
   return t('status_reason_ok')

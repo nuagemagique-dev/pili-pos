@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.ui.state
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineGateway
+import dev.nuagemagique.pilipos.engine.refetches
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -12,7 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import uniffi.pos_ffi.Integrations
-import uniffi.pos_ffi.PosEvent
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,7 +45,7 @@ class IntegrationsStore
 
         init {
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                events.events.collect { event -> if (event is PosEvent.Resync) load() }
+                events.events.collect { event -> if (event.refetches) load() }
             }
             scope.launch {
                 gateway.ready.collect { ready -> if (ready) load() }

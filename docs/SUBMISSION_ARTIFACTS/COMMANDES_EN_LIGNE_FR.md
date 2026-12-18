@@ -213,7 +213,8 @@ simulé dans le processus (`cargo test -p pos-engine --no-default-features --fea
 | `crates/pos-engine/tests/hubrise_cancellations.rs` | Annulation avant acceptation, remboursement par un Gérant avec `fdmRef`, clôture d'un P par corrections et N à 0,00 EUR, annulation trouvée au démarrage |
 | `crates/pos-engine/tests/hubrise_discounts.rs` | Remises en `priceChanges` sur le N, le P et le remboursement |
 | `crates/pos-engine/tests/hubrise_switch.rs` | Intégration coupée : aucun appel, aucune acceptation ; une commande signée reste soldable ; changements par un Gérant seulement, journalisés ; coupure refusée tant qu'une commande n'est pas soldée |
-| `crates/pos-engine/tests/hubrise_catalog.rs` | Menu reflet du catalogue, identifiants stables, catalogue invalide refusé |
+| `crates/pos-engine/tests/pili_api_catalog_export.rs` | Export de la carte vers pili-api : réservé au Gérant, clés stables, points refusés affichés |
+| `crates/pos-engine/tests/pili_api_catalog_sync.rs`, `crates/pos-engine/tests/pili_api_catalog_pull.rs` | Synchronisation de la carte avec le tableau de bord pili-api dans les deux sens (*EDITEUR_CARTE_FR.md* §4 bis) |
 
 Les mêmes parcours (catalogue, commande payée annulée puis remboursée,
 commande à payer encaissée à la remise) ont été rejoués contre l'API

@@ -170,3 +170,61 @@ BEGIN
     SELECT RAISE(ABORT, 'integration_switch_log is append-only');
 END;
 ";
+
+/// Migration 94: external orders come from pili-api, not from `HubRise`
+/// (owner decision 2026-12-12, `docs/internal/design/EXTERNAL_ORDERS_API.md`).
+/// One row keeps the pull cursor and the health of the link. pili-api
+/// already leaves a platform's own fees out of the orders it sends, so
+/// every charge the POS receives is the restaurant's: the channels
+/// include them (and `other` is a known platform channel). What the old `HubRise` connection still had queued is
+/// parked, never sent: till sales are no longer echoed, and a `HubRise`
+/// order id means nothing to pili-api. The menu is released from the
+/// `HubRise` catalog and the old `HubRise` token is deleted.
+///
+/// An order the POS held under its `HubRise` id takes its pili-api id
+/// in `hubrise_order_id` at the switch (the key the poller and the
+/// status outbox use); `fiscal_reference` keeps the id it had before,
+/// the costCenter reference of its signed P, so its N (and a refund N)
+/// carries the same reference (FAQ Q211/Q212). NULL: the reference is
+/// `hubrise_order_id`.
+pub(crate) const MIGRATION_094_PILI_API: &str = r"
+ALTER TABLE webshop_orders ADD COLUMN fiscal_reference TEXT;
+
+CREATE TABLE IF NOT EXISTS pili_api_sync (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    order_seq INTEGER NOT NULL DEFAULT 0,
+    last_ok_at TEXT,
+    last_error TEXT,
+    auth_error_at TEXT,
+    catalog_exported_at TEXT,
+    catalog_version TEXT,
+    catalog_export_error TEXT
+);
+INSERT OR IGNORE INTO pili_api_sync (id) VALUES (1);
+
+UPDATE hubrise_channels SET charge_policy = 'include';
+INSERT OR IGNORE INTO hubrise_channels (channel, kind, payment_type, charge_policy)
+    VALUES ('other', 'platform', 'APP', 'include');
+
+-- An order pili-api sent that the POS could not read or store: kept
+-- with its reason so the cursor moves on and a person can look.
+CREATE TABLE IF NOT EXISTS pili_api_failed_orders (
+    id INTEGER PRIMARY KEY,
+    external_id TEXT,
+    seq INTEGER,
+    error TEXT NOT NULL,
+    raw_json TEXT NOT NULL,
+    failed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+UPDATE hubrise_outbox
+SET parked_at = datetime('now'), error_msg = 'HubRise link removed (migration 94)'
+WHERE sent_at IS NULL AND parked_at IS NULL;
+
+-- The menu is the POS's own again: a menu HubRise managed is released
+-- (it stays as last synced, editable), a catalog waiting for adoption
+-- is dropped, and the old location token leaves the database.
+UPDATE catalog_sync_state SET manages_menu = 0, hash = NULL, catalog_json = NULL
+WHERE source = 'hubrise';
+DELETE FROM hubrise_connection;
+";

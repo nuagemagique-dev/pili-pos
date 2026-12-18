@@ -10,7 +10,7 @@
 
 use pos_core::config::PosConfig;
 use pos_fiscal::event::{Booking, build_work_in_out};
-use pos_fiscal::fdm_client::FdmClient;
+use pos_fiscal::fdm_client::{FdmClient, FdmError, SignOutcome};
 use pos_fiscal::types::Mode;
 
 fn mock_tls(name: &str) -> String {
@@ -47,6 +47,10 @@ fn config(url: &str, ca: String, client: bool) -> PosConfig {
         pos_id: "CPOS0031234567".into(),
         terminal_id: "POS-1-BAR".into(),
         device_id: "F0:1D:3D:CC:13:C8".into(),
+        // The FDM refuses an empty vatNo or estNo; so does the POS now,
+        // before sending.
+        restaurant_vat: "BE0499999960".into(),
+        restaurant_est_no: "2123456791".into(),
         fdm_url: url.to_string(),
         fdm_ca_file: Some(ca),
         fdm_client_cert_file: client.then(|| mock_tls("client.crt")),
@@ -90,6 +94,15 @@ async fn without_the_client_certificate_the_fdm_refuses_the_handshake() {
         err.to_string().starts_with("FDM_CERTIFICATE_REFUSED:"),
         "{err}"
     );
+    // TLS 1.3: the FDM checks the client certificate after the client
+    // finished its handshake and sent the request, so the alert comes
+    // with the answer. Only a failure to connect proves nothing went
+    // out; this one keeps the request to send again.
+    assert!(
+        matches!(err, FdmError::CertificateRefusedAfterSend(_)),
+        "{err:?}"
+    );
+    assert_eq!(err.outcome(), SignOutcome::Unknown);
 }
 
 #[tokio::test]
@@ -105,6 +118,30 @@ async fn an_fdm_signed_by_another_ca_is_refused() {
         format!("{err:?}").to_lowercase().contains("certificate"),
         "{err:?}"
     );
+}
+
+/// A CA file that cannot be read never falls back to the platform's
+/// trust: every certificate is refused before anything is sent (P14).
+#[tokio::test]
+async fn unusable_tls_files_refuse_the_fdm_and_send_nothing() {
+    let url = https_fdm();
+    let config = config(&url, "/nonexistent/fdm-ca.crt".into(), true);
+    let fdm = FdmClient::from_config(&config);
+    let err = fdm.status().await.unwrap_err();
+    assert!(matches!(err, FdmError::CertificateRefused(_)), "{err:?}");
+    assert!(err.to_string().contains("FDM TLS files unusable"), "{err}");
+    let booking = Booking {
+        period_id: "8f1c2c1e-0000-4000-8000-000000000003".into(),
+        date: pos_fiscal::event::fdm_now()[..10].to_string(),
+    };
+    let err = fdm
+        .sign_work_in(
+            build_work_in_out(&config, &ident(), 1, "75061189702", &booking),
+            Mode::Normal,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.outcome(), SignOutcome::NotSent, "{err:?}");
 }
 
 /// The software identity of the Linux shell at version 1.0.0.

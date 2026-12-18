@@ -1,4 +1,4 @@
-//! The card payment terminal facade (engine module eft): six cert commands as async methods of
+//! The card payment terminal facade (engine module eft): seven cert commands as async methods of
 //! [`PosEngine`].
 //!
 //! Each method mirrors its Tauri wrapper (`src-tauri/src/ipc/eft.rs`): the same parameter names
@@ -9,14 +9,17 @@
 //! stops a payment with `eft_abort`.
 
 use pos_engine::commands::eft::{
-    EftPayment as EngineEftPayment, PaymentTerminalStatus as EnginePaymentTerminalStatus,
+    EftPayment as EngineEftPayment, ManualEftOutcome as EngineManualEftOutcome,
+    PaymentTerminalStatus as EnginePaymentTerminalStatus,
     UnsettledCardPayment as EngineUnsettledCardPayment,
 };
 
 use crate::convert;
 use crate::core::PosEngine;
 use crate::error::PosError;
-use crate::records::eft::{EftPayment, PaymentTerminalStatus, UnsettledCardPayment};
+use crate::records::eft::{
+    EftPayment, ManualEftOutcome, PaymentTerminalStatus, UnsettledCardPayment,
+};
 
 #[uniffi::export]
 impl PosEngine {
@@ -47,6 +50,30 @@ impl PosEngine {
         let payment: EngineEftPayment = self
             .spawn(move |engine| async move {
                 pos_engine::commands::eft::do_eft_check(&engine, id).await
+            })
+            .await?;
+        convert::out(&payment)
+    }
+
+    /// Settle by hand an `unknown` payment the terminal cannot answer for, as the manager `insz`
+    /// (PIN `pin`) read it on the terminal's journal: declined, or approved for the payment's
+    /// amount with the card kind and brand the journal shows. Only `unknown` payments
+    /// (`eft_payment_not_usable`); `eft_resolution_invalid` without a reason or a reference, or
+    /// over 200 characters. Kept in the append-only `eft_manual_resolutions`.
+    pub async fn eft_resolve_by_hand(
+        &self,
+        id: i64,
+        outcome: ManualEftOutcome,
+        reason: String,
+        insz: String,
+        pin: String,
+    ) -> Result<EftPayment, PosError> {
+        let outcome: EngineManualEftOutcome = convert::inp(&outcome)?;
+        let payment: EngineEftPayment = self
+            .blocking(move |state| {
+                pos_engine::commands::eft::do_eft_resolve_by_hand(
+                    state, id, outcome, reason, insz, pin,
+                )
             })
             .await?;
         convert::out(&payment)

@@ -243,10 +243,10 @@
     <string name="status_state_none">Not configured</string>
     <string name="status_reason_ok">No problem reported.</string>
     <string name="status_reason_none">Not configured, or the engine did not answer.</string>
-    <string name="status_reason_fdm_offline">The black box does not answer. Check that it is on and plugged in.</string>
+    <string name="status_reason_fdm_offline">The FDM does not answer. Check that it is on and plugged in.</string>
     <string name="status_reason_printer_err">The printer does not answer. Check that it is on and on the network.</string>
-    <string name="status_reason_hubrise_err">HubRise refuses access, or some updates are stuck. See Config.</string>
-    <string name="status_reason_hubrise_warn">HubRise is not connected, orders are waiting, or updates could not be sent.</string>
+    <string name="status_reason_hubrise_err">The online orders service refuses access, or some updates are stuck. See Config.</string>
+    <string name="status_reason_hubrise_warn">The online orders service does not answer, orders are waiting, or updates could not be sent.</string>
     <string name="status_reason_mail_warn">The e-mail server does not answer. Digital tickets will wait.</string>
     <string name="status_last_check">Last check: {time}</string>
     <string name="status_never_checked">Not checked yet</string>

@@ -276,9 +276,9 @@ class FdmStoreTest {
             val toasts = rig.toasts.toasts.value
             assertEquals(2, toasts.size)
             assertEquals(ToastVariant.Warning, toasts[0].variant)
-            assertEquals("La boîte noire est presque pleine. Programmez une intervention.", toasts[0].message)
+            assertEquals("Le FDM est presque plein. Programmez une intervention.", toasts[0].message)
             assertEquals(ToastVariant.Info, toasts[1].variant)
-            assertEquals("L'horloge de la boîte noire n'a pas pu se synchroniser.", toasts[1].message)
+            assertEquals("L'horloge du FDM n'a pas pu se synchroniser.", toasts[1].message)
         }
 
     @Test

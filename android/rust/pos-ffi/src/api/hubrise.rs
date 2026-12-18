@@ -1,4 +1,4 @@
-//! The `HubRise` and webshop facade (engine modules hubrise, webshop): 19 cert commands as async
+//! The online orders facade (engine modules hubrise, webshop): 13 cert commands as async
 //! methods of [`PosEngine`].
 //!
 //! Each method mirrors its Tauri wrapper (`src-tauri/src/ipc/{hubrise,webshop}.rs`): the same
@@ -10,20 +10,21 @@
 //! a command by its wrapper. Inputs go through `convert::inp`, outputs
 //! through `convert::out`; `hubrise_set_channel` answers an `i64` (the engine's `usize`).
 //!
-//! The `HubRise` commands refuse with the `hubrise_*` and `webshop_*` codes: `hubrise_disabled`
-//! while the integration is switched off, `hubrise_not_connected` without a connection,
-//! `hubrise_not_configured` for a release build without the `hubrise` section of `pos.json`.
+//! The online order commands refuse with the `hubrise_*` and `webshop_*` codes: `hubrise_disabled`
+//! while the integration is switched off, `hubrise_not_configured` without the `pili_api` section
+//! of `pos.json`, `hubrise_not_connected` when pili-api refuses the token.
 
 use pos_engine::commands::delivery::TicketDeliveryRequest as EngineDeliveryRequest;
 use pos_fiscal::payment::PaymentPart as EnginePaymentPart;
 
+use crate::api::checkout::{checkout_out, signed_or_partial};
 use crate::convert;
 use crate::core::PosEngine;
 use crate::error::PosError;
 use crate::records::common::CheckoutResult;
 use crate::records::hubrise::{
-    AcceptRequest, AcceptResult, Adoption, ApplyOutcome, AuthorizeLink, Channel, HandoverRequest,
-    HubriseConnectionInfo, HubriseStatus, PatchStatusRequest, RefundRequest,
+    AcceptRequest, AcceptResult, CatalogExportOutcome, CatalogSyncOutcome, CatalogSyncStatus,
+    Channel, HandoverRequest, OnlineOrdersStatus, PatchStatusRequest, RefundRequest,
     SetConfirmedTimeRequest, WebshopOrderSummary, count,
 };
 
@@ -34,43 +35,6 @@ use crate::records::hubrise::{
 )]
 #[uniffi::export]
 impl PosEngine {
-    /// The current `HubRise` connection, if any.
-    pub async fn hubrise_get_connection_status(&self) -> Result<HubriseConnectionInfo, PosError> {
-        let info = self
-            .blocking(|state| {
-                pos_engine::commands::hubrise::do_hubrise_get_connection_status(state)
-            })
-            .await?;
-        convert::out(&info)
-    }
-
-    /// The `HubRise` page where the installer grants access, as a link and a QR code.
-    pub async fn hubrise_start_oauth_flow(&self) -> Result<AuthorizeLink, PosError> {
-        let link = self
-            .blocking(|state| pos_engine::commands::hubrise::do_hubrise_start_oauth_flow(state))
-            .await?;
-        convert::out(&link)
-    }
-
-    /// Exchange the code `HubRise` showed for this location's token and start the integration.
-    pub async fn hubrise_complete_oauth(
-        &self,
-        code: String,
-    ) -> Result<HubriseConnectionInfo, PosError> {
-        let info = self
-            .spawn(move |engine| async move {
-                pos_engine::commands::hubrise::do_hubrise_complete_oauth(&engine, &code).await
-            })
-            .await?;
-        convert::out(&info)
-    }
-
-    /// Forget the `HubRise` connection (the menu stays as last synced).
-    pub async fn hubrise_disconnect(&self) -> Result<(), PosError> {
-        self.blocking(|state| pos_engine::commands::hubrise::do_hubrise_disconnect(state))
-            .await
-    }
-
     /// The online orders kept locally, newest first.
     pub async fn hubrise_list_webshop_orders(&self) -> Result<Vec<WebshopOrderSummary>, PosError> {
         let orders = self
@@ -111,45 +75,50 @@ impl PosEngine {
         .await
     }
 
-    /// What the status lights and the settings panel show.
-    pub async fn hubrise_status(&self) -> Result<HubriseStatus, PosError> {
+    /// The online orders link: pili-api health, queue, failed and late orders.
+    pub async fn online_orders_status(&self) -> Result<OnlineOrdersStatus, PosError> {
         let status = self
-            .blocking(|state| pos_engine::commands::hubrise::do_hubrise_status(state))
+            .blocking(|state| pos_engine::commands::hubrise::do_online_orders_status(state))
             .await?;
         convert::out(&status)
     }
 
-    /// Fetch and apply the `HubRise` catalog now; `None` when nothing was applied.
-    pub async fn hubrise_sync_catalog(&self) -> Result<Option<ApplyOutcome>, PosError> {
-        let outcome =
-            self.spawn(|engine| async move {
-                pos_engine::commands::hubrise::do_sync_catalog(&engine).await
+    /// Pull the online orders from pili-api now; answers how many orders the pass read.
+    pub async fn pull_online_orders(&self) -> Result<i64, PosError> {
+        let read = self
+            .spawn(|engine| async move {
+                pos_engine::commands::hubrise::do_pull_online_orders(&engine).await
             })
             .await?;
-        convert::out(&outcome)
+        count(read)
     }
 
-    /// The local products that can keep their id when `HubRise` takes over the menu.
-    pub async fn hubrise_adoption_preview(&self) -> Result<Vec<Adoption>, PosError> {
-        let preview = self
-            .blocking(|state| pos_engine::commands::hubrise::do_adoption_preview(state))
-            .await?;
-        convert::out(&preview)
-    }
-
-    /// The manager confirms the take-over: the chosen products keep their id and the menu mirrors
-    /// `HubRise`.
-    pub async fn hubrise_adopt_catalog(
-        &self,
-        adoptions: Vec<Adoption>,
-    ) -> Result<ApplyOutcome, PosError> {
-        let adoptions: Vec<pos_catalog::Adoption> = convert::inp(&adoptions)?;
+    /// Send the menu to pili-api (the manual catalog export).
+    pub async fn export_catalog(&self) -> Result<CatalogExportOutcome, PosError> {
         let outcome = self
-            .blocking(move |state| {
-                pos_engine::commands::hubrise::do_adopt_catalog(state, &adoptions)
+            .spawn(|engine| async move {
+                pos_engine::commands::hubrise::do_export_catalog(&engine).await
             })
             .await?;
         convert::out(&outcome)
+    }
+
+    /// Sync the menu with pili-api now (push, then the dashboard's changes); managers only.
+    pub async fn sync_catalog_now(&self) -> Result<CatalogSyncOutcome, PosError> {
+        let outcome = self
+            .spawn(|engine| async move {
+                pos_engine::commands::menu_sync::do_sync_catalog_now(&engine).await
+            })
+            .await?;
+        convert::out(&outcome)
+    }
+
+    /// The menu sync panel (managers): pending changes, last sync, error and the refused changes.
+    pub async fn catalog_sync_status(&self) -> Result<CatalogSyncStatus, PosError> {
+        let status = self
+            .blocking(|state| pos_engine::commands::menu_sync::do_catalog_sync_status(state))
+            .await?;
+        convert::out(&status)
     }
 
     /// How each `HubRise` channel is signed.
@@ -183,7 +152,7 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(accept_out(&result))
     }
 
     /// Collect an unpaid online order ("Encaisser").
@@ -205,13 +174,21 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
     }
 
-    /// Reject an online order (never signed).
-    pub async fn webshop_reject_order(&self, order_id: i64) -> Result<(), PosError> {
+    /// Reject an online order (never signed), with the reason staff gave, if any.
+    pub async fn webshop_reject_order(
+        &self,
+        order_id: i64,
+        reason: Option<String>,
+    ) -> Result<(), PosError> {
         self.blocking(move |state| {
-            pos_engine::commands::webshop::do_reject_webshop_order(state, order_id)
+            pos_engine::commands::webshop::do_reject_webshop_order(
+                state,
+                order_id,
+                reason.as_deref(),
+            )
         })
         .await
     }
@@ -241,7 +218,7 @@ impl PosEngine {
                 .await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
     }
 
     /// Close a cancelled online order that was only registered (P) with corrections and an N at 0.
@@ -255,6 +232,63 @@ impl PosEngine {
                     .await
             })
             .await?;
-        convert::out(&result)
+        Ok(checkout_out(&result))
+    }
+}
+
+/// The answer of `webshop_accept_order`: the order is already signed (N or P) when the engine
+/// answers, so a contract failure keeps the signed outcome (the rule of [`checkout_out`]).
+fn accept_out(result: &pos_engine::commands::webshop::AcceptResult) -> AcceptResult {
+    signed_or_partial(convert::out(result), Some(result.fiscal_event_id), || {
+        accept_partial(result)
+    })
+}
+
+/// The fallback of [`accept_out`]: the fiscal state, the archive id and the kitchen print, with
+/// the sale converted by [`checkout_out`] (its parts on their own).
+fn accept_partial(result: &pos_engine::commands::webshop::AcceptResult) -> AcceptResult {
+    AcceptResult {
+        fiscal_state: result.fiscal_state.clone(),
+        fiscal_event_id: result.fiscal_event_id,
+        sale: result.sale.as_ref().map(checkout_out),
+        kitchen_printed: result.kitchen_printed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::checkout::tests::populated_sale;
+    use pos_engine::commands::webshop::AcceptResult as EngineAcceptResult;
+
+    fn accepted_prepaid() -> EngineAcceptResult {
+        EngineAcceptResult {
+            fiscal_state: "signed_n".into(),
+            fiscal_event_id: 42,
+            sale: Some(populated_sale()),
+            kitchen_printed: true,
+        }
+    }
+
+    #[test]
+    fn the_accept_fallback_converts_every_part_of_a_full_answer() {
+        let result = accepted_prepaid();
+        let whole: AcceptResult = convert::out(&result).expect("the whole answer converts");
+        assert!(whole.sale.as_ref().is_some_and(|s| s.ticket.is_some()));
+        assert_eq!(accept_partial(&result), whole);
+        assert_eq!(accept_out(&result), whole);
+    }
+
+    #[test]
+    fn a_contract_failure_after_acceptance_keeps_the_signed_outcome() {
+        let result = accepted_prepaid();
+        let whole: AcceptResult = convert::out(&result).expect("the whole answer converts");
+        let failed: Result<AcceptResult, PosError> = Err(PosError::Internal {
+            detail: "contract: test".into(),
+        });
+        let record = signed_or_partial(failed, Some(result.fiscal_event_id), || {
+            accept_partial(&result)
+        });
+        assert_eq!(record, whole);
     }
 }

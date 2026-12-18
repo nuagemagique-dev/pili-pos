@@ -99,6 +99,9 @@ class EngineHolder
         /**
          * Records an unrecoverable failure: the state becomes [EngineState.Fatal] and a best-effort shutdown
          * is launched in the application scope (its errors are ignored). Idempotent.
+         *
+         * [reason] (`"<site>: <detail>"`) is what the fatal screen and the platform audit show; the log keeps only
+         * its site and the kind of [cause] (see [logKind]), never a message an engine refusal or a panic carried.
          */
         fun markFatal(
             reason: String,
@@ -110,7 +113,7 @@ class EngineHolder
                 if (current is EngineState.Fatal) return
                 updated = mutableState.compareAndSet(current, EngineState.Fatal(reason))
             }
-            Timber.e(cause, "Engine fatal: %s", reason)
+            Timber.e(cause, "Engine fatal: %s", fatalLogText(reason, cause))
             val dying = engine
             engine = null
             if (dying != null) {
@@ -159,26 +162,30 @@ class EngineHolder
 
         private suspend fun shutdownRunning(running: PosEngineInterface): CloseResult {
             var refusal: String? = null
+            var kind = ""
             try {
                 withTimeout(SHUTDOWN_TIMEOUT_MS) { withContext(ioDispatcher) { running.shutdown() } }
             } catch (e: TimeoutCancellationException) {
                 refusal = "shutdown did not finish within ${SHUTDOWN_TIMEOUT_MS / MS_PER_SECOND} s: ${e.message}"
+                kind = "timeout"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: PosException.EngineClosed) {
                 Timber.d(e, "Engine already closed")
             } catch (e: PosException) {
                 refusal = describe(e)
+                kind = logKind(e)
             } catch (e: InternalException) {
                 markFatal("panic: ${e.message}", e)
                 refusal = "panic: ${e.message}"
+                kind = "panic"
             }
             return if (refusal == null) {
                 finishClose(running)
                 CloseResult.Closed
             } else {
-                Timber.w("Engine still open: %s", refusal)
-                CloseResult.StillOpen(refusal)
+                Timber.w("Engine still open: %s", kind)
+                CloseResult.StillOpen(refusal, kind)
             }
         }
 
@@ -201,7 +208,7 @@ class EngineHolder
             try {
                 dying.shutdown()
             } catch (e: Throwable) {
-                Timber.w("Best-effort engine shutdown failed: %s", e.message)
+                Timber.w("Best-effort engine shutdown failed: %s", e.javaClass.simpleName)
             }
         }
 
@@ -228,6 +235,28 @@ private fun ensureDirectory(dir: File) {
         throw IOException("cannot create directory ${dir.absolutePath}")
     }
 }
+
+/**
+ * What the log keeps of a fatal [reason]: its site (the text before the first `": "`) and, with a [cause], the
+ * kind of the cause. A reason without a cause is a fixed text of this app and is kept whole.
+ */
+internal fun fatalLogText(
+    reason: String,
+    cause: Throwable?,
+): String = if (cause == null) reason else "${reason.substringBefore(": ")}: ${logKind(cause)}"
+
+/**
+ * The kind of [e] for the log: its class, and the engine's code for a coded refusal (a fixed identifier). Never
+ * a message or a detail, which can carry what an engine refusal or the FDM said.
+ */
+internal fun logKind(e: Throwable): String =
+    when (e) {
+        is PosException.Coded -> "PosException.Coded: ${e.code}"
+        is PosException.Fdm -> "PosException.Fdm"
+        is PosException.Internal -> "PosException.Internal"
+        is PosException.EngineClosed -> "PosException.EngineClosed"
+        else -> e.javaClass.simpleName
+    }
 
 private fun describe(e: Throwable): String =
     when (e) {

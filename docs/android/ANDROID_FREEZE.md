@@ -3,6 +3,33 @@
 Record of the freeze of the only product submitted for the v1 certification,
 `pili-pos-android` 1.0.0 (dossier `docs/android/dossier`).
 
+## Status of the current tree: NOT rc3
+
+**The tree on `main` is not the `android-v1.0.0-rc3` build.** Many commits after the tag
+changed frozen paths (Kotlin app, `android/rust`, engine crates, `Cargo.toml`), among them the
+ASCII text sent to the FDM (`pos_fiscal::text::fdm_text`), the pili-api client
+(`crates/pos-pili-api`, now in the pos-ffi graph) and the checkout scale (`crates/pos-scale`).
+`check_android_frozen.sh --tag android-v1.0.0-rc3` fails on it. The version strings were not
+changed and still read as rc3: `versionName` 1.0.0 (`android/rust/pos-ffi/Cargo.toml`),
+`posSwVersion` `pili-pos-android/1.0.0`, and the About string `pili-pos 1.0.0, android-v1.0.0-rc3`
+(`strings_plat_about.xml`). The rc3 values below (APK SHA-1, frozen path list) describe the tag
+commit only, never the current tree. Before a submission, the owner decides the next freeze
+(a new rc tag or a version bump) and runs the freeze procedure again (review finding P9, 2026-12-17).
+
+## Changes after the freeze
+
+Since 2026-12-17 every push that changes a frozen path must also change this file
+(`.github/workflows/android-freeze.yml` runs `scripts/android/check_freeze_record.sh` on the
+pushed range; its self-test is `scripts/android/test_check_freeze_record.sh`). Add one line per
+change here, newest last: date, commit subject, frozen paths touched. The changes between the
+tag and 2026-12-17 are not listed one by one: `git log android-v1.0.0-rc3..main --
+$(scripts/android/check_android_frozen.sh --list)` on the release machine gives them.
+
+- 2026-12-17: fixes of the static review, package pos-android (Android navigation, checkout,
+  FFI output records, release key checks, logs, kiosk, network config, watchdog).
+- 2026-12-18: feat(android): FFI methods for close_refused_sign_request, eft_resolve_by_hand,
+  refund_preview (`android/rust/pos-ffi`: three facade methods and their records, parity 164/164).
+
 ## Purpose
 
 User decision of 2026-10-18 (INT-D41): v1 submits Android only. The freeze

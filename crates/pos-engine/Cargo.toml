@@ -16,12 +16,12 @@ pos-eft = { path = "../pos-eft" }
 # The checkout scale (commands/scale.rs).
 pos-scale = { path = "../pos-scale" }
 pos-hubrise = { path = "../pos-hubrise", optional = true }
+# The online orders from pili-api (pull, status push, catalog export).
+pos-pili-api = { path = "../pos-pili-api", optional = true }
 pos-catalog = { path = "../pos-catalog", optional = true }
 pos-hubrise-types = { path = "../pos-hubrise-types", optional = true }
 # Event I invoices and the Peppol delivery queue (commands/invoice.rs).
 pos-peppol = { path = "../pos-peppol" }
-# The HubRise login link as a QR code (Settings), as for tickets.
-qrcode = { version = "0.14", optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
@@ -57,7 +57,7 @@ pos-scale-mock = { path = "../pos-scale-mock" }
 pos-fdm-mock = { path = "../pos-fdm-mock" }
 # A printer with switchable paper, cover and error states.
 pos-printer-mock = { path = "../pos-printer-mock" }
-# The HubRise API, served in-process by the hubrise_* suites.
+# Order builders and the seed catalog of the hubrise_* suites.
 pos-hubrise-mock = { path = "../pos-hubrise-mock" }
 # The export receiver, served in-process by tests/export_nightly.rs.
 pos-export-mock = { path = "../pos-export-mock" }
@@ -74,9 +74,9 @@ default = ["hubrise"]
 # mirrored from the catalog): outbox, the engine commands.
 hubrise = [
     "dep:pos-hubrise",
+    "dep:pos-pili-api",
     "dep:pos-hubrise-types",
     "dep:pos-catalog",
-    "dep:qrcode",
     "pos-db/hubrise",
 ]
 # The certification build: HubRise in. Invoicing (event I) and the Peppol
@@ -86,6 +86,10 @@ cert = ["hubrise"]
 # for the engine's tests. Only the test harness turns it on; no shipped
 # build has the field or the scripted terminal.
 eft-scripted = ["pos-eft/scripted"]
+# `test_hooks`: points where an engine test runs its own code (a write of
+# another connection between two steps of a command). Only the test
+# harness turns it on; no shipped build has them.
+test-hooks = []
 
 [lints]
 workspace = true

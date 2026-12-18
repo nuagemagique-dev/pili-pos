@@ -12,6 +12,7 @@ import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -32,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import uniffi.pos_ffi.FavouritesMode
 import uniffi.pos_ffi.FavouritesSettings
 import uniffi.pos_ffi.MenuSaved
+import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.PosException
 import uniffi.pos_ffi.SaveCategoryInput
 import uniffi.pos_ffi.SaveModifierGroupInput
@@ -92,7 +94,6 @@ class MenuEditorViewModelTest {
             assertEquals(2, r.state.categories.size)
             assertEquals(1L, r.state.selectedCategoryId)
             assertEquals(listOf(10L, 11L), r.state.products.map { it.id })
-            assertFalse(r.state.locked)
             assertNull(r.state.error)
         }
 
@@ -118,26 +119,6 @@ class MenuEditorViewModelTest {
             assertTrue(r.state.loaded)
             assertNull(r.state.menu)
             assertEquals(r.env.text("err_forbidden"), r.state.error)
-        }
-
-    @Test
-    fun aCatalogThatManagesTheMenuLocksTheEditor() =
-        runTest {
-            val r = start()
-            coEvery { r.engine.menuAdminGet() } returns adminMenu(managedBy = "hubrise")
-            r.model.load()
-
-            r.model.selectCategory(1L)
-            r.model.newCategory()
-            r.model.editProduct(10L)
-            r.model.newProduct()
-
-            assertTrue(r.state.locked)
-            assertNull(r.state.form)
-            r.model.save()
-            runCurrent()
-            coVerify(exactly = 0) { r.engine.menuSaveCategory(any()) }
-            coVerify(exactly = 0) { r.engine.menuSaveProduct(any()) }
         }
 
     // ── Choosing and opening forms ────────────────────────────────
@@ -351,6 +332,8 @@ class MenuEditorViewModelTest {
             assertNull(input.captured.vatCodeTakeaway)
             assertEquals(mapOf("fr" to "Maki saumon"), input.captured.names)
             assertEquals("A1", input.captured.code)
+            // The row as the form loaded it goes back as the base (catalog sync).
+            assertEquals(makiProduct, input.captured.base)
             assertEquals(FormKind.Product, r.state.form?.kind)
             assertEquals(720L, r.state.form?.priceCents)
             assertFalse(r.state.busy)
@@ -374,6 +357,7 @@ class MenuEditorViewModelTest {
             runCurrent()
 
             assertNull(input.captured.id)
+            assertNull(input.captured.base)
             assertEquals(3, input.captured.sortOrder)
             assertEquals("#22C55E", input.captured.color)
             assertEquals(3L, r.state.selectedCategoryId)
@@ -399,6 +383,7 @@ class MenuEditorViewModelTest {
 
             assertEquals(10L, group.captured.menuItemId)
             assertNull(group.captured.id)
+            assertNull(group.captured.base)
             assertEquals(2, group.captured.maxSelect)
             assertEquals(FormKind.Group, r.state.form?.kind)
 
@@ -410,6 +395,7 @@ class MenuEditorViewModelTest {
             assertEquals(30L, option.captured.id)
             assertEquals(20L, option.captured.groupId)
             assertEquals(75L, option.captured.priceCents)
+            assertEquals(sojaOption, option.captured.base)
         }
 
     @Test
@@ -540,21 +526,6 @@ class MenuEditorViewModelTest {
         }
 
     @Test
-    fun theStarWorksWhileACatalogManagesTheMenu() =
-        runTest {
-            val r = start()
-            coEvery { r.engine.menuAdminGet() } returns adminMenu(managedBy = "hubrise")
-            coEvery { r.engine.setFavourite(10L, true) } returns FavouritesSettings(FavouritesMode.TOP_SOLD, listOf(10))
-            r.model.load()
-
-            r.model.toggleFavourite(10)
-            runCurrent()
-
-            assertTrue(r.state.locked)
-            assertEquals(listOf(10L), r.state.favourites)
-        }
-
-    @Test
     fun aRefusedStarShowsAToastAndKeepsTheList() =
         runTest {
             stars = listOf(11)
@@ -566,5 +537,158 @@ class MenuEditorViewModelTest {
 
             assertEquals(listOf(11L), r.state.favourites)
             assertEquals(1, r.env.toasts.toasts.value.size)
+        }
+
+    // ── Changes made in the dashboard (catalog sync) ──────────────
+
+    @Test
+    fun aSaveChangedMeanwhileReloadsAndReopensTheEntryWithTheError() =
+        runTest {
+            val r = start().opened()
+            r.model.editProduct(10L)
+            r.model.setPrice(990L)
+            val now = makiProduct.copy(priceCents = 800L)
+            coEvery { r.engine.menuSaveProduct(any()) } throws PosException.Coded("menu_changed_meanwhile", emptyMap())
+            coEvery { r.engine.menuAdminGet() } returns adminMenu(products = listOf(now, edamameProduct))
+
+            r.model.save()
+            runCurrent()
+
+            assertEquals(800L, r.state.form?.priceCents)
+            assertEquals(now, r.state.form?.baseProduct)
+            assertEquals(r.env.text("err_menu_changed_meanwhile"), r.state.error)
+            assertEquals(r.env.text("err_menu_changed_meanwhile"), r.env.lastToast().message)
+            assertFalse(r.state.busy)
+        }
+
+    @Test
+    fun aDashboardChangeWithAnEditKeepsTheFormAndSetsTheNotice() =
+        runTest {
+            val r = start().opened()
+            r.model.editProduct(10L)
+            r.model.setPrice(990L)
+
+            r.env.feed.send(PosEvent.MenuChanged(applied = 1L, soldOut = 0L))
+            runCurrent()
+
+            assertTrue(r.state.remotePending)
+            assertTrue(r.state.remoteNotice)
+            assertEquals(990L, r.state.form?.priceCents)
+            coVerify(exactly = 1) { r.engine.menuAdminGet() }
+        }
+
+    @Test
+    fun aDashboardChangeWithAnUntouchedFormReloadsAndReopensIt() =
+        runTest {
+            val r = start().opened()
+            r.model.editProduct(10L)
+            coEvery { r.engine.menuAdminGet() } returns adminMenu(products = listOf(makiProduct.copy(priceCents = 800L), edamameProduct))
+
+            r.env.feed.send(PosEvent.MenuChanged(applied = 2L, soldOut = 0L))
+            runCurrent()
+
+            assertFalse(r.state.remotePending)
+            assertEquals(800L, r.state.form?.priceCents)
+            coVerify(exactly = 2) { r.engine.menuAdminGet() }
+        }
+
+    @Test
+    fun soldOutsAloneNeverShowTheNotice() =
+        runTest {
+            val r = start().opened()
+            r.model.editProduct(10L)
+            r.model.setPrice(990L)
+
+            r.env.feed.send(PosEvent.MenuChanged(applied = 0L, soldOut = 3L))
+            runCurrent()
+
+            assertFalse(r.state.remotePending)
+            assertFalse(r.state.remoteNotice)
+            coVerify(exactly = 1) { r.engine.menuAdminGet() }
+        }
+
+    @Test
+    fun closingOrOpeningAFormWhileAChangeWaitsReadsTheMenu() =
+        runTest {
+            val r = start().opened()
+            r.model.editProduct(10L)
+            r.model.setPrice(990L)
+            r.env.feed.send(PosEvent.MenuChanged(applied = 1L, soldOut = 0L))
+            runCurrent()
+
+            r.model.cancel()
+            runCurrent()
+            coVerify(exactly = 2) { r.engine.menuAdminGet() }
+            assertFalse(r.state.remotePending)
+
+            r.model.editProduct(10L)
+            r.model.setPrice(990L)
+            r.env.feed.send(PosEvent.MenuChanged(applied = 1L, soldOut = 0L))
+            runCurrent()
+            coEvery { r.engine.menuAdminGet() } returns adminMenu(products = listOf(makiProduct, edamameProduct.copy(priceCents = 450L)))
+            r.model.editProduct(11L)
+            runCurrent()
+
+            coVerify(exactly = 3) { r.engine.menuAdminGet() }
+            assertEquals(450L, r.state.form?.priceCents)
+        }
+
+    @Test
+    fun theReloadButtonDropsTheEdit() =
+        runTest {
+            val r = start().opened()
+            r.model.editProduct(10L)
+            r.model.setPrice(990L)
+            r.env.feed.send(PosEvent.MenuChanged(applied = 1L, soldOut = 0L))
+            runCurrent()
+
+            r.model.reloadForm()
+            runCurrent()
+
+            assertEquals(makiProduct.priceCents, r.state.form?.priceCents)
+            assertFalse(r.state.remoteNotice)
+            assertFalse(r.state.dirty)
+        }
+
+    @Test
+    fun aProductSavedWithUntouchedAllergensNeverWritesThem() =
+        runTest {
+            val r = start()
+            coEvery { r.engine.menuAdminGet() } returns adminMenu(allergens = listOf(makiAllergens))
+            r.opened()
+            // The dashboard changed the allergens meanwhile: the save answers a menu without the stored list.
+            coEvery { r.engine.menuSaveProduct(any()) } returns MenuSaved(10L, adminMenu(allergens = emptyList()))
+            r.model.editProduct(10L)
+            r.model.setPrice(990L)
+
+            r.model.save()
+            runCurrent()
+
+            coVerify(exactly = 0) { r.engine.setAllergens(any()) }
+        }
+
+    @Test
+    fun aDashboardChangeDuringASaveReadsTheMenuAfterIt() =
+        runTest {
+            val r = start().opened()
+            val gate = CompletableDeferred<Unit>()
+            coEvery { r.engine.menuSaveProduct(any()) } coAnswers {
+                gate.await()
+                MenuSaved(10L, adminMenu())
+            }
+            r.model.editProduct(10L)
+            r.model.setPrice(990L)
+            r.model.save()
+            runCurrent()
+            assertTrue(r.state.busy)
+
+            r.env.feed.send(PosEvent.MenuChanged(applied = 1L, soldOut = 0L))
+            runCurrent()
+            assertTrue(r.state.remotePending)
+            gate.complete(Unit)
+            runCurrent()
+
+            coVerify(exactly = 2) { r.engine.menuAdminGet() }
+            assertFalse(r.state.remotePending)
         }
 }

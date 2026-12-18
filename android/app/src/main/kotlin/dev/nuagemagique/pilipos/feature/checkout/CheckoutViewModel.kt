@@ -41,7 +41,6 @@ import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.CheckoutResult
 import uniffi.pos_ffi.EftPayment
 import uniffi.pos_ffi.GiftVoucherView
-import uniffi.pos_ffi.HandoverRequest
 import uniffi.pos_ffi.HeldCourse
 import uniffi.pos_ffi.MailStatus
 import uniffi.pos_ffi.Order
@@ -50,7 +49,6 @@ import uniffi.pos_ffi.PaymentMethod
 import uniffi.pos_ffi.PaymentPart
 import uniffi.pos_ffi.RequestedMedium
 import uniffi.pos_ffi.SettlementPreview
-import uniffi.pos_ffi.SlipOutcome
 import uniffi.pos_ffi.TicketDeliveryRequest
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -91,6 +89,7 @@ internal class CheckoutViewModel(
     private val delivery = entry.delivery()
     private val settings = entry.settings()
     private val eft = entry.eft()
+    private val sales = entry.sales()
     private val own = MutableStateFlow(Own(method = if (online && startOnCard) PaymentMethod.CARD else PaymentMethod.CASH))
 
     // The parts typed by hand are kept with the order once they were restored (UX audit P4).
@@ -214,6 +213,12 @@ internal class CheckoutViewModel(
     val effects: Flow<CheckoutEffect> = effectChannel.receiveAsFlow()
 
     init {
+        // A sale of this order is being signed, or was signed while no checkout screen was there to show it (review
+        // P34): this screen takes its answer instead of loading the order.
+        if (sales.pending(routeOrderId)) {
+            own.update { it.copy(step = CheckoutStep.PROCESSING) }
+            awaitSale(routeOrderId)
+        }
         // The route's order: loaded through the store once the engine is ready and somebody is logged in.
         viewModelScope.launch {
             combine(gateway.ready, session.currentUser.map { it != null }) { ready, signedIn -> ready && signedIn }
@@ -702,26 +707,41 @@ internal class CheckoutViewModel(
     ) {
         val current = order.current.value ?: return
         own.update { it.copy(error = null, step = CheckoutStep.PROCESSING) }
+        val request = delivery.request.value.takeUnless { it.medium == RequestedMedium.PAPER }
+        // The engine call runs in the application scope (review P34): leaving the screen never loses a signed sale.
+        // An online order is sold by its handover (its P is closed by the sale N); the parts are the same.
+        sales.start(SaleRequest(current.id, online, payload(parts), request, totalCents, lastChangeCents))
+        awaitSale(current.id)
+    }
+
+    /** Waits for the answer of the sale of [orderId] (started here or before this screen opened) and shows it. */
+    private fun awaitSale(orderId: Long) {
         viewModelScope.launch {
-            val request = delivery.request.value.takeUnless { it.medium == RequestedMedium.PAPER }
-            // An online order is sold by its handover (its P is closed by the sale N); the parts are the same.
-            val outcome =
-                attempt {
-                    gateway.call { engine ->
-                        if (online) {
-                            engine.webshopHandoverOrder(HandoverRequest(current.id, payload(parts), request))
-                        } else {
-                            engine.checkout(current.id, payload(parts), request)
-                        }
-                    }
+            val run = sales.await(orderId)
+            val outcome = run?.outcome
+            when {
+                run == null || outcome == null -> {
+                    own.update { it.copy(step = CheckoutStep.PAY) }
+                    // Another screen took the answer first: this one opened on PROCESSING without loading the order.
+                    ensureOrder()
                 }
-            outcome
-                .onSuccess { result -> onResult(result, totalCents, lastChangeCents) }
-                .onFailure { failure -> failCheckout(entry.errors().text(failure, settings.language.value)) }
+                else ->
+                    outcome
+                        .onSuccess { result -> onResult(result, run.request.totalCents, run.request.lastChangeCents) }
+                        .onFailure { failure ->
+                            failCheckout(entry.errors().text(failure, settings.language.value))
+                            // A screen that took a refusal it did not start may not hold the order yet.
+                            ensureOrder()
+                        }
+            }
         }
     }
 
-    private suspend fun onResult(
+    /**
+     * Shows the engine's answer. [CheckoutSaleStore] already did what a signed sale changes in the shared stores (the
+     * kitchen slip warning, the order, the terminal payments and the delivery choice cleared).
+     */
+    private fun onResult(
         result: CheckoutResult,
         totalCents: Long,
         lastChangeCents: Long,
@@ -729,10 +749,6 @@ internal class CheckoutViewModel(
         if (!result.success) {
             failCheckout(entry.errors().textRaw(result.error, settings.language.value))
             return
-        }
-        if (result.kitchenSlip == SlipOutcome.FAILED) {
-            val text = entry.catalog().text("kitchen_slip_failed", settings.language.value)
-            entry.toasts().show(text, ToastVariant.Warning, SLIP_TOAST_MS)
         }
         val done =
             CheckoutDone(
@@ -747,11 +763,6 @@ internal class CheckoutViewModel(
                 fiscalEventId = result.fiscalEventId,
                 voucherPrints = result.giftVoucherPrints,
             )
-        // The order leaves the store at once so it cannot be submitted twice; the done step reads from `done`.
-        order.clearOrder()
-        eft.clear()
-        // The next customer starts from paper.
-        delivery.reset()
         own.update { it.copy(step = CheckoutStep.DONE, taken = emptyList(), done = done) }
         scheduleAutoReturn(done)
     }

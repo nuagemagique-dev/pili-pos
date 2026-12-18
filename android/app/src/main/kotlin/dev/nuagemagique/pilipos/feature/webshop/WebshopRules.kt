@@ -45,17 +45,19 @@ internal enum class PrimaryAction(
 }
 
 /**
- * Why an online order is refused (UX audit O1), picked in the confirmation. HubRise has no reject reason field, so the
- * reason stays on the till: it gates the red button and is never sent.
+ * Why an online order is refused (UX audit O1), picked in the confirmation. It gates the red button and goes to
+ * pili-api as its [code] ("other" sends none), as `rejectOrder` of `stores/webshopOrders.ts`.
  */
 internal enum class RejectReason(
     /** The Vue key of its chip. */
     val labelKey: String,
+    /** What pili-api receives, null for none. */
+    val code: String?,
 ) {
-    OUT_OF_STOCK("webshop_reject_reason_out_of_stock"),
-    TOO_BUSY("webshop_reject_reason_too_busy"),
-    CLOSED("webshop_reject_reason_closed"),
-    OTHER("webshop_reject_reason_other"),
+    OUT_OF_STOCK("webshop_reject_reason_out_of_stock", "out_of_stock"),
+    TOO_BUSY("webshop_reject_reason_too_busy", "too_busy"),
+    CLOSED("webshop_reject_reason_closed", "closed"),
+    OTHER("webshop_reject_reason_other", null),
 }
 
 /** How an order is paid, once known ("Payee" / "A encaisser"). */

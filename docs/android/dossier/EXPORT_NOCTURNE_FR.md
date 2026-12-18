@@ -208,7 +208,7 @@ Le fichier ne contient jamais : INSZ ou numéro national, noms des
 employés, codes PIN (ni leur empreinte), jetons et secrets, adresses
 e-mail, numéros de téléphone, adresses postales, **données des clients
 des commandes en ligne** (nom, téléphone, adresse de livraison, notes,
-contenu reçu de HubRise), textes de tickets, signatures et données QR du
+contenu reçu de pili-api), textes de tickets, signatures et données QR du
 FDM, numéros de TVA de clients, noms de promotions. Les colonnes de
 texte libre ne portent que des noms de produits et de rayons et des
 identifiants techniques.

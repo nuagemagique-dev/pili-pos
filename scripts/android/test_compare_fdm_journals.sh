@@ -3,7 +3,10 @@
 # pili-pos - self-test of scripts/android/compare_fdm_journals.sh
 #
 # Works on copies of docs/android/baseline/fdm_journal_hubrise_e2e_run{1,2}*
-# in a temp dir (no Docker, the baseline files are never modified). Cases:
+# in a temp dir (no Docker, the baseline files are never modified), named
+# as capture_fdm_journals.sh names a capture today (online_orders_e2e,
+# here online_orders_e2e_run{1,2}); the files on disk keep the name of
+# the HubRise flow they were captured from. Cases:
 #   run1 vs run2                                             PASS
 #   run1 with pili-pos/1.0.0 -> 1.1.0, --sw-version 1.1.0    PASS
 #   the same copy without --sw-version                       FAIL
@@ -24,8 +27,13 @@ command -v jq >/dev/null || { echo "jq is required" >&2; exit 2; }
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-cp "$BASE"/fdm_journal_hubrise_e2e_run1.json "$BASE"/fdm_journal_hubrise_e2e_run1.normalised.json \
-    "$BASE"/fdm_journal_hubrise_e2e_run2.json "$BASE"/fdm_journal_hubrise_e2e_run2.normalised.json "$TMP/"
+# capture_fdm_journals.sh's default --name.
+NAME=online_orders_e2e
+for run in run1 run2; do
+    for f in "" ".normalised"; do
+        cp "$BASE/fdm_journal_hubrise_e2e_$run$f.json" "$TMP/fdm_journal_${NAME}_$run$f.json"
+    done
+done
 
 fails=0
 cases=0
@@ -35,7 +43,7 @@ expect() {
     local label="$1" want="$2" rc
     shift 2
     cases=$((cases + 1))
-    "$CMP" --baseline-dir "$TMP" "$@" >"$TMP/out.txt" 2>"$TMP/err.txt"
+    "$CMP" --baseline-dir "$TMP" --baseline-name "${NAME}_run1" "$@" >"$TMP/out.txt" 2>"$TMP/err.txt"
     rc=$?
     if [[ "$rc" -eq "$want" ]]; then
         echo "ok   $label (exit $rc)"
@@ -50,17 +58,17 @@ expect() {
 variant() {
     local name="$1" filter="$2" f
     for f in "" ".normalised"; do
-        jq "$filter" "$TMP/fdm_journal_hubrise_e2e_run1$f.json" >"$TMP/fdm_journal_$name$f.json" || {
+        jq "$filter" "$TMP/fdm_journal_${NAME}_run1$f.json" >"$TMP/fdm_journal_$name$f.json" || {
             echo "x jq failed building the $name variant" >&2
             exit 2
         }
     done
 }
 
-expect "run1 vs run2" 0 --dir "$TMP" --name hubrise_e2e_run2
+expect "run1 vs run2" 0 --dir "$TMP" --name "${NAME}_run2"
 
 for f in "" ".normalised"; do
-    sed 's|pili-pos/1\.0\.0|pili-pos/1.1.0|g' "$TMP/fdm_journal_hubrise_e2e_run1$f.json" >"$TMP/fdm_journal_v110$f.json"
+    sed 's|pili-pos/1\.0\.0|pili-pos/1.1.0|g' "$TMP/fdm_journal_${NAME}_run1$f.json" >"$TMP/fdm_journal_v110$f.json"
 done
 expect "version 1.1.0 with --sw-version" 0 --dir "$TMP" --name v110 --sw-version pili-pos/1.1.0
 expect "version 1.1.0 without --sw-version" 1 --dir "$TMP" --name v110
@@ -69,7 +77,7 @@ variant nosale '(map(.operation) | index("signSale")) as $i | del(.[$i])'
 expect "one signSale entry removed" 1 --dir "$TMP" --name nosale
 
 variant movedstatus '.[1:] + .[:1]'
-jq -e '.[0].operation == "Status"' "$TMP/fdm_journal_hubrise_e2e_run1.json" >/dev/null || {
+jq -e '.[0].operation == "Status"' "$TMP/fdm_journal_${NAME}_run1.json" >/dev/null || {
     echo "x the first run1 entry is no longer a Status entry: adjust this test" >&2
     exit 2
 }

@@ -48,7 +48,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import timber.log.Timber
 import uniffi.pos_ffi.FdmSeverity
-import uniffi.pos_ffi.HubriseStatus
+import uniffi.pos_ffi.OnlineOrdersStatus
 import uniffi.pos_ffi.PaymentTerminalStatus
 import uniffi.pos_ffi.ScaleStatus
 import java.time.Clock
@@ -87,26 +87,19 @@ internal fun fdmLight(state: FdmUiState): LightState =
     }
 
 /**
- * `hubriseLight` of `StatusLights.vue`. Red: HubRise refuses the token, the last catalog was refused, or
- * something is parked (an event or an update HubRise refused). Amber: not connected, online orders waiting over
- * 5 minutes, a menu to take over, or updates waiting after a failed send.
+ * `onlineOrdersLight` of `StatusLights.vue`. Red: pili-api refuses the token, an update was refused (parked), or an
+ * order could not be read. Amber: no pili-api set up, the last pull failed, online orders waiting over 5 minutes,
+ * or updates waiting after a failed send.
  */
-internal fun hubriseLight(status: HubriseStatus): LightState {
-    val catalog = status.catalog
-    val rejected = catalog?.rejectedAt
-    val applied = catalog?.appliedAt
-    // The two timestamps compare as text, as in Vue.
-    val catalogRefused = !rejected.isNullOrEmpty() && (applied.isNullOrEmpty() || rejected >= applied)
-    return when {
-        !status.health.authErrorAt.isNullOrEmpty() || catalogRefused || status.parkedEvents > 0L || status.outbox.parked > 0L ->
-            LightState.ERR
-        !status.health.connected ||
+internal fun hubriseLight(status: OnlineOrdersStatus): LightState =
+    when {
+        status.authError || status.outbox.parked > 0L || status.failedOrders > 0L -> LightState.ERR
+        !status.configured ||
+            status.sync.lastError != null ||
             status.staleOrders > 0L ||
-            status.catalogAwaitingAdoption ||
-            (status.outbox.pending > 0L && !status.outboxError.isNullOrEmpty()) -> LightState.WARN
+            (status.outbox.pending > 0L && status.outboxError != null) -> LightState.WARN
         else -> LightState.OK
     }
-}
 
 /**
  * The light of the linked card terminal (`terminalLight` of `StatusLights.vue`), or null when none is configured: green
@@ -155,8 +148,8 @@ internal interface LightProbe {
     /** True or false when the kitchen printer answers or not, null when none is configured (`check_kitchen_printer`). */
     suspend fun kitchenPrinter(): Boolean?
 
-    /** The health of the HubRise link (`hubrise_status`). */
-    suspend fun hubrise(): HubriseStatus
+    /** The health of the online orders link (`online_orders_status`). */
+    suspend fun hubrise(): OnlineOrdersStatus
 
     /** Whether the linked card terminal answers; it charges nothing (`check_payment_terminal`). */
     suspend fun paymentTerminal(): PaymentTerminalStatus
@@ -175,7 +168,7 @@ internal class GatewayLightProbe(
 
     override suspend fun kitchenPrinter(): Boolean? = gateway.call { engine -> engine.checkKitchenPrinter() }
 
-    override suspend fun hubrise(): HubriseStatus = gateway.call { engine -> engine.hubriseStatus() }
+    override suspend fun hubrise(): OnlineOrdersStatus = gateway.call { engine -> engine.onlineOrdersStatus() }
 
     override suspend fun paymentTerminal(): PaymentTerminalStatus = gateway.call { engine -> engine.checkPaymentTerminal() }
 
@@ -418,7 +411,7 @@ internal fun StatusLights(
         scale?.let {
             StatusLight("scale", vueText("status_scale"), it.state, onOpenDevice, description = vueText(it.descriptionKey))
         }
-        if (hubriseVisible) StatusLight("hubrise", uiText(R.string.ui_common_light_hubrise), hubrise, onOpenDevice)
+        if (hubriseVisible) StatusLight("hubrise", vueText("online_orders_title"), hubrise, onOpenDevice)
     }
 }
 

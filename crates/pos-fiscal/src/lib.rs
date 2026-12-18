@@ -16,5 +16,6 @@ pub mod report_totals;
 pub mod response;
 pub mod response_check;
 pub mod signature;
+pub mod text;
 pub mod ticket;
 pub mod types;

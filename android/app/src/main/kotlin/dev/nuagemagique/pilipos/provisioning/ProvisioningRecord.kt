@@ -81,7 +81,7 @@ class ProvisioningRecordStore
                 Timber.w("provisioning: record.json is corrupt (%s), read as absent", e.javaClass.simpleName)
                 null
             } catch (e: IllegalArgumentException) {
-                Timber.w("provisioning: record.json is invalid (%s), read as absent", e.message)
+                Timber.w("provisioning: record.json is invalid (%s), read as absent", e.javaClass.simpleName)
                 null
             } catch (e: java.io.IOException) {
                 Timber.w("provisioning: record.json is unreadable (%s), read as absent", e.javaClass.simpleName)

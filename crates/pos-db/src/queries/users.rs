@@ -126,7 +126,9 @@ pub fn create_user_flagged(
     })
 }
 
-/// Retrieve the bcrypt PIN hash for an INSZ (None if no PIN set).
+/// Retrieve the bcrypt PIN hash of an active user: `None` when the user has no PIN, and
+/// `Err(QueryReturnedNoRows)` when no active user has this INSZ (unknown or deactivated),
+/// so a caller never reads an unknown user as one without a PIN.
 pub fn get_pin_hash(conn: &Connection, insz: &str) -> Result<Option<String>, rusqlite::Error> {
     conn.query_row(
         "SELECT pin_hash FROM users WHERE insz = ?1 AND active = 1",
@@ -447,5 +449,24 @@ mod tests {
         create_user(&conn, "12345678958", "Anna", UserRole::Admin).unwrap();
         deactivate_user(&conn, "12345678958").unwrap();
         assert!(!set_first_pin_hash(&conn, "12345678958", "hash").unwrap());
+    }
+
+    /// Low: an unknown or deactivated user is an error, not "no PIN".
+    #[test]
+    fn get_pin_hash_of_an_unknown_or_inactive_user_is_an_error() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::schema::run_migrations(&conn).unwrap();
+        assert!(matches!(
+            get_pin_hash(&conn, "99999999999"),
+            Err(rusqlite::Error::QueryReturnedNoRows)
+        ));
+        conn.execute_batch(
+            "INSERT INTO users (insz, name, role, active) VALUES ('85073100125', 'Li', 'waiter', 0)",
+        )
+        .unwrap();
+        assert!(matches!(
+            get_pin_hash(&conn, "85073100125"),
+            Err(rusqlite::Error::QueryReturnedNoRows)
+        ));
     }
 }

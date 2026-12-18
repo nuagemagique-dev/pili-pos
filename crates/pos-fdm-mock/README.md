@@ -128,7 +128,7 @@ ensuite).
 | `MOCK_FDM_INITIALIZED` | `false` pour un FDM non initialisé (automatique avec une erreur) |
 | `MOCK_FDM_TOKEN` | jeton Bearer exigé |
 | `MOCK_FDM_ALLOWED_POS` | `posId` acceptés, séparés par virgules |
-| `MOCK_FDM_PLACEHOLDER_SIGNATURES` | `1` : signe comme le simulateur module2 (`dummy_...`, shortSignature non dérivée) |
+| `MOCK_FDM_PLACEHOLDER_SIGNATURES` | `1` : signe comme le simulateur module2 (`dummy_...`, shortSignature non dérivée) ; le POS ne les accepte qu'avec `"fdm_simulator": true` dans `pos.json` |
 | `MOCK_FDM_TLS_DIR` | répertoire avec `server.crt` et `server.key` : sert en HTTPS au lieu de HTTP |
 | `MOCK_FDM_TLS_REQUIRE_CLIENT` | `1` : exige un certificat client (mTLS), comme un FDM module2 |
 

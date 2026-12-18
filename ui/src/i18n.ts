@@ -122,6 +122,9 @@ const coreMessages: Messages = {
   change: { fr: 'Rendu', en: 'Change', zh: '找零' },
   processing_fdm: { fr: 'Communication FDM...', en: 'FDM communication...', zh: 'FDM通信中...' },
   finish: { fr: 'Terminer', en: 'Done', zh: '完成' },
+  // No longer shown by the Vue checkout (the engine never signs without the
+  // FDM), but still used by the Android checkout screen (CheckoutScreen.kt),
+  // which takes its strings from this file.
   fdm_no_sig: {
     fr: 'FDM non connecté : ticket sans signature',
     en: 'FDM offline: ticket unsigned',
@@ -283,6 +286,16 @@ const coreMessages: Messages = {
     fr: 'Cet employé est déjà en service',
     en: 'This employee is already on shift',
     zh: '该员工已在岗',
+  },
+  err_sign_request_not_closable: {
+    fr: "Le FDM n'a pas refusé cette demande assez de fois ({refusals} sur {needed}) : elle reste en attente",
+    en: 'The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending',
+    zh: 'FDM 拒绝此请求的次数不足（{refusals}/{needed}）：请求仍在等待',
+  },
+  err_end_shift_other_session: {
+    fr: "Un autre employé est connecté : verrouillez d'abord la caisse",
+    en: 'Another employee is logged in: lock the till first',
+    zh: '另一名员工已登录：请先锁定收银机',
   },
   err_presence_not_in: {
     fr: "Cet employé n'est pas en service",
@@ -471,6 +484,16 @@ const coreMessages: Messages = {
     fr: "Cet élément de la carte n'existe plus.",
     en: 'This menu entry no longer exists.',
     zh: '该菜单项已不存在。',
+  },
+  err_menu_parent_fixed: {
+    fr: "Un groupe d'options reste sur son produit et une option dans son groupe : créez-en un nouveau à la place.",
+    en: 'An option group stays on its product and an option in its group: create a new one instead.',
+    zh: '选项组不能移到其他商品，选项也不能移到其他组：请改为新建。',
+  },
+  err_menu_changed_meanwhile: {
+    fr: 'Cet élément a été modifié entre-temps (tableau de bord) : la fiche est rechargée, refaites votre changement.',
+    en: 'This entry was changed meanwhile (dashboard): the form is reloaded, make your change again.',
+    zh: '该菜单项已被他处修改（后台）：已重新加载，请重新修改。',
   },
   err_line_not_found: {
     fr: "Cette ligne n'existe plus.",
@@ -663,10 +686,25 @@ const coreMessages: Messages = {
     en: 'The total cannot be negative.',
     zh: '总额不能为负数。',
   },
+  err_amount_zero: {
+    fr: 'Saisissez un montant supérieur à zéro.',
+    en: 'Enter an amount above zero.',
+    zh: '请输入大于零的金额。',
+  },
+  err_money_reason_invalid: {
+    fr: 'Choisissez le motif du mouvement (100 caractères au plus).',
+    en: 'Choose the reason for the movement (100 characters at most).',
+    zh: '请选择款项变动原因（最多100个字符）。',
+  },
   err_amount_negative: {
     fr: 'Le montant ne peut pas être négatif.',
     en: 'The amount cannot be negative.',
     zh: '金额不能为负数。',
+  },
+  err_z_report_empty: {
+    fr: "Rien à clôturer : aucune opération n'a été enregistrée depuis le dernier rapport Z.",
+    en: 'Nothing to close: no operation was recorded since the last Z report.',
+    zh: '无需结账：自上次Z报表以来没有任何记录。',
   },
   err_previous_day_open: {
     fr: "La journée précédente n'est pas clôturée : son rapport Z automatique est en cours. Réessayez dans une minute.",
@@ -789,6 +827,11 @@ const coreMessages: Messages = {
     en: 'A card payment is still waiting for its answer: check it first. The order cannot be changed meanwhile.',
     zh: '有一笔刷卡付款仍在等待结果：请先查询。在此之前不能修改订单。',
   },
+  err_eft_resolution_invalid: {
+    fr: "Indiquez la raison et, pour un paiement approuvé, la référence du terminal (200 caractères au plus). Rien n'a été modifié.",
+    en: "Give the reason and, for an approved payment, the terminal's reference (at most 200 characters). Nothing was changed.",
+    zh: '请填写原因；若为已批准付款，还需填写终端参考号（最多 200 个字符）。未做任何更改。',
+  },
   err_digital_unavailable: {
     fr: "Le ticket par e-mail n'est pas configuré sur cette caisse.",
     en: 'Email tickets are not set up on this terminal.',
@@ -840,9 +883,9 @@ const coreMessages: Messages = {
     zh: '收银机正在登记另一操作：请稍后重试。',
   },
   err_order_sign_pending: {
-    fr: "Cette commande attend la réponse de la boîte noire : elle ne peut pas changer pour l'instant.",
+    fr: "Cette commande attend la réponse du FDM : elle ne peut pas changer pour l'instant.",
     en: "This order waits for the FDM's answer: it cannot change for now.",
-    zh: '此订单正在等待黑匣子的回应：暂时不能修改。',
+    zh: '此订单正在等待FDM的回应：暂时不能修改。',
   },
   err_period_closed: {
     fr: "La journée de cet enregistrement est déjà clôturée : rien n'a été enregistré.",
@@ -885,14 +928,14 @@ const coreMessages: Messages = {
     zh: '每张小票上打印的餐厅名称或地址不能为空。 详情：{detail}',
   },
   err_config_fdm_url: {
-    fr: 'Adresse de la boîte noire (fdm_url) invalide : une adresse http ou https est attendue. Détail : {detail}',
+    fr: 'Adresse du FDM (fdm_url) invalide : une adresse http ou https est attendue. Détail : {detail}',
     en: 'Invalid FDM address (fdm_url): an http or https address is expected. Detail: {detail}',
-    zh: '黑匣子地址（fdm_url）无效：需要 http 或 https 地址。 详情：{detail}',
+    zh: 'FDM地址（fdm_url）无效：需要 http 或 https 地址。 详情：{detail}',
   },
   err_config_fdm_files: {
-    fr: 'Fichiers de la boîte noire (jeton, certificats) manquants ou inutilisables. Détail : {detail}',
+    fr: 'Fichiers du FDM (jeton, certificats) manquants ou inutilisables. Détail : {detail}',
     en: 'FDM files (token, certificates) missing or unusable. Detail: {detail}',
-    zh: '黑匣子文件（令牌、证书）缺失或无法使用。 详情：{detail}',
+    zh: 'FDM文件（令牌、证书）缺失或无法使用。 详情：{detail}',
   },
   err_config_language: {
     fr: 'Langue de la configuration invalide : fr, nl, de, en ou zh. Détail : {detail}',
@@ -909,10 +952,10 @@ const coreMessages: Messages = {
     en: 'No configuration: the development identity is not acceptable on an installed till. Detail: {detail}',
     zh: '没有配置：已安装的收银机不能使用开发身份。 详情：{detail}',
   },
-  err_config_hubrise: {
-    fr: 'Réglage HubRise invalide (identifiant client, fichier du secret ou adresses). Détail : {detail}',
-    en: 'Invalid HubRise setting (client id, secret file or addresses). Detail: {detail}',
-    zh: 'HubRise 设置无效（客户端标识、密钥文件或地址）。 详情：{detail}',
+  err_config_pili_api: {
+    fr: 'Réglage pili-api invalide (adresse ou fichier du jeton). Détail : {detail}',
+    en: 'Invalid pili-api setting (address or token file). Detail: {detail}',
+    zh: 'pili-api 设置无效（地址或令牌文件）。 详情：{detail}',
   },
   err_config_digital_ticket: {
     fr: 'Réglage du ticket par email invalide. Détail : {detail}',
@@ -1172,7 +1215,7 @@ const coreMessages: Messages = {
   settings_pos_id_label: { fr: 'POS ID', en: 'POS ID', zh: 'POS ID' },
   settings_terminal_label: { fr: 'Terminal', en: 'Terminal', zh: '终端' },
   settings_restaurant_label: { fr: 'Restaurant', en: 'Restaurant', zh: '餐厅' },
-  settings_fdm_label: { fr: 'FDM', en: 'FDM', zh: '黑盒' },
+  settings_fdm_label: { fr: 'FDM', en: 'FDM', zh: 'FDM' },
   settings_printer_label: { fr: 'Imprimante', en: 'Printer', zh: '打印机' },
 
   // Refund
@@ -1356,9 +1399,9 @@ const coreMessages: Messages = {
     zh: '未配置，或引擎没有响应。',
   },
   status_reason_fdm_offline: {
-    fr: "La boîte noire ne répond pas. Vérifiez qu'elle est allumée et branchée.",
-    en: 'The black box does not answer. Check that it is on and plugged in.',
-    zh: '黑匣子没有响应。请检查是否已开机并接好线。',
+    fr: "Le FDM ne répond pas. Vérifiez qu'il est allumé et branché.",
+    en: 'The FDM does not answer. Check that it is on and plugged in.',
+    zh: 'FDM没有响应。请检查是否已开机并接好线。',
   },
   status_reason_printer_err: {
     fr: "L'imprimante ne répond pas. Vérifiez qu'elle est allumée et sur le réseau.",
@@ -1366,14 +1409,14 @@ const coreMessages: Messages = {
     zh: '打印机没有响应。请检查是否已开机并连上网络。',
   },
   status_reason_hubrise_err: {
-    fr: "HubRise refuse l'accès, ou des envois sont bloqués. Voyez la Config.",
-    en: 'HubRise refuses access, or some updates are stuck. See Config.',
-    zh: 'HubRise 拒绝访问，或有更新被卡住。请查看设置。',
+    fr: "Le service des commandes en ligne refuse l'accès, ou des envois sont bloqués. Voyez la Config.",
+    en: 'The online orders service refuses access, or some updates are stuck. See Config.',
+    zh: '线上订单服务拒绝访问，或有更新被卡住。请查看设置。',
   },
   status_reason_hubrise_warn: {
-    fr: "HubRise n'est pas connecté, des commandes attendent ou des mises à jour n'ont pas pu partir.",
-    en: 'HubRise is not connected, orders are waiting, or updates could not be sent.',
-    zh: 'HubRise 未连接、有订单在等待，或更新未能发送。',
+    fr: "Le service des commandes en ligne ne répond pas, des commandes attendent ou des mises à jour n'ont pas pu partir.",
+    en: 'The online orders service does not answer, orders are waiting, or updates could not be sent.',
+    zh: '线上订单服务无响应、有订单在等待，或更新未能发送。',
   },
   status_reason_mail_warn: {
     fr: "Le serveur d'e-mail ne répond pas. Les tickets numériques attendront.",

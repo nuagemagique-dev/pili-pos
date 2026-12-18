@@ -10,11 +10,11 @@
 //!   never redefines one: it imports it with `use super::common::...`.
 //! - **orders** = order, modifiers, menu, tables, session; **checkout** = checkout, unpaid,
 //!   refund, copy, delivery, print; **reports** = report, social, financial, settings,
-//!   `fdm_monitor`; **auth** = auth, integrations, support; **hubrise** = hubrise, webshop;
-//!   **badges** = badges (staff badge reader, lane 5); **invoice** = invoice; **`menu_admin`** = the
+//!   `fdm_monitor`, signing; **auth** = auth, integrations, support; **hubrise** = hubrise, webshop,
+//!   `menu_sync`; **badges** = badges (staff badge reader, lane 5); **invoice** = invoice; **`menu_admin`** = the
 //!   menu editor (`records/menu_admin.rs`).
-//! - The FFI name is the engine name, except `Display` (`pos_fiscal::types`), which is
-//!   `FdmMessageDisplay`. No two reachable engine types share a name (`Order`, `Category` and
+//! - The FFI name is the engine name, except `ShowPos` (`pos_fiscal::types`, once `Display`),
+//!   which is `FdmMessageDisplay`. No two reachable engine types share a name (`Order`, `Category` and
 //!   `Language` also exist in `pos_hubrise_types` and `pos_catalog`, but none of those is
 //!   reachable from a command); a domain card that ever needs one of them prefixes its domain.
 //! - The two JSON commands get typed records built from their JSON shape: `FdmStatusReport` (the
@@ -55,7 +55,7 @@
 //! | `ExtensionItem` | `pos_fiscal::response::ExtensionItem` | common | event fdm-sign-messages |
 //! | `GiftVoucherPrint` | `pos_engine::commands::gift_vouchers::GiftVoucherPrint` | common | checkout, close_unpaid, refund_checkout (+4 commands) |
 //! | `FdmHealth` | `pos_engine::commands::fdm_monitor::FdmHealth` | common | fdm_check_now, fdm_health; event fdm-status |
-//! | `FdmMessageDisplay` | `pos_fiscal::types::Display` | common | event fdm-sign-messages |
+//! | `FdmMessageDisplay` | `pos_fiscal::types::ShowPos` | common | event fdm-sign-messages |
 //! | `FdmReference` | `pos_fiscal::response::FdmReference` | common | checkout, close_unpaid, copy_ticket (+5 commands) |
 //! | `FdmSeverity` | `pos_engine::commands::fdm_monitor::FdmSeverity` | common | fdm_check_now, fdm_health; event fdm-status |
 //! | `FdmWarningCode` | `pos_fiscal::types::FdmWarningCode` | common | event fdm-sign-messages |
@@ -110,17 +110,22 @@
 //! | `CopyResult` | `pos_engine::commands::copy::CopyResult` | checkout | copy_ticket |
 //! | `CopyableTicket` | `pos_db::queries::fiscal::CopyableTicket` | checkout | list_copyable_tickets |
 //! | `DeliveryView` | `pos_engine::commands::delivery::DeliveryView` | checkout | list_ticket_deliveries |
-//! | `EftPayment` | `pos_engine::commands::eft::EftPayment` | eft | eft_pay, eft_check, list_eft_payments |
+//! | `EftPayment` | `pos_engine::commands::eft::EftPayment` | eft | eft_pay, eft_check, list_eft_payments (+1 commands) |
+//! | `ManualCardKind` | `pos_engine::commands::eft::ManualCardKind` | eft | eft_resolve_by_hand |
+//! | `ManualEftOutcome` | `pos_engine::commands::eft::ManualEftOutcome` | eft | eft_resolve_by_hand |
 //! | `PaymentTerminalStatus` | `pos_engine::commands::eft::PaymentTerminalStatus` | eft | check_payment_terminal |
 //! | `UnsettledCardPayment` | `pos_engine::commands::eft::UnsettledCardPayment` | eft | list_unsettled_card_payments |
 //! | `FdmDevice` | `pos_fiscal::response::FdmDevice` | checkout | check_fdm_status (inside FdmStatusReport) |
 //! | `FdmStatusReport` | `json: pos_engine::commands::checkout::do_check_fdm_status` | checkout | check_fdm_status (typed form of its serde_json::Value) |
 //! | `FiscalEventSummary` | `json: pos_engine::commands::copy::do_list_fiscal_events` | checkout | list_fiscal_events (typed form of its serde_json::Value) |
 //! | `MailStatus` | `pos_engine::commands::delivery::MailStatus` | checkout | check_mail_status |
-//! | `RefundItem` | `pos_engine::commands::refund::RefundItem` | checkout | refund_checkout |
+//! | `RefundItem` | `pos_engine::commands::refund::RefundItem` | checkout | refund_checkout, refund_preview |
 //! | `RefundableEvent` | `pos_db::queries::fiscal::RefundableEvent` | checkout | list_refundable_events |
 //! | `TicketLookup` | `pos_engine::commands::refund::TicketLookup` | checkout | find_ticket_by_number |
 //! | `TicketMatch` | `pos_engine::commands::refund::TicketMatch` | checkout | find_ticket_by_number |
+//! | `RefundPreview` | `pos_engine::commands::refund::RefundPreview` | checkout | refund_preview |
+//! | `RefundPreviewItem` | `pos_engine::commands::refund::RefundPreviewItem` | checkout | refund_preview |
+//! | `RefundPreviewLine` | `pos_engine::commands::refund::RefundPreviewLine` | checkout | refund_preview |
 //! | `AlertKinds` | `pos_engine::commands::alerts::AlertKinds` | alerts | get_owner_alerts, set_owner_alerts |
 //! | `AlertLogRow` | `pos_db::queries::owner_settings::AlertLogRow` | alerts | list_owner_alert_log |
 //! | `AlertTestResult` | `pos_engine::commands::alerts::AlertTestResult` | alerts | send_test_alert |
@@ -151,6 +156,8 @@
 //! | `CorrectionDone` | `pos_engine::commands::payment_correction::CorrectionDone` | reports | list_sale_payments |
 //! | `SalePaymentLine` | `pos_engine::commands::payment_correction::SalePaymentLine` | reports | list_sale_payments |
 //! | `SalePayments` | `pos_engine::commands::payment_correction::SalePayments` | reports | list_sale_payments |
+//! | `SignRequestClosure` | `pos_engine::commands::signing::SignRequestClosure` | reports | close_refused_sign_request |
+//! | `SignRequestState` | `pos_engine::commands::signing::SignRequestState` | reports | close_refused_sign_request |
 //! | `PosSettings` | `pos_engine::commands::settings::PosSettings` | reports | get_settings |
 //! | `ReportResult` | `pos_engine::commands::report::ReportResult` | reports | generate_user_x_report, generate_x_report, generate_z_report |
 //! | `SocialResult` | `pos_engine::commands::social::SocialResult` | reports | clock_in_employee, clock_out_employee, end_shift, work_in, work_out |
@@ -198,25 +205,25 @@
 //! | `SaveProductInput` | `pos_engine::commands::menu_admin::SaveProductInput` | menu_admin | menu_save_product |
 //! | `AcceptRequest` | `pos_engine::commands::webshop::AcceptRequest` | hubrise | webshop_accept_order |
 //! | `AcceptResult` | `pos_engine::commands::webshop::AcceptResult` | hubrise | webshop_accept_order |
-//! | `Adoption` | `pos_catalog::apply::Adoption` | hubrise | hubrise_adopt_catalog, hubrise_adoption_preview |
-//! | `ApplyOutcome` | `pos_catalog::apply::ApplyOutcome` | hubrise | hubrise_adopt_catalog, hubrise_sync_catalog |
 //! | `Attention` | `pos_hubrise::webshop::Attention` | hubrise | hubrise_list_webshop_orders |
-//! | `AuthorizeLink` | `pos_engine::commands::hubrise::AuthorizeLink` | hubrise | hubrise_start_oauth_flow |
-//! | `Backlog` | `pos_hubrise::outbox::Backlog` | hubrise | hubrise_status |
+//! | `Backlog` | `pos_hubrise::outbox::Backlog` | hubrise | online_orders_status |
 //! | `Channel` | `pos_hubrise::webshop::Channel` | hubrise | hubrise_list_channels, hubrise_set_channel |
-//! | `ConnectionHealth` | `pos_hubrise::token_store::ConnectionHealth` | hubrise | hubrise_status |
 //! | `HandoverRequest` | `pos_engine::commands::webshop::HandoverRequest` | hubrise | webshop_handover_order |
-//! | `HubriseConnectionInfo` | `pos_engine::commands::hubrise::HubriseConnectionInfo` | hubrise | hubrise_complete_oauth, hubrise_get_connection_status |
-//! | `HubriseStatus` | `pos_engine::commands::hubrise::HubriseStatus` | hubrise | hubrise_status |
-//! | `Issue` | `pos_catalog::validate::Issue` | hubrise | hubrise_adopt_catalog, hubrise_status, hubrise_sync_catalog |
-//! | `IssueCode` | `pos_catalog::validate::IssueCode` | hubrise | hubrise_adopt_catalog, hubrise_status, hubrise_sync_catalog |
 //! | `LineDiscount` | `pos_hubrise::webshop::LineDiscount` | hubrise | hubrise_list_webshop_orders |
 //! | `LineKind` | `pos_hubrise::webshop::LineKind` | hubrise | hubrise_list_webshop_orders |
+//! | `CatalogExportOutcome` | `pos_engine::commands::hubrise::CatalogExportOutcome` | hubrise | export_catalog |
+//! | `CatalogIssue` | `pos_pili_api::types::CatalogIssue` | hubrise | export_catalog (inside CatalogExportOutcome) |
+//! | `CatalogSyncOutcome` | `pos_engine::commands::menu_sync::CatalogSyncOutcome` | menu_sync | sync_catalog_now |
+//! | `CatalogSyncStatus` | `pos_engine::commands::menu_sync::CatalogSyncStatus` | menu_sync | catalog_sync_status |
+//! | `OnlineOrdersStatus` | `pos_engine::commands::hubrise::OnlineOrdersStatus` | hubrise | online_orders_status |
+//! | `RefusedChange` | `pos_pili_api::catalog_status::RefusedChange` | menu_sync | catalog_sync_status (inside CatalogSyncStatus) |
+//! | `WaitingEntry` | `pos_pili_api::catalog_status::WaitingEntry` | menu_sync | catalog_sync_status (inside CatalogSyncStatus) |
+//! | `PublishState` | `pos_pili_api::catalog_publish::PublishState` | menu_sync | sync_catalog_now, catalog_sync_status, export_catalog (inside their results) |
 //! | `PatchStatusRequest` | `pos_engine::commands::hubrise::PatchStatusRequest` | hubrise | hubrise_patch_order_status |
+//! | `PiliApiHealth` | `pos_pili_api::sync_state::Health` | hubrise | online_orders_status (inside OnlineOrdersStatus) |
 //! | `RefundRequest` | `pos_engine::commands::webshop::RefundRequest` | hubrise | webshop_refund_order |
 //! | `ResolvedLine` | `pos_hubrise::webshop::ResolvedLine` | hubrise | hubrise_list_webshop_orders |
 //! | `SetConfirmedTimeRequest` | `pos_engine::commands::hubrise::SetConfirmedTimeRequest` | hubrise | hubrise_set_confirmed_time |
-//! | `SyncState` | `pos_catalog::apply::SyncState` | hubrise | hubrise_status |
 //! | `Warning` | `pos_hubrise::webshop::Warning` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopOrderItem` | `pos_engine::commands::hubrise::WebshopOrderItem` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopOrderSummary` | `pos_engine::commands::hubrise::WebshopOrderSummary` | hubrise | hubrise_list_webshop_orders |

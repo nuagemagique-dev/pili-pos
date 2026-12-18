@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineGateway
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -95,7 +96,7 @@ class PosSettingsStore
         init {
             // Subscribed before any call (no replay): UNDISPATCHED registers the collector right here.
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                events.events.collect { event -> if (event is PosEvent.Resync) load() }
+                events.events.collect { event -> if (event.refetches) load() }
             }
             scope.launch {
                 gateway.ready.collect { ready -> if (ready) load() }

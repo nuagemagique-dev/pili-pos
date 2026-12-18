@@ -47,7 +47,7 @@ const refused = (error: string) => ({
 test('an unreachable FDM is explained, not shown as a raw message', async ({ page }) => {
   await payByCard(page, refused('FDM not connected - cannot complete transaction'))
   const msg = page.locator('.checkout .error-msg')
-  await expect(msg).toHaveText('Connexion perdue avec la boîte noire. Vérifiez le câble réseau.')
+  await expect(msg).toHaveText('Connexion perdue avec le FDM. Vérifiez le câble réseau.')
   // Still on the payment step: nothing was sold.
   await expect(page.locator('.card-btn')).toBeVisible()
 })
@@ -57,12 +57,12 @@ test('an FDM error code gets its §V message', async ({ page }) => {
   // `extensions`, then the FDM's own text.
   await payByCard(page, refused('FDM error: GraphQL error: FDM_LOCKED: FDM is locked.'))
   await expect(page.locator('.checkout .error-msg')).toHaveText(
-    'La boîte noire est verrouillée. Contactez votre technicien.',
+    'Le FDM est verrouillé. Contactez votre technicien.',
   )
 })
 
 const RETRY_NOTE =
-  "La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande à la boîte noire."
+  "La vente n'est pas encore enregistrée : le prochain essai envoie à nouveau la même demande au FDM."
 
 test('an FDM answer that does not match the sale is explained, then the retry', async ({
   page,
@@ -75,15 +75,15 @@ test('an FDM answer that does not match the sale is explained, then the retry', 
     ),
   )
   await expect(page.locator('.checkout .error-msg')).toHaveText(
-    `Réponse de la boîte noire incohérente. Vente non enregistrée. Contactez votre technicien. ${RETRY_NOTE}`,
+    `Réponse du FDM incohérente. Vente non enregistrée. Contactez votre technicien. ${RETRY_NOTE}`,
   )
   await expect(page.locator('.card-btn')).toBeVisible()
 })
 
 for (const [code, message] of [
-  ['INTERNAL_ERROR', 'Erreur technique de la boîte noire. Contactez votre technicien.'],
-  ['UNDEFINED_ERROR', 'Erreur indéfinie de la boîte noire. Contactez votre technicien.'],
-  ['UNDEFINED_OTHER', 'Erreur de la boîte noire. Contactez votre technicien.'],
+  ['INTERNAL_ERROR', 'Erreur technique du FDM. Contactez votre technicien.'],
+  ['UNDEFINED_ERROR', 'Erreur indéfinie du FDM. Contactez votre technicien.'],
+  ['UNDEFINED_OTHER', 'Erreur du FDM. Contactez votre technicien.'],
 ] as const) {
   test(`${code} on a sale shows the FDM message, then that the sale goes again`, async ({
     page,
@@ -102,7 +102,7 @@ for (const [code, message] of [
 test('a lost answer (no FDM code) keeps the plain pending text', async ({ page }) => {
   await payByCard(page, refused('FDM error: FDM_ANSWER_PENDING|label=N|ticket=1|cause=timeout'))
   await expect(page.locator('.checkout .error-msg')).toHaveText(
-    "La caisse attend la réponse de la boîte noire pour l'opération précédente. Vérifiez la connexion et réessayez.",
+    "La caisse attend la réponse du FDM pour l'opération précédente. Vérifiez la connexion et réessayez.",
   )
 })
 
@@ -117,7 +117,7 @@ test('a refused token is explained, though the FDM sends no code', async ({ page
   // module2 answers a missing or wrong bearer token with a bare message.
   await payByCard(page, refused('FDM error: GraphQL error: Not a valid Token'))
   await expect(page.locator('.checkout .error-msg')).toHaveText(
-    "La caisse n'est pas autorisée à parler à la boîte noire.",
+    "La caisse n'est pas autorisée à parler au FDM.",
   )
 })
 
@@ -127,6 +127,6 @@ test('a refused FDM certificate is not reported as a cable problem', async ({ pa
     refused('FDM error: FDM_CERTIFICATE_REFUSED: invalid peer certificate: UnknownIssuer'),
   )
   await expect(page.locator('.checkout .error-msg')).toHaveText(
-    'Connexion sécurisée à la boîte noire refusée (certificat). Contactez votre technicien.',
+    'Connexion sécurisée au FDM refusée (certificat). Contactez votre technicien.',
   )
 })

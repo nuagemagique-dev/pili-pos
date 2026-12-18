@@ -458,11 +458,11 @@ class RealRepo(unittest.TestCase):
         r = self.script("--hygiene")
         self.assertEqual((r.returncode, r.stdout), (0, "hygiene: no pos-ffi yet\n"))
 
-    def test_markdown_lists_the_148_cert_commands(self):
+    def test_markdown_lists_the_164_cert_commands(self):
         r = self.script("--markdown")
         self.assertEqual(r.returncode, 0, r.stderr)
         rows = [l for l in r.stdout.splitlines() if l.startswith("| ") and l[2].islower()]
-        self.assertEqual(len(rows), 148)
+        self.assertEqual(len(rows), 164)
         self.assertIn("sign_invoice", r.stdout)
         self.assertIn("send_next_course", r.stdout)
         if not (REAL_ROOT / cp.DEFAULT_FFI).exists():

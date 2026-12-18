@@ -626,6 +626,45 @@ export interface RefundItem {
   lineId?: number
 }
 
+/** One sold line of a sale, with what can still be refunded of it. */
+export interface RefundPreviewLine {
+  lineId: number
+  menuItemId: number
+  soldQuantity: number
+  remainingQuantity: number
+}
+
+/** One requested line as the refund would sign it (positive: what goes back). */
+export interface RefundPreviewItem {
+  lineId: number
+  quantity: number
+  /** Before the discounts. */
+  grossCents: number
+  /** The line's discounts given back (negative, or 0). */
+  discountCents: number
+}
+
+/** What the cash refund of the requested lines would sign, computed by the refund itself. */
+export interface RefundPreview {
+  lines: RefundPreviewLine[]
+  items: RefundPreviewItem[]
+  /** The signed transaction total (negative). */
+  totalCents: number
+  roundingCents: number
+  /** What leaves the drawer, rounding included (positive). */
+  cashOutCents: number
+  /** The error code the refund of these lines would give; then the amounts are 0. */
+  error: string | null
+}
+
+/** Preview a cash refund (managers only): nothing is signed or kept. */
+export function refundPreview(
+  originalFiscalEventId: number,
+  items: RefundItem[],
+): Promise<RefundPreview> {
+  return invoke('refund_preview', { originalFiscalEventId, items })
+}
+
 export function refundCheckout(
   originalFiscalEventId: number,
   items: RefundItem[],
@@ -831,19 +870,7 @@ export function openDrawerFiscal(employeeInsz: string): Promise<FinancialResult>
   return invoke('open_drawer_fiscal', { employeeInsz })
 }
 
-// ── HubRise ─────────────────────────────────────────────────────────
-
-export interface HubriseConnectionInfo {
-  connected: boolean
-  account_id: string | null
-  account_name: string | null
-  location_id: string | null
-  location_name: string | null
-  catalog_id: string | null
-  catalog_name: string | null
-  customer_list_id: string | null
-  customer_list_name: string | null
-}
+// ── Online orders (through pili-api) ────────────────────────────────
 
 export interface WebshopOrderItem {
   product_name: string
@@ -916,8 +943,10 @@ export function webshopAcceptOrder(
   })
 }
 
-export function webshopRejectOrder(orderId: number): Promise<void> {
-  return invoke('webshop_reject_order', { orderId })
+/** Reject an online order (never signed). `reason`, when staff typed one (200 characters at
+ * most), goes to pili-api. */
+export function webshopRejectOrder(orderId: number, reason?: string): Promise<void> {
+  return invoke('webshop_reject_order', { orderId, reason: reason ?? null })
 }
 
 /** Collect an unpaid order: the sale N closes its P. `delivery` is the ticket medium asked at
@@ -949,64 +978,156 @@ export function webshopCloseCancelledOrder(orderId: number): Promise<CheckoutRes
   return invoke('webshop_close_cancelled_order', { orderId })
 }
 
-/** One problem of a refused catalog. */
-export interface CatalogIssue {
-  code: string
-  key: string
-}
-
-export interface CatalogSyncState {
-  source: string
-  manages_menu: boolean
-  applied_at: string | null
-  rejected_at: string | null
-  issues: CatalogIssue[]
-}
-
-/** The health of the HubRise link, for the status light and Settings. */
-export interface HubriseHealth {
-  connected: boolean
-  last_poll_at: string | null
-  auth_error_at: string | null
+/** The health of the pili-api link (`pos_pili_api::sync_state::Health`). */
+export interface PiliApiHealth {
+  order_seq: number
+  last_ok_at: string | null
   last_error: string | null
-  callback_registered_at: string | null
-  last_catalog_sync_at: string | null
+  auth_error_at: string | null
+  catalog_exported_at: string | null
+  catalog_version: string | null
+  catalog_export_error: string | null
+}
+
+/** The online orders link, for the status light and Settings. */
+export interface OnlineOrdersStatus {
+  /** The installation has a `pili_api` section in pos.json. */
+  configured: boolean
+  /** pili-api refused the token since the last good answer. */
+  auth_error: boolean
+  sync: PiliApiHealth
   outbox: { pending: number; parked: number }
   outbox_error: string | null
-  parked_events: number
+  /** Orders pili-api sent that the POS could not read or store. */
+  failed_orders: number
   /** Online orders still waiting for staff after 5 minutes. */
   stale_orders: number
-  catalog: CatalogSyncState | null
-  catalog_awaiting_adoption: boolean
 }
 
-export function hubriseStatus(): Promise<HubriseHealth> {
-  return invoke('hubrise_status')
+export function onlineOrdersStatus(): Promise<OnlineOrdersStatus> {
+  return invoke('online_orders_status')
 }
 
-/** A local product that keeps its id when HubRise takes over the menu. */
-export interface CatalogAdoption {
-  menu_item_id: number
+/** Pull the online orders now; answers how many orders the pass read. */
+export function pullOnlineOrders(): Promise<number> {
+  return invoke('pull_online_orders')
+}
+
+/** What one "Synchroniser le menu" pass did (sync_catalog_now, managers only). */
+export interface CatalogSyncOutcome {
+  /** The whole menu went as the first catalog. */
+  baseline_sent: boolean
+  /** POS changes pili-api answered: applied, superseded or invalid. */
+  sent: number
+  applied_remote: number
+  superseded: number
+  invalid: number
+  /** Dashboard changes judged here: applied, kept local, held or rejected. */
+  received: number
+  applied_local: number
+  kept_local: number
+  held: number
+  rejected: number
+  /** POS changes still waiting to be sent. */
+  pending: number
+  /** pili-api already had a menu and the POS merged it in this pass. */
+  snapshot_applied: boolean
+  /** Fields of that menu where the POS's later value won (pushed). */
+  snapshot_kept_local: number
+  /** POS entries it did not hold, sent as new entries. */
+  snapshot_pushed_creates: number
+  /** Where the first sync stands after the pass. */
+  baseline: 'none' | 'pending_pull' | 'done'
+  /** The first sync was completed by this pass ("Première synchronisation faite"). */
+  first_sync_done: boolean
+  /** POS changes held until the owner links their entry in the dashboard. */
+  waiting_link: number
+  /** The publish of the merged catalog this press asked for, as pili-api answered it. */
+  publish: CatalogPublishState | null
+  /** Why no publish was asked for: the first sync (made now or not done) or an incomplete pass. */
+  publish_skipped: 'first_sync' | 'incomplete' | null
+  /** When the pass did not go through entirely: `hubrise_unreachable` (the network),
+   * `catalog_sync_refused` (a 4xx), `catalog_sync_held` (429, 413, nothing settled) or
+   * `catalog_sync_failed` (anything else); with the detail. */
+  error: string | null
+  error_detail: string | null
+}
+
+/** One menu change that did not take, on either side. */
+export interface RefusedCatalogChange {
+  origin: 'pos' | 'dashboard'
+  entity: 'category' | 'item' | 'group' | 'option'
   key: string
-  name: string
-  price_cents: number
+  name: string | null
+  /** `price_cents`, `names.fr`, ..., `_create` for a whole new entry. */
+  field: string
+  /** JSON text, cut; null for a `_create`. */
+  value: string | null
+  outcome: 'superseded' | 'invalid'
+  reason: string | null
+  at: string | null
 }
 
-export function hubriseAdoptionPreview(): Promise<CatalogAdoption[]> {
-  return invoke('hubrise_adoption_preview')
+/** The last publish of the merged catalog to the platforms a manager asked for. */
+export interface CatalogPublishState {
+  request_id: string
+  requested_by: string
+  /** SQLite UTC. */
+  requested_at: string
+  /** `sending`: not delivered, it goes again on the next press. */
+  state: 'sending' | 'queued' | 'held' | 'published' | 'failed'
+  reason: string | null
+  publish_id: string | null
+  changes_version: number | null
+  /** pili-api's time (RFC 3339). */
+  published_at: string | null
+  error: string | null
+  error_code: string | null
+  checked_at: string | null
 }
 
-/** What applying a HubRise catalog did (`pos_catalog::ApplyOutcome`,
- * tagged by `outcome`). A refused catalog comes with its issues; the
- * menu is then untouched. */
-export type CatalogApplyOutcome =
-  | { outcome: 'applied'; hash: string; active_items: number; deactivated_items: number }
-  | { outcome: 'unchanged' }
-  | { outcome: 'awaiting_adoption' }
-  | { outcome: 'rejected'; issues: CatalogIssue[] }
+/** An entry waiting for a manual link in the dashboard. */
+export interface CatalogWaitingEntry {
+  entity: 'category' | 'item' | 'group' | 'option'
+  key: string
+  name: string | null
+  message: string | null
+}
 
-export function hubriseAdoptCatalog(adoptions: CatalogAdoption[]): Promise<CatalogApplyOutcome> {
-  return invoke('hubrise_adopt_catalog', { adoptions })
+/** The menu sync panel (catalog_sync_status, managers). */
+export interface CatalogSyncStatus {
+  /** The installation has a `pili_api` section: the panel is shown. */
+  configured: boolean
+  baseline: 'none' | 'pending_pull' | 'done'
+  pending: number
+  /** The last push or pull that went through (SQLite UTC). */
+  last_sync_at: string | null
+  /** `hubrise_not_connected`, else with the detail `hubrise_unreachable` (the network),
+   * `catalog_sync_refused`, `catalog_sync_held` or `catalog_sync_failed`. */
+  error: string | null
+  error_detail: string | null
+  held: number
+  rejected: number
+  /** The latest 20, newest first. */
+  refused: RefusedCatalogChange[]
+  /** POS changes held until the owner links their entry in the dashboard. */
+  waiting_link: number
+  /** The entries waiting for that link (at most 20). */
+  waiting_keys: CatalogWaitingEntry[]
+  /** The last publish a manager asked for. */
+  publish: CatalogPublishState | null
+}
+
+/** Sync the menu with pili-api now: push, then the dashboard's changes, then (once the first sync
+ * is done and everything went out) ask pili-api to publish the merged menu to the platforms.
+ * Managers only; works with online orders switched off. (`export_catalog` stays in the engine
+ * for older clients.) */
+export function syncCatalogNow(): Promise<CatalogSyncOutcome> {
+  return invoke('sync_catalog_now')
+}
+
+export function catalogSyncStatus(): Promise<CatalogSyncStatus> {
+  return invoke('catalog_sync_status')
 }
 
 /** How a HubRise channel is signed. */
@@ -1024,34 +1145,6 @@ export function hubriseListChannels(): Promise<HubriseChannel[]> {
 /** Returns how many waiting orders now resolve cleanly. */
 export function hubriseSetChannel(channel: HubriseChannel): Promise<number> {
   return invoke('hubrise_set_channel', { channel })
-}
-
-/** Fetch the HubRise catalog now (after an order to check). */
-export function hubriseSyncCatalog(): Promise<CatalogApplyOutcome | null> {
-  return invoke('hubrise_sync_catalog')
-}
-
-export function hubriseGetConnectionStatus(): Promise<HubriseConnectionInfo> {
-  return invoke('hubrise_get_connection_status')
-}
-
-/** HubRise's login page, and the same link as a QR code (SVG built by
- * the backend from the URL only): the kiosk has no browser. */
-export interface HubriseAuthorizeLink {
-  url: string
-  qr_svg: string
-}
-
-export function hubriseStartOauthFlow(): Promise<HubriseAuthorizeLink> {
-  return invoke('hubrise_start_oauth_flow')
-}
-
-export function hubriseCompleteOauth(code: string): Promise<HubriseConnectionInfo> {
-  return invoke('hubrise_complete_oauth', { code })
-}
-
-export function hubriseDisconnect(): Promise<void> {
-  return invoke('hubrise_disconnect')
 }
 
 export function hubriseListWebshopOrders(): Promise<WebshopOrderSummary[]> {
@@ -1432,8 +1525,6 @@ export interface AdminOption {
 }
 
 export interface MenuAdmin {
-  /** The source that manages the menu (`hubrise`): the editor is then read-only. */
-  managed_by: string | null
   /** Language codes a name can be given in; the first is required. */
   languages: string[]
   categories: AdminCategory[]
@@ -1471,10 +1562,25 @@ export interface MenuChange {
   changed_at: string
 }
 
-export type SaveCategoryInput = Omit<AdminCategory, 'id'> & { id: number | null }
-export type SaveProductInput = Omit<AdminProduct, 'id'> & { id: number | null }
-export type SaveModifierGroupInput = Omit<AdminGroup, 'id'> & { id: number | null }
-export type SaveModifierInput = Omit<AdminOption, 'id'> & { id: number | null }
+/** `base`: the entry as the form loaded it. The engine writes only the fields the form changed
+ * from it, and refuses (`menu_changed_meanwhile`) a field that also changed since (a dashboard
+ * edit pulled meanwhile). Absent for a new entry. */
+export type SaveCategoryInput = Omit<AdminCategory, 'id'> & {
+  id: number | null
+  base?: AdminCategory | null
+}
+export type SaveProductInput = Omit<AdminProduct, 'id'> & {
+  id: number | null
+  base?: AdminProduct | null
+}
+export type SaveModifierGroupInput = Omit<AdminGroup, 'id'> & {
+  id: number | null
+  base?: AdminGroup | null
+}
+export type SaveModifierInput = Omit<AdminOption, 'id'> & {
+  id: number | null
+  base?: AdminOption | null
+}
 
 /** The whole menu with its names per language, hidden entries included. */
 export function menuAdminGet(): Promise<MenuAdmin> {

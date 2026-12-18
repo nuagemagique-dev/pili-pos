@@ -27,25 +27,23 @@ existent : « contient » et « peut contenir » (traces).
 
 ## 3. D'où viennent les listes
 
-- **Catalogue HubRise.** Étiquettes `allergen:<code>` (contient), `traces:<code>` (traces)
-  et `allergen:none` (liste déclarée vide) sur le produit, la déclinaison ou l'option. Un
-  code inconnu est un défaut du catalogue : le catalogue entier est refusé et l'écran de
-  rejet le dit.
-- **Saisie locale d'un gérant.** La commande du moteur est réservée aux administrateurs et refusée
-  tant qu'un catalogue gère la carte. Elle est appelée par l'éditeur de carte (Réglages, voir
+- **Saisie locale d'un gérant.** La carte est celle de la caisse : aucun catalogue extérieur ne
+  pose ni ne verrouille les listes. La commande du moteur est réservée aux administrateurs. Elle
+  est appelée par l'éditeur de carte (Réglages, voir
   *EDITEUR_CARTE_FR.md*) : la fiche d'un produit ou d'une option montre les 14 allergènes (un toucher fait
   passer de « aucun » à « contient » puis à « peut contenir ») et l'interrupteur « déclaré » ; le même bouton
   « Enregistrer » écrit la fiche puis la liste. Un produit neuf doit être enregistré avant ses allergènes.
   Les lignes système de la caisse (identifiant externe commençant par `pili:`, par exemple le produit
   « Bon cadeau ») n'apparaissent pas dans l'éditeur et la commande les refuse comme inconnues.
-- Un catalogue qui ne dit rien d'un produit n'efface jamais une liste saisie localement. Un
-  catalogue qui retire ses étiquettes efface la liste qu'il avait lui-même déclarée.
+- **Listes d'un ancien import.** Une installation qui avait importé un catalogue HubRise (avant
+  la migration 94) garde les listes qu'il avait posées (source `catalog`) ; elles se modifient à
+  l'éditeur comme les autres.
 
 ## 4. Journal des changements
 
 Chaque changement réel d'une liste écrit une ligne dans `allergen_change_log` : avant, après,
 source (catalogue ou local), auteur. Le journal ne s'efface ni ne se modifie (déclencheurs).
-Une synchronisation qui ne change rien n'écrit rien.
+Un enregistrement qui ne change rien n'écrit rien.
 
 ## 5. Affichage
 
@@ -75,13 +73,18 @@ option est réservé au Gérant (éditeur de carte).
 ## 7. Ce qui ne change pas
 
 - Aucun allergène n'entre dans une demande signée au module fiscal (test).
-- Aucune donnée ne quitte la caisse : les listes sont lues du catalogue, jamais envoyées.
+- Aucune donnée personnelle ne quitte la caisse. Avec la section `pili_api`, les listes font partie
+  de la carte synchronisée avec le tableau de bord pili-api (*COMMANDES_EN_LIGNE_FR.md* §8) : un
+  changement de liste à la caisse part comme un changement du champ `allergens`, et un changement
+  reçu passe par la même saisie (`allergen_change_log`, auteur `pili-api:<auteur>`) ; rien d'autre
+  ne les envoie.
 - Aucune donnée personnelle n'est concernée.
 
 ## 8. Tests
 
-Modèle et noms, migration (contraintes et journal inaltérable), import HubRise (étiquettes,
-code inconnu, absence de déclaration, retrait), ticket (modèle exact en français, pas de prix,
+Modèle et noms, migration (contraintes et journal inaltérable), lecture d'un catalogue
+(étiquettes, code inconnu, absence de déclaration, retrait ; gardée pour les données d'un ancien
+import), ticket (modèle exact en français, pas de prix,
 pieds de page), commandes du moteur (`crates/pos-engine/tests/allergens.rs`, 15 scénarios et un test d'accès),
 éditeur de carte (`crates/pos-engine/tests/menu_editor.rs` et `crates/pos-engine/tests/lane_interactions.rs`) et interface de l'application (tests sous `android/app/src/test/kotlin/dev/nuagemagique/pilipos/feature/order/` et `.../feature/settings/menu/`, façade `android/rust/pos-ffi/tests/ffi/allergens.rs`).
 

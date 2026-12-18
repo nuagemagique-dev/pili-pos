@@ -1412,6 +1412,7 @@ async fn menu_editor_commands_follow_the_roles() {
         sort_order: 1,
         color: None,
         active: true,
+        base: None,
     };
     let product = |category_id| SaveProductInput {
         id: None,
@@ -1427,6 +1428,7 @@ async fn menu_editor_commands_follow_the_roles() {
         scale_tare_grams: None,
         sort_order: 1,
         active: true,
+        base: None,
     };
     let group = || SaveModifierGroupInput {
         id: None,
@@ -1436,6 +1438,7 @@ async fn menu_editor_commands_follow_the_roles() {
         max_select: 1,
         sort_order: 1,
         active: true,
+        base: None,
     };
     let option = || SaveModifierInput {
         id: None,
@@ -1444,6 +1447,7 @@ async fn menu_editor_commands_follow_the_roles() {
         price_cents: 0,
         sort_order: 1,
         active: true,
+        base: None,
     };
 
     app.logout();
@@ -1769,5 +1773,59 @@ async fn the_gift_voucher_commands_follow_their_roles() {
     assert_eq!(
         do_print_gift_voucher(&app.state, 1).await.unwrap_err(),
         errors::GIFT_VOUCHER_NOT_FOUND
+    );
+}
+
+#[cfg(feature = "hubrise")]
+#[tokio::test]
+async fn only_a_manager_syncs_the_menu_and_reads_its_state() {
+    use pos_engine::commands::menu_sync::{do_catalog_sync_status, do_sync_catalog_now};
+    let app = app().await;
+    app.logout();
+    assert_eq!(
+        do_sync_catalog_now(&app.state).await.unwrap_err(),
+        ERR_NOT_LOGGED_IN
+    );
+    assert_eq!(
+        do_catalog_sync_status(&app.state).unwrap_err(),
+        ERR_NOT_LOGGED_IN
+    );
+    for (insz, role) in [(SERVER, UserRole::Cashier), (APPRENTICE, UserRole::Waiter)] {
+        as_(&app, insz, role);
+        assert_eq!(
+            do_sync_catalog_now(&app.state).await.unwrap_err(),
+            ERR_FORBIDDEN
+        );
+        // The state too is a manager's (the panel is a manager's).
+        assert_eq!(
+            do_catalog_sync_status(&app.state).unwrap_err(),
+            ERR_FORBIDDEN
+        );
+    }
+    as_(&app, MANAGER, UserRole::Admin);
+    assert_eq!(
+        do_sync_catalog_now(&app.state).await.unwrap_err(),
+        errors::hubrise::NOT_CONFIGURED
+    );
+    // No pili_api section here.
+    assert!(!do_catalog_sync_status(&app.state).unwrap().configured);
+}
+
+/// The archive's refundable sales and the ticket deliveries (masked
+/// customer addresses) are not read on a locked screen.
+#[tokio::test]
+async fn the_archive_lists_need_a_logged_in_operator() {
+    let app = app().await;
+    paid_sale(&app).await;
+    assert!(pos_engine::commands::refund::do_list_refundable_events(&app.state, None).is_ok());
+    assert!(pos_engine::commands::delivery::do_list_ticket_deliveries(&app.state, None).is_ok());
+    app.logout();
+    assert_eq!(
+        pos_engine::commands::refund::do_list_refundable_events(&app.state, None).unwrap_err(),
+        ERR_NOT_LOGGED_IN
+    );
+    assert_eq!(
+        pos_engine::commands::delivery::do_list_ticket_deliveries(&app.state, None).unwrap_err(),
+        ERR_NOT_LOGGED_IN
     );
 }

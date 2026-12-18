@@ -284,6 +284,8 @@ Champs :
 | `fdm_token_file` | Fichier contenant le seul jeton d'accès (Bearer) du FDM (le jeton se lit sur la page de paramètres du FDM ou dans le portail module2) ; jamais le jeton lui-même dans `pos.json`. Un FDM module2 l'exige ; absent seulement pour un FDM qui n'en demande pas. | Configuration FDM |
 | `fdm_ca_file` | Requis si `fdm_url` est en `https://`. Autorité qui signe le certificat du FDM (PEM ; `ca.crt` de module2). | Configuration FDM |
 | `fdm_client_cert_file`, `fdm_client_key_file` | Ensemble ou pas du tout. Certificat client et sa clé (PEM ; `client.crt` et `client.key` de module2) pour un FDM en mTLS. Un fichier illisible s'affiche dans le bandeau des problèmes de configuration. | Configuration FDM |
+| `fdm_id` | Facultatif. Le `fdmId` du FDM de ce POS (ex. `FDM02000425`) : une réponse signée par un autre FDM est alors refusée et jamais archivée. Absent : le FDM joint est accepté. | Configuration FDM |
+| `fdm_simulator` | `true` seulement sur la machine de test, avec le simulateur module2 (§7.3) : ses signatures de substitution (`dummy_...`) ne sont acceptées qu'avec ce réglage et un `fdm_url` sur `fdm.module2.be` ou une adresse locale. Absent ou `false` en restaurant. | Configuration FDM |
 | `printer_address` | IP:port de l'imprimante sur le LAN (port 9100 par défaut) | Configuration imprimante |
 | `kitchen_printer_address` | Facultatif. IP:port de l'imprimante du bar ou de la cuisine, qui reçoit le « BON DE COMMANDE » (sans prix, avec la mention « ceci n'est pas un ticket de caisse TVA valable ») des lignes que l'écran de commande envoie en cuisine (§4.6, `MANUEL_UTILISATEUR_FR.md` §6.1). Absent : le bon sort sur `printer_address`. Le voyant "Cuisine" de l'en-tête reste gris tant qu'il est absent. | Configuration imprimante |
 | `training_mode` | `false` en production. À NE JAMAIS laisser `true` après installation. C'est la valeur de départ : un Gérant peut changer le mode dans "Config" (§4.7). | Distributeur |
@@ -911,6 +913,10 @@ machine de test.
   (mêmes certificats) ou `http://fdm.module2.be/graphql/`,
   même jeton Bearer, utilisé pour les tests pré-certification et comme
   FDM de la machine de test à l'Intake (`SCHEMA_ASSEMBLAGE_FR.md` §7).
+  Le simulateur signe avec des signatures de substitution (`dummy_...`) :
+  le POS ne les accepte qu'avec `"fdm_simulator": true` dans `pos.json`
+  ET un `fdm_url` sur `fdm.module2.be` (ou une adresse locale). Ce
+  réglage est réservé à la machine de test ; jamais en restaurant.
 - Le POS parle le protocole GraphQL standard du SPF, sans extension
   propriétaire : tout FDM certifié SCE 2.0 joignable en HTTP sur le LAN
   convient (jeton Bearer facultatif selon le modèle).

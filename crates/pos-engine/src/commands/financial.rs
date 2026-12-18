@@ -46,6 +46,34 @@ impl From<bool> for DrawerAfter {
     }
 }
 
+/// The longest reason of a cash movement, in characters: the line name
+/// the FDM receives (POS description v2.2: 1 to 600 characters) and the
+/// reports print.
+pub const MONEY_REASON_MAX_CHARS: usize = 100;
+
+/// The checks of a cash movement, made before the signing lock is
+/// taken or any open request is sent again: the amount is never
+/// negative, a movement in or out moves something (a count of the
+/// drawer may be 0), and the reason is 1 to [`MONEY_REASON_MAX_CHARS`]
+/// characters once trimmed.
+fn check_movement(
+    amount_cents: i64,
+    direction: &MoneyDirection,
+    reason: &str,
+) -> Result<(), String> {
+    if amount_cents < 0 {
+        return Err(errors::AMOUNT_NEGATIVE.into());
+    }
+    if amount_cents == 0 && !matches!(direction, MoneyDirection::Declaration) {
+        return Err(errors::AMOUNT_ZERO.into());
+    }
+    let reason = reason.trim();
+    if reason.is_empty() || reason.chars().count() > MONEY_REASON_MAX_CHARS {
+        return Err(errors::MONEY_REASON_INVALID.into());
+    }
+    Ok(())
+}
+
 /// Record a cash financial event (Event F): money put in or taken
 /// out (cash float, withdrawal, ...), or the count of the drawer.
 ///
@@ -69,6 +97,7 @@ pub async fn do_money_in_out(
     drawer: DrawerAfter,
 ) -> Result<FinancialResult, String> {
     access::operator_named(state, &employee_insz, Access::Admin)?;
+    check_movement(amount_cents, &direction, &reason)?;
     let open_drawer =
         drawer == DrawerAfter::Kick && !matches!(direction, MoneyDirection::Declaration);
     // A retry of the same movement, answered late, is not made twice.
@@ -100,10 +129,8 @@ pub async fn do_money_in_out(
     );
 
     // A movement's direction is its sign: positive in, negative out.
-    // A declaration is the counted amount, never negative.
-    if amount_cents < 0 {
-        return Err(errors::AMOUNT_NEGATIVE.into());
-    }
+    // A declaration is the counted amount, never negative (checked
+    // before anything was sent, `check_movement`).
     let (amount, amount_type) = match direction {
         MoneyDirection::In => (
             pos_core::money::eur(amount_cents),

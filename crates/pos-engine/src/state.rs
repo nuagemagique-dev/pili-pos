@@ -36,6 +36,8 @@ pub struct AppState {
     /// Whom the engine's HTTPS clients trust
     /// ([`crate::engine::EngineConfig::http_tls`]); checked at open.
     pub http_tls: pos_fiscal::http_tls::HttpTls,
+    /// The FDM client, kept between calls (one connection pool).
+    pub fdm_clients: pos_fiscal::fdm_client::FdmClientCache,
     /// Current booking period ID (UUID, set on first sale of the day / shift).
     #[cfg(feature = "hubrise")]
     pub shared_http: reqwest::Client,
@@ -48,6 +50,13 @@ pub struct AppState {
     /// Whether the `HubRise` integration runs (`commands::integrations`).
     #[cfg(feature = "hubrise")]
     pub hubrise_switch: pos_hubrise::switch::Switch,
+    /// One pili-api order pull at a time (the loop and "pull now").
+    #[cfg(feature = "hubrise")]
+    pub pili_api_pull: Arc<tokio::sync::Mutex<()>>,
+    /// One whole-catalog `PUT /catalog` at a time (the sync's baseline and
+    /// the manual export), so their answers are recorded in order.
+    #[cfg(feature = "hubrise")]
+    pub catalog_put: Arc<tokio::sync::Mutex<()>>,
     pub shutdown_token: CancellationToken,
     /// Where the engine sends its events (`crate::events`).
     pub events: std::sync::Arc<dyn crate::events::EventSink>,
@@ -144,7 +153,8 @@ impl AppState {
     /// v2.2, Message), whichever command signed.
     pub fn fdm_client(&self, config: &PosConfig) -> pos_fiscal::fdm_client::FdmClient {
         let events = std::sync::Arc::clone(&self.events);
-        pos_fiscal::fdm_client::FdmClient::from_config_with(config, &self.http_tls)
+        self.fdm_clients
+            .get(config, &self.http_tls)
             .with_sign_messages(std::sync::Arc::new(move |messages| {
                 events.emit(crate::events::EngineEvent::FdmSignMessages(
                     messages.clone(),
@@ -165,6 +175,30 @@ pub fn recover_orphaned_checkouts(conn: &Connection) -> rusqlite::Result<usize> 
            AND id IN (
              SELECT DISTINCT order_id FROM fiscal_events
              WHERE event_type = 'N' AND order_id IS NOT NULL
+           )",
+        [],
+    )
+}
+
+/// Crash recovery at boot: void the refund orders a crash left open. A
+/// refund writes its order (a takeaway whose lines are all negative)
+/// before its request is stored, and voids it when the refund stops; a
+/// crash in between left an open order with negative lines that could
+/// be completed and paid as a sale. Such an order is voided when nothing
+/// of it was signed (no archived event) and no open request may still
+/// sign it (its late answer closes it). Returns the number voided.
+pub fn void_unsigned_refund_orders(conn: &Connection) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE orders SET status = 'voided'
+         WHERE status = 'open'
+           AND order_type = 'takeaway'
+           AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = orders.id)
+           AND NOT EXISTS (
+             SELECT 1 FROM order_lines l WHERE l.order_id = orders.id AND l.quantity >= 0
+           )
+           AND NOT EXISTS (SELECT 1 FROM fiscal_events e WHERE e.order_id = orders.id)
+           AND NOT EXISTS (
+             SELECT 1 FROM pending_signs p WHERE p.order_id = orders.id AND p.status = 'open'
            )",
         [],
     )
@@ -214,6 +248,76 @@ mod tests {
             r.get(0)
         })
         .unwrap()
+    }
+
+    /// A takeaway whose lines are `quantities`.
+    fn takeaway(conn: &Connection, quantities: &[i32]) -> i64 {
+        conn.execute_batch(
+            "INSERT OR IGNORE INTO categories (id, sort_order, active) VALUES (1, 0, 1);
+             INSERT OR IGNORE INTO menu_items (id, category_id, price_cents, vat_code, sort_order, active)
+                VALUES (1, 1, 500, 'B', 0, 1);",
+        )
+        .unwrap();
+        let order = pos_db::queries::orders::create_order(
+            conn,
+            pos_core::order::OrderType::Takeaway,
+            None,
+            "00000000029",
+        )
+        .unwrap();
+        for quantity in quantities {
+            pos_db::queries::orders::add_order_line(
+                conn,
+                pos_db::queries::orders::NewOrderLine {
+                    order_id: order.id,
+                    menu_item_id: 1,
+                    quantity: *quantity,
+                    unit_price_cents: 500,
+                    vat_code: pos_core::vat::VatCode::B,
+                    name: "Maki",
+                    modifiers_json: None,
+                    department_id: "1",
+                    department_name: "Sushi",
+                },
+            )
+            .unwrap();
+        }
+        order.id
+    }
+
+    #[test]
+    fn a_refund_order_a_crash_left_open_is_voided() {
+        let conn = db();
+        let left = takeaway(&conn, &[-2, -1]);
+        let sale = takeaway(&conn, &[1]);
+        let empty = takeaway(&conn, &[]);
+        let signed = takeaway(&conn, &[-1]);
+        event(&conn, 1, "N", Some(signed));
+        let waiting = takeaway(&conn, &[-1]);
+        pos_db::queries::pending_signs::insert_open(
+            &conn,
+            &pos_db::queries::pending_signs::NewPendingSign {
+                event_label: "N",
+                first_ticket_no: 2,
+                ticket_count: 1,
+                mutation: "signSale",
+                is_training: false,
+                request_body: "{}",
+                archive_json: "[]",
+                kind: "refund",
+                subject: "1",
+                order_id: Some(waiting),
+                context_json: "{}",
+                user_insz: "00000000029",
+            },
+        )
+        .unwrap();
+
+        assert_eq!(void_unsigned_refund_orders(&conn).unwrap(), 1);
+        assert_eq!(status(&conn, left), "voided");
+        for kept in [sale, empty, signed, waiting] {
+            assert_eq!(status(&conn, kept), "open", "order {kept}");
+        }
     }
 
     #[test]

@@ -1,17 +1,17 @@
-//! Engine functions behind the `HubRise` integration commands.
+//! Engine functions behind the online order commands.
 //!
-//! The IPC wrappers in `crate::ipc::hubrise` call these on behalf of
-//! the Vue frontend. All methods return `Result<_, String>` for
+//! Online orders come from pili-api (`crates/pos-pili-api`, contract
+//! `docs/internal/design/EXTERNAL_ORDERS_API.md`): the POS pulls them,
+//! signs them like any sale, and pushes their statuses back. The POS
+//! never talks to `HubRise` itself. The IPC wrappers call these on
+//! behalf of the UI. All functions return `Result<_, String>` for
 //! consistent JSON-serialized error display.
 
 use std::sync::Arc;
 
-use pos_hubrise::{
-    oauth::{OAuthConfig, build_authorize_url, exchange_code},
-    outbox,
-    poller::{self, PollerCtx},
-    token_store::{self, StoredConnection},
-};
+use pos_hubrise::outbox;
+use pos_pili_api::client::Client;
+use pos_pili_api::poller::{ClientSource, PollerCtx};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -20,256 +20,333 @@ use crate::commands::access::{self, Access};
 use crate::commands::errors;
 use crate::state::AppState;
 
-/// The poller's context over the app state: the loop in `main.rs`
-/// and the commands that start or wake it share it.
+/// The pili-api client of the installation: the `pili_api` section of
+/// `pos.json` as loaded, its token file read again on each pass (a fixed
+/// token file works without a restart). `None` without the section,
+/// `Err` with the configuration problem (never the token).
+pub fn client_source(state: &AppState) -> ClientSource {
+    let section = state
+        .config
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .pili_api
+        .clone();
+    let http = state.shared_http.clone();
+    Arc::new(move || {
+        section
+            .as_ref()
+            .map(|cfg| Client::from_config(http.clone(), cfg))
+            .transpose()
+    })
+}
+
+/// The order pull's context over the app state: the loop started by
+/// `background.rs` and the "pull now" command share it.
 pub fn poller_ctx(state: &AppState) -> PollerCtx {
     PollerCtx {
-        http: state.shared_http.clone(),
+        client: client_source(state),
         db: Arc::clone(&state.poller_db),
-        on_outcome: None,
-        handlers: Arc::new(poller::DefaultHandlers),
         poll_now: Arc::clone(&state.hubrise_poll_now),
         outbox_wake: Some(Arc::clone(&state.hubrise_outbox_wake)),
         enabled: state.hubrise_switch.clone(),
+        on_orders: None,
+        pass: Arc::clone(&state.pili_api_pull),
     }
 }
 
-/// What the frontend sees about the current `HubRise` connection.
-#[derive(Debug, Clone, Serialize)]
-pub struct HubriseConnectionInfo {
-    pub connected: bool,
-    pub account_id: Option<String>,
-    pub account_name: Option<String>,
-    pub location_id: Option<String>,
-    pub location_name: Option<String>,
-    pub catalog_id: Option<String>,
-    pub catalog_name: Option<String>,
-    pub customer_list_id: Option<String>,
-    pub customer_list_name: Option<String>,
-}
-
-impl HubriseConnectionInfo {
-    fn from_stored(stored: &StoredConnection) -> Self {
-        Self {
-            connected: true,
-            account_id: Some(stored.account_id.clone()),
-            account_name: Some(stored.account_name.clone()),
-            location_id: Some(stored.location_id.clone()),
-            location_name: Some(stored.location_name.clone()),
-            catalog_id: Some(stored.catalog_id.clone()),
-            catalog_name: stored.catalog_name.clone(),
-            customer_list_id: stored.customer_list_id.clone(),
-            customer_list_name: stored.customer_list_name.clone(),
-        }
+/// The status push's context over the app state.
+pub fn outbox_ctx(state: &AppState) -> pos_pili_api::outbox::OutboxCtx {
+    pos_pili_api::outbox::OutboxCtx {
+        client: client_source(state),
+        db: Arc::clone(&state.poller_db),
+        wake: Arc::clone(&state.hubrise_outbox_wake),
+        poll_now: Some(Arc::clone(&state.hubrise_poll_now)),
+        enabled: state.hubrise_switch.clone(),
+        pos_sw_version: state.identity.as_str().to_string(),
+        catalog_put: Arc::clone(&state.catalog_put),
+        catalog_applier: Some(Arc::new(crate::commands::menu_remote::MenuApplier::new(
+            state
+                .config
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .language
+                .clone(),
+            Arc::clone(&state.events),
+        ))),
     }
 }
 
-/// The installation's `HubRise` OAuth client: the `hubrise` section of
-/// `pos.json`, its secret read from `client_secret_file`. Without the
-/// section, a development build ([`Build::Development`]) takes the
-/// `HUBRISE_*` variables (from `.env`), else the local mock; a release
-/// build refuses (`hubrise_not_configured`).
-/// Which kind of build asks for the OAuth client.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Build {
-    /// A release build: no development fallback.
-    Release,
-    /// A development build: `HUBRISE_*` variables, else the local mock.
-    Development,
+/// Whether the installation has a `pili_api` section.
+fn pili_api_configured(state: &AppState) -> Result<bool, String> {
+    Ok(state
+        .config
+        .lock()
+        .map_err(errors::internal)?
+        .pili_api
+        .is_some())
 }
 
-pub fn oauth_config(
-    config: &pos_core::config::PosConfig,
-    build: Build,
-) -> Result<OAuthConfig, String> {
-    if let Some(h) = &config.hubrise {
-        let client_secret = h.client_secret().map_err(|problem| {
-            tracing::error!(%problem, "pos.json: HubRise client secret");
-            errors::hubrise::SECRET_UNREADABLE.to_string()
-        })?;
-        return Ok(OAuthConfig {
-            oauth_base_url: h.oauth_base_url.clone(),
-            base_url: h.api_base_url.clone(),
-            client_id: h.client_id.clone(),
-            client_secret,
-            redirect_uri: h.redirect_uri.clone(),
-            scope: h.scope.clone(),
-        });
+/// Pull the online orders now (the "Actualiser" button), without
+/// waiting for the next 30 s pass. Returns how many orders the pass
+/// read plus how many waiting orders it released. Staff only.
+///
+/// The menu is synced first (push, then the dashboard's changes), with
+/// the push's backoff ended: like the worker, whenever `pili_api` is
+/// configured, online orders switched on or not. The orders do not wait
+/// for that pass longer than [`MENU_PASS_WAIT`]. The order part stays
+/// refused while they are off (`hubrise_disabled`), after that sync.
+pub async fn do_pull_online_orders(state: &AppState) -> Result<usize, String> {
+    let orders_on = crate::commands::integrations::require_hubrise(state);
+    let configured = pili_api_configured(state)?;
+    if orders_on.is_err() && !configured {
+        return orders_on.map(|()| 0);
     }
-    if build == Build::Release {
+    access::operator(state, Access::Staff)?;
+    if !configured {
         return Err(errors::hubrise::NOT_CONFIGURED.to_string());
     }
-    let env = |key: &str, default: &str| std::env::var(key).unwrap_or_else(|_| default.to_string());
-    Ok(OAuthConfig {
-        oauth_base_url: env("HUBRISE_OAUTH_BASE_URL", "http://localhost:3001/oauth2/v1"),
-        base_url: env("HUBRISE_BASE_URL", "http://localhost:3001/v1"),
-        client_id: env("HUBRISE_POS_CLIENT_ID", "pili-pos"),
-        client_secret: env("HUBRISE_POS_CLIENT_SECRET", ""),
-        redirect_uri: env("HUBRISE_POS_REDIRECT_URI", "urn:ietf:wg:oauth:2.0:oob"),
-        scope: env(
-            "HUBRISE_POS_SCOPE",
-            "location[orders.write,customer_list.read,catalog.read]",
-        ),
-    })
-}
-
-/// [`oauth_config`] for this build: the development fallback only in
-/// debug builds.
-fn installation_oauth_config(state: &AppState) -> Result<OAuthConfig, String> {
-    // Clone and release the lock: reading the secret file blocks.
-    let config = state.config.lock().map_err(errors::internal)?.clone();
-    oauth_config(
-        &config,
-        if cfg!(debug_assertions) {
-            Build::Development
-        } else {
-            Build::Release
-        },
-    )
-}
-
-/// `HubRise` refused the connection code or did not answer: said in the
-/// screen's language, its own words kept as the detail.
-fn oauth_failed(e: impl std::fmt::Display) -> String {
-    tracing::warn!(error = %e, "hubrise: connection refused");
-    errors::coded(errors::hubrise::OAUTH_FAILED, &[("detail", &e)])
-}
-
-/// No operator check on purpose: both login screens read it before
-/// anyone signs in (start-up checks). It holds no customer data.
-pub fn do_hubrise_get_connection_status(state: &AppState) -> Result<HubriseConnectionInfo, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
-    match token_store::load(&db).map_err(|e| e.to_string())? {
-        Some(stored) => Ok(HubriseConnectionInfo::from_stored(&stored)),
-        None => Ok(HubriseConnectionInfo {
-            connected: false,
-            account_id: None,
-            account_name: None,
-            location_id: None,
-            location_name: None,
-            catalog_id: None,
-            catalog_name: None,
-            customer_list_id: None,
-            customer_list_name: None,
-        }),
-    }
-}
-
-/// The `HubRise` page where the installer logs in and grants access,
-/// and the same link as a QR code: the kiosk has no browser, so the
-/// installer opens it on a phone and types back the code `HubRise` shows.
-#[derive(Debug, Clone, Serialize)]
-pub struct AuthorizeLink {
-    pub url: String,
-    /// SVG markup, rendered here from `url` only.
-    pub qr_svg: String,
-}
-
-/// Admins only, like every other connection setting.
-pub fn do_hubrise_start_oauth_flow(state: &AppState) -> Result<AuthorizeLink, String> {
-    crate::commands::integrations::require_hubrise(state)?;
-    access::operator(state, Access::Admin)?;
-    let cfg = installation_oauth_config(state)?;
-    let url = build_authorize_url(&cfg, None).map_err(oauth_failed)?;
-    let qr_svg = qr_svg(&url)?;
-    Ok(AuthorizeLink { url, qr_svg })
-}
-
-/// `text` as an SVG QR code (ECC M), black on white with its quiet
-/// zone, without the XML declaration so it can sit inline in the page.
-fn qr_svg(text: &str) -> Result<String, String> {
-    use qrcode::render::svg;
-    let code = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::M)
-        .map_err(errors::internal)?;
-    let svg = code
-        .render::<svg::Color<'_>>()
-        .min_dimensions(240, 240)
-        .dark_color(svg::Color("#000000"))
-        .light_color(svg::Color("#ffffff"))
-        .build();
-    Ok(match svg.find("<svg") {
-        Some(start) => svg[start..].to_string(),
-        None => svg,
-    })
-}
-
-/// Exchange the code `HubRise` showed for this location's token, store
-/// the connection, and start the integration. Admins only.
-pub async fn do_hubrise_complete_oauth(
-    state: &AppState,
-    code: &str,
-) -> Result<HubriseConnectionInfo, String> {
-    crate::commands::integrations::require_hubrise(state)?;
-    access::operator(state, Access::Admin)?;
-    let cfg = installation_oauth_config(state)?;
-    let tok = exchange_code(&state.shared_http, &cfg, code)
-        .await
-        .map_err(oauth_failed)?;
-
-    let stored = StoredConnection {
-        access_token: tok.access_token.clone(),
-        account_id: tok.account_id.clone(),
-        account_name: tok.account_name.clone(),
-        location_id: tok.location_id.clone(),
-        location_name: tok.location_name.clone(),
-        catalog_id: tok.catalog_id.clone().unwrap_or_default(),
-        catalog_name: tok.catalog_name.clone(),
-        customer_list_id: tok.customer_list_id.clone(),
-        customer_list_name: tok.customer_list_name.clone(),
-        scope: cfg.scope.clone(),
-        base_url: cfg.base_url.clone(),
-        last_event_cursor: None,
+    sync_menu_now(state).await;
+    orders_on?;
+    // The button first resolves again the orders waiting for review (a
+    // product put back in the menu, a channel set): local work, done even
+    // when pili-api is out of reach. A failure there is logged only.
+    let released = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        crate::commands::menu_admin::release_waiting_orders(state, &db)
     };
-
-    // Persist via the poller_db connection so the background loop
-    // picks up the change on its next tick without needing to acquire
-    // the UI db mutex.
-    {
-        let db = state.poller_db.lock().map_err(|e| e.to_string())?;
-        token_store::save(&db, &stored).map_err(|e| e.to_string())?;
+    let mut ctx = poller_ctx(state);
+    let sink = Arc::clone(&state.events);
+    ctx.on_orders = Some(Arc::new(move |report| {
+        sink.emit(crate::events::event_for_pull(report));
+    }));
+    let report = pos_pili_api::poller::poll_once(&ctx)
+        .await
+        .map_err(api_error)?;
+    if report.unauthorized {
+        return Err(errors::hubrise::NOT_CONNECTED.to_string());
     }
-    {
-        let db = state.db.lock().map_err(|e| e.to_string())?;
-        token_store::save(&db, &stored).map_err(|e| e.to_string())?;
-    }
-
-    // Register the passive callback and fetch what HubRise holds now,
-    // without waiting for the poller's next tick. A failure here is
-    // retried by the poller; the connection itself is kept.
-    if let Err(e) = poller::start(&poller_ctx(state)).await {
-        tracing::warn!(%e, "hubrise: first start after connecting failed");
-    }
-    state.hubrise_poll_now.notify_one();
-
-    Ok(HubriseConnectionInfo::from_stored(&stored))
+    Ok(report.orders + released)
 }
 
-/// Forget the connection. Admins only, and like switching the
-/// integration off, refused while online orders are still to settle.
-pub fn do_hubrise_disconnect(state: &AppState) -> Result<(), String> {
-    access::operator(state, Access::Admin)?;
-    {
-        // Count and clear under the SQLite write lock: no order can open
-        // in between, not even one the poller inserts.
-        let db = state.db.lock().map_err(|e| e.to_string())?;
-        crate::commands::integrations::with_write_lock(&db, |db| {
-            let open = crate::commands::integrations::unsettled_on(db)?;
-            if open > 0 {
-                return Err(errors::coded(
-                    errors::hubrise::ONLINE_ORDERS_OPEN,
-                    &[("count", &open)],
-                ));
+/// How long "Actualiser les commandes" waits for its menu pass before it
+/// pulls the orders anyway.
+pub const MENU_PASS_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// One catalog sync pass now (the manual "Actualiser"): the push's
+/// backoff is ended first (under the PUT lock). A failure is logged only:
+/// the order pull that follows reports the link's state.
+///
+/// The pass runs as a task of its own, awaited at most
+/// [`MENU_PASS_WAIT`]: a pili-api slow to answer the menu (or a whole
+/// pass in progress holding the PUT lock) never holds the order pull
+/// back. A pass still running goes on; when it writes the dashboard's
+/// changes it resolves the orders waiting for review again itself
+/// (`MenuApplier::menu_changed`), as the worker's passes do.
+async fn sync_menu_now(state: &AppState) {
+    let ctx = outbox_ctx(state);
+    let pass = tokio::spawn(async move {
+        match pos_pili_api::outbox::process_catalog(&ctx, pos_pili_api::catalog_sync::Backoff::End)
+            .await
+        {
+            Ok(report) => tracing::info!(?report, "catalog sync on request"),
+            Err(e) => tracing::warn!(error = %e, "catalog sync on request"),
+        }
+    });
+    if tokio::time::timeout(MENU_PASS_WAIT, pass).await.is_err() {
+        tracing::info!("catalog sync on request still running, orders pulled meanwhile");
+    }
+}
+
+/// A pili-api failure as the code the screens translate: a setting to
+/// fix, a refused token, the server out of reach (with the detail), or
+/// a refusal of what was sent (a 4xx), or a local fault.
+pub(crate) fn api_error(e: pos_pili_api::ApiError) -> String {
+    use pos_pili_api::ApiError;
+    match e {
+        ApiError::Config(problem) => {
+            errors::coded(errors::CONFIG_PILI_API, &[("detail", &problem)])
+        }
+        ApiError::Unauthorized => errors::hubrise::NOT_CONNECTED.to_string(),
+        ApiError::Db(_) | ApiError::Json(_) | ApiError::Orders(_) | ApiError::Invalid(_) => {
+            errors::internal(e)
+        }
+        ApiError::Api { status, .. } if (400..500).contains(&status) => {
+            errors::coded(errors::hubrise::REFUSED, &[("detail", &e)])
+        }
+        other => errors::coded(errors::hubrise::UNREACHABLE, &[("detail", &other)]),
+    }
+}
+
+/// What the manual catalog export sent and what pili-api said of it.
+#[derive(Debug, Clone, Serialize)]
+pub struct CatalogExportOutcome {
+    /// pili-api's name for the catalog it now holds, if it gave one.
+    pub catalog_version: Option<String>,
+    pub categories: usize,
+    pub products: usize,
+    /// What pili-api could not take as sent (the rest was taken): at
+    /// most [`EXPORT_ISSUES_MAX`], each message cut to
+    /// [`EXPORT_ISSUE_CHARS`] characters.
+    pub issues: Vec<pos_pili_api::types::CatalogIssue>,
+    /// How many issues pili-api gave in all (more than `issues` holds
+    /// when the list was cut).
+    pub issue_count: usize,
+    /// The publish of the merged catalog to the order hub this export asked
+    /// for (pili-api step 6b), `None` on the export that made the first
+    /// sync (never a publish).
+    pub publish: Option<pos_pili_api::catalog_publish::PublishState>,
+}
+
+/// The issues of an export shown on the screen.
+pub const EXPORT_ISSUES_MAX: usize = 50;
+/// The length of an issue's message (and key) on the screen.
+pub const EXPORT_ISSUE_CHARS: usize = 200;
+
+fn shown_issues(
+    issues: Vec<pos_pili_api::types::CatalogIssue>,
+) -> Vec<pos_pili_api::types::CatalogIssue> {
+    let cut = |s: String| s.chars().take(EXPORT_ISSUE_CHARS).collect::<String>();
+    issues
+        .into_iter()
+        .take(EXPORT_ISSUES_MAX)
+        .map(|i| pos_pili_api::types::CatalogIssue {
+            key: i.key.map(cut),
+            message: cut(i.message),
+        })
+        .collect()
+}
+
+/// "Exporter le catalogue": one menu sync pass, the same as
+/// `sync_catalog_now` (contract v1.1, section 5). Kept for the clients
+/// that still call it. Rows made on the POS get their stable key at their
+/// first save or export. The result (or the failure) is kept for the
+/// status panel.
+///
+/// It needs only the `pili_api` section, online orders switched on or
+/// not: the menu is synced for itself, and the switch governs orders,
+/// statuses and sold-out only (sold-out products are `available: false`
+/// only while it is on).
+///
+/// Before the first sync the pass reads `GET /catalog` first: the whole
+/// menu goes (`PUT /catalog`) only when pili-api has none (`no_catalog`),
+/// else pili-api's catalog is merged. A `PUT /catalog` never lands on a
+/// pili-api that already holds a catalog. After the first sync the pass
+/// pushes the pending changes, then pulls the dashboard's.
+pub async fn do_export_catalog(state: &AppState) -> Result<CatalogExportOutcome, String> {
+    let user = access::operator(state, Access::Admin)?;
+    match (client_source(state))() {
+        Ok(Some(_)) => {}
+        Ok(None) => return Err(errors::hubrise::NOT_CONFIGURED.to_string()),
+        Err(problem) => return Err(api_error(pos_pili_api::ApiError::Config(problem))),
+    }
+    export_by_sync(state, &user.name).await
+}
+
+/// The manual export: one sync pass, the push's backoff ended first. The
+/// outcome counts the menu as it now stands; its issues are those of the
+/// whole menu sent in this pass, then the POS changes pili-api refused in
+/// it.
+async fn export_by_sync(state: &AppState, by: &str) -> Result<CatalogExportOutcome, String> {
+    let started: String = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        db.query_row("SELECT datetime('now')", [], |r| r.get(0))
+            .map_err(errors::internal)?
+    };
+    // The backoff is ended under the PUT lock (`Backoff::End`).
+    let report = pos_pili_api::outbox::process_catalog(
+        &outbox_ctx(state),
+        pos_pili_api::catalog_sync::Backoff::End,
+    )
+    .await
+    .map_err(api_error)?;
+    // The database lock lives in this block only: the future stays `Send`
+    // across the publish request below.
+    let (version, catalog, issues, issue_count, pending) = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        let failure = |e: String| {
+            if let Err(db_err) = pos_pili_api::sync_state::record_export(&db, None, Some(&e)) {
+                tracing::warn!(%db_err, "catalog export failure not recorded");
             }
-            token_store::clear(db).map_err(|e| e.to_string())?;
-            // The menu stays as last synced, and can be edited again.
-            pos_catalog::release(db, pos_hubrise::CATALOG_SOURCE).map_err(errors::internal)
-        })?;
-    }
-    {
-        let db = state.poller_db.lock().map_err(|e| e.to_string())?;
-        token_store::clear(&db).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+        };
+        if report.unauthorized {
+            failure("pili-api refused the token".into());
+            return Err(errors::hubrise::NOT_CONNECTED.to_string());
+        }
+        let state_now = pos_pili_api::catalog_sync::cursor(&db).map_err(errors::internal)?;
+        let pull = pos_pili_api::catalog_pull::health(&db).map_err(errors::internal)?;
+        let held = report.retried > 0 || !state_now.due;
+        // The first sync not completed (pili-api's catalog not merged yet):
+        // nothing was exported.
+        let unsynced = state_now.baseline != pos_pili_api::catalog_sync::Baseline::Done;
+        if held || report.pull_failed || unsynced {
+            let (kind, detail) = if held || !report.pull_failed {
+                (state_now.last_error_code, state_now.last_error)
+            } else {
+                (pull.pull_error_code, pull.pull_error)
+            };
+            let detail = detail.unwrap_or_else(|| "catalog sync incomplete".into());
+            failure(detail.clone());
+            return Err(errors::coded(
+                crate::commands::menu_sync::error_code(kind.as_deref()),
+                &[("detail", &detail)],
+            ));
+        }
+        let catalog = pos_pili_api::catalog::read(&db, pos_pili_api::catalog::SoldOut::Left)
+            .map_err(errors::internal)?;
+        // The issues of the whole menu sent in this pass (the first sync),
+        // then the POS changes pili-api refused in it.
+        let mut issues: Vec<pos_pili_api::types::CatalogIssue> = report.baseline_issues.clone();
+        issues.extend({
+            let mut stmt = db
+                .prepare(
+                    "SELECT c.key, COALESCE(s.message, 'invalid') FROM catalog_changes c
+                 JOIN catalog_change_state s ON s.change_id = c.change_id
+                 WHERE c.origin = 'pos' AND s.state = 'invalid' AND s.settled_at >= ?1
+                 ORDER BY c.id",
+                )
+                .map_err(errors::internal)?;
+            stmt.query_map([&started], |r| {
+                Ok(pos_pili_api::types::CatalogIssue {
+                    key: r.get(0)?,
+                    message: r.get(1)?,
+                })
+            })
+            .map_err(errors::internal)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(errors::internal)?
+        });
+        let version: Option<String> = db
+            .query_row(
+                "SELECT catalog_version FROM pili_api_sync WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(errors::internal)?
+            .flatten();
+        pos_pili_api::sync_state::record_export(&db, version.as_deref(), None)
+            .map_err(errors::internal)?;
+        pos_pili_api::sync_state::clear_auth_error(&db).map_err(errors::internal)?;
+        tracing::info!(?report, "catalog export as a sync pass");
+        let issue_count = issues.len();
+        let pending = pos_pili_api::catalog_sync::pending_count(&db).map_err(errors::internal)?;
+        (version, catalog, issues, issue_count, pending)
+    };
+    // The manual export asks for a publish once everything went out; the
+    // export that made the first sync never does.
+    let publish = if report.baseline_sent || pending > 0 {
+        None
+    } else {
+        crate::commands::menu_sync::publish(state, by).await?
+    };
+    Ok(CatalogExportOutcome {
+        catalog_version: version,
+        categories: catalog.categories.len(),
+        products: catalog.items.len(),
+        issues: shown_issues(issues),
+        issue_count,
+        publish,
+    })
 }
 
 /// A single line inside a webshop order, flattened for the UI.
@@ -554,6 +631,24 @@ pub fn do_patch_order_status(
     if !STAFF_STATUSES.contains(&new_status) {
         return Err(errors::hubrise::STATUS_NOT_ALLOWED.to_string());
     }
+    // pili-api takes "in delivery" only for a delivered order.
+    if new_status == "in_delivery" {
+        let service: Option<Option<String>> = state
+            .db
+            .lock()
+            .map_err(errors::internal)?
+            .query_row(
+                "SELECT service_type FROM orders WHERE hubrise_order_id = ?1",
+                [hubrise_order_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(errors::internal)?;
+        // An unknown order is refused by `queue_patch` below.
+        if matches!(service, Some(ref s) if s.as_deref() != Some("delivery")) {
+            return Err(errors::hubrise::STATUS_NOT_ALLOWED.to_string());
+        }
+    }
     queue_patch(
         state,
         hubrise_order_id,
@@ -577,10 +672,10 @@ pub fn queue_patch(
     patch: &serde_json::Value,
     mirror: impl FnOnce(&mut serde_json::Value),
 ) -> Result<(), String> {
-    let db = state.db.lock().map_err(errors::internal)?;
-    if token_store::load(&db).map_err(errors::internal)?.is_none() {
-        return Err(errors::hubrise::NOT_CONNECTED.to_string());
+    if !pili_api_configured(state)? {
+        return Err(errors::hubrise::NOT_CONFIGURED.to_string());
     }
+    let db = state.db.lock().map_err(errors::internal)?;
     let tx = db.unchecked_transaction().map_err(errors::internal)?;
     let row: Option<(i64, Option<String>)> = tx
         .query_row(
@@ -635,34 +730,34 @@ pub fn do_set_confirmed_time(
 
 /// What the status lights and the settings panel show.
 #[derive(Debug, Clone, Serialize)]
-pub struct HubriseStatus {
-    #[serde(flatten)]
-    pub health: token_store::ConnectionHealth,
+pub struct OnlineOrdersStatus {
+    /// The installation has a `pili_api` section.
+    pub configured: bool,
+    /// pili-api refused the token (401) since the last good answer.
+    pub auth_error: bool,
+    /// The pull cursor, the last good answer and error, the last
+    /// catalog export.
+    pub sync: pos_pili_api::sync_state::Health,
     pub outbox: outbox::Backlog,
     pub outbox_error: Option<String>,
-    /// Events `HubRise` sent that could not be handled.
-    pub parked_events: i64,
+    /// Orders pili-api sent that the POS could not read or store.
+    pub failed_orders: i64,
     /// Online orders still waiting for staff after 5 minutes.
     pub stale_orders: i64,
-    /// The last catalog sync: when, and the issues of a refused one.
-    pub catalog: Option<pos_catalog::SyncState>,
-    /// A first catalog waits for the manager to adopt local products.
-    pub catalog_awaiting_adoption: bool,
 }
 
 /// No operator check on purpose: the status lights read it on every
 /// screen, the login screen included. Counts only, no customer data.
-pub fn do_hubrise_status(state: &AppState) -> Result<HubriseStatus, String> {
+pub fn do_online_orders_status(state: &AppState) -> Result<OnlineOrdersStatus, String> {
+    let configured = pili_api_configured(state)?;
     let db = state.db.lock().map_err(errors::internal)?;
-    let health = token_store::health(&db).map_err(errors::internal)?;
+    let health = pos_pili_api::sync_state::health(&db).map_err(errors::internal)?;
     let outbox = outbox::backlog(&db).map_err(errors::internal)?;
     let outbox_error = outbox::last_error(&db).map_err(errors::internal)?;
-    let parked_events: i64 = db
-        .query_row(
-            "SELECT COUNT(*) FROM hubrise_events WHERE parked_at IS NOT NULL",
-            [],
-            |r| r.get(0),
-        )
+    let failed_orders: i64 = db
+        .query_row("SELECT COUNT(*) FROM pili_api_failed_orders", [], |r| {
+            r.get(0)
+        })
         .map_err(errors::internal)?;
     let stale_orders: i64 = db
         .query_row(
@@ -674,74 +769,15 @@ pub fn do_hubrise_status(state: &AppState) -> Result<HubriseStatus, String> {
             |r| r.get(0),
         )
         .map_err(errors::internal)?;
-    let catalog = pos_catalog::state(&db, pos_hubrise::CATALOG_SOURCE).map_err(errors::internal)?;
-    let catalog_awaiting_adoption = pos_catalog::pending_catalog(&db, pos_hubrise::CATALOG_SOURCE)
-        .map_err(errors::internal)?
-        .is_some();
-    Ok(HubriseStatus {
-        health,
+    Ok(OnlineOrdersStatus {
+        configured,
+        auth_error: health.auth_error_at.is_some(),
+        sync: health,
         outbox,
         outbox_error,
-        parked_events,
+        failed_orders,
         stale_orders,
-        catalog,
-        catalog_awaiting_adoption,
     })
-}
-
-/// Fetch and apply the `HubRise` catalog now (Settings, "Resynchroniser").
-pub async fn do_sync_catalog(
-    state: &AppState,
-) -> Result<Option<pos_catalog::ApplyOutcome>, String> {
-    crate::commands::integrations::require_hubrise(state)?;
-    access::operator(state, Access::Staff)?;
-    let ctx = poller_ctx(state);
-    let outcome = poller::check_catalog(&ctx)
-        .await
-        .map_err(errors::internal)?;
-    if outcome.is_none() {
-        return Err(errors::hubrise::NOT_CONNECTED.to_string());
-    }
-    Ok(outcome)
-}
-
-/// The local products that can keep their id when `HubRise` takes over
-/// the menu (same French name and price as a catalog product).
-pub fn do_adoption_preview(state: &AppState) -> Result<Vec<pos_catalog::Adoption>, String> {
-    access::operator(state, Access::Admin)?;
-    let db = state.db.lock().map_err(errors::internal)?;
-    let Some(pending) =
-        pos_catalog::pending_catalog(&db, pos_hubrise::CATALOG_SOURCE).map_err(errors::internal)?
-    else {
-        return Err(errors::hubrise::NOTHING_PENDING.to_string());
-    };
-    pos_catalog::adoption_preview(&db, &pending).map_err(errors::internal)
-}
-
-/// The manager confirms the take-over: the chosen products keep their
-/// id, every other hand-entered product is deactivated, and the menu
-/// mirrors `HubRise`. Refused while a POS order is open, since its
-/// products could vanish from the menu.
-pub fn do_adopt_catalog(
-    state: &AppState,
-    adoptions: &[pos_catalog::Adoption],
-) -> Result<pos_catalog::ApplyOutcome, String> {
-    crate::commands::integrations::require_hubrise(state)?;
-    access::operator(state, Access::Admin)?;
-    let mut db = state.db.lock().map_err(errors::internal)?;
-    let open: i64 = db
-        .query_row(
-            "SELECT COUNT(*) FROM orders WHERE status = 'open' AND hubrise_order_id IS NULL",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(errors::internal)?;
-    if open > 0 {
-        return Err(errors::hubrise::OPEN_ORDERS.to_string());
-    }
-    pos_catalog::adopt_and_apply(&mut db, pos_hubrise::CATALOG_SOURCE, adoptions)
-        .map_err(errors::internal)?
-        .ok_or_else(|| errors::hubrise::NOTHING_PENDING.to_string())
 }
 
 /// How each `HubRise` channel is signed (Settings).

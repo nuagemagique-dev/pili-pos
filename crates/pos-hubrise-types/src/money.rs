@@ -94,11 +94,14 @@ pub fn format_cents(cents: i64) -> String {
 
 /// A `HubRise` quantity (`"2"`, `"2.0"`) as a whole number of units.
 /// Fractional quantities (weighed products) are refused: the POS
-/// sells whole units only. So is a quantity beyond [`MAX_QUANTITY`].
+/// sells whole units only. So is a quantity beyond [`MAX_QUANTITY`],
+/// and one below 1: an order sells, it never takes back (a line of
+/// quantity 0 cannot be stored, a negative one would be signed as a
+/// refund on a sale ticket).
 pub fn parse_quantity(quantity: &str) -> Option<i64> {
     let hundredths = parse_decimal_cents(quantity.trim())?;
     let units = hundredths / 100;
-    (hundredths % 100 == 0 && units.abs() <= MAX_QUANTITY).then_some(units)
+    (hundredths % 100 == 0 && (1..=MAX_QUANTITY).contains(&units)).then_some(units)
 }
 
 /// An inventory `stock` decimal string (0 to 3 decimals,
@@ -205,6 +208,10 @@ mod tests {
         assert_eq!(parse_quantity("1.00"), Some(1));
         assert_eq!(parse_quantity("1.5"), None);
         assert_eq!(parse_quantity("x"), None);
+        assert_eq!(parse_quantity("0"), None);
+        assert_eq!(parse_quantity("0.00"), None);
+        assert_eq!(parse_quantity("-2"), None);
+        assert_eq!(parse_quantity("-1.0"), None);
     }
 
     #[test]

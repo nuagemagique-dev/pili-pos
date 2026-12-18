@@ -4,6 +4,7 @@ import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 import dev.nuagemagique.pilipos.di.AppLifecycleHooks
 import timber.log.Timber
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -19,14 +20,22 @@ class PiliApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        installLogging(debug = BuildConfig.DEBUG)
+        installLogging(debug = BuildConfig.DEBUG) { File(filesDir, ReleaseLogTree.LOG_DIR) }
         hooks.applicationCreated(this)
     }
 
-    /** Release builds plant no tree: nothing is logged outside the debug build. */
-    internal fun installLogging(debug: Boolean) {
+    /**
+     * Debug builds log everything to logcat; release builds keep their warnings and errors in [ReleaseLogTree]'s file
+     * under [logDir] (the engine log directory), so the reason of a fatal state survives.
+     */
+    internal fun installLogging(
+        debug: Boolean,
+        logDir: () -> File,
+    ) {
         if (debug) {
             Timber.plant(Timber.DebugTree())
+        } else {
+            Timber.plant(ReleaseLogTree(logDir()))
         }
     }
 }

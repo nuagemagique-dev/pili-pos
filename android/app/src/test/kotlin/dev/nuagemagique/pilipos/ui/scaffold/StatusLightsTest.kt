@@ -28,7 +28,6 @@ import uniffi.pos_ffi.Backlog
 import uniffi.pos_ffi.FdmSeverity
 import uniffi.pos_ffi.PaymentTerminalStatus
 import uniffi.pos_ffi.ScaleStatus
-import uniffi.pos_ffi.SyncState
 
 /** A probe the test drives by hand and whose calls it counts. */
 internal class FakeProbe(
@@ -38,7 +37,7 @@ internal class FakeProbe(
     override val ready: StateFlow<Boolean> get() = mutableReady
     var ticketAnswer: () -> Boolean = { true }
     var kitchenAnswer: () -> Boolean? = { null }
-    var hubriseAnswer: () -> uniffi.pos_ffi.HubriseStatus = { quietHubrise() }
+    var hubriseAnswer: () -> uniffi.pos_ffi.OnlineOrdersStatus = { quietHubrise() }
     var terminalAnswer: () -> PaymentTerminalStatus = { noTerminal() }
     var scaleAnswer: () -> ScaleStatus = { ScaleStatus(false, false, false, "unknown") }
     var terminalCalls = 0
@@ -67,7 +66,7 @@ internal class FakeProbe(
 
     override suspend fun scale(): ScaleStatus = scaleAnswer()
 
-    override suspend fun hubrise(): uniffi.pos_ffi.HubriseStatus {
+    override suspend fun hubrise(): uniffi.pos_ffi.OnlineOrdersStatus {
         hubriseCalls += 1
         return hubriseAnswer()
     }
@@ -122,32 +121,24 @@ class StatusLightsTest {
     }
 
     @Test
-    fun hubriseIsRedForARefusedTokenAParkedEventAParkedUpdateOrARefusedCatalog() {
+    fun hubriseIsRedForARefusedKeyAParkedUpdateOrAnUnreadableOrder() {
         val quiet = quietHubrise()
-        assertEquals(LightState.ERR, hubriseLight(quiet.copy(health = quiet.health.copy(authErrorAt = "2026-10-09T09:00:00Z"))))
-        assertEquals(LightState.ERR, hubriseLight(quiet.copy(parkedEvents = 1)))
+        assertEquals(LightState.ERR, hubriseLight(quiet.copy(authError = true)))
         assertEquals(LightState.ERR, hubriseLight(quiet.copy(outbox = Backlog(pending = 0, parked = 2))))
-        val refused = SyncState("hubrise", true, null, "2026-10-09T09:00:00Z", emptyList())
-        assertEquals(LightState.ERR, hubriseLight(quiet.copy(catalog = refused)))
-        // Refused after the last applied one: still red. Applied after the refusal: back to green.
-        val refusedLater = refused.copy(appliedAt = "2026-10-09T08:00:00Z")
-        assertEquals(LightState.ERR, hubriseLight(quiet.copy(catalog = refusedLater)))
-        val appliedLater = refused.copy(appliedAt = "2026-10-09T10:00:00Z")
-        assertEquals(LightState.OK, hubriseLight(quiet.copy(catalog = appliedLater)))
-        assertEquals(LightState.OK, hubriseLight(quiet.copy(catalog = refused.copy(rejectedAt = null))))
+        assertEquals(LightState.ERR, hubriseLight(quiet.copy(failedOrders = 1)))
     }
 
     @Test
-    fun hubriseIsAmberWhenNotConnectedWhenOrdersWaitWhenAMenuAwaitsAdoptionOrUpdatesWaitAfterAFailedSend() {
+    fun hubriseIsAmberWhenNotSetUpWhenAPullFailedWhenOrdersWaitOrUpdatesWaitAfterAFailedSend() {
         val quiet = quietHubrise()
-        assertEquals(LightState.WARN, hubriseLight(quiet.copy(health = quiet.health.copy(connected = false))))
+        assertEquals(LightState.WARN, hubriseLight(quiet.copy(configured = false)))
+        assertEquals(LightState.WARN, hubriseLight(quiet.copy(sync = quiet.sync.copy(lastError = "timeout"))))
         assertEquals(LightState.WARN, hubriseLight(quiet.copy(staleOrders = 3)))
-        assertEquals(LightState.WARN, hubriseLight(quiet.copy(catalogAwaitingAdoption = true)))
         assertEquals(LightState.WARN, hubriseLight(quiet.copy(outbox = Backlog(pending = 2, parked = 0), outboxError = "timeout")))
         // Updates waiting without a send error are normal.
         assertEquals(LightState.OK, hubriseLight(quiet.copy(outbox = Backlog(pending = 2, parked = 0))))
         // Red wins over amber.
-        assertEquals(LightState.ERR, hubriseLight(quiet.copy(health = quiet.health.copy(connected = false), parkedEvents = 1)))
+        assertEquals(LightState.ERR, hubriseLight(quiet.copy(configured = false, authError = true)))
     }
 
     // ── Checks ────────────────────────────────────────────────────
@@ -273,7 +264,7 @@ class StatusLightsTest {
         show(hubriseVisible = true)
 
         compose.onNodeWithText("TICKET").assertIsDisplayed()
-        compose.onNodeWithText("HUBRISE", ignoreCase = true).assertIsDisplayed()
+        compose.onNodeWithText(catalog.text("online_orders_title", AppLanguage.FR), ignoreCase = true).assertIsDisplayed()
     }
 
     // ── Card terminal ─────────────────────────────────────────────

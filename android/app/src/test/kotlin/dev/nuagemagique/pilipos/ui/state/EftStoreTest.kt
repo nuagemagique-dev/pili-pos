@@ -84,6 +84,23 @@ class EftStoreTest {
         }
 
     @Test
+    fun clearOrderDropsThePaymentsOfThatOrderOnly() =
+        runTest {
+            val r = rig()
+            val sold = eftPayment(1, EFT_APPROVED, 1_152, orderId = 7L)
+            val other = eftPayment(2, EFT_APPROVED, 900, orderId = 8L)
+            coEvery { r.f.engine.listEftPayments(7) } returns listOf(sold, other)
+            r.store.load(7)
+
+            // Review P34: the sale of order 7 was signed; an approved payment of order 8 must still be used.
+            r.store.clearOrder(7)
+
+            assertEquals(listOf(other), r.store.payments.value)
+            r.store.clearOrder(9)
+            assertEquals(listOf(other), r.store.payments.value)
+        }
+
+    @Test
     fun anApprovedPaymentClosesTheOverlayAndStaysListedUntilASaleUsesIt() =
         runTest {
             val r = rig()

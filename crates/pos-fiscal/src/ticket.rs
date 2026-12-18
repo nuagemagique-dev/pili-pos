@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::response::{FdmReference, SignResult, VatCalcItem};
+use crate::text::fdm_text;
 use crate::types::EventLabel;
 
 /// Language of the printed fiscal ticket.
@@ -255,9 +256,30 @@ impl FiscalTicket {
     }
 
     /// Create a fiscal ticket from a `SignResult` and order data.
+    ///
+    /// The text the FDM signed is printed as signed: line descriptions,
+    /// payment methods, card brands and the operator go through
+    /// [`crate::text::fdm_text`], the same folding as the request.
     pub fn from_sign_result(params: TicketParams<'_>) -> Self {
         let result = params.result;
-        let lines = params.lines;
+        let lines: Vec<TicketLine> = params
+            .lines
+            .into_iter()
+            .map(|line| TicketLine {
+                description: fdm_text(&line.description),
+                ..line
+            })
+            .collect();
+        let payments: Vec<TicketPayment> = params
+            .payments
+            .into_iter()
+            .map(|p| TicketPayment {
+                method: fdm_text(&p.method),
+                // A blank brand is left out of the request: none printed.
+                brand: p.brand.as_deref().map(fdm_text).filter(|b| !b.is_empty()),
+                ..p
+            })
+            .collect();
         let is_refund = !lines.is_empty() && lines.iter().all(|l| l.quantity < 0.0);
 
         let ticket_type_label =
@@ -277,7 +299,7 @@ impl FiscalTicket {
             pos_sw_version: params.identity.to_string(),
             terminal_id: result.terminal_id.clone().unwrap_or_default(),
             device_id: result.device_id.clone(),
-            operator: params.operator.to_string(),
+            operator: fdm_text(params.operator),
             pos_datetime: result.pos_date_time.clone(),
             ticket_number: result.pos_fiscal_ticket_no,
             event_label: result.fdm_ref.event_label,
@@ -289,7 +311,7 @@ impl FiscalTicket {
                 None => params.total,
             },
             vat_breakdown: result.vat_calc.clone().unwrap_or_default(),
-            payments: params.payments,
+            payments,
             rounding: params.rounding,
             fdm_ref: Some(result.fdm_ref.clone()),
             short_signature: result.short_signature.clone(),
@@ -681,6 +703,55 @@ mod tests {
         assert_eq!(ticket.ticket_type_label, "TICKET DE CAISSE T.V.A.");
         assert!(!ticket.is_refund);
         assert!(!ticket.needs_invalid_disclaimer());
+    }
+
+    #[test]
+    fn the_refund_of_a_discounted_sale_is_still_a_refund() {
+        use crate::price_change::{LineChange, LineChanges, ticket_lines};
+        use crate::types::{PriceChangeScope, PriceChangeType};
+        let line = pos_core::order::OrderLine {
+            id: 1,
+            order_id: 1,
+            menu_item_id: 5,
+            quantity: -2,
+            unit_price_cents: 500,
+            vat_code: pos_core::vat::VatCode::B,
+            name: "Maki".into(),
+            modifiers_json: None,
+            created_at: chrono::Utc::now(),
+            department_id: "1".into(),
+            department_name: "Food".into(),
+            weight_grams: None,
+            weighed_amount_cents: None,
+        };
+        let discount = LineChange {
+            grouping_id: 1,
+            id: "TILL-DISCOUNT".into(),
+            name: "Remise".into(),
+            scope: PriceChangeScope::Event,
+            change_type: PriceChangeType::Public,
+            amount_cents: -100,
+        };
+        let changes = LineChanges::from([(1, vec![discount.negated()])]);
+        let result = mock_sign_result(EventLabel::N);
+        let ticket = FiscalTicket::from_sign_result(TicketParams {
+            identity: &ident(),
+            result: &result,
+            restaurant_name: "Test",
+            restaurant_address: "",
+            restaurant_vat: "",
+            restaurant_est_no: "",
+            restaurant_legal_name: "",
+            lines: ticket_lines(&[line], &changes),
+            payments: vec![],
+            total: -9.0,
+            is_training: false,
+            rounding: None,
+            lang: ReceiptLanguage::default(),
+            operator: "Test",
+        });
+        assert_eq!(ticket.lines.len(), 2);
+        assert!(ticket.is_refund, "REMBOURSEMENT is printed");
     }
 
     #[test]

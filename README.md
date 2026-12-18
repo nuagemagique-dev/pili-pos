@@ -32,7 +32,7 @@ Every fiscal and monetary rule lives in the engine; neither UI computes totals, 
 - `pos-eft`: card terminal drivers. `pos-peppol`: Peppol e-invoicing. `pos-mail`: digital tickets. `pos-export`: nightly export
 - `pos-accounting`: stand-alone accountant export, outside the certified build
 - `pos-engine-testkit`: test harness of the engine tests
-- Development mocks: `pos-fdm-mock`, `pos-printer-mock`, `pos-hubrise-mock`, `pos-eft-mock`, `pos-export-mock`; on-site card terminal check: `pos-eft-probe`
+- Development mocks: `pos-fdm-mock`, `pos-printer-mock`, `pos-pili-api-mock` (fake pili-api, contract v1), `pos-hubrise-mock` (order builders and seed catalog), `pos-eft-mock`, `pos-export-mock`; on-site card terminal check: `pos-eft-probe`
 
 **Android** (`android/`)
 

@@ -9,6 +9,7 @@ import dev.nuagemagique.pilipos.engine.EngineFixture
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.engine.EngineHelpers
 import dev.nuagemagique.pilipos.feature.checkout.CheckoutNatives
+import dev.nuagemagique.pilipos.feature.settings.menusync.syncStatus
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.ErrorTexts
 import dev.nuagemagique.pilipos.i18n.FdmTexts
@@ -131,6 +132,8 @@ internal fun stubReads(
     coEvery { engine.getTakeawayNumbering() } returns TakeawayNumbering(firstNumber = 61)
     coEvery { engine.getBadgeSettings() } returns badgeView()
     coEvery { engine.listBadges() } returns noBadges()
+    // No pili_api section by default: the menu sync panel stays hidden (menusync tests set their own status).
+    coEvery { engine.catalogSyncStatus() } returns syncStatus(configured = false)
 }
 
 /** Three settings rows: one open to every role, two for managers, in a mixed order to prove the sort. */

@@ -1,8 +1,33 @@
 # pos-hubrise-mock
 
-An in-memory HubRise API for development and tests. It follows the
-rules of the real API that the POS depends on (`docs/` at the
-repository root):
+Test support (a dev-dependency only, never a dependency of a
+shipped crate). Since 2026-12-12 the POS no longer talks to HubRise:
+online orders come from pili-api (contract v1,
+`docs/internal/design/EXTERNAL_ORDERS_API.md`), and the fake pili-api
+the tests and the real-binary end to end use is `crates/pos-pili-api-mock`
+(it listens on `:3001`).
+
+What the suites still take from this crate:
+
+- `builders`: the HubRise-shaped order builders and the templates
+  (`deliveroo_prepaid`, `ubereats_prepaid`, `webshop_online`,
+  `webshop_cash_collection`, `webshop_cash_delivery`, `eat_in`), which
+  `pos-pili-api-mock` turns into `ExternalOrder`s, and the seed catalog;
+- `catalog_map`: the seed catalog mapped to the neutral
+  `pos_catalog::Catalog` (the menu `pos-pili-api-mock seed-menu` puts on a
+  POS database).
+
+The crate also still holds the in-memory HubRise API server of the
+earlier integration (`pos_hubrise_mock::app`, the `pos-hubrise-mock`
+binary, its own tests in `tests/`). No POS crate or POS test calls it
+any more; only the Android demo and screenshot scripts
+(`scripts/android/demo/demo.sh`, `scripts/android/capture_screens.sh`)
+still start it. It is described below for those uses and its own tests.
+
+## The old HubRise API server
+
+It follows the rules of the real API that the earlier POS client
+depended on:
 
 - events reach a client only after it registered a callback
   (`POST /v1/callback`, `url: null` for passive polling) asking for
@@ -42,9 +67,8 @@ repository root):
 ## Toggles
 
 Two behaviours the mock invented (not documented by HubRise) default
-to the mock's long-standing policy, because every existing POS
-integration test (`src-tauri/tests/hubrise_*.rs`) is written against
-it. Flip either off with `PUT /mock/settings` to exercise the more
+to the mock's long-standing policy, because the earlier POS
+integration tests were written against it. Flip either off with `PUT /mock/settings` to exercise the more
 permissive, docs-only behaviour instead:
 
 ```
@@ -67,9 +91,12 @@ read limits (`catalog_reads_per_minute`, `order_list_reads_per_minute`)
 are set through `POST /mock/limits` instead, below.
 
 ```
-cargo run -p pos-hubrise-mock            # http://localhost:3001
-HUBRISE_MOCK_PORT=3101 cargo run -p pos-hubrise-mock
+HUBRISE_MOCK_PORT=3101 cargo run -p pos-hubrise-mock   # http://localhost:3101
 ```
+
+Without `HUBRISE_MOCK_PORT` it binds `0.0.0.0:3001`, the port of
+`pos-pili-api-mock` in `scripts/e2e_online_orders.sh`: never run both
+there.
 
 Two clients are seeded: the POS (`dev-token-pos`, OAuth client
 `pili-pos`) and the ordering side (`dev-token-webshop`, client

@@ -172,7 +172,7 @@ test.describe('Courses in the cart', () => {
       }),
     })
     await page.getByTestId('send-next-course').click()
-    await expect(page.locator('.toast-error')).toContainText('Connexion perdue avec la boîte noire')
+    await expect(page.locator('.toast-error')).toContainText('Connexion perdue avec le FDM')
     await expect(page.getByTestId('send-next-course')).toHaveText('Envoyer la suite (Plats)')
     await expect(page.getByTestId('course-tag-3')).toContainText('En attente')
     await expect(page.locator('.toast-success')).toHaveCount(0)
@@ -344,7 +344,7 @@ test.describe('Courses on the table plan and at checkout', () => {
     await page.locator('.checkout-btn').click()
     await page.waitForURL(/checkout/u)
     await page.getByTestId('held-send-now').click()
-    await expect(page.locator('.error-msg')).toContainText('Connexion perdue avec la boîte noire')
+    await expect(page.locator('.error-msg')).toContainText('Connexion perdue avec le FDM')
     await expect(page.getByTestId('held-warning')).toContainText('Suite non envoyée : Plats')
   })
 

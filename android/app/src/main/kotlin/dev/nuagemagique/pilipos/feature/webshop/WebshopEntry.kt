@@ -12,6 +12,7 @@ internal class WebshopEntry
     constructor() : FeatureEntry {
         override val area: String = "webshop"
         override val routes: List<String> = listOf(WebshopRoutes.WEBSHOP)
+        override val workspaceRoutes: List<String> = routes
 
         override fun register(
             builder: NavGraphBuilder,

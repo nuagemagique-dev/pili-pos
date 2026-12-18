@@ -19,6 +19,7 @@ import BadgeEnrolDialog from '../components/BadgeEnrolDialog.vue'
 import { useBadgeStore } from '../stores/badge'
 import PeppolPanel from '../components/PeppolPanel.vue'
 import MenuEditorPanel from '../components/MenuEditorPanel.vue'
+import CatalogSyncPanel from '../components/CatalogSyncPanel.vue'
 import OwnerAlertsSettings from '../components/OwnerAlertsSettings.vue'
 import CoursesSettings from '../components/CoursesSettings.vue'
 import GiftVoucherSettings from '../components/GiftVoucherSettings.vue'
@@ -769,6 +770,8 @@ onMounted(() => {
 
         <!-- Menu editor (manager only) -->
         <MenuEditorPanel v-if="auth.isManager" class="panel" />
+        <!-- Menu sync with the Pili dashboard (manager; shown whenever pili_api is set up, online orders on or off) -->
+        <CatalogSyncPanel v-if="auth.isManager" class="panel" />
         <!-- Owner alerts: Telegram messages (manager only); scrolls inside its panel -->
         <OwnerAlertsSettings v-if="auth.isManager" class="panel panel-grow" />
 

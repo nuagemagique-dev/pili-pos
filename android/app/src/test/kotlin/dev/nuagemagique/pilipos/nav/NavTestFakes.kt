@@ -8,8 +8,12 @@ import androidx.navigation.compose.composable
 class FakeEntry(
     override val area: String,
     override val routes: List<String>,
+    /** True: every route of the entry is a workspace route. */
+    workspace: Boolean = false,
 ) : FeatureEntry {
     constructor(area: String, vararg routes: String) : this(area, routes.toList())
+
+    override val workspaceRoutes: List<String> = if (workspace) routes else emptyList()
 
     override fun register(
         builder: NavGraphBuilder,

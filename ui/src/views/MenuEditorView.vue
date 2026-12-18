@@ -3,12 +3,18 @@
 // in the middle, the edit form on the right with the on-screen keyboard (text) or the NumPad
 // (price) under it. A product opens its option groups and their options. Nothing is deleted:
 // "Visible à la caisse" off hides an entry. Every save is logged by the engine ("Historique").
-// Saves are refused (and the form locked) while a catalog manages the menu.
+// The menu is the POS's own: it is edited here, offline, and only sent out by the manual
+// catalog export.
 // A category also carries its kitchen course (set_course_settings), a product or an option its
 // allergen list (set_allergens); both are written by the same Enregistrer, after the entry.
 // A star on each product row adds it to, or removes it from, the "Favoris" selection (set_favourite,
 // UX audit C12): local data, written at once and allowed while a catalog manages the menu.
-import { computed, onMounted, reactive, ref } from 'vue'
+// The menu is also edited in pili-api's dashboard (catalog sync): a save sends the entry as the
+// form loaded it (`base`), so only the fields changed here are written; a field changed both here
+// and in the dashboard meanwhile is refused (menu_changed_meanwhile) and the form reloads. A
+// dashboard change ("menu-changed") reloads the editor when the open form is not dirty; a dirty
+// form stays as it is under a notice "Le menu a été modifié ailleurs" with a reload button.
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as ipc from '../api/ipc'
 import AppHeader from '../components/AppHeader.vue'
@@ -16,8 +22,9 @@ import NumPad from '../components/NumPad.vue'
 import UiIcon from '../components/UiIcon.vue'
 import TextKeyboard from '../components/TextKeyboard.vue'
 import { useI18n } from '../i18n'
+import { useMenuStore } from '../stores/menu'
 import { useToastStore } from '../stores/toast'
-import { describeError } from '../utils/errorMessages'
+import { describeError, errorCode } from '../utils/errorMessages'
 import { formatDayTime, formatTimestamp } from '../utils/datetime'
 import { formatPrice } from '../utils/format'
 
@@ -29,6 +36,7 @@ type Form =
 
 const router = useRouter()
 const toast = useToastStore()
+const menuStore = useMenuStore()
 const { t } = useI18n()
 
 const menu = ref<ipc.MenuAdmin | null>(null)
@@ -53,6 +61,14 @@ interface AllergenDraft {
   may_contain: string[]
 }
 const allergenDraft = ref<AllergenDraft>({ declared: false, contains: [], may_contain: [] })
+// What the open form loaded: the entry (null for a new one), its allergens and its course.
+const formBase = ref<string | null>(null)
+const allergenBase = ref<AllergenDraft>({ declared: false, contains: [], may_contain: [] })
+const courseBase = ref(0)
+/** A dashboard change arrived while the open form held an edit (or a save ran): the menu is not
+ * read under the user. The flag stays until the menu is read again (any `load()`): when the form
+ * closes or another one opens, the editor reads it then. */
+const remotePending = ref(false)
 
 const VAT_CODES = ['A', 'B', 'C', 'D', 'X'] as const
 const PALETTE = ['#E94560', '#FFB020', '#22C55E', '#00D4FF', '#9B59B6', '#D7FF3A', '#F2F4F2']
@@ -60,7 +76,6 @@ const MAX_PRICE_DIGITS = 6
 /** Languages typed on the on-screen keyboard; Chinese has no input method on the kiosk. */
 const KEYBOARD_LANGS = new Set(['fr', 'nl', 'en', 'de'])
 
-const locked = computed(() => typeof menu.value?.managed_by === 'string')
 const languages = computed(() => menu.value?.languages ?? ['fr'])
 const products = computed(() =>
   (menu.value?.products ?? []).filter((p) => p.category_id === selectedCategory.value),
@@ -83,6 +98,7 @@ function langLabel(lang: string): string {
 async function load() {
   try {
     menu.value = await ipc.menuAdminGet()
+    remotePending.value = false
     if (
       selectedCategory.value === null ||
       !menu.value.categories.some((c) => c.id === selectedCategory.value)
@@ -159,7 +175,6 @@ function levelOf(code: string): 'contains' | 'traces' | 'none' {
 
 /** A tap cycles an allergen: none, contains, traces, none. */
 function cycleAllergen(code: string) {
-  if (locked.value) return
   const d = allergenDraft.value
   const level = levelOf(code)
   const contains = d.contains.filter((c) => c !== code)
@@ -170,7 +185,6 @@ function cycleAllergen(code: string) {
 }
 
 function toggleDeclared() {
-  if (locked.value) return
   allergenDraft.value = { ...allergenDraft.value, declared: !allergenDraft.value.declared }
 }
 
@@ -182,9 +196,11 @@ function sameAllergens(a: AllergenDraft, b: AllergenDraft): boolean {
   return same(a.contains, b.contains) && same(a.may_contain, b.may_contain)
 }
 
-/** Writes the draft list of the saved entry when it changed; true when it wrote. */
-async function saveAllergens(type: AllergenTarget, id: number): Promise<boolean> {
+/** Writes the draft list of the saved entry when the form changed it; true when it wrote. A list
+ * the form left as loaded is not written, so a dashboard change made meanwhile stands. */
+async function saveAllergens(type: AllergenTarget, id: number, isNew: boolean): Promise<boolean> {
   const draft = allergenDraft.value
+  if (!isNew && sameAllergens(draft, allergenBase.value)) return false
   if (sameAllergens(draft, storedAllergens(type, id))) return false
   await ipc.setAllergens({
     entity_type: type,
@@ -212,11 +228,11 @@ function selectCategory(id: number) {
   selectedCategory.value = id
 }
 
-/** A row of the lists: select it and, unless HubRise manages the menu, open it in the form. */
+/** A row of the lists: select it and open it in the form. */
 function openCategory(c: ipc.AdminCategory) {
   selectCategory(c.id)
   showHistory.value = false
-  if (!locked.value) editCategory(c)
+  editCategory(c)
 }
 
 function newCategory() {
@@ -226,7 +242,7 @@ function newCategory() {
 
 function openProduct(p: ipc.AdminProduct) {
   showHistory.value = false
-  if (!locked.value) editProduct(p)
+  editProduct(p)
 }
 
 function newProduct() {
@@ -242,10 +258,17 @@ function newNames(): ipc.MenuNames {
   return {}
 }
 
+/** A copy of what the form loaded, sent back as the save's base. */
+function snapshot(entry: object | undefined): string | null {
+  return entry ? JSON.stringify(entry) : null
+}
+
 function editCategory(c?: ipc.AdminCategory) {
   error.value = null
   focus.value = null
+  formBase.value = snapshot(c)
   courseDraft.value = courseOf(c?.id ?? null)
+  courseBase.value = courseDraft.value
   form.value = {
     kind: 'category',
     data: c
@@ -264,7 +287,9 @@ function editProduct(p?: ipc.AdminProduct) {
   if (!p && selectedCategory.value === null) return
   error.value = null
   focus.value = null
+  formBase.value = snapshot(p)
   allergenDraft.value = storedAllergens('menu_item', p?.id ?? null)
+  allergenBase.value = storedAllergens('menu_item', p?.id ?? null)
   form.value = {
     kind: 'product',
     data: p
@@ -291,6 +316,7 @@ function editProduct(p?: ipc.AdminProduct) {
 function editGroup(productId: number, g?: ipc.AdminGroup) {
   error.value = null
   focus.value = null
+  formBase.value = snapshot(g)
   form.value = {
     kind: 'group',
     data: g
@@ -310,7 +336,9 @@ function editGroup(productId: number, g?: ipc.AdminGroup) {
 function editOption(groupId: number, o?: ipc.AdminOption) {
   error.value = null
   focus.value = null
+  formBase.value = snapshot(o)
   allergenDraft.value = storedAllergens('modifier', o?.id ?? null)
+  allergenBase.value = storedAllergens('modifier', o?.id ?? null)
   form.value = {
     kind: 'option',
     data: o
@@ -376,10 +404,8 @@ function onKeyboard(value: string) {
 }
 
 const keyboardMax = computed(() => (focus.value === 'code' ? 12 : 60))
-const showKeyboard = computed(
-  () => focus.value !== null && focus.value !== 'price' && !locked.value,
-)
-const showNumPad = computed(() => focus.value === 'price' && !locked.value)
+const showKeyboard = computed(() => focus.value !== null && focus.value !== 'price')
+const showNumPad = computed(() => focus.value === 'price')
 
 function onPriceKey(key: string) {
   if (key === 'BACKSPACE') priceDigits.value = priceDigits.value.slice(0, -1)
@@ -450,21 +476,91 @@ function trimmed(n: ipc.MenuNames): ipc.MenuNames {
   return out
 }
 
+/** Whether the open form holds a change not saved yet (a new entry always does). */
+const dirty = computed(() => {
+  const f = form.value
+  if (!f) return false
+  if (formBase.value === null) return true
+  const base = JSON.parse(formBase.value) as Record<string, unknown>
+  const data = f.data as unknown as Record<string, unknown>
+  const changed = Object.keys(base).some((k) => JSON.stringify(data[k]) !== JSON.stringify(base[k]))
+  if (changed) return true
+  if (f.kind === 'category') return courseDraft.value !== courseBase.value
+  if (f.kind === 'product' || f.kind === 'option') {
+    return !sameAllergens(allergenDraft.value, allergenBase.value)
+  }
+  return false
+})
+
+/** Reopen the open form on the entry as the menu now holds it (after a reload). */
+function reopen() {
+  const f = form.value
+  const m = menu.value
+  if (!f || !m || f.data.id === null) return
+  const { id } = f.data
+  if (f.kind === 'category') editCategory(m.categories.find((c) => c.id === id))
+  else if (f.kind === 'product') editProduct(m.products.find((p) => p.id === id))
+  else if (f.kind === 'group')
+    editGroup(
+      f.data.menu_item_id,
+      m.groups.find((g) => g.id === id),
+    )
+  else
+    editOption(
+      f.data.group_id,
+      m.options.find((o) => o.id === id),
+    )
+}
+
+/** The notice shows while a dashboard change waits ([remotePending]) and the form holds an edit. */
+const remoteNotice = computed(() => remotePending.value && dirty.value)
+/** A new entry has nothing to reload: its notice says when the menu will be read. */
+const remoteNoticeNew = computed(() => form.value !== null && form.value.data.id === null)
+
+// The form closed or another one opened while a dashboard change waits: read the menu now, and
+// show the newly opened entry as the menu holds it (unless it is a new one).
+watch(form, async (now, before) => {
+  if (!remotePending.value || now === before) return
+  await load()
+  if (!dirty.value) reopen()
+})
+
+// A change pulled from the dashboard: read the menu again, unless the open form holds an edit.
+watch(
+  () => menuStore.remoteChanges,
+  async () => {
+    if (dirty.value || busy.value) {
+      remotePending.value = true
+      return
+    }
+    await load()
+    reopen()
+  },
+)
+
+/** The notice's "Recharger la fiche": the edit is dropped, the form shows the entry as it is now. */
+async function reloadForm() {
+  await load()
+  reopen()
+}
+
 async function save() {
   const f = form.value
-  if (!f || busy.value || locked.value) return
+  if (!f || busy.value) return
   busy.value = true
   error.value = null
+  const base = formBase.value === null ? null : JSON.parse(formBase.value)
+  const isNew = f.data.id === null
   try {
     let saved: ipc.MenuSaved
     if (f.kind === 'category') {
-      saved = await ipc.menuSaveCategory({ ...f.data, names: trimmed(f.data.names) })
+      saved = await ipc.menuSaveCategory({ ...f.data, names: trimmed(f.data.names), base })
     } else if (f.kind === 'product') {
-      saved = await ipc.menuSaveProduct({ ...f.data, names: trimmed(f.data.names) })
+      saved = await ipc.menuSaveProduct({ ...f.data, names: trimmed(f.data.names), base })
     } else if (f.kind === 'group') {
-      saved = await ipc.menuSaveModifierGroup({ ...f.data, names: trimmed(f.data.names) })
+      saved = await ipc.menuSaveModifierGroup({ ...f.data, names: trimmed(f.data.names), base })
     } else {
-      saved = await ipc.menuSaveModifier({ ...f.data, names: trimmed(f.data.names) })
+      saved = await ipc.menuSaveModifier({ ...f.data, names: trimmed(f.data.names), base })
     }
     menu.value = saved.menu
     // The course of a category and the allergens of a product or an option, once the entry has its id.
@@ -472,7 +568,7 @@ async function save() {
       await saveCourse(saved.id)
     } else if (f.kind === 'product' || f.kind === 'option') {
       const type: AllergenTarget = f.kind === 'product' ? 'menu_item' : 'modifier'
-      if (await saveAllergens(type, saved.id)) menu.value = await ipc.menuAdminGet()
+      if (await saveAllergens(type, saved.id, isNew)) menu.value = await ipc.menuAdminGet()
     }
     toast.show(t('menu_ed_saved'), 'success', 2500)
     const now = menu.value
@@ -495,6 +591,11 @@ async function save() {
       )
     }
   } catch (e) {
+    if (errorCode(e) === 'menu_changed_meanwhile') {
+      // Changed in the dashboard meanwhile: the form shows the entry as it is now.
+      await load()
+      reopen()
+    }
     error.value = describeError(e)
   } finally {
     busy.value = false
@@ -571,13 +672,6 @@ const ui = reactive({ colors: PALETTE })
         {{ t('menu_ed_history') }}
       </button>
     </div>
-    <p v-if="locked" class="locked" data-testid="menu-ed-locked">
-      {{
-        t('menu_editor_locked', {
-          source: menu?.managed_by === 'hubrise' ? 'HubRise' : (menu?.managed_by ?? ''),
-        })
-      }}
-    </p>
 
     <div class="columns">
       <!-- Categories -->
@@ -597,12 +691,7 @@ const ui = reactive({ colors: PALETTE })
             </button>
           </li>
         </ul>
-        <button
-          v-if="!locked"
-          class="add-btn"
-          data-testid="menu-ed-add-category"
-          @click="newCategory"
-        >
+        <button class="add-btn" data-testid="menu-ed-add-category" @click="newCategory">
           + {{ t('menu_ed_add_category') }}
         </button>
       </section>
@@ -640,7 +729,6 @@ const ui = reactive({ colors: PALETTE })
           </li>
         </ul>
         <button
-          v-if="!locked"
           class="add-btn"
           data-testid="menu-ed-add-product"
           :disabled="selectedCategory === null"
@@ -712,7 +800,6 @@ const ui = reactive({ colors: PALETTE })
                 class="input"
                 :value="names[lang] ?? ''"
                 :data-testid="`menu-ed-name-${lang}`"
-                :disabled="locked"
                 @input="setName(lang, ($event.target as HTMLInputElement).value)"
               />
             </div>
@@ -1080,17 +1167,25 @@ const ui = reactive({ colors: PALETTE })
             </div>
           </div>
 
+          <div v-if="remoteNotice" class="remote-notice" role="status" data-testid="menu-ed-remote">
+            <span>{{
+              remoteNoticeNew ? t('menu_ed_remote_notice_new') : t('menu_ed_remote_notice')
+            }}</span>
+            <button
+              v-if="!remoteNoticeNew"
+              class="btn btn-reload"
+              data-testid="menu-ed-remote-reload"
+              @click="reloadForm"
+            >
+              {{ t('menu_ed_remote_reload') }}
+            </button>
+          </div>
           <p v-if="error" class="error" role="alert" data-testid="menu-ed-error">{{ error }}</p>
           <div class="actions">
             <button class="btn btn-cancel" data-testid="menu-ed-cancel" @click="cancel">
               {{ t('menu_ed_cancel') }}
             </button>
-            <button
-              class="btn btn-save"
-              data-testid="menu-ed-save"
-              :disabled="busy || locked"
-              @click="save"
-            >
+            <button class="btn btn-save" data-testid="menu-ed-save" :disabled="busy" @click="save">
               {{ t('menu_ed_save') }}
             </button>
           </div>
@@ -1148,14 +1243,6 @@ const ui = reactive({ colors: PALETTE })
 .bar-btn.active {
   background: var(--selected-bg);
   color: var(--selected-fg);
-}
-.locked {
-  margin: 0 var(--space-md);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--accent-warning);
-  color: var(--text-on-accent);
-  font-weight: var(--font-weight-bold);
 }
 
 .columns {
@@ -1482,6 +1569,28 @@ const ui = reactive({ colors: PALETTE })
   opacity: 0.85;
 }
 
+.remote-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-warning) 18%, transparent);
+  font-size: var(--font-size-md);
+}
+.remote-notice span {
+  flex: 1;
+  text-wrap: pretty;
+}
+.remote-notice .btn-reload {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-bold);
+}
 .error {
   color: var(--accent-danger);
   font-size: var(--font-size-md);

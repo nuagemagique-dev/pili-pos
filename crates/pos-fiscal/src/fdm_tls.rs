@@ -85,6 +85,72 @@ pub fn client_config(
     Ok(config)
 }
 
+/// A rustls client that refuses every server: the FDM's own TLS files
+/// are configured but cannot be used (`reason`). The POS then never
+/// falls back to the platform's trust, which would take any public
+/// certificate for the FDM's; the handshake fails, nothing is sent, and
+/// the operator sees `FDM_CERTIFICATE_REFUSED` with the reason.
+///
+/// # Panics
+///
+/// Never in practice: aws-lc-rs supports the default protocol versions.
+pub fn refuse_all(reason: &str) -> rustls::ClientConfig {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
+        .with_safe_default_protocol_versions()
+        .expect("aws-lc-rs supports the default protocol versions")
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(RefuseAll {
+            reason: format!("FDM TLS files unusable: {reason}"),
+            schemes: provider
+                .signature_verification_algorithms
+                .supported_schemes(),
+        }))
+        .with_no_client_auth()
+}
+
+/// The verifier of [`refuse_all`].
+#[derive(Debug)]
+struct RefuseAll {
+    reason: String,
+    schemes: Vec<SignatureScheme>,
+}
+
+impl ServerCertVerifier for RefuseAll {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: UnixTime,
+    ) -> Result<ServerCertVerified, Error> {
+        Err(Error::General(self.reason.clone()))
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        Err(Error::General(self.reason.clone()))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        Err(Error::General(self.reason.clone()))
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.schemes.clone()
+    }
+}
+
 /// The one client certificate the POS presents to the FDM.
 #[derive(Debug)]
 struct OneClientCert(Arc<rustls::sign::CertifiedKey>);

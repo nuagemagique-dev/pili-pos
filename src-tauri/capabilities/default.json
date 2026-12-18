@@ -3,10 +3,6 @@
   "description": "Default capabilities for POS app",
   "windows": ["main"],
   "permissions": [
-    "core:default",
-    {
-      "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://manager.hubrise.com/*" }]
-    }
+    "core:default"
   ]
 }

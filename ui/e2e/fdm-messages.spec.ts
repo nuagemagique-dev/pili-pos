@@ -78,15 +78,13 @@ async function hidden(page: Page, code: string, nature: Nature) {
 
 test.describe('§V messages obligatoires (M)', () => {
   // POS description v2.2 tb_messages: mandatory, not in the manual's §V.
-  test('numéro de TVA différent de celui de la boîte noire (UPDATE_POS_VATNO)', async ({
-    page,
-  }) => {
+  test('numéro de TVA différent de celui du FDM (UPDATE_POS_VATNO)', async ({ page }) => {
     await shows(
       page,
       'UPDATE_POS_VATNO',
       'Warning',
       'MANDATORY',
-      'Le numéro de TVA de la caisse ne correspond pas à celui de la boîte noire. Contactez votre technicien.',
+      'Le numéro de TVA de la caisse ne correspond pas à celui du FDM. Contactez votre technicien.',
       'warn',
     )
   })
@@ -96,7 +94,7 @@ test.describe('§V messages obligatoires (M)', () => {
       'UPDATE_POS_ESTNO',
       'Warning',
       'MANDATORY',
-      "Le numéro d'unité d'établissement de la caisse ne correspond pas à celui de la boîte noire. Contactez votre technicien.",
+      "Le numéro d'unité d'établissement de la caisse ne correspond pas à celui du FDM. Contactez votre technicien.",
       'warn',
     )
   })
@@ -106,7 +104,7 @@ test.describe('§V messages obligatoires (M)', () => {
       'CLIENT_CERT_EXPIRED',
       'Warning',
       'MANDATORY',
-      'Le certificat de la boîte noire a expiré. Contactez votre technicien.',
+      'Le certificat du FDM a expiré. Contactez votre technicien.',
       'warn',
     )
   })
@@ -116,7 +114,7 @@ test.describe('§V messages obligatoires (M)', () => {
       'BUFFER_NEAR_FULL',
       'Warning',
       'MANDATORY',
-      'La boîte noire est presque pleine. Programmez une intervention.',
+      'Le FDM est presque plein. Programmez une intervention.',
       'warn',
     )
   })
@@ -126,7 +124,7 @@ test.describe('§V messages obligatoires (M)', () => {
       'BUFFER_FULL',
       'Error',
       'MANDATORY',
-      'La boîte noire est pleine. Contactez votre technicien.',
+      'Le FDM est plein. Contactez votre technicien.',
       'err',
     )
   })
@@ -136,7 +134,7 @@ test.describe('§V messages obligatoires (M)', () => {
       'FDM_LOCKED',
       'Error',
       'MANDATORY',
-      'La boîte noire est verrouillée. Contactez votre technicien.',
+      'Le FDM est verrouillé. Contactez votre technicien.',
       'err',
     )
   })
@@ -146,7 +144,7 @@ test.describe('§V messages obligatoires (M)', () => {
       'FDM_NOT_OPERATIONAL',
       'Error',
       'MANDATORY',
-      "La boîte noire ne fonctionne pas. Impossible d'enregistrer les ventes.",
+      "Le FDM ne fonctionne pas. Impossible d'enregistrer les ventes.",
       'err',
     )
   })
@@ -156,7 +154,7 @@ test.describe('§V messages obligatoires (M)', () => {
       'UNKNOWN_POS',
       'Error',
       'MANDATORY',
-      "Cette caisse n'est pas reconnue par la boîte noire.",
+      "Cette caisse n'est pas reconnue par le FDM.",
       'err',
     )
   })
@@ -169,7 +167,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'CLIENT_CERT_NEAR_EXPIRATION',
       'Warning',
       'OPTIONAL',
-      'Le certificat de la boîte noire expire bientôt.',
+      'Le certificat du FDM expire bientôt.',
       'warn',
     )
   })
@@ -179,7 +177,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'RTC_SYNC_FAILED',
       'Warning',
       'OPTIONAL',
-      "L'horloge de la boîte noire n'a pas pu se synchroniser.",
+      "L'horloge du FDM n'a pas pu se synchroniser.",
       'warn',
     )
   })
@@ -189,7 +187,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'UPDATE_URLS_FAILED',
       'Warning',
       'OPTIONAL',
-      'Mise à jour des URLs de la boîte noire échouée.',
+      'Mise à jour des URLs du FDM échouée.',
       'warn',
     )
   })
@@ -219,7 +217,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'TASK_FEEDBACK_FAILED',
       'Warning',
       'OPTIONAL',
-      "La boîte noire n'a pas pu signaler le résultat d'une tâche.",
+      "Le FDM n'a pas pu signaler le résultat d'une tâche.",
       'warn',
     )
   })
@@ -229,7 +227,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'NOP_FAILED',
       'Warning',
       'OPTIONAL',
-      'Communication intermédiaire avec la boîte noire échouée.',
+      'Communication intermédiaire avec le FDM échouée.',
       'warn',
     )
   })
@@ -249,7 +247,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'TRANSACTION_UPLOAD_FAILED',
       'Warning',
       'OPTIONAL',
-      'La boîte noire échoue à transmettre les transactions au SPF Finances.',
+      'Le FDM échoue à transmettre les transactions au SPF Finances.',
       'warn',
     )
   })
@@ -259,7 +257,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'INITIALIZATION_FAILED',
       'Warning',
       'OPTIONAL',
-      "L'initialisation de la boîte noire a échoué.",
+      "L'initialisation du FDM a échoué.",
       'warn',
     )
   })
@@ -269,7 +267,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'UNAUTHORIZED',
       'Error',
       'OPTIONAL',
-      "La caisse n'est pas autorisée à parler à la boîte noire.",
+      "La caisse n'est pas autorisée à parler au FDM.",
       'warn',
     )
   })
@@ -279,7 +277,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'INVALID_REQUEST',
       'Error',
       'OPTIONAL',
-      'Erreur de communication avec la boîte noire. Contactez votre technicien.',
+      'Erreur de communication avec le FDM. Contactez votre technicien.',
       'warn',
     )
   })
@@ -289,7 +287,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'INTERNAL_ERROR',
       'Error',
       'OPTIONAL',
-      'Erreur technique de la boîte noire. Contactez votre technicien.',
+      'Erreur technique du FDM. Contactez votre technicien.',
       'warn',
     )
   })
@@ -299,7 +297,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'UNDEFINED_ERROR',
       'Error',
       'OPTIONAL',
-      'Erreur indéfinie de la boîte noire. Contactez votre technicien.',
+      'Erreur indéfinie du FDM. Contactez votre technicien.',
       'warn',
     )
   })
@@ -309,7 +307,7 @@ test.describe('§V messages facultatifs (O), affichés', () => {
       'UNDEFINED_OTHER',
       'Warning',
       'OPTIONAL',
-      'Erreur de la boîte noire. Contactez votre technicien.',
+      'Erreur du FDM. Contactez votre technicien.',
       'warn',
     )
   })
@@ -360,7 +358,5 @@ test('an FDM that is not initialized says so under the header', async ({ page })
   await page.locator('.table-card').first().click()
   await page.waitForURL(/order/u)
   await expect(page.locator('.fdm.warn')).toBeVisible()
-  await expect(page.locator('.fdm-alert .msg')).toHaveText(
-    "La boîte noire n'est pas encore initialisée.",
-  )
+  await expect(page.locator('.fdm-alert .msg')).toHaveText("Le FDM n'est pas encore initialisé.")
 })

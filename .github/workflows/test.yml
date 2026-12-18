@@ -35,10 +35,11 @@ env:
   # `npm ci` in ui/ runs `vp config` (prepare): no git hooks in a CI checkout.
   VP_GIT_HOOKS: "0"
 
-# Every job runs on a GitHub-hosted Linux ARM64 runner (free for a public
-# repository) in a fresh Ubuntu container; the runner VM is discarded after
-# the job. No cache, no artifact upload. Pull requests from forks run only
-# after a maintainer approves them (repository setting).
+# Every job runs on a GitHub-hosted Linux ARM64 runner (the repository is
+# private: its minutes count against the plan) in a fresh Ubuntu container;
+# the runner VM is discarded after the job. No cache, no artifact upload.
+# Pull requests from forks run only after a maintainer approves them
+# (repository setting).
 
 jobs:
   # ── Layer 1: Rust - format, lint and every test ──────────────

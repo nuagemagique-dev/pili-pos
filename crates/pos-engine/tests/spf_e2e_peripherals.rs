@@ -561,6 +561,41 @@ async fn a_backup_is_a_readable_copy_of_the_archive() {
     assert!(copy.execute("DELETE FROM fiscal_events", []).is_err());
 }
 
+/// With the database in a file, as in production, the Z's backup and the
+/// manual one copy it through a connection of their own (P17): sound
+/// copies, and the engine's connection free again at once.
+#[tokio::test]
+async fn a_database_file_is_backed_up_through_its_own_connection() {
+    let (app, _db_dir) = TestApp::with_shared_db().await;
+    let dir = tempfile::tempdir().unwrap();
+    app.state.config.lock().unwrap().backup_dir = Some(dir.path().to_string_lossy().into());
+    sale(&app, CheckoutPaymentMethod::Card).await;
+
+    mock_from_fixture(&app, &load_uc(&reports_root(), "M184")).await;
+    let z = do_generate_z_report(&app.state, INSZ.into()).await.unwrap();
+    assert!(z.success, "{:?}", z.error);
+    let mut backups: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(backups.len(), 1, "the Z made one backup");
+
+    backups.push(do_backup_database(&app.state).unwrap().into());
+    for path in &backups {
+        let copy = rusqlite::Connection::open(path).unwrap();
+        let (events, z_reports): (i64, i64) = copy
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM fiscal_events WHERE event_type = 'N'),
+                        (SELECT COUNT(*) FROM z_reports)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((events, z_reports), (1, 1), "{}", path.display());
+    }
+    assert!(app.state.db.try_lock().is_ok(), "no lock left behind");
+}
+
 #[tokio::test]
 async fn a_backup_into_an_unwritable_place_fails_cleanly() {
     let app = TestApp::new().await;

@@ -467,6 +467,20 @@ impl Builder {
     }
 
     fn order_lines(&self, order_id: i64, lines: &[Ln], pays: &[Pay]) {
+        // The fixture writes its orders already closed, then their lines, which the till
+        // wrote while the order was open: the database refuses a line on a closed order
+        // (pos-db migration 104), so that one trigger is lifted while they are written.
+        let trigger: String = self
+            .conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE name = 'order_lines_no_insert_unless_open'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("the line trigger");
+        self.conn
+            .execute_batch("DROP TRIGGER order_lines_no_insert_unless_open")
+            .expect("lift the line trigger");
         for l in lines {
             self.conn
                 .execute(
@@ -477,6 +491,9 @@ impl Builder {
                 )
                 .expect("insert an order line");
         }
+        self.conn
+            .execute_batch(&trigger)
+            .expect("restore the line trigger");
         for p in pays {
             let method = match p.kind {
                 "CASH" => "cash",

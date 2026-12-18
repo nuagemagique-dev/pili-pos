@@ -4,7 +4,10 @@
 // `pos-engine` crate.
 use pili_pos::events::TauriEventSink;
 use pili_pos::{cli, health, ipc, paths};
-use pos_engine::engine::{Engine, EngineConfig, EnginePaths, EngineTimers, config_source_from};
+use pos_engine::engine::{
+    ALLOW_NEWER_DB_ENV, Engine, EngineConfig, EnginePaths, EngineTimers, allow_newer_db_from,
+    config_source_from,
+};
 use pos_engine::install;
 use pos_engine::{HttpTls, SoftwareIdentity};
 
@@ -101,6 +104,10 @@ fn main() {
         // The pos.json value: the Linux kiosk has no override.
         device_id_override: None,
         support_program: paths::support_program(),
+        // The technician's override after a rollback to an older binary
+        // (deploy/UPDATE-STRATEGY.md, "Rollback"): only the exact value
+        // "1" opens a database a newer build migrated; the engine logs it.
+        allow_newer_db: allow_newer_db_from(std::env::var_os(ALLOW_NEWER_DB_ENV).as_deref()),
     })
     .unwrap_or_else(|e| fatal("Failed to initialize app state", &e));
 
@@ -110,7 +117,6 @@ fn main() {
     let health_cancel = engine.shutdown_token.clone();
 
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .manage(engine)
         .setup(move |app| {
             use tauri::Manager;
@@ -145,7 +151,6 @@ fn main() {
             // down with the same CancellationToken as the other workers.
             let start_time = std::time::Instant::now();
             tauri::async_runtime::spawn(async move {
-                use tokio::io::AsyncWriteExt;
                 let listener = match tokio::net::TcpListener::bind("127.0.0.1:9999").await {
                     Ok(l) => l,
                     Err(e) => {
@@ -154,35 +159,55 @@ fn main() {
                     }
                 };
                 tracing::info!("healthcheck listening on http://127.0.0.1:9999/health");
+                // Each connection on its own task, at most MAX_CONNECTIONS at
+                // once, each one given up after CONNECTION_TIMEOUT: a client
+                // that never reads or a database that does not answer never
+                // holds the listener.
+                let slots = Arc::new(tokio::sync::Semaphore::new(health::MAX_CONNECTIONS));
                 loop {
-                    tokio::select! {
+                    let accept = tokio::select! {
                         _ = health_cancel.cancelled() => return,
-                        accept = listener.accept() => {
-                            if let Ok((mut stream, _)) = accept {
-                                let uptime_secs = start_time.elapsed().as_secs();
-                                // The query takes the connection's mutex and
-                                // touches the disk: not on an async worker.
-                                let db = Arc::clone(&health_db);
-                                let outbox_pending = tauri::async_runtime::spawn_blocking(move || {
-                                    // A poisoned lock still holds a usable
-                                    // connection; the count below decides.
-                                    let db = db.lock().unwrap_or_else(PoisonError::into_inner);
-                                    db.query_row(
-                                        "SELECT COUNT(*) FROM hubrise_outbox WHERE sent_at IS NULL AND parked_at IS NULL",
-                                        [], |r| r.get::<_, i64>(0),
-                                    ).map_err(|e| e.to_string())
-                                })
-                                .await
-                                .unwrap_or_else(|e| Err(e.to_string()));
-                                if let Err(e) = &outbox_pending {
-                                    tracing::warn!(%e, "healthcheck: database not answering");
-                                }
-                                let resp = health::http_response(uptime_secs, outbox_pending.ok());
-                                let _ = stream.write_all(resp.as_bytes()).await;
-                                let _ = stream.shutdown().await;
+                        accept = listener.accept() => accept,
+                    };
+                    let Ok((mut stream, _)) = accept else { continue };
+                    let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
+                        tracing::warn!("healthcheck: too many connections, one closed");
+                        continue;
+                    };
+                    let uptime_secs = start_time.elapsed().as_secs();
+                    let db = Arc::clone(&health_db);
+                    tauri::async_runtime::spawn(async move {
+                        let _slot = slot;
+                        // The query takes the connection's mutex and
+                        // touches the disk: not on an async worker.
+                        let outbox_pending = async move {
+                            let count = tauri::async_runtime::spawn_blocking(move || {
+                                // A poisoned lock still holds a usable
+                                // connection; the count below decides.
+                                let db = db.lock().unwrap_or_else(PoisonError::into_inner);
+                                db.query_row(
+                                    "SELECT COUNT(*) FROM hubrise_outbox WHERE sent_at IS NULL AND parked_at IS NULL",
+                                    [], |r| r.get::<_, i64>(0),
+                                ).map_err(|e| e.to_string())
+                            })
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()));
+                            if let Err(e) = &count {
+                                tracing::warn!(%e, "healthcheck: database not answering");
                             }
+                            count.ok()
+                        };
+                        if !health::answer(
+                            &mut stream,
+                            uptime_secs,
+                            outbox_pending,
+                            health::CONNECTION_TIMEOUT,
+                        )
+                        .await
+                        {
+                            tracing::warn!("healthcheck: connection given up after its timeout");
                         }
-                    }
+                    });
                 }
             });
 
@@ -231,6 +256,7 @@ fn main() {
         ipc::eft::list_eft_payments,
         ipc::eft::check_payment_terminal,
         ipc::eft::list_unsettled_card_payments,
+        ipc::eft::eft_resolve_by_hand,
         ipc::checkout::check_fdm_status,
         ipc::fdm_monitor::fdm_health,
         ipc::fdm_monitor::fdm_check_now,
@@ -315,9 +341,12 @@ fn main() {
         ipc::support::remote_support_running,
         ipc::support::start_remote_support,
         ipc::support::stop_remote_support,
+        // Signing recovery (a request the FDM keeps refusing)
+        ipc::signing::close_refused_sign_request,
         // Refund
         ipc::refund::list_refundable_events,
         ipc::refund::find_ticket_by_number,
+        ipc::refund::refund_preview,
         ipc::refund::refund_checkout,
         // Social (Event S - ONSS clock in/out)
         ipc::social::work_in,
@@ -341,17 +370,14 @@ fn main() {
         ipc::financial::list_sale_payments,
         ipc::financial::correct_payment,
         // HubRise
-        ipc::hubrise::hubrise_get_connection_status,
-        ipc::hubrise::hubrise_start_oauth_flow,
-        ipc::hubrise::hubrise_complete_oauth,
-        ipc::hubrise::hubrise_disconnect,
         ipc::hubrise::hubrise_list_webshop_orders,
         ipc::hubrise::hubrise_patch_order_status,
         ipc::hubrise::hubrise_set_confirmed_time,
-        ipc::hubrise::hubrise_status,
-        ipc::hubrise::hubrise_sync_catalog,
-        ipc::hubrise::hubrise_adoption_preview,
-        ipc::hubrise::hubrise_adopt_catalog,
+        ipc::hubrise::online_orders_status,
+        ipc::hubrise::pull_online_orders,
+        ipc::hubrise::export_catalog,
+        ipc::hubrise::sync_catalog_now,
+        ipc::hubrise::catalog_sync_status,
         ipc::hubrise::hubrise_list_channels,
         ipc::hubrise::hubrise_set_channel,
         ipc::menu_admin::menu_admin_get,

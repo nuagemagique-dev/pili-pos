@@ -38,8 +38,10 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-/// The test manager (`TEST_OPERATOR`, an admin).
-const MANAGER: &str = TEST_OPERATOR;
+/// The test manager (an admin). Not the harness' `TEST_OPERATOR`, whose
+/// INSZ fails modulo 97: the mock FDM refuses it as an employeeId, as a
+/// real FDM does.
+const MANAGER: &str = "75061189731";
 /// The kitchen employee (mod-97 valid).
 const KITCHEN: &str = "12345678958";
 const CASHIER: &str = "84022899837";
@@ -50,6 +52,7 @@ async fn app() -> TestApp {
 
 /// Add the presence-only kitchen employee to `app`.
 fn with_kitchen(app: TestApp) -> TestApp {
+    app.login_as(MANAGER, UserRole::Admin);
     do_create_user(
         &app.state,
         CreateUserInput {

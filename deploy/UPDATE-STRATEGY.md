@@ -81,6 +81,34 @@ Schedule updates outside service hours, after the day's Z report.
 database is never restored from a backup, since that would drop fiscal
 events recorded since.
 
+When the newer build added a database migration, the older binary
+refuses to start on that database: `pos.log` says "migration N ... was
+applied by a newer build, this build does not know it: refusing to open
+the database". This guard keeps an older build from writing to a schema
+it does not know. If the rollback must go ahead anyway, the technician,
+on the maintenance console:
+
+1. confirms in `pos.log` which migrations the older build does not know
+   (the refusal names them);
+2. adds the override to the unit with `systemctl edit pili-pos`:
+
+   ```ini
+   [Service]
+   Environment=PILI_POS_ALLOW_NEWER_DB=1
+   ```
+
+   (only the exact value `1` counts), then `systemctl restart pili-pos`;
+3. checks `pos.log`: every start with the override logs an error line
+   `PILI_POS_ALLOW_NEWER_DB` and one line per migration the build does
+   not know;
+4. removes the override (`systemctl revert pili-pos`, or deletes the
+   drop-in) as soon as the newer build, or a fixed one, is installed
+   again.
+
+Do not run the older binary's `--init-db` on that database: it does not
+take the override and refuses it the same way. The Android app has no
+override.
+
 ## Later: whole-image updates
 
 Once the kiosk image is built with a read-only root (mkosi), updates

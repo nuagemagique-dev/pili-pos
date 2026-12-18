@@ -22,12 +22,13 @@
 //! needs review.
 
 use pos_core::vat::VatCode;
-use pos_hubrise_types::money::{MAX_AMOUNT_CENTS, parse_cents, parse_quantity};
+use pos_hubrise_types::money::{
+    MAX_AMOUNT_CENTS, parse_cents, parse_quantity, parse_rate_hundredths,
+};
 use pos_hubrise_types::{Order, OrderStatus, ServiceType};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::catalog_map::code_of_rate;
 use crate::errors::Result;
 
 /// The fiscal language of product names on the lines.
@@ -341,6 +342,21 @@ fn cents(money: &str, at: &str, attention: &mut Vec<Attention>) -> i64 {
     })
 }
 
+/// [`cents`] of an amount that is never negative in an order: an item
+/// or option price, a discount's `price_off`, a charge, the total. A
+/// negative one is held for staff ([`Attention::BadPrice`]) and counts
+/// as 0: it would put a negative line, or a negative sale, on an N
+/// ticket. Discounts come as their own list with a positive
+/// `price_off`, never as negative prices.
+fn amount(money: &str, at: &str, attention: &mut Vec<Attention>) -> i64 {
+    let value = cents(money, at, attention);
+    if value < 0 {
+        attention.push(Attention::BadPrice { at: at.to_owned() });
+        return 0;
+    }
+    value
+}
+
 /// Resolve `order` against the POS menu and classify its payment.
 #[expect(
     clippy::too_many_lines,
@@ -395,7 +411,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
             continue;
         };
 
-        let mut charged = cents(&item.price, sku_ref, &mut attention);
+        let mut charged = amount(&item.price, sku_ref, &mut attention);
         let mut catalog = catalog_price;
         let mut option_names = Vec::new();
         // Remote numbers: any overflow holds the line for staff.
@@ -405,7 +421,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
             let price = opt
                 .price
                 .as_deref()
-                .map_or(0, |p| cents(p, sku_ref, &mut attention));
+                .map_or(0, |p| amount(p, sku_ref, &mut attention));
             match price.checked_mul(qty).and_then(|x| charged.checked_add(x)) {
                 Some(v) => charged = v,
                 None => overflow = true,
@@ -487,7 +503,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
     // split by what the products come to after them.
     let mut discount_cents = 0_i64;
     for (rank, discount) in order.discounts.iter().filter(|d| !d.deleted).enumerate() {
-        let off = cents(&discount.price_off, &discount.name, &mut attention);
+        let off = amount(&discount.price_off, &discount.name, &mut attention);
         discount_cents = discount_cents.saturating_add(off);
         spread_discount(&mut lines, rank + 1, discount, off, &mut attention);
     }
@@ -498,7 +514,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
     let mut excluded_cents = 0_i64;
     for charge in order.charges.iter().filter(|c| !c.deleted) {
         let at = charge.ref_.clone().unwrap_or_else(|| charge.name.clone());
-        let price = cents(&charge.price, &at, &mut attention);
+        let price = amount(&charge.price, &at, &mut attention);
         if !include_charges {
             excluded_cents = excluded_cents.saturating_add(price);
             continue;
@@ -532,7 +548,7 @@ pub fn resolve(conn: &Connection, order: &Order) -> Result<Resolution> {
     let total_cents = order
         .total
         .as_deref()
-        .map_or(0, |t| cents(t, "total", &mut attention));
+        .map_or(0, |t| amount(t, "total", &mut attention));
     let lines_cents = lines
         .iter()
         .try_fold(0_i64, |sum, l| sum.checked_add(l.total_cents()));
@@ -743,15 +759,7 @@ pub fn ingest(conn: &Connection, order: &Order) -> Result<Ingested> {
         .flatten();
 
     let order_id: i64 = conn.query_row(
-        "INSERT INTO orders
-            (order_type, status, user_insz, subtotal_cents, total_cents,
-             hubrise_order_id, is_fiscal, source, hubrise_status, service_type,
-             raw_hubrise_json)
-         VALUES (?1, 'open', ?2, ?3, ?3, ?4, 0, ?5, ?6, ?7, ?8)
-         ON CONFLICT(hubrise_order_id) WHERE hubrise_order_id IS NOT NULL DO UPDATE SET
-            hubrise_status = excluded.hubrise_status,
-            raw_hubrise_json = excluded.raw_hubrise_json
-         RETURNING id",
+        &upsert_order_sql(),
         params![
             order_type,
             pos_core::user::SYSTEM_INSZ,
@@ -851,6 +859,102 @@ pub fn cancelled_upstream(conn: &Connection, order_id: i64) -> Result<bool> {
 }
 
 /// What was sold: a change after signing is not signed again.
+///
+/// A previous raw without `custom_fields.pili` came from the order hub
+/// itself (an order adopted at the switch to pili-api, `pos-pili-api`
+/// `poller::adopt_hub_order`): its ids and amounts have another shape
+/// than pili-api's, so the first pili-api raw is no change of the order.
+/// When a re-ingest may refresh the stored order's totals: the order is
+/// still open, pending (or not classified yet) and has no lines written.
+const REFRESHABLE: &str = "orders.status = 'open'
+    AND COALESCE((SELECT w.fiscal_state FROM webshop_orders w
+                  WHERE w.order_id = orders.id), 'pending') = 'pending'
+    AND NOT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = orders.id)";
+
+/// The upsert of an online order's `orders` row: a re-ingest refreshes
+/// its status and stored JSON, and its totals while [`REFRESHABLE`].
+fn upsert_order_sql() -> String {
+    format!(
+        "INSERT INTO orders
+            (order_type, status, user_insz, subtotal_cents, total_cents,
+             hubrise_order_id, is_fiscal, source, hubrise_status, service_type,
+             raw_hubrise_json)
+         VALUES (?1, 'open', ?2, ?3, ?3, ?4, 0, ?5, ?6, ?7, ?8)
+         ON CONFLICT(hubrise_order_id) WHERE hubrise_order_id IS NOT NULL DO UPDATE SET
+            hubrise_status = excluded.hubrise_status,
+            raw_hubrise_json = excluded.raw_hubrise_json,
+            -- The total follows the order while nothing is signed or
+            -- written for it; after that the lines are what counts.
+            subtotal_cents = CASE WHEN {REFRESHABLE} THEN excluded.subtotal_cents
+                                  ELSE orders.subtotal_cents END,
+            total_cents = CASE WHEN {REFRESHABLE} THEN excluded.total_cents
+                               ELSE orders.total_cents END
+         RETURNING id"
+    )
+}
+
+/// The parts of a stored online order that name or reach the customer:
+/// the customer record (name, e-mail, phone, address), the delivery
+/// tracking (driver, address) and the order's free note to the shop.
+const CONTACT_PATHS: [&str; 3] = ["$.customer", "$.delivery", "$.customer_notes"];
+
+/// Clear the customer's contact details from the stored order of every
+/// online order settled (closed or voided) at or before `cutoff`
+/// (`YYYY-MM-DD HH:MM:SS`, UTC, the `orders.closed_at` format). The
+/// lines, amounts, status and pili-api fields stay: nothing fiscal is
+/// in them (the signed events are archived apart). An order the POS
+/// still holds open keeps them: staff hand it over. Returns how many
+/// orders were cleared; a later re-ingest of the same order is cleared
+/// again by the next pass.
+pub fn purge_customer_contacts(conn: &Connection, cutoff: &str) -> Result<usize> {
+    let any = CONTACT_PATHS
+        .iter()
+        .map(|p| format!("json_type(raw_hubrise_json, '{p}') IS NOT NULL"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let paths = CONTACT_PATHS
+        .iter()
+        .map(|p| format!("'{p}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok(conn.execute(
+        &format!(
+            "UPDATE orders SET raw_hubrise_json = json_remove(raw_hubrise_json, {paths})
+             WHERE hubrise_order_id IS NOT NULL AND raw_hubrise_json IS NOT NULL
+               AND json_valid(raw_hubrise_json)
+               AND status IN ('closed', 'voided') AND closed_at IS NOT NULL
+               AND closed_at <= ?1 AND ({any})"
+        ),
+        params![cutoff],
+    )?)
+}
+
+/// Clear the same contact details from every order pili-api sent that
+/// the POS could not store (`pili_api_failed_orders`, kept whole for a
+/// person to look at) and that failed at or before `cutoff` (the
+/// `failed_at` format). The id, sequence, error and the rest of the
+/// order stay. Returns how many rows were cleared.
+pub fn purge_failed_order_contacts(conn: &Connection, cutoff: &str) -> Result<usize> {
+    let any = CONTACT_PATHS
+        .iter()
+        .map(|p| format!("json_type(raw_json, '{p}') IS NOT NULL"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let paths = CONTACT_PATHS
+        .iter()
+        .map(|p| format!("'{p}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok(conn.execute(
+        &format!(
+            "UPDATE pili_api_failed_orders SET raw_json = json_remove(raw_json, {paths})
+             WHERE json_valid(raw_json) AND json_type(raw_json) = 'object'
+               AND failed_at <= ?1 AND ({any})"
+        ),
+        params![cutoff],
+    )?)
+}
+
 fn content_changed(previous: &str, current: &str) -> bool {
     let (Ok(a), Ok(b)) = (
         serde_json::from_str::<serde_json::Value>(previous),
@@ -858,6 +962,10 @@ fn content_changed(previous: &str, current: &str) -> bool {
     ) else {
         return false;
     };
+    let pili = |v: &serde_json::Value| v.pointer("/custom_fields/pili").is_some();
+    if !pili(&a) && pili(&b) {
+        return false;
+    }
     ["items", "charges", "discounts", "total"]
         .iter()
         .any(|k| a.get(k) != b.get(k))
@@ -971,6 +1079,12 @@ pub fn re_resolve_pending(conn: &Connection) -> Result<usize> {
 pub struct WebshopState {
     pub order_id: i64,
     pub hubrise_order_id: String,
+    /// The costCenter reference of every signature of the order: the
+    /// id it had when first stored (an order adopted at the switch to
+    /// pili-api keeps its `HubRise` id here). Engine-only: not sent to
+    /// the screens, whose contract is unchanged.
+    #[serde(skip_serializing)]
+    pub fiscal_reference: String,
     pub channel: String,
     pub channel_kind: Option<String>,
     pub service_type: Option<String>,
@@ -988,7 +1102,8 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
         .query_row(
             "SELECT order_id, hubrise_order_id, channel, channel_kind, service_type,
                     payment_mode, payment_type, fiscal_state, resolution,
-                    attention_json, warnings_json, lines_json
+                    attention_json, warnings_json, lines_json,
+                    COALESCE(fiscal_reference, hubrise_order_id)
              FROM webshop_orders WHERE order_id = ?1",
             params![order_id],
             |r| {
@@ -996,6 +1111,7 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
                     WebshopState {
                         order_id: r.get(0)?,
                         hubrise_order_id: r.get(1)?,
+                        fiscal_reference: r.get(12)?,
                         channel: r.get(2)?,
                         channel_kind: r.get(3)?,
                         service_type: r.get(4)?,
@@ -1021,6 +1137,18 @@ pub fn load(conn: &Connection, order_id: i64) -> Result<Option<WebshopState>> {
     state.warnings = serde_json::from_str(&warnings)?;
     state.lines = serde_json::from_str(&lines)?;
     Ok(Some(state))
+}
+
+/// The VAT code of a `HubRise` tax rate: 21, 12, 6 and 0 % are A, B, C
+/// and D; any other rate has none.
+fn code_of_rate(rate: &str) -> Option<VatCode> {
+    match parse_rate_hundredths(rate)? {
+        2100 => Some(VatCode::A),
+        1200 => Some(VatCode::B),
+        600 => Some(VatCode::C),
+        0 => Some(VatCode::D),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

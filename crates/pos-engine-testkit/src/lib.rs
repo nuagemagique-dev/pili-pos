@@ -26,9 +26,8 @@ pub mod eft;
 pub mod fdm_drop;
 pub mod fixtures;
 pub mod harness;
-pub mod hubrise;
 pub mod live;
-pub mod live_hubrise;
+pub mod pili_api;
 
 pub use compare::*;
 pub use devices::*;

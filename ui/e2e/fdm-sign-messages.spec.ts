@@ -41,7 +41,7 @@ test('a warning in a sign response is shown, with its French message', async ({ 
   await orderScreen(page)
   await emitTauriEvent(page, 'fdm-sign-messages', signed('BUFFER_NEAR_FULL', '2026-09-27'))
   await expect(page.locator('.toast-warning')).toHaveText(
-    'La boîte noire est presque pleine. Programmez une intervention.',
+    'Le FDM est presque plein. Programmez une intervention.',
   )
   await expect(page.locator('.fdm.warn')).toBeVisible()
 })
@@ -53,7 +53,7 @@ test('a mandatory warning in a sign response keeps its banner open', async ({ pa
   await orderScreen(page)
   await emitTauriEvent(page, 'fdm-sign-messages', signed('BUFFER_NEAR_FULL', '2026-09-27'))
   await expect(page.locator('.fdm-alert .msg')).toHaveText(
-    'La boîte noire est presque pleine. Programmez une intervention.',
+    'Le FDM est presque plein. Programmez une intervention.',
   )
   await expect(page.locator('.fdm-alert .countdown')).toHaveCount(0)
 })
@@ -78,7 +78,7 @@ test('a mandatory warning replaces an optional one on the banner', async ({ page
   await expect(page.locator('.fdm-alert .countdown')).toHaveCount(1)
   await emitTauriEvent(page, 'fdm-sign-messages', signed('CLIENT_CERT_EXPIRED', '2026-09-27'))
   await expect(page.locator('.fdm-alert .msg')).toHaveText(
-    'Le certificat de la boîte noire a expiré. Contactez votre technicien.',
+    'Le certificat du FDM a expiré. Contactez votre technicien.',
   )
   await expect(page.locator('.fdm-alert .countdown')).toHaveCount(0)
 })

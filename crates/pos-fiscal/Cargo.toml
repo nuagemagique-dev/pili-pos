@@ -24,6 +24,9 @@ hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["png"] }
 rusqlite = { workspace = true }
 tracing = "0.1"
+# Pinyin and other transliterations for text with no Latin form
+# (pos_fiscal::text): no dependencies, tables compiled in.
+deunicode = "1.6"
 
 [dev-dependencies]
 pos-fdm-mock = { path = "../pos-fdm-mock" }

@@ -380,6 +380,8 @@ async fn a_lock_a_logout_and_a_new_login_end_the_grant() {
 async fn the_end_of_a_shift_ends_the_grant() {
     let (app, _p) = world().await;
     let (o, _sake, maki) = granted_order(&app).await;
+    // Only an employee on shift can end it (P20).
+    pos_db::queries::shifts::open_shift(&app.state.db.lock().unwrap(), MANAGER, None).unwrap();
     let result =
         pos_engine::commands::social::do_end_shift(&app.state, MANAGER.into(), Some(PIN.into()))
             .await

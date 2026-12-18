@@ -246,7 +246,7 @@ class SoldOutFlowTest {
     // ── The list follows the catalog and the language ─────────────
 
     @Test
-    fun aCatalogEventReadsTheSoldOutListAgain() =
+    fun anotherTillsChangeReachesTheSoldOutListOnAResync() =
         runTest {
             val world = OrderWorld(soldOut = listOf(soldOutItem(10, "Maki saumon", endOfDay)))
             val f = orderFixture(tmp.root, world)
@@ -260,7 +260,7 @@ class SoldOutFlowTest {
 
             // Another till sold the nigiri out and put the maki back.
             world.soldOut = listOf(soldOutItem(11, "Nigiri thon"))
-            feed.send(catalogUpdated())
+            feed.send(menuReload())
             runCurrent()
 
             coVerify(exactly = 2) { f.engine.listSoldOut("fr") }

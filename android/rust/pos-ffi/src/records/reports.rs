@@ -198,3 +198,34 @@ pub struct SalesReport {
     pub ticket_count: i64,
     pub total_cents: i64,
 }
+
+/// `pos_engine::commands::signing::SignRequestState`: how `close_refused_sign_request` ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum SignRequestState {
+    /// No request was waiting: signing was not blocked.
+    NothingOpen,
+    /// The resend was signed and archived: nothing was closed.
+    Signed,
+    /// The FDM refused the resend with a code that says it was not signed: the request closed by
+    /// itself.
+    RefusedByFdm,
+    /// The manager closed it: its ticket number was never used.
+    Closed,
+}
+
+/// `pos_engine::commands::signing::SignRequestClosure`: the answer of
+/// `close_refused_sign_request`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignRequestClosure {
+    pub state: SignRequestState,
+    /// The request's event label, if one was open.
+    pub label: Option<String>,
+    /// The request's first ticket number, if one was open.
+    pub ticket_no: Option<i64>,
+    /// The FDM's codes of the refusal it kept giving (`Closed` only).
+    pub fdm_codes: Option<String>,
+    /// The identical refusals in a row it was closed after.
+    pub refusals: i64,
+}

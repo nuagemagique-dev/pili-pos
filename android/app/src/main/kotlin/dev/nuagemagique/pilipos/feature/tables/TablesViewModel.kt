@@ -2,6 +2,7 @@ package dev.nuagemagique.pilipos.feature.tables
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.state.TableMoves
 import kotlinx.coroutines.CancellationException
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.TableInfo
 import uniffi.pos_ffi.TakeawayInfo
 import java.time.Clock
@@ -141,7 +141,7 @@ internal class TablesViewModel(
             gateway.ready.collect { ready -> if (ready) load() else own.value = Lists() }
         }
         viewModelScope.launch {
-            entry.events().events.collect { event -> if (event is PosEvent.Resync) load() }
+            entry.events().events.collect { event -> if (event.refetches) load() }
         }
         // A move or its undo was signed (the undo can come long after the screen was left and entered again).
         viewModelScope.launch { order.tableMoves.drop(1).collect { load() } }

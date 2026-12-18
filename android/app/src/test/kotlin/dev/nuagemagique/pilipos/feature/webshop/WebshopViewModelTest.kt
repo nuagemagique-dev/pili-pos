@@ -401,19 +401,19 @@ class WebshopViewModelTest {
             val f = fixture(webshopOrder(1))
             val r = startWebshop(f, context)
             r.login()
-            coEvery { f.engine.webshopRejectOrder(1L) } returns Unit
+            coEvery { f.engine.webshopRejectOrder(1L, any()) } returns Unit
 
             r.model.askReject(r.order(1))
             runCurrent()
             assertEquals(WebshopDialog.RejectConfirm(1L), r.state.dialog)
-            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any()) }
+            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any(), any()) }
 
             r.model.pickRejectReason(RejectReason.OUT_OF_STOCK)
             r.model.confirmReject()
             runCurrent()
 
             assertNull(r.state.dialog)
-            coVerify(exactly = 1) { f.engine.webshopRejectOrder(1L) }
+            coVerify(exactly = 1) { f.engine.webshopRejectOrder(1L, "out_of_stock") }
         }
 
     @Test
@@ -422,25 +422,25 @@ class WebshopViewModelTest {
             val f = fixture(webshopOrder(1))
             val r = startWebshop(f, context)
             r.login()
-            coEvery { f.engine.webshopRejectOrder(1L) } returns Unit
+            coEvery { f.engine.webshopRejectOrder(1L, any()) } returns Unit
 
             r.model.askReject(r.order(1))
             r.model.confirmReject()
             runCurrent()
             // No reason yet: the dialog stays and nothing is sent.
             assertEquals(WebshopDialog.RejectConfirm(1L), r.state.dialog)
-            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any()) }
+            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any(), any()) }
 
             r.model.pickRejectReason(RejectReason.OUT_OF_STOCK)
             assertEquals(WebshopDialog.RejectConfirm(1L, RejectReason.OUT_OF_STOCK), r.state.dialog)
             r.model.pickRejectReason(RejectReason.OTHER)
             assertEquals(WebshopDialog.RejectConfirm(1L, RejectReason.OTHER), r.state.dialog)
-            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any()) }
+            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any(), any()) }
 
             r.model.confirmReject()
             runCurrent()
             assertNull(r.state.dialog)
-            coVerify(exactly = 1) { f.engine.webshopRejectOrder(1L) }
+            coVerify(exactly = 1) { f.engine.webshopRejectOrder(1L, null) }
         }
 
     @Test
@@ -458,7 +458,7 @@ class WebshopViewModelTest {
             r.model.askReject(r.order(1))
 
             assertEquals(WebshopDialog.RejectConfirm(1L), r.state.dialog)
-            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any()) }
+            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any(), any()) }
         }
 
     @Test
@@ -484,7 +484,7 @@ class WebshopViewModelTest {
             runCurrent()
             assertNull(r.state.dialog)
             coVerify(exactly = 0) { f.engine.webshopAcceptOrder(any()) }
-            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any()) }
+            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any(), any()) }
             coVerify(exactly = 0) { f.engine.webshopHandoverOrder(any()) }
             coVerify(exactly = 0) { f.engine.webshopCompleteOrder(any()) }
             assertTrue(r.effects.isEmpty())
@@ -526,7 +526,7 @@ class WebshopViewModelTest {
             val f = fixture(webshopOrder(1))
             val r = startWebshop(f, context)
             r.login()
-            coEvery { f.engine.webshopRejectOrder(1L) } throws PosException.Coded("webshop_already_handled", emptyMap())
+            coEvery { f.engine.webshopRejectOrder(1L, any()) } throws PosException.Coded("webshop_already_handled", emptyMap())
 
             r.model.askReject(r.order(1))
             r.model.pickRejectReason(RejectReason.TOO_BUSY)
@@ -602,7 +602,7 @@ class WebshopViewModelTest {
             r.model.confirmReject()
             runCurrent()
 
-            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any()) }
+            coVerify(exactly = 0) { f.engine.webshopRejectOrder(any(), any()) }
         }
 
     // ── Card, resync, prints, columns, clock ──────────────────────
@@ -642,21 +642,21 @@ class WebshopViewModelTest {
         }
 
     @Test
-    fun resyncFetchesTheCatalogForAnOrderToCheckOnly() =
+    fun resyncPullsTheOrdersForAnOrderToCheckOnly() =
         runTest {
             val review = webshopState(1, "pending", resolution = "review", attention = listOf(Attention.NoItems))
             val f = fixture(webshopOrder(1, state = review), webshopOrder(2))
             val r = startWebshop(f, context)
             r.login()
-            coEvery { f.engine.hubriseSyncCatalog() } returns uniffi.pos_ffi.ApplyOutcome.Unchanged
+            coEvery { f.engine.pullOnlineOrders() } returns 0L
 
             r.model.resync(r.order(2))
             runCurrent()
-            coVerify(exactly = 0) { f.engine.hubriseSyncCatalog() }
+            coVerify(exactly = 0) { f.engine.pullOnlineOrders() }
 
             r.model.resync(r.order(1))
             runCurrent()
-            coVerify(exactly = 1) { f.engine.hubriseSyncCatalog() }
+            coVerify(exactly = 1) { f.engine.pullOnlineOrders() }
         }
 
     @Test

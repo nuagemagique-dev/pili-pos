@@ -389,7 +389,7 @@ class LoginViewModelTest {
             val off = fixture()
             val offRig = start(off)
             assertNull(offRig.state.checks.firstOrNull { it.id == CheckId.Hubrise })
-            coVerify(exactly = 0) { off.engine.hubriseGetConnectionStatus() }
+            coVerify(exactly = 0) { off.engine.onlineOrdersStatus() }
 
             val on = fixture()
             stubReads(on.engine, hubrise = true)
@@ -409,13 +409,13 @@ class LoginViewModelTest {
         runTest {
             val f = fixture()
             stubReads(f.engine, hubrise = true)
-            coEvery { f.engine.hubriseGetConnectionStatus() } returns hubriseInfo(false)
+            coEvery { f.engine.onlineOrdersStatus() } returns hubriseInfo(false)
             val warn = start(f).state.checks.single { it.id == CheckId.Hubrise }
             assertEquals(StartupCheck(CheckId.Hubrise, CheckState.Warn, "check_not_connected"), warn)
 
             val g = fixture()
             stubReads(g.engine, hubrise = true)
-            coEvery { g.engine.hubriseGetConnectionStatus() } throws PosException.Coded("boom", emptyMap())
+            coEvery { g.engine.onlineOrdersStatus() } throws PosException.Coded("boom", emptyMap())
             val none = start(g).state.checks.single { it.id == CheckId.Hubrise }
             assertEquals(StartupCheck(CheckId.Hubrise, CheckState.None, "check_not_connected"), none)
         }

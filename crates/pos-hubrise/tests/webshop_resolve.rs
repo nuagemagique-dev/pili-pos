@@ -26,7 +26,7 @@ fn menu(data: CatalogData) -> Connection {
         created_at: None,
         data: Some(data),
     };
-    let outcome = pos_hubrise::catalog_map::apply(&mut conn, &catalog).unwrap();
+    let outcome = pos_hubrise_mock::catalog_map::apply(&mut conn, &catalog).unwrap();
     assert!(
         matches!(outcome, pos_catalog::ApplyOutcome::Applied { .. }),
         "{outcome:?}"
@@ -163,7 +163,9 @@ fn a_charge_larger_than_the_products_is_split_whole() {
 }
 
 #[test]
-fn platforms_keep_their_charges_by_default() {
+/// Since migration 94 pili-api leaves a platform's own fees out of the
+/// orders it sends, so every channel includes the charges it receives.
+fn every_channel_includes_its_charges() {
     let conn = seeded();
     let body = OrderBuilder::new("Deliveroo", "delivery")
         .item("MAKI-SAUMON-12", "Maki saumon", 1000, 1)
@@ -172,8 +174,8 @@ fn platforms_keep_their_charges_by_default() {
         .build();
     let r = resolve(&conn, &as_order(body)).unwrap();
     assert!(r.is_ok(), "{:?}", r.attention);
-    assert!(charge_lines(&r).is_empty(), "the platform's turnover");
-    assert_eq!(r.channel.unwrap().charge_policy, "exclude");
+    assert!(!charge_lines(&r).is_empty(), "the restaurant's own fee");
+    assert_eq!(r.channel.unwrap().charge_policy, "include");
     let website = pos_hubrise::webshop::channel(&conn, "website")
         .unwrap()
         .unwrap();
@@ -236,7 +238,7 @@ fn an_unknown_product_is_held_until_the_catalog_has_it() {
         created_at: None,
         data: Some(serde_json::from_value(json).unwrap()),
     };
-    pos_hubrise::catalog_map::apply(&mut conn2, &catalog).unwrap();
+    pos_hubrise_mock::catalog_map::apply(&mut conn2, &catalog).unwrap();
     assert_eq!(re_resolve_pending(&conn2).unwrap(), 1);
     let state = load(&conn2, ingested.order_id).unwrap().unwrap();
     assert_eq!(state.resolution, "ok");
@@ -528,4 +530,135 @@ fn every_template_ingests_once() {
         usize::try_from(rows).unwrap(),
         pos_hubrise_mock::builders::TEMPLATES.len()
     );
+}
+
+// ── Amounts and quantities that would sign a negative line (P27) ──
+
+fn bad_prices(att: &[Attention]) -> Vec<String> {
+    att.iter()
+        .filter_map(|a| match a {
+            Attention::BadPrice { at } => Some(at.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_quantity_of_zero_or_below_is_held() {
+    let conn = seeded();
+    for quantity in ["0", "-2", "-1.00"] {
+        let mut body = OrderBuilder::new("Website", "collection")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .build();
+        body["items"][0]["quantity"] = json!(quantity);
+        let r = resolve(&conn, &as_order(body)).unwrap();
+        assert!(!r.is_ok(), "{quantity}");
+        assert!(
+            codes(&r.attention).contains(&"fractional_quantity".to_owned()),
+            "{quantity}: {:?}",
+            r.attention
+        );
+        assert!(r.lines.is_empty(), "{quantity}: no line is signed");
+    }
+}
+
+#[test]
+fn a_negative_item_or_option_price_is_held() {
+    let conn = seeded();
+    let body = OrderBuilder::new("Website", "collection")
+        .item("MISO-1", "Soupe miso", -350, 1)
+        .build();
+    let r = resolve(&conn, &as_order(body)).unwrap();
+    assert!(!r.is_ok());
+    // The item, and the order total that comes out negative with it.
+    assert_eq!(bad_prices(&r.attention), vec!["MISO-1", "total"]);
+    assert!(r.lines.iter().all(|l| l.unit_price_cents >= 0));
+
+    let mut body = templated_body("deliveroo_prepaid");
+    let opt = body["items"][0]["options"]
+        .as_array_mut()
+        .and_then(|o| o.first_mut())
+        .expect("the template has an option");
+    opt["price"] = json!("-1.00 EUR");
+    let r = resolve(&conn, &as_order(body)).unwrap();
+    assert!(!r.is_ok());
+    assert!(!bad_prices(&r.attention).is_empty(), "{:?}", r.attention);
+}
+
+#[test]
+fn a_negative_charge_discount_or_total_is_held() {
+    let conn = seeded();
+    let mut body = template("webshop_cash_delivery").unwrap().build();
+    body["charges"][0]["price"] = json!("-2.50 EUR");
+    let r = resolve(&conn, &as_order(body)).unwrap();
+    assert!(!r.is_ok());
+    assert!(!bad_prices(&r.attention).is_empty(), "{:?}", r.attention);
+    assert!(
+        r.lines.iter().all(|l| l.unit_price_cents >= 0),
+        "no negative charge line"
+    );
+
+    let body = OrderBuilder::new("Deliveroo", "delivery")
+        .item("MISO-1", "Soupe miso", 350, 2)
+        .discount("PROMO", "Promo", -100)
+        .paid_by("DELIVEROO", "Deliveroo")
+        .build();
+    let r = resolve(&conn, &as_order(body)).unwrap();
+    assert!(
+        bad_prices(&r.attention).contains(&"Promo".to_owned()),
+        "{:?}",
+        r.attention
+    );
+
+    let mut body = OrderBuilder::new("Website", "collection")
+        .item("MISO-1", "Soupe miso", 350, 1)
+        .build();
+    body["total"] = json!("-3.50 EUR");
+    let r = resolve(&conn, &as_order(body)).unwrap();
+    assert!(
+        bad_prices(&r.attention).contains(&"total".to_owned()),
+        "{:?}",
+        r.attention
+    );
+}
+
+fn templated_body(name: &str) -> Value {
+    template(name).unwrap().build()
+}
+
+fn stored_total(conn: &Connection) -> i64 {
+    conn.query_row(
+        "SELECT total_cents FROM orders WHERE hubrise_order_id = 'hr-1'",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_re_ingest_refreshes_the_total_of_a_pending_order_only() {
+    let conn = seeded();
+    let one = OrderBuilder::new("Website", "collection")
+        .item("MISO-1", "Soupe miso", 350, 1)
+        .build();
+    ingest(&conn, &as_order(one)).unwrap();
+    assert_eq!(stored_total(&conn), 350);
+    let two = OrderBuilder::new("Website", "collection")
+        .item("MISO-1", "Soupe miso", 350, 2)
+        .build();
+    ingest(&conn, &as_order(two)).unwrap();
+    assert_eq!(stored_total(&conn), 700, "pending: follows the order");
+
+    // Once signing, the stored total stays.
+    conn.execute(
+        "UPDATE webshop_orders SET fiscal_state = 'signing'
+         WHERE order_id = (SELECT id FROM orders WHERE hubrise_order_id = 'hr-1')",
+        [],
+    )
+    .unwrap();
+    let three = OrderBuilder::new("Website", "collection")
+        .item("MISO-1", "Soupe miso", 350, 3)
+        .build();
+    ingest(&conn, &as_order(three)).unwrap();
+    assert_eq!(stored_total(&conn), 700);
 }

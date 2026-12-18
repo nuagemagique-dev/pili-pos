@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.ui.badge
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineGateway
+import dev.nuagemagique.pilipos.engine.refetches
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
@@ -32,7 +33,6 @@ import uniffi.pos_ffi.BadgeOutcomeKind
 import uniffi.pos_ffi.BadgeOverview
 import uniffi.pos_ffi.BadgeSettingsInput
 import uniffi.pos_ffi.BadgeSettingsView
-import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.User
 import java.time.Instant
 import javax.inject.Inject
@@ -142,7 +142,7 @@ class BadgeStore
             scope.launch(start = CoroutineStart.UNDISPATCHED) { sources.usb.scans.collect { onScan(it) } }
             scope.launch(start = CoroutineStart.UNDISPATCHED) { sources.nfc.scans.collect { onScan(it) } }
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                events.events.collect { event -> if (event is PosEvent.Resync) load() }
+                events.events.collect { event -> if (event.refetches) load() }
             }
             scope.launch { gateway.ready.collect { ready -> if (ready) load() } }
         }

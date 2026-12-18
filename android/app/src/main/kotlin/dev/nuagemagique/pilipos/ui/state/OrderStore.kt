@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.ui.state
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineGateway
+import dev.nuagemagique.pilipos.engine.refetches
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -223,7 +224,7 @@ class OrderStore
             scope.launch { gateway.ready.collect { ready -> if (ready) loadTablePlan() } }
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 events.events.collect { event ->
-                    if (event is PosEvent.Resync) scope.launch { loadTablePlan() }
+                    if (event.refetches) scope.launch { loadTablePlan() }
                     if (event is PosEvent.SessionLocked) {
                         // Before the reset: the order the same user may come back to after an idle lock (UX audit T6).
                         // An online order at its checkout (O2) was never the engine's active order: none to come back to.
@@ -671,6 +672,19 @@ class OrderStore
 
         /** Forgets the order here and tells the engine, best effort. */
         suspend fun clearOrder() = mutex.withLock { clearUnlocked() }
+
+        /**
+         * Clears the order as [clearOrder] does, but only while [orderId] is the one here (a sale answered after
+         * another order was opened leaves that order alone, review P34).
+         *
+         * @return true when the store now holds no order: [orderId] was cleared, or no order was here at all
+         */
+        suspend fun clearOrderIf(orderId: Long): Boolean =
+            mutex.withLock {
+                val here = mutableCurrent.value?.id
+                if (here == orderId) clearUnlocked()
+                here == null || here == orderId
+            }
 
         /**
          * The id of the order that was open on screen when the till last locked, once (T6, `takeLockedOrder` of

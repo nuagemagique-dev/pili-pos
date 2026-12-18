@@ -277,7 +277,6 @@ test.describe('The Favoris panel of Settings', () => {
 // ── Menu editor: the star ────────────────────────────────────────────
 
 const MENU = {
-  managed_by: null,
   languages: ['fr'],
   categories: [{ id: 1, names: { fr: 'Sushi' }, sort_order: 1, color: '#E94560', active: true }],
   products: [
@@ -347,16 +346,6 @@ test.describe('The star of the menu editor', () => {
     await stars.nth(1).click()
     expect((await ipcCalls(page, 'set_favourite'))[1]).toEqual({ menuItemId: 11, favourite: false })
     await expect(stars.nth(1)).toHaveAttribute('aria-pressed', 'false')
-  })
-
-  test('works while a catalog manages the menu (local data)', async ({ page }) => {
-    await mockTauriIPC(page, {
-      menu_admin_get: () => ({ ...MENU, managed_by: 'hubrise' }),
-      list_menu_changes: () => [],
-    })
-    await loginAndGoto(page, '/menu-editor')
-    await page.getByTestId('menu-ed-star').first().click()
-    expect(await ipcCalls(page, 'set_favourite')).toHaveLength(1)
   })
 
   test('shows the refusal of the engine', async ({ page }) => {

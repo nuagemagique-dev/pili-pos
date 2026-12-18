@@ -12,7 +12,7 @@
 
 use pos_engine_testkit as common;
 
-use common::hubrise::{HubriseMock, connected_app, drain_outbox, outbox_due_now, poller};
+use common::pili_api::{PiliApiMock, connected_app, drain_outbox, outbox_due_now, poller};
 use common::{PrinterSink, TestApp};
 use pos_engine::commands::checkout::{CheckoutPaymentMethod, PaymentPart, do_checkout_split};
 use pos_engine::commands::errors;
@@ -20,7 +20,7 @@ use pos_engine::commands::webshop::{
     do_accept_webshop_order, do_complete_webshop_order, do_handover_webshop_order,
     do_reject_webshop_order, recover_webshop_orders,
 };
-use pos_hubrise::poller::{poll_once, start};
+use pos_pili_api::poller::poll_once;
 use serde_json::Value;
 
 const INSZ: &str = "12345678958";
@@ -28,7 +28,7 @@ const INSZ: &str = "12345678958";
 struct World {
     app: TestApp,
     _db: tempfile::TempDir,
-    mock: HubriseMock,
+    mock: PiliApiMock,
     printer: PrinterSink,
 }
 
@@ -37,7 +37,6 @@ async fn world() -> World {
     app.use_admission_mock().await;
     let printer = PrinterSink::start().await;
     app.set_printer(&printer.addr);
-    start(&poller(&app)).await.unwrap();
     app.login_as(INSZ, pos_core::user::UserRole::Cashier);
     World {
         app,
@@ -51,7 +50,17 @@ impl World {
     /// Inject a template and let the POS fetch it: the local order id
     /// and the `HubRise` id.
     async fn order(&self, template: &str) -> (i64, String) {
-        let hr = self.mock.inject(template);
+        self.order_of(
+            pos_hubrise_mock::builders::template(template)
+                .unwrap()
+                .build(),
+        )
+        .await
+    }
+
+    /// Inject an order body and let the POS fetch it.
+    async fn order_of(&self, body: Value) -> (i64, String) {
+        let hr = self.mock.inject_body(body);
         let hr_id = hr["id"].as_str().unwrap().to_owned();
         poll_once(&poller(&self.app)).await.unwrap();
         let id = self
@@ -93,23 +102,10 @@ impl World {
             .collect()
     }
 
-    /// The API path of the location's orders.
-    fn orders_path(&self) -> String {
-        let loc = self
-            .mock
-            .state
-            .inner
-            .lock()
-            .unwrap()
-            .default_location_id
-            .clone();
-        format!("/v1/locations/{loc}/orders")
-    }
-
     /// Statuses the POS has sent `HubRise` for `hr_id`, in order.
     fn patches(&self, hr_id: &str) -> Vec<Value> {
         self.mock
-            .requests("PATCH", &format!("{}/{hr_id}", self.orders_path()))
+            .requests("PATCH", &format!("/orders/{hr_id}"))
             .into_iter()
             .filter_map(|r| r.body)
             .collect()
@@ -182,7 +178,7 @@ async fn a_prepaid_deliveroo_order_is_one_n_paid_by_app() {
     assert_eq!(order["status"], "accepted");
     assert_eq!(order["confirmed_time"], "2026-09-30T12:30:00+02:00");
     // No echo of the sale to HubRise: it came from there.
-    assert!(w.mock.requests("POST", &w.orders_path()).is_empty());
+    assert!(w.mock.requests("POST", "/").is_empty());
     let queued: i64 = w
         .app
         .state
@@ -208,7 +204,7 @@ async fn delivered_food_is_c_and_the_webshop_pays_online() {
     let request = w.request(result.fiscal_event_id);
     assert_eq!(
         cost_center(&request),
-        ("WEBSHOP", "WEBSITE", hr_id.as_str())
+        ("WEBSHOP", "WEBSHOP", hr_id.as_str())
     );
     assert_eq!(payment_types(&request), vec!["ONLINE"]);
     assert_eq!(vat_labels(&request), vec!["C", "A"]);
@@ -271,7 +267,6 @@ async fn a_duplicate_event_or_a_restart_does_not_sign_again() {
         &serde_json::json!({ "customer_notes": "Sonnez deux fois" }),
     );
     poll_once(&poller(&w.app)).await.unwrap();
-    start(&poller(&w.app)).await.unwrap();
     {
         let db = w.app.state.db.lock().unwrap();
         assert_eq!(recover_webshop_orders(&db).unwrap(), 0);
@@ -283,7 +278,15 @@ async fn a_duplicate_event_or_a_restart_does_not_sign_again() {
 #[tokio::test]
 async fn an_order_to_check_cannot_be_accepted() {
     let w = world().await;
-    let (id, _) = w.order("eat_in").await; // unknown channel
+    // A product pili-api could not match to the POS menu.
+    let (id, _) = w
+        .order_of(
+            pos_hubrise_mock::builders::OrderBuilder::new("Deliveroo", "delivery")
+                .item("NOPE-1", "Inconnu", 100, 1)
+                .paid_by("DELIVEROO", "Deliveroo")
+                .build(),
+        )
+        .await;
     assert_eq!(
         do_accept_webshop_order(&w.app.state, id, None)
             .await
@@ -338,12 +341,8 @@ async fn a_hubrise_outage_after_signing_is_caught_up_by_the_outbox() {
     let w = world().await;
     let (id, hr_id) = w.order("deliveroo_prepaid").await;
     drain_outbox(&w.app).await; // the `received` acknowledgement
-    w.mock.fault(
-        "PATCH",
-        &format!("{}/{hr_id}", w.orders_path()),
-        500,
-        Some(1),
-    );
+    w.mock
+        .fault("PATCH", &format!("/orders/{hr_id}"), 500, Some(1));
     do_accept_webshop_order(&w.app.state, id, None)
         .await
         .unwrap();
@@ -366,7 +365,7 @@ async fn an_unpaid_order_is_a_p_then_an_n_at_handover_with_the_same_cost_center(
         .unwrap();
     assert_eq!(accepted.fiscal_state, "signed_p");
     let p = w.request(accepted.fiscal_event_id);
-    assert_eq!(cost_center(&p), ("WEBSHOP", "WEBSITE", hr_id.as_str()));
+    assert_eq!(cost_center(&p), ("WEBSHOP", "WEBSHOP", hr_id.as_str()));
     assert_eq!(w.events(), vec![("P".to_string(), Some(id))]);
     assert_eq!(w.app.order_status(id).as_deref(), Some("open"));
 
@@ -427,7 +426,7 @@ async fn only_an_accepted_unpaid_order_is_collected_and_never_by_app() {
 async fn a_rejected_order_is_never_signed() {
     let w = world().await;
     let (id, hr_id) = w.order("deliveroo_prepaid").await;
-    do_reject_webshop_order(&w.app.state, id).unwrap();
+    do_reject_webshop_order(&w.app.state, id, None).unwrap();
     assert_eq!(w.events().len(), 0);
     assert_eq!(w.state_of(id).fiscal_state, "rejected");
     assert_eq!(w.app.order_status(id).as_deref(), Some("voided"));
@@ -444,9 +443,39 @@ async fn a_rejected_order_is_never_signed() {
 #[tokio::test]
 async fn an_order_to_check_can_be_rejected() {
     let w = world().await;
-    let (id, _) = w.order("eat_in").await;
-    do_reject_webshop_order(&w.app.state, id).unwrap();
+    let (id, _) = w
+        .order_of(
+            pos_hubrise_mock::builders::OrderBuilder::new("Deliveroo", "delivery")
+                .item("NOPE-1", "Inconnu", 100, 1)
+                .paid_by("DELIVEROO", "Deliveroo")
+                .build(),
+        )
+        .await;
+    do_reject_webshop_order(&w.app.state, id, None).unwrap();
     assert_eq!(w.state_of(id).fiscal_state, "rejected");
+}
+
+#[tokio::test]
+async fn a_rejection_sends_the_reason_staff_gave() {
+    let w = world().await;
+    let (id, hr_id) = w.order("deliveroo_prepaid").await;
+    let long = format!("  {}  ", "x".repeat(250));
+    do_reject_webshop_order(&w.app.state, id, Some(&long)).unwrap();
+    drain_outbox(&w.app).await;
+    let sent = w.patches(&hr_id);
+    let rejected = sent.iter().find(|p| p["status"] == "rejected").unwrap();
+    assert_eq!(rejected["reason"].as_str().unwrap(), "x".repeat(200));
+    assert_eq!(w.mock.order(&hr_id)["reject_reason"], "x".repeat(200));
+
+    let (other, other_hr) = w.order("deliveroo_prepaid").await;
+    do_reject_webshop_order(&w.app.state, other, Some("   ")).unwrap();
+    drain_outbox(&w.app).await;
+    let sent = w.patches(&other_hr);
+    let rejected = sent.iter().find(|p| p["status"] == "rejected").unwrap();
+    assert!(
+        rejected.get("reason").is_none(),
+        "a blank reason is not sent"
+    );
 }
 
 #[tokio::test]
@@ -467,7 +496,7 @@ async fn not_in_training_mode_and_not_by_a_waiter() {
             .await
             .is_err()
     );
-    assert!(do_reject_webshop_order(&w.app.state, id).is_err());
+    assert!(do_reject_webshop_order(&w.app.state, id, None).is_err());
     assert_eq!(w.events().len(), 0);
 }
 
@@ -570,4 +599,180 @@ async fn a_failed_record_after_the_signature_is_repaired_at_once() {
     assert_eq!(result.fiscal_state, "signed_n");
     assert_eq!(w.state_of(id).fiscal_state, "signed_n", "not left signing");
     assert_eq!(w.events().len(), 1, "signed once");
+}
+
+/// P-int-5: the customer of a settled online order is cleared after
+/// 72 h (database and nightly export), the order itself stays.
+#[tokio::test]
+async fn the_customer_of_a_settled_online_order_is_cleared_after_72_hours() {
+    use pos_engine::commands::webshop::purge_online_contacts_at;
+    let w = world().await;
+    let mut body = pos_hubrise_mock::builders::template("webshop_online")
+        .unwrap()
+        .customer(serde_json::json!({
+            "first_name": "Anna", "last_name": "Dupont",
+            "phone": "+32470000000", "address_1": "Rue 1", "city": "Liège"
+        }))
+        .build();
+    body["customer_notes"] = serde_json::json!("Code porte 1234");
+    let (id, _) = w.order_of(body).await;
+    let raw = |app: &TestApp| -> (String, String) {
+        app.state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT status, raw_hubrise_json FROM orders WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+    };
+    let personal_data = ["Dupont", "+32470000000", "Rue 1", "Code porte 1234"];
+    for personal in personal_data {
+        assert!(raw(&w.app).1.contains(personal), "{personal}");
+    }
+    // Open: never cleared, whatever the time.
+    let later = chrono::Utc::now() + chrono::Duration::hours(100);
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 0);
+
+    let result = do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+    assert!(result.fiscal_event_id > 0);
+    let (status, _) = raw(&w.app);
+    if status == "open" {
+        do_complete_webshop_order(&w.app.state, id).unwrap();
+    }
+    assert_ne!(raw(&w.app).0, "open");
+    // Settled a moment ago: kept for 72 h.
+    let soon = chrono::Utc::now() + chrono::Duration::hours(71);
+    assert_eq!(purge_online_contacts_at(&w.app.state, soon), 0);
+    assert!(raw(&w.app).1.contains("Dupont"));
+
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 1);
+    let (_, json) = raw(&w.app);
+    for personal in [
+        "Anna",
+        "Dupont",
+        "anna@example.com",
+        "+32470000000",
+        "Rue 1",
+    ] {
+        assert!(!json.contains(personal), "{personal} left in {json}");
+    }
+    let v: Value = serde_json::from_str(&json).unwrap();
+    assert!(v.get("customer").is_none());
+    assert!(
+        v.get("items")
+            .is_some_and(|i| !i.as_array().unwrap().is_empty())
+    );
+    assert!(v.get("total").is_some());
+    // Done once.
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 0);
+}
+
+/// P-int-5: an order pili-api sent that could not be stored keeps its
+/// raw JSON for a person to look at, but its customer is cleared 72 h
+/// after it failed, like a settled order's.
+#[tokio::test]
+async fn the_customer_of_a_failed_online_order_is_cleared_after_72_hours() {
+    use pos_engine::commands::webshop::purge_online_contacts_at;
+    let w = world().await;
+    let raw = serde_json::json!({
+        "id": "ord-bad", "seq": 7, "items": [{"name": "Maki"}], "total": "x",
+        "customer": {"last_name": "Dupont", "phone": "+32470000000"},
+        "delivery": {"address": "Rue 1"},
+        "customer_notes": "Code porte 1234"
+    });
+    {
+        let db = w.app.state.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO pili_api_failed_orders (external_id, seq, error, raw_json)
+             VALUES ('ord-bad', 7, 'bad total', ?1)",
+            [raw.to_string()],
+        )
+        .unwrap();
+        // Not JSON: left alone, never an error.
+        db.execute(
+            "INSERT INTO pili_api_failed_orders (external_id, seq, error, raw_json)
+             VALUES ('ord-garbled', 8, 'unreadable', 'Dupont {')",
+            [],
+        )
+        .unwrap();
+    }
+    let stored = |app: &TestApp| -> String {
+        app.state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT raw_json FROM pili_api_failed_orders WHERE external_id = 'ord-bad'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    let soon = chrono::Utc::now() + chrono::Duration::hours(71);
+    assert_eq!(purge_online_contacts_at(&w.app.state, soon), 0);
+    assert!(stored(&w.app).contains("Dupont"));
+
+    let later = chrono::Utc::now() + chrono::Duration::hours(73);
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 1);
+    let json = stored(&w.app);
+    for personal in ["Dupont", "+32470000000", "Rue 1", "Code porte 1234"] {
+        assert!(!json.contains(personal), "{personal} left in {json}");
+    }
+    let v: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["id"], "ord-bad");
+    assert_eq!(v["items"][0]["name"], "Maki");
+    // Done once.
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 0);
+}
+
+/// The acceptance claims the order (`signing`) before it reads the
+/// lines it signs: a re-ingest that lands after the claim changes
+/// neither the resolution nor the lines, and a second acceptance is
+/// refused.
+#[tokio::test]
+async fn a_claimed_order_is_not_resolved_again_by_a_re_ingest() {
+    let w = world().await;
+    let (id, hr_id) = w.order("webshop_online").await;
+    let lines_before = w.state_of(id).lines.len();
+    assert!(lines_before > 0);
+    w.app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE webshop_orders SET fiscal_state = 'signing' WHERE order_id = ?1",
+            [id],
+        )
+        .unwrap();
+    // pili-api sends a new revision with a product the menu lacks.
+    {
+        let db = w.app.state.db.lock().unwrap();
+        let raw: String = db
+            .query_row(
+                "SELECT raw_hubrise_json FROM orders WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let mut order: pos_hubrise_types::Order = serde_json::from_str(&raw).unwrap();
+        order.items[0].sku_ref = Some("NOPE-1".into());
+        assert_eq!(order.id, hr_id);
+        pos_hubrise::webshop::ingest(&db, &order).unwrap();
+    }
+    let after = w.state_of(id);
+    assert_eq!(after.resolution, "ok");
+    assert_eq!(after.lines.len(), lines_before);
+    assert_eq!(
+        do_accept_webshop_order(&w.app.state, id, None)
+            .await
+            .unwrap_err(),
+        errors::hubrise::ALREADY_HANDLED
+    );
+    assert_eq!(w.events().len(), 0);
 }
