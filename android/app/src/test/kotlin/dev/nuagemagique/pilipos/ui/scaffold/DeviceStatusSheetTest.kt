@@ -150,7 +150,7 @@ class DeviceStatusSheetTest {
         compose.onNodeWithTag("status_light_fdm").performClick()
 
         compose.onNodeWithTag("device_sheet_state").assertTextEquals("À surveiller")
-        compose.onNodeWithTag("device_sheet_reason").assertTextEquals("La boîte noire est presque pleine. Programmez une intervention.")
+        compose.onNodeWithTag("device_sheet_reason").assertTextEquals("Le FDM est presque plein. Programmez une intervention.")
         compose.onNodeWithTag("device_sheet_checked").assertTextEquals("Dernière vérification : 12:05:09")
         compose.onNodeWithTag("device_sheet_retry").performClick()
         assertEquals(1, checks)

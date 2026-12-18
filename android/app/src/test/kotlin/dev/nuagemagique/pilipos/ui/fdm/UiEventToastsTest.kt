@@ -59,7 +59,7 @@ class UiEventToastsTest {
             assertEquals(ToastVariant.Error, toast.variant)
             assertEquals(
                 s.rig.catalog.text("presence_failed", AppLanguage.FR) + " : " +
-                    "La boîte noire est verrouillée. Contactez votre technicien.",
+                    "Le FDM est verrouillé. Contactez votre technicien.",
                 toast.message,
             )
         }
