@@ -15,6 +15,17 @@
 //! means no export. It never blocks a sale: every failure is kept in the outbox
 //! and retried.
 //!
+//! Personal data: the stats file has none (see `STATS_SCHEMA.md`), but the
+//! backup is the whole `pos.db`: staff INSZ numbers, and the customer data the
+//! POS keeps for its retention periods (online order contacts and ticket e-mail
+//! addresses for 72 h, B2B customers of invoices). Whoever receives the export,
+//! the operator of the upload endpoint and, when configured, the producer
+//! recipient who can decrypt the backup, handles that data for the restaurant
+//! and is in GDPR terms a processor of the restaurant (the controller).
+//! OPEN DECISION (owner): who receives the export, and the processing agreement
+//! with that recipient, are to be decided and signed by the owner before an
+//! export is configured at an installation; nothing in this crate settles it.
+//!
 //! Modules:
 //!
 //! - [`naming`], [`settings`], [`snapshot`], [`crypt`], [`manifest`]: the base

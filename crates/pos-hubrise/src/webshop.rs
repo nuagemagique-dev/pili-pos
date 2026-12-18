@@ -929,6 +929,32 @@ pub fn purge_customer_contacts(conn: &Connection, cutoff: &str) -> Result<usize>
     )?)
 }
 
+/// Clear the same contact details from every order pili-api sent that
+/// the POS could not store (`pili_api_failed_orders`, kept whole for a
+/// person to look at) and that failed at or before `cutoff` (the
+/// `failed_at` format). The id, sequence, error and the rest of the
+/// order stay. Returns how many rows were cleared.
+pub fn purge_failed_order_contacts(conn: &Connection, cutoff: &str) -> Result<usize> {
+    let any = CONTACT_PATHS
+        .iter()
+        .map(|p| format!("json_type(raw_json, '{p}') IS NOT NULL"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let paths = CONTACT_PATHS
+        .iter()
+        .map(|p| format!("'{p}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok(conn.execute(
+        &format!(
+            "UPDATE pili_api_failed_orders SET raw_json = json_remove(raw_json, {paths})
+             WHERE json_valid(raw_json) AND json_type(raw_json) = 'object'
+               AND failed_at <= ?1 AND ({any})"
+        ),
+        params![cutoff],
+    )?)
+}
+
 fn content_changed(previous: &str, current: &str) -> bool {
     let (Ok(a), Ok(b)) = (
         serde_json::from_str::<serde_json::Value>(previous),

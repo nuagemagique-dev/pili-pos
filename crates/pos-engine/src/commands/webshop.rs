@@ -808,8 +808,10 @@ pub async fn do_close_cancelled_webshop_order(
 /// delivery, note) from every online order settled more than
 /// [`crate::commands::takeaway::CONTACT_RETENTION`] (72 h) ago, like a
 /// takeaway name or a ticket's e-mail address, so neither the database
-/// nor its nightly export keeps them. Run by the mail-outbox tick.
-/// Returns how many orders were cleared.
+/// nor its nightly export keeps them; the same for the orders pili-api
+/// sent that could not be stored (`pili_api_failed_orders`, by
+/// `failed_at`). Run by the mail-outbox tick. Returns how many orders
+/// and failed orders were cleared.
 pub fn purge_online_contacts(state: &AppState) -> usize {
     purge_online_contacts_at(state, chrono::Utc::now())
 }
@@ -820,7 +822,7 @@ pub fn purge_online_contacts_at(state: &AppState, now: chrono::DateTime<chrono::
         .format("%Y-%m-%d %H:%M:%S")
         .to_string();
     let Ok(db) = state.db.lock() else { return 0 };
-    match webshop::purge_customer_contacts(&db, &cutoff) {
+    let orders = match webshop::purge_customer_contacts(&db, &cutoff) {
         Ok(cleared) => {
             if cleared > 0 {
                 tracing::info!(cleared, "online order customer contacts cleared (72 h)");
@@ -831,7 +833,25 @@ pub fn purge_online_contacts_at(state: &AppState, now: chrono::DateTime<chrono::
             tracing::warn!(%err, "online order customer contacts not cleared");
             0
         }
-    }
+    };
+    // The orders pili-api sent that could not be stored keep their raw
+    // JSON for a person to look at, but not its customer past 72 h.
+    let failed = match webshop::purge_failed_order_contacts(&db, &cutoff) {
+        Ok(cleared) => {
+            if cleared > 0 {
+                tracing::info!(
+                    cleared,
+                    "failed online order customer contacts cleared (72 h)"
+                );
+            }
+            cleared
+        }
+        Err(err) => {
+            tracing::warn!(%err, "failed online order customer contacts not cleared");
+            0
+        }
+    };
+    orders + failed
 }
 
 /// Boot recovery for orders a crash left in `signing`: signed if the

@@ -672,6 +672,64 @@ async fn the_customer_of_a_settled_online_order_is_cleared_after_72_hours() {
     assert_eq!(purge_online_contacts_at(&w.app.state, later), 0);
 }
 
+/// P-int-5: an order pili-api sent that could not be stored keeps its
+/// raw JSON for a person to look at, but its customer is cleared 72 h
+/// after it failed, like a settled order's.
+#[tokio::test]
+async fn the_customer_of_a_failed_online_order_is_cleared_after_72_hours() {
+    use pos_engine::commands::webshop::purge_online_contacts_at;
+    let w = world().await;
+    let raw = serde_json::json!({
+        "id": "ord-bad", "seq": 7, "items": [{"name": "Maki"}], "total": "x",
+        "customer": {"last_name": "Dupont", "phone": "+32470000000"},
+        "delivery": {"address": "Rue 1"},
+        "customer_notes": "Code porte 1234"
+    });
+    {
+        let db = w.app.state.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO pili_api_failed_orders (external_id, seq, error, raw_json)
+             VALUES ('ord-bad', 7, 'bad total', ?1)",
+            [raw.to_string()],
+        )
+        .unwrap();
+        // Not JSON: left alone, never an error.
+        db.execute(
+            "INSERT INTO pili_api_failed_orders (external_id, seq, error, raw_json)
+             VALUES ('ord-garbled', 8, 'unreadable', 'Dupont {')",
+            [],
+        )
+        .unwrap();
+    }
+    let stored = |app: &TestApp| -> String {
+        app.state
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT raw_json FROM pili_api_failed_orders WHERE external_id = 'ord-bad'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    let soon = chrono::Utc::now() + chrono::Duration::hours(71);
+    assert_eq!(purge_online_contacts_at(&w.app.state, soon), 0);
+    assert!(stored(&w.app).contains("Dupont"));
+
+    let later = chrono::Utc::now() + chrono::Duration::hours(73);
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 1);
+    let json = stored(&w.app);
+    for personal in ["Dupont", "+32470000000", "Rue 1", "Code porte 1234"] {
+        assert!(!json.contains(personal), "{personal} left in {json}");
+    }
+    let v: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["id"], "ord-bad");
+    assert_eq!(v["items"][0]["name"], "Maki");
+    // Done once.
+    assert_eq!(purge_online_contacts_at(&w.app.state, later), 0);
+}
+
 /// The acceptance claims the order (`signing`) before it reads the
 /// lines it signs: a re-ingest that lands after the claim changes
 /// neither the resolution nor the lines, and a second acceptance is
