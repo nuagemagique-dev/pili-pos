@@ -122,6 +122,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   let presenceFailedListened = false
+  /** The error toast on screen for each employee whose clock-in failed. */
+  const presenceFailureToasts = new Map<string, number>()
 
   /** The engine clocks the employee in itself after a login; when that
    * fails it says so here. Never blocks anything. Call once at start-up. */
@@ -130,11 +132,29 @@ export const useAuthStore = defineStore('auth', () => {
     presenceFailedListened = true
     await listen<ipc.PresenceFailed>('presence-failed', (event) => {
       const { t } = useI18n()
-      useToastStore().show(
-        `${t('presence_failed')} : ${describeError(event.payload.error)}`,
-        'error',
-        6000,
+      const toasts = useToastStore()
+      // One failure toast per employee: a new failure replaces the old one.
+      const old = presenceFailureToasts.get(event.payload.insz)
+      if (old !== undefined) toasts.dismiss(old)
+      presenceFailureToasts.set(
+        event.payload.insz,
+        toasts.show(
+          `${t('presence_failed')} : ${describeError(event.payload.error)}`,
+          'error',
+          6000,
+        ),
       )
+    })
+    // The engine registered the clock-in (a retry, or a later login): the
+    // error toast of that employee goes, and a short success toast says why.
+    await listen<ipc.PresenceRegistered>('presence-registered', (event) => {
+      const { t } = useI18n()
+      const toasts = useToastStore()
+      const id = presenceFailureToasts.get(event.payload.insz)
+      if (id === undefined) return
+      presenceFailureToasts.delete(event.payload.insz)
+      toasts.dismiss(id)
+      toasts.show(t('presence_registered'), 'success')
     })
   }
 

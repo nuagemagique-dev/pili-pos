@@ -68,6 +68,7 @@
 //! | `PaymentMethod` | `pos_fiscal::payment::PaymentMethod` | common | checkout, webshop_handover_order; helper settle_preview, cash_due_cents |
 //! | `PaymentPart` | `pos_fiscal::payment::PaymentPart` | common | checkout, webshop_handover_order; helper settle_preview, cash_due_cents |
 //! | `PresenceFailed` | `pos_engine::commands::social::PresenceFailed` | common | event presence-failed |
+//! | `PresenceRegistered` | `pos_engine::commands::social::PresenceRegistered` | common | event presence-registered |
 //! | `ReceiptLanguage` | `pos_fiscal::ticket::ReceiptLanguage` | common | checkout, close_unpaid, copy_ticket (+5 commands) |
 //! | `RequestedMedium` | `pos_engine::commands::delivery::RequestedMedium` | common | checkout, copy_ticket, refund_checkout (+2 commands) |
 //! | `SessionLocked` | `pos_engine::commands::session::SessionLocked` | common | event session-locked |

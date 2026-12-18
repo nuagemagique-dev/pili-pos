@@ -63,6 +63,30 @@ impl Recorder {
             })
             .collect()
     }
+
+    /// The employees whose `presence-registered` was emitted, in order.
+    fn presence_registered(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                EngineEvent::PresenceRegistered(p) => Some(p.insz.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The presence topics in the order they were emitted.
+    fn presence_topics(&self) -> Vec<&'static str> {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(EngineEvent::topic)
+            .filter(|t| t.starts_with("presence-"))
+            .collect()
+    }
 }
 
 /// An engine with its presence worker running, against a wiremock FDM.
@@ -500,6 +524,46 @@ async fn a_failed_clock_in_is_retried_whoever_holds_the_session() {
         .map(|s| s.insz.clone());
     assert_eq!(session.as_deref(), Some(SECOND), "the session is untouched");
     assert_eq!(rig.events.presence_failed().len(), 1, "raised once");
+    rig.stop().await;
+}
+
+/// A clock-in that fails and then succeeds raises `presence-failed`, then
+/// `presence-registered`, so the UIs can dismiss the failure toast; a
+/// clock-in that succeeds at once raises `presence-registered` alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_clock_in_registered_on_a_retry_raises_presence_registered_after_the_failure() {
+    let rig = Rig::start_with(true, Duration::from_millis(200)).await;
+    rig.user(FIRST, None);
+    rig.user(SECOND, None);
+    refuse_next(&rig.fdm, 1).await;
+
+    do_login(&rig.engine, FIRST.into(), None).expect("login");
+    let waited = tokio::time::timeout(Duration::from_secs(10), async {
+        while rig.events.presence_registered().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "no presence-registered event");
+    assert_eq!(rig.events.presence_registered(), vec![FIRST.to_string()]);
+    assert_eq!(
+        rig.events.presence_topics(),
+        vec!["presence-failed", "presence-registered"]
+    );
+
+    // A first-try success is announced too.
+    do_login(&rig.engine, SECOND.into(), None).expect("login");
+    let waited = tokio::time::timeout(Duration::from_secs(10), async {
+        while rig.events.presence_registered().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(
+        waited.is_ok(),
+        "no presence-registered for the second login"
+    );
+    assert_eq!(rig.events.presence_failed().len(), 1);
     rig.stop().await;
 }
 

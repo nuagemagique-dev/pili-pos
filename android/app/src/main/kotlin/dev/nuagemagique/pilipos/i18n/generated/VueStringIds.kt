@@ -33,6 +33,7 @@ internal object VueStringIds {
         this["pre_bill_failed"] = R.string.pre_bill_failed
         this["order_register_failed"] = R.string.order_register_failed
         this["presence_failed"] = R.string.presence_failed
+        this["presence_registered"] = R.string.presence_registered
         this["cash"] = R.string.cash
         this["card"] = R.string.card
         this["meal_voucher"] = R.string.meal_voucher
@@ -265,10 +266,10 @@ internal object VueStringIds {
         this["err_config_payment_terminal"] = R.string.err_config_payment_terminal
         this["err_config_peppol"] = R.string.err_config_peppol
         this["err_invoice_no_sales"] = R.string.err_invoice_no_sales
-        this["err_invoice_sale_not_found"] = R.string.err_invoice_sale_not_found
     }
 
     private fun MutableMap<String, Int>.part1() {
+        this["err_invoice_sale_not_found"] = R.string.err_invoice_sale_not_found
         this["err_invoice_not_a_sale"] = R.string.err_invoice_not_a_sale
         this["err_invoice_gift_voucher_sale"] = R.string.err_invoice_gift_voucher_sale
         this["err_invoice_sale_already_invoiced"] = R.string.err_invoice_sale_already_invoiced
@@ -518,10 +519,10 @@ internal object VueStringIds {
         this["pin_code"] = R.string.pin_code
         this["pin_auto_hint"] = R.string.pin_auto_hint
         this["other_person_insz"] = R.string.other_person_insz
-        this["on_shift_since"] = R.string.on_shift_since
     }
 
     private fun MutableMap<String, Int>.part2() {
+        this["on_shift_since"] = R.string.on_shift_since
         this["off_shift"] = R.string.off_shift
         this["end_shift"] = R.string.end_shift
         this["end_shift_hint"] = R.string.end_shift_hint
@@ -771,10 +772,10 @@ internal object VueStringIds {
         this["reports_pc_terminal"] = R.string.reports_pc_terminal
         this["reports_pc_terminal_note"] = R.string.reports_pc_terminal_note
         this["reports_pc_voucher_note"] = R.string.reports_pc_voucher_note
-        this["reports_pc_method_gift_voucher"] = R.string.reports_pc_method_gift_voucher
     }
 
     private fun MutableMap<String, Int>.part3() {
+        this["reports_pc_method_gift_voucher"] = R.string.reports_pc_method_gift_voucher
         this["reports_pc_pick_method"] = R.string.reports_pc_pick_method
         this["reports_pc_method_cash"] = R.string.reports_pc_method_cash
         this["reports_pc_method_card"] = R.string.reports_pc_method_card
@@ -1024,10 +1025,10 @@ internal object VueStringIds {
         this["menu_ed_course_off"] = R.string.menu_ed_course_off
         this["menu_ed_allergens"] = R.string.menu_ed_allergens
         this["menu_ed_allergens_declared"] = R.string.menu_ed_allergens_declared
-        this["menu_ed_allergens_unknown"] = R.string.menu_ed_allergens_unknown
     }
 
     private fun MutableMap<String, Int>.part4() {
+        this["menu_ed_allergens_unknown"] = R.string.menu_ed_allergens_unknown
         this["menu_ed_allergens_hint"] = R.string.menu_ed_allergens_hint
         this["menu_ed_allergens_save_first"] = R.string.menu_ed_allergens_save_first
         this["menu_ed_history_title"] = R.string.menu_ed_history_title
@@ -1277,10 +1278,10 @@ internal object VueStringIds {
         this["webshop_action_collect_cash"] = R.string.webshop_action_collect_cash
         this["webshop_action_collect_card"] = R.string.webshop_action_collect_card
         this["webshop_action_refund"] = R.string.webshop_action_refund
-        this["webshop_action_close_cancelled"] = R.string.webshop_action_close_cancelled
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["webshop_action_close_cancelled"] = R.string.webshop_action_close_cancelled
         this["webshop_cancelled_refund"] = R.string.webshop_cancelled_refund
         this["webshop_cancelled_close"] = R.string.webshop_cancelled_close
         this["webshop_manager_needed"] = R.string.webshop_manager_needed

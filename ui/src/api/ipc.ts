@@ -689,6 +689,12 @@ export interface PresenceFailed {
   error: string
 }
 
+/** Raised by the engine when a clock-in queued by a login is registered
+ * (event `presence-registered`): the failure toast of `insz` goes away. */
+export interface PresenceRegistered {
+  insz: string
+}
+
 /** End the employee's shift from the login screen: the engine checks the
  * PIN (a refused PIN is thrown, as for a login), signs the clock-out and
  * always ends the session. */

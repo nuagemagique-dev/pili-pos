@@ -61,7 +61,7 @@ class AppNavHostTest {
             )
         compose.setContent {
             controller = rememberNavController()
-            AppNavHost(registry, controller) { navigator = it }
+            AppNavHost(registry, controller, onNavigator = { navigator = it })
         }
         compose.waitForIdle()
     }

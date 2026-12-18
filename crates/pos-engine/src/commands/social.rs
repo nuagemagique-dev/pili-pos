@@ -304,6 +304,15 @@ pub struct PresenceFailed {
     pub error: String,
 }
 
+/// The `presence-registered` event: the clock-in queued by a login of
+/// `insz` is registered (the UI dismisses that employee's
+/// `presence_failed` toast).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresenceRegistered {
+    pub insz: String,
+}
+
 /// How many times the presence worker tries a clock-in queued by a
 /// login: once at once, then after the `presence_retry` timer, doubled
 /// each time (10 s, 20, 40, 80, 160 s by default: a few minutes, enough
@@ -393,6 +402,12 @@ fn presence_since(state: &AppState, insz: &str, since: &str) -> Result<bool, Str
 pub(crate) async fn clock_in_after_login(state: std::sync::Arc<AppState>, insz: String) {
     let queued_at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     let ClockIn::Failed(error) = clock_in_if_off_shift(&state, &insz, &queued_at).await else {
+        // Registered (or already on shift): clears an older failure toast.
+        state
+            .events
+            .emit(EngineEvent::PresenceRegistered(PresenceRegistered {
+                insz: insz.clone(),
+            }));
         return;
     };
     tracing::warn!(%error, "clock-in at login not registered: retrying");
@@ -413,6 +428,11 @@ pub(crate) async fn clock_in_after_login(state: std::sync::Arc<AppState>, insz: 
             match clock_in_if_off_shift(&state, &insz, &queued_at).await {
                 ClockIn::Done => {
                     tracing::info!(attempt, "clock-in at login registered on a retry");
+                    state
+                        .events
+                        .emit(EngineEvent::PresenceRegistered(PresenceRegistered {
+                            insz: insz.clone(),
+                        }));
                     return;
                 }
                 ClockIn::Failed(error) => {

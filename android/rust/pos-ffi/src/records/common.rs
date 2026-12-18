@@ -548,6 +548,13 @@ pub struct PresenceFailed {
     pub error: String,
 }
 
+/// `pos_engine::commands::social::PresenceRegistered`: payload of the `presence-registered` event.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PresenceRegistered {
+    pub insz: String,
+}
+
 // ───────────────────────────── HubRise callback event ─────────────────────────────
 
 /// `pos_hubrise_types::CallbackEvent`: the envelope of every `HubRise` callback. The engine type

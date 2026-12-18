@@ -21,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import uniffi.pos_ffi.LockReason
 import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.PresenceFailed
+import uniffi.pos_ffi.PresenceRegistered
 import uniffi.pos_ffi.SessionLocked
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -38,7 +39,7 @@ class UiEventToastsTest {
         val f = EngineFixture(this, tmp.root)
         val feed = EventFeed(f)
         val rig = fdmRig(f)
-        UiEventToasts(rig.session, rig.errors, rig.settings, rig.catalog, backgroundScope)
+        UiEventToasts(rig.session, rig.errors, rig.settings, rig.catalog, rig.toasts, backgroundScope)
         f.holder.open()
         runCurrent()
         return Setup(rig, feed)
@@ -101,6 +102,37 @@ class UiEventToastsTest {
             runCurrent()
 
             assertEquals(2, s.rig.toasts.toasts.value.size)
+        }
+
+    @Test
+    fun aRegisteredClockInDismissesTheFailureToastAndSaysSo() =
+        runTest {
+            val s = setup()
+            s.feed.send(failed("FDM_LOCKED"))
+            runCurrent()
+            assertEquals(ToastVariant.Error, s.rig.toasts.toasts.value.single().variant)
+
+            s.feed.send(PosEvent.PresenceRegistered(PresenceRegistered(insz = "85010100123")))
+            runCurrent()
+
+            val toast = s.rig.toasts.toasts.value.single()
+            assertEquals(ToastVariant.Success, toast.variant)
+            assertEquals(s.rig.catalog.text("presence_registered", AppLanguage.FR), toast.message)
+        }
+
+    @Test
+    fun aRegistrationWithoutAFailureToastOnScreenSaysNothing() =
+        runTest {
+            val s = setup()
+
+            s.feed.send(PosEvent.PresenceRegistered(PresenceRegistered(insz = "85010100123")))
+            runCurrent()
+            assertTrue(s.rig.toasts.toasts.value.isEmpty())
+
+            s.feed.send(failed("FDM_LOCKED"))
+            s.feed.send(PosEvent.PresenceRegistered(PresenceRegistered(insz = "00000000000")))
+            runCurrent()
+            assertEquals(ToastVariant.Error, s.rig.toasts.toasts.value.single().variant)
         }
 
     @Test

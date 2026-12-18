@@ -27,6 +27,9 @@ pub enum EngineEvent {
     /// The clock-in queued by a login was not registered
     /// (`commands::social`): the UI shows the presence toast.
     PresenceFailed(crate::commands::social::PresenceFailed),
+    /// A clock-in queued by a login was registered (`commands::social`):
+    /// the UI dismisses the presence-failed toast of that employee.
+    PresenceRegistered(crate::commands::social::PresenceRegistered),
     /// Where the weighing in progress stands (`commands::scale`).
     ScaleProgress(crate::commands::scale::ScaleProgress),
     /// The menu changed outside the menu editor (changes pulled from
@@ -49,6 +52,7 @@ impl EngineEvent {
             EngineEvent::SessionLocked(_) => "session-locked",
             EngineEvent::IdleLockWarning(_) => "idle-lock-warning",
             EngineEvent::PresenceFailed(_) => "presence-failed",
+            EngineEvent::PresenceRegistered(_) => "presence-registered",
             EngineEvent::ScaleProgress(_) => "scale-progress",
             EngineEvent::MenuChanged(_) => "menu-changed",
             #[cfg(feature = "hubrise")]
@@ -210,6 +214,21 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&over).unwrap(),
             serde_json::json!({ "lockInMs": null })
+        );
+    }
+
+    #[test]
+    fn the_presence_registered_topic_and_payload() {
+        let event = EngineEvent::PresenceRegistered(crate::commands::social::PresenceRegistered {
+            insz: "12345678901".to_string(),
+        });
+        assert_eq!(event.topic(), "presence-registered");
+        let EngineEvent::PresenceRegistered(payload) = event else {
+            panic!("a presence registered event");
+        };
+        assert_eq!(
+            serde_json::to_value(&payload).unwrap(),
+            serde_json::json!({ "insz": "12345678901" })
         );
     }
 

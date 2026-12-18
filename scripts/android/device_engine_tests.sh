@@ -370,6 +370,10 @@ push_fixtures() {
             [[ -d "$c/$s" ]] && { adbd push -q "$c/$s" "$base/crates/$(basename "$c")/" >/dev/null 2>&1 || die 3 "push of $c/$s failed"; }
         done
     done
+    # the amount cases shared with the UI unit tests (crates/pos-engine/tests/ui_amount_cases.rs)
+    adbd shell "mkdir -p $base/ui/src/utils"
+    adbd push -q "$ROOT/ui/src/utils/fixtures" "$base/ui/src/utils/" >/dev/null 2>&1 \
+        || die 3 "push of $ROOT/ui/src/utils/fixtures failed"
     log "fixtures pushed to $base ($(adbd shell "du -sk $base" | awk '{print $1}') KB)"
 }
 

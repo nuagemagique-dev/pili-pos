@@ -13,6 +13,7 @@ use pos_engine::commands::session::{
     SessionLocked as EngineSessionLocked, do_lock_session,
 };
 use pos_engine::commands::social::PresenceFailed as EnginePresenceFailed;
+use pos_engine::commands::social::PresenceRegistered as EnginePresenceRegistered;
 use pos_engine_testkit::TestApp;
 use pos_ffi::events::{FfiSink, from_engine};
 use pos_ffi::records::common::{self as ffi, CallbackEvent};
@@ -184,6 +185,19 @@ fn presence_failed() {
 }
 
 #[test]
+fn presence_registered() {
+    let payload = EnginePresenceRegistered {
+        insz: "12345678958".into(),
+    };
+    let event = from_engine(EngineEvent::PresenceRegistered(payload.clone()));
+    assert_eq!(event.topic(), "presence-registered");
+    let PosEvent::PresenceRegistered { registered } = event else {
+        panic!("a presence registered event");
+    };
+    assert_eq!(json_of(&registered), json_of(&payload));
+}
+
+#[test]
 fn webshop_order_received() {
     let payload = callback();
     let event = from_engine(EngineEvent::WebshopOrderReceived(payload.clone()));
@@ -226,10 +240,11 @@ fn every_engine_topic_survives_the_conversion() {
             clock_in: true,
             error: "e".into(),
         }),
+        EngineEvent::PresenceRegistered(EnginePresenceRegistered { insz: "1".into() }),
         EngineEvent::WebshopOrderReceived(callback()),
         EngineEvent::WebshopOrderUpdated(callback()),
     ];
-    assert_eq!(all.len(), 7, "the seven topics of the engine");
+    assert_eq!(all.len(), 8, "the eight topics of the engine");
     for event in all {
         let topic = event.topic();
         assert_eq!(from_engine(event).topic(), topic);

@@ -18,6 +18,7 @@
     <string name="pre_bill_failed">Addition non enregistrée</string>
     <string name="order_register_failed">Commande non enregistrée par le FDM</string>
     <string name="presence_failed">Pointage non enregistré</string>
+    <string name="presence_registered">Pointage enregistré</string>
     <string name="cash">CASH</string>
     <string name="card">CARTE</string>
     <string name="meal_voucher">CHÈQUES-REPAS</string>

@@ -21,6 +21,7 @@ import uniffi.pos_ffi.LockReason
 import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.PosException
 import uniffi.pos_ffi.PresenceFailed
+import uniffi.pos_ffi.PresenceRegistered
 import uniffi.pos_ffi.SessionLocked
 import uniffi.pos_ffi.SocialResult
 import uniffi.pos_ffi.UserRole
@@ -261,6 +262,18 @@ class SessionStoreTest {
                 s.feed.send(PosEvent.PresenceFailed(PresenceFailed("1", true, "FDM error")))
                 runCurrent()
                 assertEquals("FDM error", awaitItem().error)
+            }
+        }
+
+    @Test
+    fun presenceRegistrationsAreReEmitted() =
+        runTest {
+            val s = setup()
+
+            s.store.presenceRegistrations.test {
+                s.feed.send(PosEvent.PresenceRegistered(PresenceRegistered("1")))
+                runCurrent()
+                assertEquals("1", awaitItem().insz)
             }
         }
 

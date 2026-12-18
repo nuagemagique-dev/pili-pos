@@ -5526,6 +5526,12 @@
       "zh": "打卡未登记",
       "area": "core"
     },
+    "presence_registered": {
+      "fr": "Pointage enregistré",
+      "en": "Clock-in registered",
+      "zh": "打卡已登记",
+      "area": "core"
+    },
     "printer_check": {
       "fr": "Vérifiez l'imprimante",
       "en": "Check printer",

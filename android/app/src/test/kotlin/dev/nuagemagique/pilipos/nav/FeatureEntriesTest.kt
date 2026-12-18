@@ -135,7 +135,7 @@ class FeatureEntriesTest {
     @Test
     fun everyPlaceholderIsReachableAndSettingsListsTheRows() {
         hiltRule.inject()
-        compose.setContent { AppNavHost(registry) { navigator = it } }
+        compose.setContent { AppNavHost(registry, onNavigator = { navigator = it }) }
         compose.waitForIdle()
         compose.onNodeWithTag("placeholder_login").assertIsDisplayed()
         val targets =
