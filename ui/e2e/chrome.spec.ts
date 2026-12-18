@@ -308,7 +308,7 @@ test.describe('L2 status light sheet', () => {
     await expect(page.getByTestId('light-fdm')).toHaveClass(/warn/u)
     await page.getByTestId('light-fdm').click()
     await expect(page.getByTestId('device-sheet-state')).toHaveText('À surveiller')
-    await expect(page.getByTestId('device-sheet-reason')).toContainText('presque pleine')
+    await expect(page.getByTestId('device-sheet-reason')).toContainText('presque plein')
     const before = (await ipcCalls(page, 'fdm_check_now')).length
     await page.getByTestId('device-sheet-retry').click()
     await expect(page.getByTestId('device-sheet-state')).toHaveText('Fonctionne')
