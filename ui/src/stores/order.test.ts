@@ -99,6 +99,20 @@ describe('order store: adds and the digit window units (C7, C9)', () => {
     return order
   }
 
+  it('takes the lines the engine reads after a change, courses off', async () => {
+    const order = await started()
+    // The engine merged the add into a discounted line the store did not know of.
+    const fromEngine = { ...cartLine(9, 1, [3, 1]), discount_cents: -150 }
+    ipcMock.addOrderLine.mockResolvedValue({ ...cartLine(7, 1, [1, 1]) })
+    ipcMock.listCartLines.mockResolvedValue([fromEngine])
+    await order.addItemTracked(item(1), 1)
+    expect(order.lines).toEqual([fromEngine])
+
+    ipcMock.listCartLines.mockResolvedValue([{ ...fromEngine, quantity: 4, unsent_quantity: 2 }])
+    await order.updateQuantity(9, 4)
+    expect(order.lines.map((l) => [l.quantity, l.unsent_quantity])).toEqual([[4, 2]])
+  })
+
   it('answers the line a new add went to and notes it for the beep and the flash', async () => {
     const order = await started()
     ipcMock.addOrderLine.mockResolvedValue({ ...cartLine(7, 1, [2, 2]) })

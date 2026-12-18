@@ -1286,10 +1286,27 @@ export async function mockTauriIPC(page: Page, overrides?: Record<string, Handle
           return Promise.resolve()
         }
 
+        // Like the engine, a removed line is gone from the cart read after it
+        // (the store reads the cart again after every change). The list is
+        // trimmed in place: a static answer is one array the store keeps
+        // and adds to, which stands in for the engine's cart.
+        const w = window as any
+        w.__removedLines ??= new Set<number>()
+        const removed: Set<number> = w.__removedLines
+        if (cmd === 'remove_order_line' && typeof args?.lineId === 'number')
+          removed.add(args.lineId)
         if (cmd in map) {
           const val = map[cmd]
           if (val === '__THROW__') return Promise.reject(val)
-          return Promise.resolve(typeof val === 'function' ? val(args ?? {}) : val)
+          const answer = Promise.resolve(typeof val === 'function' ? val(args ?? {}) : val)
+          if (cmd !== 'list_cart_lines') return answer
+          return answer.then((lines: any) => {
+            if (!Array.isArray(lines)) return lines
+            for (let i = lines.length - 1; i >= 0; i--) {
+              if (removed.has(lines[i]?.id)) lines.splice(i, 1)
+            }
+            return lines
+          })
         }
         console.warn(`[mock-ipc] unmocked command: ${cmd}`, args)
         return Promise.resolve(null)
