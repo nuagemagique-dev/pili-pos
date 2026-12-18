@@ -1170,33 +1170,21 @@ fn already_refunded_quantities_inner(
         .unwrap_or_default()
         .trim_matches('"')
         .to_string();
-    let mut stmt = conn
-        .prepare(
-            "SELECT event_data_json FROM fiscal_events
-         WHERE json_extract(event_data_json, '$.fdmRef.fdmId') = ?1
-           AND json_extract(event_data_json, '$.fdmRef.fdmDateTime') = ?2
-           AND json_extract(event_data_json, '$.fdmRef.eventLabel') = ?3
-           AND json_extract(event_data_json, '$.fdmRef.eventCounter') = ?4
-           AND json_extract(event_data_json, '$.fdmRef.totalCounter') = ?5",
-        )
-        .map_err(|e| e.to_string())?;
-    let rows = stmt
-        .query_map(
-            rusqlite::params![
-                original.fdm_id,
-                original.fdm_date_time,
-                event_label,
-                original.event_counter,
-                original.total_counter,
-            ],
-            |row| row.get::<_, String>(0),
-        )
-        .map_err(|e| e.to_string())?;
+    // Through pos-db: its query carries the `json_valid` term the partial index of
+    // migration 103 needs (`idx_fiscal_events_request_ref`).
+    let rows = pos_db::queries::fiscal::find_referencing_events(
+        conn,
+        &original.fdm_id,
+        &original.fdm_date_time,
+        &event_label,
+        original.event_counter,
+        original.total_counter,
+    )
+    .map_err(|e| e.to_string())?;
 
     let mut totals: std::collections::BTreeMap<Bucket, i64> = std::collections::BTreeMap::new();
     for row in rows {
-        let json = row.map_err(|e| e.to_string())?;
-        let value = serde_json::from_str::<serde_json::Value>(&json)
+        let value = serde_json::from_str::<serde_json::Value>(&row.event_data_json)
             .map_err(|e| format!("unreadable prior refund record: {e}"))?;
         let Some(lines) = value["transaction"]["transactionLines"].as_array() else {
             continue;
@@ -1262,7 +1250,8 @@ mod tests {
     fn conn_with_refund_line(line: &serde_json::Value) -> rusqlite::Connection {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         conn.execute_batch(
-            "CREATE TABLE fiscal_events (id INTEGER PRIMARY KEY, event_data_json TEXT);",
+            "CREATE TABLE fiscal_events (id INTEGER PRIMARY KEY, event_data_json TEXT,
+                 created_at TEXT NOT NULL DEFAULT '', fdm_response_json TEXT);",
         )
         .unwrap();
         let json = serde_json::json!({
@@ -1316,12 +1305,66 @@ mod tests {
         assert!(err.contains("no unit price"), "{err}");
     }
 
+    /// A malformed request cannot reach the archive: the real schema refuses it at the insert
+    /// (`fiscal_events_period_open` reads it with `json_extract`) and the archive refuses
+    /// every UPDATE. The look-up (pos-db's, with the `json_valid` term of the partial index of
+    /// migration 103) passes over such a row and still counts the readable refunds; before the
+    /// index, the row made the whole look-up fail.
     #[test]
-    fn an_unreadable_prior_refund_record_is_an_error() {
-        let conn = conn_with_refund_line(&serde_json::json!({}));
-        conn.execute("UPDATE fiscal_events SET event_data_json = '{broken'", [])
-            .unwrap();
-        assert!(already_refunded_quantities(&conn, &original()).is_err());
+    fn an_unreadable_prior_refund_record_cannot_be_archived_and_is_passed_over() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        pos_db::schema::run_migrations(&conn).unwrap();
+        let insert = |json: &str| {
+            conn.execute(
+                "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id,
+                     user_insz, event_data_json)
+                 VALUES ('N', (SELECT COUNT(*) + 1 FROM fiscal_events), 'P', 'T', 'U', ?1)",
+                [json],
+            )
+        };
+        assert!(insert("{broken").is_err(), "the schema refuses it");
+
+        let conn = conn_with_refund_line(&serde_json::json!({"mainProduct": {
+            "productId": "7", "quantity": -1.0, "unitPrice": 1.0, "vats": [{"label": "A"}],
+        }}));
+        conn.execute(
+            "INSERT INTO fiscal_events (event_data_json) VALUES ('{broken')",
+            [],
+        )
+        .unwrap();
+        let totals = already_refunded_quantities(&conn, &original()).unwrap();
+        assert_eq!(totals.values().copied().collect::<Vec<_>>(), vec![1]);
+    }
+
+    /// The prior refunds of a sale are read through pos-db's referencing query, which the
+    /// partial index `idx_fiscal_events_request_ref` (migration 103) serves: the archive is
+    /// never read whole.
+    #[test]
+    fn the_prior_refund_lookup_uses_the_request_ref_index() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        pos_db::schema::run_migrations(&conn).unwrap();
+        let plan =
+            crate::commands::test_query_plan(&conn, pos_db::queries::fiscal::REFERENCING_SQL);
+        assert!(plan.contains("idx_fiscal_events_request_ref"), "{plan}");
+        assert!(!plan.lines().any(|l| l == "SCAN fiscal_events"), "{plan}");
+        let refund = serde_json::json!({
+            "fdmRef": {
+                "fdmId": "FDM1", "fdmDateTime": "20260101120000",
+                "eventLabel": "N", "eventCounter": 1, "totalCounter": 2,
+            },
+            "transaction": {"transactionLines": [{"mainProduct": {
+                "productId": "7", "quantity": -3.0, "unitPrice": 1.0, "vats": [{"label": "A"}],
+            }}]},
+        });
+        conn.execute(
+            "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id,
+                 user_insz, event_data_json)
+             VALUES ('N', 1, 'P', 'T', 'U', ?1)",
+            [refund.to_string()],
+        )
+        .unwrap();
+        let totals = already_refunded_quantities(&conn, &original()).unwrap();
+        assert_eq!(totals.values().copied().collect::<Vec<_>>(), vec![3]);
     }
 
     /// The buckets come back in key order, so the refund that exceeds the

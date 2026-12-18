@@ -153,3 +153,15 @@ pub(crate) fn peek_ticket_number(
     let db = state.db.lock().map_err(|e| e.to_string())?;
     signing::peek(&db, guard, label)
 }
+
+/// The query plan of `sql`, one detail per line, every parameter bound to 1 (index tests).
+#[cfg(test)]
+pub(crate) fn test_query_plan(conn: &rusqlite::Connection, sql: &str) -> String {
+    let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+    let args: Vec<i64> = vec![1; stmt.parameter_count()];
+    stmt.query_map(rusqlite::params_from_iter(args), |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join("\n")
+}

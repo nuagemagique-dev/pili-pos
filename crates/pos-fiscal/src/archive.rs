@@ -140,6 +140,14 @@ pub struct CounterRegression {
     pub last_archived: i64,
 }
 
+/// The query of [`counter_regressions`]: `idx_fiscal_events_fdm_total` (migration 103) serves
+/// it, which needs the `json_valid` term of the partial index.
+const COUNTER_MAX_SQL: &str = "SELECT
+            MAX(json_extract(fdm_response_json, '$.fdmRef.totalCounter')),
+            MAX(CASE WHEN event_label = ?2
+                THEN json_extract(fdm_response_json, '$.fdmRef.eventCounter') END)
+         FROM fiscal_events WHERE fdm_id = ?1 AND json_valid(fdm_response_json)";
+
 pub fn counter_regressions(
     conn: &rusqlite::Connection,
     result: &SignResult,
@@ -148,11 +156,7 @@ pub fn counter_regressions(
     let label = serde_json::to_string(&fdm.event_label).unwrap_or_default();
     let label = label.trim_matches('"');
     let last = conn.query_row(
-        "SELECT
-            MAX(json_extract(fdm_response_json, '$.fdmRef.totalCounter')),
-            MAX(CASE WHEN event_label = ?2
-                THEN json_extract(fdm_response_json, '$.fdmRef.eventCounter') END)
-         FROM fiscal_events WHERE fdm_id = ?1",
+        COUNTER_MAX_SQL,
         rusqlite::params![fdm.fdm_id, label],
         |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<i64>>(1)?)),
     );
@@ -177,6 +181,17 @@ pub fn counter_regressions(
     regressions
 }
 
+/// The query of [`events_in_booking_period`]: `idx_fiscal_events_booking_period` (migration
+/// 103) serves it.
+const BOOKING_PERIOD_SQL: &str =
+    "SELECT id, event_type, sequence_number, order_id, pos_id, terminal_id,
+                user_insz, event_data_json, fdm_response_json, fdm_id,
+                fdm_datetime, event_label, short_signature, qr_data
+         FROM fiscal_events
+         WHERE json_valid(event_data_json)
+           AND json_extract(event_data_json, '$.bookingPeriodId') = ?1
+         ORDER BY id";
+
 /// Every event archived in the booking period `booking_period_id`
 /// (the `bookingPeriodId` of its request), in archive order. The input
 /// of the turnover and user reports.
@@ -184,14 +199,7 @@ pub fn events_in_booking_period(
     conn: &rusqlite::Connection,
     booking_period_id: &str,
 ) -> Result<Vec<ArchivedEvent>, rusqlite::Error> {
-    let mut stmt = conn.prepare(
-        "SELECT id, event_type, sequence_number, order_id, pos_id, terminal_id,
-                user_insz, event_data_json, fdm_response_json, fdm_id,
-                fdm_datetime, event_label, short_signature, qr_data
-         FROM fiscal_events
-         WHERE json_extract(event_data_json, '$.bookingPeriodId') = ?1
-         ORDER BY id",
-    )?;
+    let mut stmt = conn.prepare(BOOKING_PERIOD_SQL)?;
     let rows = stmt.query_map(rusqlite::params![booking_period_id], |row| {
         let label_str: String = row.get(1)?;
         let event_type =
@@ -260,20 +268,24 @@ pub fn order_events_before(
     rows.collect()
 }
 
+/// The query of [`transaction_total_by_fdm_ref`]: `idx_fiscal_events_response_total`
+/// (migration 103) serves it.
+const TOTAL_BY_REF_SQL: &str =
+    "SELECT json_extract(event_data_json, '$.transaction.transactionTotal')
+         FROM fiscal_events
+         WHERE json_valid(fdm_response_json)
+           AND json_extract(fdm_response_json, '$.fdmRef.totalCounter') = ?5
+           AND json_extract(fdm_response_json, '$.fdmRef.fdmId') = ?1
+           AND json_extract(fdm_response_json, '$.fdmRef.fdmDateTime') = ?2
+           AND json_extract(fdm_response_json, '$.fdmRef.eventLabel') = ?3
+           AND json_extract(fdm_response_json, '$.fdmRef.eventCounter') = ?4";
+
 /// `transactionTotal` of the archived event an FDM reference names.
 pub fn transaction_total_by_fdm_ref(
     conn: &rusqlite::Connection,
     fdm_ref: &serde_json::Value,
 ) -> Result<Option<f64>, rusqlite::Error> {
-    let mut stmt = conn.prepare(
-        "SELECT json_extract(event_data_json, '$.transaction.transactionTotal')
-         FROM fiscal_events
-         WHERE json_extract(fdm_response_json, '$.fdmRef.fdmId') = ?1
-           AND json_extract(fdm_response_json, '$.fdmRef.fdmDateTime') = ?2
-           AND json_extract(fdm_response_json, '$.fdmRef.eventLabel') = ?3
-           AND json_extract(fdm_response_json, '$.fdmRef.eventCounter') = ?4
-           AND json_extract(fdm_response_json, '$.fdmRef.totalCounter') = ?5",
-    )?;
+    let mut stmt = conn.prepare(TOTAL_BY_REF_SQL)?;
     let mut rows = stmt.query(rusqlite::params![
         fdm_ref["fdmId"].as_str(),
         fdm_ref["fdmDateTime"].as_str(),
@@ -748,5 +760,53 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM fiscal_events", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 2, "the signed event is never lost");
+    }
+
+    /// The query plan of `sql`, one detail per line (every parameter bound to 1).
+    fn plan(conn: &rusqlite::Connection, sql: &str) -> String {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let args: Vec<i64> = vec![1; stmt.parameter_count()];
+        stmt.query_map(rusqlite::params_from_iter(args), |r| r.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n")
+    }
+
+    /// The archive look-ups of this crate carry the `json_valid` term of the partial indexes
+    /// of migration 103, so they search an index and never read the whole archive.
+    #[test]
+    fn the_archive_lookups_use_the_partial_indexes() {
+        let conn = setup();
+        for (sql, index) in [
+            (COUNTER_MAX_SQL, "idx_fiscal_events_fdm_total"),
+            (BOOKING_PERIOD_SQL, "idx_fiscal_events_booking_period"),
+            (TOTAL_BY_REF_SQL, "idx_fiscal_events_response_total"),
+        ] {
+            let plan = plan(&conn, sql);
+            assert!(plan.contains(index), "{index} not used:\n{plan}");
+            assert!(
+                !plan.lines().any(|l| l == "SCAN fiscal_events"),
+                "the archive is scanned:\n{plan}"
+            );
+        }
+    }
+
+    /// A malformed archived answer no longer breaks the look-ups (`json_extract` raised an
+    /// error on it): it is skipped, the well-formed events are still found.
+    #[test]
+    fn a_malformed_archived_answer_is_skipped_by_the_lookups() {
+        let conn = setup();
+        archive_signed(&conn, 1, &with_counters(EventLabel::N, 4, 4));
+        conn.execute(
+            "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id,
+                 user_insz, event_data_json, fdm_response_json, fdm_id)
+             VALUES ('N', 2, 'P', 'T', 'U', '{}', '{not json', ?1)",
+            [with_counters(EventLabel::N, 4, 4).fdm_ref.fdm_id],
+        )
+        .unwrap();
+        let found = counter_regressions(&conn, &with_counters(EventLabel::N, 3, 3));
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0].last_archived, 4);
     }
 }

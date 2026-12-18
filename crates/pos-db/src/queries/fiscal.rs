@@ -111,7 +111,9 @@ pub fn find_by_fdm_ref(
 
 /// The query of [`find_referencing_events`]: `idx_fiscal_events_request_ref` (migration 103)
 /// serves it, so only the events whose request names the same `totalCounter` are read.
-const REFERENCING_SQL: &str =
+/// Public for the query plan tests of the callers (pos-engine refunds and payment
+/// corrections).
+pub const REFERENCING_SQL: &str =
     "SELECT event_data_json, created_at, fdm_response_json FROM fiscal_events
      WHERE json_valid(event_data_json)
        AND json_extract(event_data_json, '$.fdmRef.totalCounter') = ?5
@@ -610,8 +612,8 @@ mod tests {
         assert_uses(&conn, TICKETS_BY_NUMBER_SQL, "idx_fiscal_events_ticket_no");
         assert_uses(&conn, REFERENCING_SQL, "idx_fiscal_events_request_ref");
         // The engine's refund and payment correction look-ups (refund.rs, payment_correction.rs)
-        // use the index once they carry the `json_valid` term (or call
-        // `find_referencing_events`).
+        // call `find_referencing_events`; any other look-up by the referenced FDM identity
+        // uses the index once it carries the `json_valid` term.
         assert_uses(
             &conn,
             "SELECT event_data_json FROM fiscal_events

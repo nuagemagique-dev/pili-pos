@@ -152,47 +152,28 @@ fn referencing(
     fdm_ref: &FdmReference,
     operations: &[&str],
 ) -> Result<Vec<(String, String)>, String> {
-    let mut stmt = db
-        .prepare(
-            "SELECT event_data_json, created_at, fdm_response_json FROM fiscal_events
-             WHERE json_extract(event_data_json, '$.fdmRef.fdmId') = ?1
-               AND json_extract(event_data_json, '$.fdmRef.fdmDateTime') = ?2
-               AND json_extract(event_data_json, '$.fdmRef.eventLabel') = ?3
-               AND json_extract(event_data_json, '$.fdmRef.eventCounter') = ?4
-               AND json_extract(event_data_json, '$.fdmRef.totalCounter') = ?5
-             ORDER BY id",
-        )
-        .map_err(errors::internal)?;
-    let rows = stmt
-        .query_map(
-            rusqlite::params![
-                fdm_ref.fdm_id,
-                fdm_ref.fdm_date_time,
-                label_str(fdm_ref.event_label),
-                fdm_ref.event_counter,
-                fdm_ref.total_counter,
-            ],
-            |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                ))
-            },
-        )
-        .map_err(errors::internal)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(errors::internal)?;
+    // Through pos-db: its query carries the `json_valid` term the partial index of
+    // migration 103 needs (`idx_fiscal_events_request_ref`).
+    let rows = pos_db::queries::fiscal::find_referencing_events(
+        db,
+        &fdm_ref.fdm_id,
+        &fdm_ref.fdm_date_time,
+        label_str(fdm_ref.event_label),
+        fdm_ref.event_counter,
+        fdm_ref.total_counter,
+    )
+    .map_err(errors::internal)?;
     Ok(rows
         .into_iter()
-        .filter(|(_, _, response)| {
-            response
+        .filter(|event| {
+            event
+                .fdm_response_json
                 .as_deref()
                 .and_then(|j| serde_json::from_str::<Value>(j).ok())
                 .and_then(|v| v["eventOperation"].as_str().map(str::to_string))
                 .is_some_and(|op| operations.contains(&op.as_str()))
         })
-        .map(|(data, at, _)| (data, at))
+        .map(|event| (event.event_data_json, event.created_at))
         .collect())
 }
 
@@ -539,4 +520,54 @@ async fn sign_correction(
         .await
         .map_err(|f| f.error)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The events that reference a sale (its refunds and its corrections) are read through
+    /// pos-db's referencing query, which the partial index `idx_fiscal_events_request_ref`
+    /// (migration 103) serves, and told apart by the operation of their answer.
+    #[test]
+    fn the_referencing_lookup_uses_the_request_ref_index() {
+        let conn = Connection::open_in_memory().unwrap();
+        pos_db::schema::run_migrations(&conn).unwrap();
+        let plan =
+            crate::commands::test_query_plan(&conn, pos_db::queries::fiscal::REFERENCING_SQL);
+        assert!(plan.contains("idx_fiscal_events_request_ref"), "{plan}");
+        assert!(!plan.lines().any(|l| l == "SCAN fiscal_events"), "{plan}");
+
+        let fdm_ref = FdmReference {
+            fdm_id: "FDM1".into(),
+            fdm_date_time: "20260101120000".into(),
+            event_label: EventLabel::N,
+            event_counter: 1,
+            total_counter: 2,
+        };
+        let request = serde_json::json!({"fdmRef": {
+            "fdmId": "FDM1", "fdmDateTime": "20260101120000",
+            "eventLabel": "N", "eventCounter": 1, "totalCounter": 2,
+        }});
+        for (seq, operation) in [(1, "PAYMENT_CORRECTION"), (2, "SALE")] {
+            conn.execute(
+                "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id,
+                     user_insz, event_data_json, fdm_response_json)
+                 VALUES ('F', ?1, 'P', 'T', 'U', ?2, ?3)",
+                rusqlite::params![
+                    seq,
+                    request.to_string(),
+                    serde_json::json!({"eventOperation": operation}).to_string()
+                ],
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            referencing(&conn, &fdm_ref, &["PAYMENT_CORRECTION"])
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(referencing(&conn, &fdm_ref, &["SALE"]).unwrap().len(), 1);
+    }
 }
