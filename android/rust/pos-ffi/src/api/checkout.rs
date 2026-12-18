@@ -415,6 +415,13 @@ pub(crate) mod tests {
                 "unit_price": 7.68,
                 "total": 15.36,
                 "vat_code": "B",
+            }, {
+                "quantity": 0.412,
+                "description": "Poke bowl",
+                "unit_price": 24.9,
+                "total": 10.26,
+                "vat_code": "B",
+                "weighed": true,
             }],
             "subtotal": 15.36,
             "total": 15.35,
@@ -503,6 +510,21 @@ pub(crate) mod tests {
         assert!(record.success);
         assert_eq!(record.fiscal_event_id, Some(42));
         assert_eq!(record.kitchen_slip, Some(SlipOutcome::Failed));
+    }
+
+    #[test]
+    fn a_signed_sale_of_a_weighed_product_converts_whole_with_its_ticket() {
+        // The engine writes `"weighed": true` on a weighed line; the record must read it, or the
+        // sale would reach the screen without its ticket.
+        let result = populated_sale();
+        let whole: CheckoutResult = convert::out(&result).expect("the whole answer converts");
+        let ticket = whole.ticket.expect("the ticket converts");
+        assert_eq!(ticket.lines.len(), 2);
+        assert!(!ticket.lines[0].weighed);
+        assert!(ticket.lines[1].weighed);
+        assert_eq!(ticket.lines[1].quantity, 0.412);
+        let record = checkout_out(&result);
+        assert!(record.ticket.is_some_and(|t| t.lines[1].weighed));
     }
 
     #[test]

@@ -13,8 +13,8 @@
 //!   `fdm_monitor`; **auth** = auth, integrations, support; **hubrise** = hubrise, webshop,
 //!   `menu_sync`; **badges** = badges (staff badge reader, lane 5); **invoice** = invoice; **`menu_admin`** = the
 //!   menu editor (`records/menu_admin.rs`).
-//! - The FFI name is the engine name, except `Display` (`pos_fiscal::types`), which is
-//!   `FdmMessageDisplay`. No two reachable engine types share a name (`Order`, `Category` and
+//! - The FFI name is the engine name, except `ShowPos` (`pos_fiscal::types`, once `Display`),
+//!   which is `FdmMessageDisplay`. No two reachable engine types share a name (`Order`, `Category` and
 //!   `Language` also exist in `pos_hubrise_types` and `pos_catalog`, but none of those is
 //!   reachable from a command); a domain card that ever needs one of them prefixes its domain.
 //! - The two JSON commands get typed records built from their JSON shape: `FdmStatusReport` (the
@@ -55,7 +55,7 @@
 //! | `ExtensionItem` | `pos_fiscal::response::ExtensionItem` | common | event fdm-sign-messages |
 //! | `GiftVoucherPrint` | `pos_engine::commands::gift_vouchers::GiftVoucherPrint` | common | checkout, close_unpaid, refund_checkout (+4 commands) |
 //! | `FdmHealth` | `pos_engine::commands::fdm_monitor::FdmHealth` | common | fdm_check_now, fdm_health; event fdm-status |
-//! | `FdmMessageDisplay` | `pos_fiscal::types::Display` | common | event fdm-sign-messages |
+//! | `FdmMessageDisplay` | `pos_fiscal::types::ShowPos` | common | event fdm-sign-messages |
 //! | `FdmReference` | `pos_fiscal::response::FdmReference` | common | checkout, close_unpaid, copy_ticket (+5 commands) |
 //! | `FdmSeverity` | `pos_engine::commands::fdm_monitor::FdmSeverity` | common | fdm_check_now, fdm_health; event fdm-status |
 //! | `FdmWarningCode` | `pos_fiscal::types::FdmWarningCode` | common | event fdm-sign-messages |

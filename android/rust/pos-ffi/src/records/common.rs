@@ -4,8 +4,8 @@
 //! forced by `UniFFI`: derives (`Deserialize` on output types, `Serialize` on input types, so
 //! `convert::out` and `convert::inp` work both ways), no unsigned integers, JSON values as text.
 //!
-//! The engine's `Display` enum (message display rule) is `FdmMessageDisplay` here, so the Kotlin
-//! side never meets a type called `Display`.
+//! The engine's `ShowPos` enum (message display rule, once called `Display`) is
+//! `FdmMessageDisplay` here.
 //!
 //! Two functions at the bottom, [`contract_out`] and [`contract_inp`], expose `convert::out` and
 //! `convert::inp` to the integration tests (`tests/ffi/common.rs`), which cannot see `pub(crate)`.
@@ -251,6 +251,11 @@ pub struct TicketLine {
     pub unit_price: f64,
     pub total: f64,
     pub vat_code: String,
+    /// A weighed line: `quantity` is in kilograms and `unit_price` is per kilo. Absent on every
+    /// other line and in older stored tickets.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[uniffi(default = false)]
+    pub weighed: bool,
 }
 
 /// `pos_fiscal::ticket::TicketPayment`: one payment row of the ticket (euro amount).
@@ -390,7 +395,7 @@ pub struct FdmHealth {
     pub next_check_at: Option<String>,
 }
 
-/// `pos_fiscal::types::Display` (renamed): whether the POS must show a message.
+/// `pos_fiscal::types::ShowPos` (renamed): whether the POS must show a message.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, uniffi::Enum,
 )]
