@@ -52,8 +52,8 @@ updates:
     cooldown:
       default-days: 3
     ignore:
-      # gradle/actions 6 moves caching into a proprietary component under the
-      # Gradle Terms of Use: staying on v5 (MIT) until the owner opts in.
+      # gradle/actions 6 made a proprietary cache the default: android.yml sets
+      # cache-provider: basic to stay open source. Review each major by hand.
       - dependency-name: 'gradle/actions'
         update-types: ['version-update:semver-major']
     groups:
