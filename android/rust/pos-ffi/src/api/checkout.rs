@@ -1,4 +1,4 @@
-//! The checkout facade (engine modules checkout, unpaid, refund, copy, delivery, print): 15
+//! The checkout facade (engine modules checkout, unpaid, refund, copy, delivery, print): 16
 //! cert commands as async methods of [`PosEngine`], plus the money helpers `settle_preview` and
 //! `cash_due_cents` (PD62).
 //!
@@ -26,7 +26,7 @@ use crate::core::PosEngine;
 use crate::error::PosError;
 use crate::records::checkout::{
     CopyResult, CopyableTicket, DeliveryView, FdmStatusReport, FiscalEventSummary, MailStatus,
-    RefundItem, RefundableEvent, SettledPaymentRow, SettlementPreview, TicketLookup,
+    RefundItem, RefundPreview, RefundableEvent, SettledPaymentRow, SettlementPreview, TicketLookup,
 };
 use crate::records::common::{CheckoutResult, PaymentPart, TicketDeliveryRequest};
 
@@ -102,6 +102,27 @@ impl PosEngine {
             })
             .await?;
         convert::out(&lookup)
+    }
+
+    /// What the cash refund of `items` from a signed sale would sign, and what is left to refund
+    /// of each of its lines (managers only). Nothing is signed or kept; empty `items` give the
+    /// lines alone. A refund that would be refused carries its code in `error`.
+    pub async fn refund_preview(
+        &self,
+        original_fiscal_event_id: i64,
+        items: Vec<RefundItem>,
+    ) -> Result<RefundPreview, PosError> {
+        let items: Vec<EngineRefundItem> = convert::inp(&items)?;
+        let preview = self
+            .blocking(move |state| {
+                pos_engine::commands::refund::do_refund_preview(
+                    state,
+                    original_fiscal_event_id,
+                    items,
+                )
+            })
+            .await?;
+        convert::out(&preview)
     }
 
     /// Refund a signed sale, in full or in part.
