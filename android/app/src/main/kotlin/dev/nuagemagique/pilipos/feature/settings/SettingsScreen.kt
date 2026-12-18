@@ -105,6 +105,7 @@ private val Languages = listOf(AppLanguage.FR, AppLanguage.ZH, AppLanguage.EN)
 internal data class SettingsCallbacks(
     val onToggleTraining: () -> Unit = {},
     val onCancelTraining: () -> Unit = {},
+    val onKitchenPrinting: (Boolean) -> Unit = {},
     val onLanguage: (AppLanguage) -> Unit = {},
     val onProductLabel: (ProductLabel) -> Unit = {},
     val onAddBeep: (Boolean) -> Unit = {},
@@ -290,6 +291,7 @@ private fun settingsCallbacks(
     SettingsCallbacks(
         onToggleTraining = model::toggleTraining,
         onCancelTraining = model::cancelTraining,
+        onKitchenPrinting = model::setKitchenPrinting,
         onLanguage = model::setLanguage,
         onProductLabel = model::setProductLabel,
         onAddBeep = model::setAddBeep,
@@ -422,6 +424,7 @@ private fun WideLayout(
             LanguagePanel(state.language, callbacks.onLanguage)
             ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
             AddBeepPanel(state.addBeep, callbacks.onAddBeep)
+            if (state.isManager) state.kitchenPrinting?.let { KitchenPrintingPanel(it, callbacks.onKitchenPrinting) }
             RowsPanel(state.rows, callbacks.onRow, Modifier.weight(1f), scroll = true)
         }
         if (state.isManager) {
@@ -463,6 +466,7 @@ private fun NarrowLayout(
         LanguagePanel(state.language, callbacks.onLanguage)
         ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
         AddBeepPanel(state.addBeep, callbacks.onAddBeep)
+        if (state.isManager) state.kitchenPrinting?.let { KitchenPrintingPanel(it, callbacks.onKitchenPrinting) }
         if (state.isManager) TablePlanPanel(state.tablePlan, state.takeawayFirst, callbacks)
         if (state.isManager) BadgePanel(state.badge, callbacks.badge)
         if (state.isManager) slots.menuSync()
@@ -593,6 +597,31 @@ private fun AddBeepPanel(
             )
         }
         PanelText(vueText("settings_add_beep_note"))
+    }
+}
+
+/** The kitchen printing switch of a manager: bar and kitchen slips printed or not. Test tag `settings_kitchen`. */
+@Composable
+private fun KitchenPrintingPanel(
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Panel(modifier = Modifier.testTag("settings_kitchen")) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            PanelTitle(uiText(R.string.ui_settings_kitchen_title), Modifier.weight(1f))
+            SegmentedControl(
+                options =
+                    listOf(
+                        Triple(true, "on", vueText("settings_add_beep_on")),
+                        Triple(false, "off", vueText("settings_add_beep_off")),
+                    ),
+                selected = on,
+                onSelect = onChange,
+                tag = "settings_kitchen",
+                modifier = Modifier.width(BeepSwitchWidth),
+            )
+        }
+        PanelText(uiText(R.string.ui_settings_kitchen_note))
     }
 }
 

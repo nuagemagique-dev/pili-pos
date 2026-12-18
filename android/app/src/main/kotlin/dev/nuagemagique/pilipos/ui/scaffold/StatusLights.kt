@@ -150,6 +150,9 @@ internal interface LightProbe {
     /** True or false when the kitchen printer answers or not, null when none is configured (`check_kitchen_printer`). */
     suspend fun kitchenPrinter(): Boolean?
 
+    /** False when a manager switched the kitchen printing off (`get_kitchen_printing`): the light is left out. */
+    suspend fun kitchenPrinting(): Boolean = true
+
     /** The health of the online orders link (`online_orders_status`). */
     suspend fun hubrise(): OnlineOrdersStatus
 
@@ -169,6 +172,8 @@ internal class GatewayLightProbe(
     override suspend fun ticketPrinter(): Boolean = gateway.call { engine -> engine.checkPrinter() }
 
     override suspend fun kitchenPrinter(): Boolean? = gateway.call { engine -> engine.checkKitchenPrinter() }
+
+    override suspend fun kitchenPrinting(): Boolean = gateway.call { engine -> engine.getKitchenPrinting() }
 
     override suspend fun hubrise(): OnlineOrdersStatus = gateway.call { engine -> engine.onlineOrdersStatus() }
 
@@ -200,6 +205,7 @@ internal class DeviceLights(
 
     private val mutableTicket = MutableStateFlow(LightState.NONE)
     private val mutableKitchen = MutableStateFlow(LightState.NONE)
+    private val mutableKitchenShown = MutableStateFlow(true)
     private val mutableHubrise = MutableStateFlow(LightState.NONE)
     private val mutableTerminal = MutableStateFlow<TerminalLight?>(null)
     private val mutableScale = MutableStateFlow<ScaleLight?>(null)
@@ -212,6 +218,9 @@ internal class DeviceLights(
 
     /** The kitchen printer; grey when none is configured. */
     val kitchen: StateFlow<LightState> = mutableKitchen.asStateFlow()
+
+    /** False while the kitchen printing is switched off: the header shows no kitchen light. */
+    val kitchenShown: StateFlow<Boolean> = mutableKitchenShown.asStateFlow()
 
     /** HubRise. */
     val hubrise: StateFlow<LightState> = mutableHubrise.asStateFlow()
@@ -272,6 +281,8 @@ internal class DeviceLights(
 
     /** One check of the kitchen printer alone (`checkKitchen`). */
     suspend fun checkKitchen() {
+        // A failed read keeps the light: only a clear "off" hides it.
+        mutableKitchenShown.value = attempt { probe.kitchenPrinting() }.getOrDefault(true)
         mutableKitchen.value =
             attempt { probe.kitchenPrinter() }.fold(
                 onSuccess = { reachable ->
@@ -395,6 +406,7 @@ internal fun StatusLights(
     }
     val ticket by lights.ticket.collectAsState()
     val kitchen by lights.kitchen.collectAsState()
+    val kitchenShown by lights.kitchenShown.collectAsState()
     val hubrise by lights.hubrise.collectAsState()
     val terminal by lights.terminal.collectAsState()
     val scale by lights.scale.collectAsState()
@@ -406,7 +418,7 @@ internal fun StatusLights(
     ) {
         StatusLight("fdm", uiText(R.string.ui_common_light_fdm), fdmState, onOpenDevice, pulseOnDegrade = true)
         StatusLight("ticket", vueText("status_printer"), ticket, onOpenDevice)
-        StatusLight("kitchen", vueText("status_kitchen"), kitchen, onOpenDevice)
+        if (kitchenShown) StatusLight("kitchen", vueText("status_kitchen"), kitchen, onOpenDevice)
         terminal?.let {
             StatusLight("terminal", vueText("status_terminal"), it.state, onOpenDevice, description = terminalDescription(it))
         }

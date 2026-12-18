@@ -148,6 +148,24 @@ internal class SettingsViewModel(
         loadDeliveries()
         loadTablePlan()
         loadTakeawayFirst()
+        loadKitchenPrinting()
+    }
+
+    /** Reads the kitchen printing switch (managers only); a failure leaves the panel out. */
+    suspend fun loadKitchenPrinting() {
+        if (!session.isManager.value) return
+        attempt { entry.gateway().call { engine -> engine.getKitchenPrinting() } }
+            .onSuccess { on -> own.update { it.copy(kitchenPrinting = on) } }
+    }
+
+    /** Switches the bar and kitchen slips on or off; a refusal is shown as a toast and the panel keeps its value. */
+    fun setKitchenPrinting(on: Boolean) {
+        if (own.value.kitchenPrinting == on) return
+        viewModelScope.launch {
+            attempt { entry.gateway().call { engine -> engine.setKitchenPrinting(on) } }
+                .onSuccess { stored -> own.update { it.copy(kitchenPrinting = stored) } }
+                .onFailure { error -> entry.toasts().show(describe(error), ToastVariant.Error) }
+        }
     }
 
     /** Reads the number the first takeaway of a day gets (managers only); a failure leaves the row empty. */

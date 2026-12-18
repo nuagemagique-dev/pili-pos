@@ -23,6 +23,7 @@ pub mod hubrise;
 #[cfg(feature = "hubrise")]
 pub mod integrations;
 pub mod invoice;
+pub mod kitchen_printing;
 pub mod menu;
 #[cfg(feature = "hubrise")]
 pub mod menu_admin;

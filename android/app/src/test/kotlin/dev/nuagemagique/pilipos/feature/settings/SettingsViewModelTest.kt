@@ -322,6 +322,34 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun theKitchenPrintingSwitchIsReadForAManagerAndSavedThroughTheEngine() =
+        runTest {
+            val r = start()
+            coEvery { r.engine.getKitchenPrinting() } returns true
+            coEvery { r.engine.setKitchenPrinting(false) } returns false
+            r.model.loadKitchenPrinting()
+            runCurrent()
+            assertEquals(true, r.state.kitchenPrinting)
+
+            r.model.setKitchenPrinting(false)
+            runCurrent()
+
+            coVerify(exactly = 1) { r.engine.setKitchenPrinting(false) }
+            assertEquals(false, r.state.kitchenPrinting)
+        }
+
+    @Test
+    fun aCashierNeverReadsTheKitchenPrintingSwitch() =
+        runTest {
+            val r = start(who = cashier)
+            r.model.loadKitchenPrinting()
+            runCurrent()
+
+            assertEquals(null, r.state.kitchenPrinting)
+            coVerify(exactly = 0) { r.engine.getKitchenPrinting() }
+        }
+
+    @Test
     fun theTablePlanIsLoadedThenSavedWithASuccessToast() =
         runTest {
             val r = start()

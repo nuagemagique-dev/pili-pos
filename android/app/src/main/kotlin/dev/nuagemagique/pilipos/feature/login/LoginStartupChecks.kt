@@ -56,7 +56,13 @@ internal class LoginStartupChecks(
         when (id) {
             CheckId.Fdm -> fdmCheck()
             CheckId.Ticket -> printerCheck(id, quiet { gateway.call { engine -> engine.checkPrinter() } })
-            CheckId.Kitchen -> printerCheck(id, quiet { gateway.call { engine -> engine.checkKitchenPrinter() } })
+            // No kitchen line once a manager switched the kitchen printing off.
+            CheckId.Kitchen ->
+                if (quiet { gateway.call { engine -> engine.getKitchenPrinting() } } == false) {
+                    null
+                } else {
+                    printerCheck(id, quiet { gateway.call { engine -> engine.checkKitchenPrinter() } })
+                }
             // Informative like the printers: a terminal that does not answer never blocks the login.
             CheckId.Terminal -> terminalCheck()
             CheckId.Hubrise -> if (hubriseEnabled) hubriseCheck() else null

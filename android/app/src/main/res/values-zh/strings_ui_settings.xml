@@ -10,4 +10,7 @@
     <string name="ui_settings_training_on_action">开启</string>
     <string name="ui_settings_training_off_action">关闭</string>
     <string name="ui_settings_training_off_message">之后的销售将重新计入账目。</string>
+    <!-- Kitchen printing switch (2026-12-18). -->
+    <string name="ui_settings_kitchen_title">厨房打印</string>
+    <string name="ui_settings_kitchen_note">吧台和厨房小票。关闭后不再打印小票，厨房指示灯也会隐藏；订单照常登记。</string>
 </resources>

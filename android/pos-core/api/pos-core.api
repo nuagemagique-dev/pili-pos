@@ -10286,6 +10286,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	protected final fun getHandle ()J
 	public fun getIntegrations (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getItemModifiers (JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getKitchenPrinting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMenuItems (Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOrderCovers (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10377,6 +10378,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun setFavouritesSettings (Luniffi/pos_ffi/FavouritesSettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setGiftVoucherSettings (Luniffi/pos_ffi/GiftVoucherSettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setHubriseEnabled (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setKitchenPrinting (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setLineCourse (JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setLineNote (JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setOrderCovers (JLjava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10462,6 +10464,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun getGiftVoucherSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getIntegrations (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getItemModifiers (JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getKitchenPrinting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getMenuItems (Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOrderCovers (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10552,6 +10555,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun setFavouritesSettings (Luniffi/pos_ffi/FavouritesSettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setGiftVoucherSettings (Luniffi/pos_ffi/GiftVoucherSettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setHubriseEnabled (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun setKitchenPrinting (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setLineCourse (JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setLineNote (JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setOrderCovers (JLjava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

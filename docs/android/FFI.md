@@ -190,6 +190,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_gift_voucher_settings | gift_vouchers::do_get_gift_voucher_settings | blocking | posEngine.getGiftVoucherSettings() |
 | get_integrations | integrations::do_get_integrations | blocking | posEngine.getIntegrations() |
 | get_item_modifiers | modifiers::do_get_item_modifiers_localized | blocking | posEngine.getItemModifiers() |
+| get_kitchen_printing | kitchen_printing::do_get_kitchen_printing | blocking | posEngine.getKitchenPrinting() |
 | get_menu_items | menu::do_get_menu_items | blocking | posEngine.getMenuItems() |
 | get_order | order::do_get_order | blocking | posEngine.getOrder() |
 | get_order_covers | covers::do_get_order_covers | blocking | posEngine.getOrderCovers() |
@@ -280,6 +281,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | set_favourites_settings | favourites::do_set_favourites_settings | blocking | posEngine.setFavouritesSettings() |
 | set_gift_voucher_settings | gift_vouchers::do_set_gift_voucher_settings | blocking | posEngine.setGiftVoucherSettings() |
 | set_hubrise_enabled | integrations::do_set_hubrise_enabled | blocking | posEngine.setHubriseEnabled() |
+| set_kitchen_printing | kitchen_printing::do_set_kitchen_printing | blocking | posEngine.setKitchenPrinting() |
 | set_line_course | courses::do_set_line_course | blocking | posEngine.setLineCourse() |
 | set_line_note | order::do_set_line_note | spawn | posEngine.setLineNote() |
 | set_order_covers | covers::do_set_order_covers | blocking | posEngine.setOrderCovers() |
@@ -309,7 +311,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 164/164.
+Parity: 166/166.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates
