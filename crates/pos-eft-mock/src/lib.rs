@@ -63,7 +63,8 @@ impl Config {
 
     /// The binary's configuration: `PILI_EFT_MOCK_PORT` (19400),
     /// `PILI_EFT_MOCK_OPI_PORT` (19410), `PILI_EFT_MOCK_OPI_DEVICE_PORT`
-    /// (4102), `PILI_EFT_MOCK_API_KEY` (none), always on `127.0.0.1`.
+    /// (4102), `PILI_EFT_MOCK_API_KEY` (none), on `PILI_EFT_MOCK_HOST`
+    /// (`127.0.0.1`; `0.0.0.0` in a container that other machines reach).
     pub fn from_env() -> Result<Self, String> {
         fn port(name: &str, default: u16) -> Result<u16, String> {
             match std::env::var(name) {
@@ -74,9 +75,16 @@ impl Config {
                 Err(_) => Ok(default),
             }
         }
+        let host: std::net::IpAddr = match std::env::var("PILI_EFT_MOCK_HOST") {
+            Ok(v) => v
+                .trim()
+                .parse()
+                .map_err(|_| format!("PILI_EFT_MOCK_HOST: an IP address expected, got {v:?}"))?,
+            Err(_) => std::net::IpAddr::from([127, 0, 0, 1]),
+        };
         Ok(Self {
-            http: SocketAddr::from(([127, 0, 0, 1], port("PILI_EFT_MOCK_PORT", 19400)?)),
-            opi: SocketAddr::from(([127, 0, 0, 1], port("PILI_EFT_MOCK_OPI_PORT", 19410)?)),
+            http: SocketAddr::new(host, port("PILI_EFT_MOCK_PORT", 19400)?),
+            opi: SocketAddr::new(host, port("PILI_EFT_MOCK_OPI_PORT", 19410)?),
             opi_device_port: port("PILI_EFT_MOCK_OPI_DEVICE_PORT", 4102)?,
             api_key: std::env::var("PILI_EFT_MOCK_API_KEY")
                 .ok()

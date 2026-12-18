@@ -1,0 +1,8 @@
+# Only the Cargo workspace is needed to build the two mocks.
+.git
+**/target
+**/node_modules
+android
+docs
+ui
+deploy/image
