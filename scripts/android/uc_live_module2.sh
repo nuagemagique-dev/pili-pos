@@ -543,7 +543,9 @@ E2E_OUT="$TMP/uc_e2e.out"
 e2e_args=(--out "$EVID/journals")
 for g in "${GROUP_LIST[@]}"; do e2e_args+=(--group "$g"); done
 printf 'ULIVE | uc_e2e | INFO | %s %s\n' "$UC_E2E" "${e2e_args[*]}"
-bash "$UC_E2E" "${e2e_args[@]}" 2>&1 | tee "$E2E_OUT"
+# The FDM behind the proxy is module2's simulator: its placeholder signatures are accepted only with
+# "fdm_simulator": true in pos.json (and a simulator or local fdm_url), so the bundle says so.
+PILI_BUNDLE_FDM_SIMULATOR=1 bash "$UC_E2E" "${e2e_args[@]}" 2>&1 | tee "$E2E_OUT"
 E2E_RC=${PIPESTATUS[0]}
 
 is_expected() { # <name>

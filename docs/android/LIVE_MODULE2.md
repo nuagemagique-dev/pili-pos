@@ -66,6 +66,10 @@ The script cannot start without all of these:
    estimate is above the cap, and fails the run if the cap is reached during it, because the journals would then
    be incomplete.
 
+The bundle the run makes carries `"fdm_simulator": true` (`PILI_BUNDLE_FDM_SIMULATOR=1`, set by the script): the
+simulator signs with placeholders, which the POS accepts only with that flag and a simulator or local `fdm_url` (the
+proxy on 127.0.0.1). A bundle for a real FDM never carries it.
+
 Also needed: `.env.live` at the repository root (git-ignored; or `--env-file PATH`) with one `NAME=value` line per
 variable, as in `docs/internal/LIVE_FDM_MODULE2.md` (Setup):
 

@@ -92,8 +92,11 @@ What the first live runs (2026-09-27) taught us:
 - The simulator signs with a placeholder, `dummy_` + base64, and a
   short signature not derived from it. The POS accepts exactly that
   form (and only it) without the two signature checks; every other
-  check still applies. `pos-fdm-mock` signs the same way with
-  `MOCK_FDM_PLACEHOLDER_SIGNATURES=1`.
+  check still applies, and only with `"fdm_simulator": true` in
+  `pos.json` AND an `fdm_url` on `fdm.module2.be` or a local address
+  (`scripts/live_app/pos.json` has it; the test harness sets it).
+  `pos-fdm-mock` signs the same way with
+  `MOCK_FDM_PLACEHOLDER_SIGNATURES=1`, which needs the flag too.
 - A reused `posFiscalTicketNo` is signed again as a new event.
 - Answers carry an extra top-level `info` object (`https`,
   `visitor_ip`, `version`) next to `data`; the POS ignores it.
