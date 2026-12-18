@@ -1329,8 +1329,8 @@ test.describe('Écrans additionnels (45-49, 09g)', () => {
     await page.locator('.user-btn', { hasText: 'Gérant Test' }).click()
     const dialog = page.locator('.pin-dialog')
     await expect(dialog.locator('.title')).toHaveText('Choisissez votre PIN')
-    for (const round of [0, 1]) {
-      void round
+    // Type the new PIN twice: once to choose it, once to confirm it.
+    for (let round = 0; round < 2; round++) {
       for (const d of '4321') await dialog.getByRole('button', { name: d, exact: true }).click()
     }
     await expect(dialog.locator('.error-msg')).toHaveText(

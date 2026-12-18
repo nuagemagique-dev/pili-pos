@@ -655,6 +655,9 @@ async fn the_number_the_name_and_the_phone_are_in_no_fiscal_message_and_no_archi
     let printer = PrinterSink::start().await;
     app.set_printer(&printer.addr);
     let (name, phone) = ("Zzdupont", "0499 88 77 66");
+    // The phone as typed and as digits only: "0499" alone also turns up by
+    // chance in signatures and times, so the test looked for too little.
+    let phone_digits = "0499887766";
 
     // A takeaway with a name and phone, paid (N), and a table registered,
     // pre-billed and paid while takeaways exist.
@@ -688,7 +691,7 @@ async fn the_number_the_name_and_the_phone_are_in_no_fiscal_message_and_no_archi
         );
     }
     for sent in fdm.sent() {
-        for needle in [name, "0499", "E-61"] {
+        for needle in [name, phone, phone_digits, "E-61"] {
             assert!(
                 !sent.body.contains(needle),
                 "{needle} in the {} request",
@@ -699,7 +702,7 @@ async fn the_number_the_name_and_the_phone_are_in_no_fiscal_message_and_no_archi
     for event in app.fiscal_events() {
         let request = event.event_data_json.as_deref().unwrap_or_default();
         let response = event.fdm_response_json.as_deref().unwrap_or_default();
-        for needle in [name, "0499", "E-61"] {
+        for needle in [name, phone, phone_digits, "E-61"] {
             assert!(
                 !request.contains(needle) && !response.contains(needle),
                 "{needle}"
