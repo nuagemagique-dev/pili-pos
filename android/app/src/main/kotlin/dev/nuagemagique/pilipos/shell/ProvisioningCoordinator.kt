@@ -33,7 +33,7 @@ class ProvisioningCoordinator
             val wasReady = holder.state.value is EngineState.Ready
             val closed = holder.close()
             if (closed is CloseResult.StillOpen) {
-                Timber.tag(TAG).w("import refused, the engine is still open: %s", closed.detail)
+                Timber.tag(TAG).w("import refused, the engine is still open: %s", closed.kind)
                 return ImportResult.Failure(ProvisioningProblem.of("engine_open"))
             }
             val result =

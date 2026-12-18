@@ -12,9 +12,12 @@ import java.time.Instant
  * with the engine logs; the engine's own files are `pili-pos.log*`, so its retention never touches this one).
  *
  * One entry per call: the time, the level, the tag, the first line of the caller's message and, for a throwable, its
- * class and stack frames, never its message (it can carry what an engine refusal said). The callers' messages carry no
- * PIN, INSZ, e-mail or token. When the file would grow over [maxBytes] it becomes `app.log.1` (the previous one is
- * dropped). A write that fails is skipped: logging never breaks the till.
+ * class and stack frames, never its message (it can carry what an engine refusal said). The callers keep their own
+ * messages to the same rule: they name the kind of a failure (an exception class, an engine code, `timeout`), never a
+ * throwable's message, an engine or FDM text, a document Uri, a PIN, an INSZ, an e-mail or a token (the engine's fatal
+ * and still-open lines go through `fatalLogText` and `CloseResult.StillOpen.kind`). When the file would grow over
+ * [maxBytes] it becomes `app.log.1` (the previous one is dropped). A write that fails is skipped: logging never breaks
+ * the till.
  */
 internal class ReleaseLogTree(
     private val dir: File,

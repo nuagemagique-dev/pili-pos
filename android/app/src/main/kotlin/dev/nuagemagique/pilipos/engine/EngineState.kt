@@ -56,8 +56,13 @@ sealed interface CloseResult {
     /** The engine is closed (or was not running); its lock is released. */
     data object Closed : CloseResult
 
-    /** The engine did not shut down (its own 30 s bound or the outer timeout); it keeps running. */
+    /**
+     * The engine did not shut down (its own 30 s bound or the outer timeout); it keeps running. [detail] is the
+     * readable reason (shown or audited); [kind] is what a log line may keep (`timeout`, `panic`, or the kind of
+     * the engine's refusal), never a message.
+     */
     data class StillOpen(
         val detail: String,
+        val kind: String = "refused",
     ) : CloseResult
 }

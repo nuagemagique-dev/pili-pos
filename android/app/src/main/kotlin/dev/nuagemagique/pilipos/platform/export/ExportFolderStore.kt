@@ -100,7 +100,7 @@ class ExportFolderStore internal constructor(
         } catch (
             @Suppress("TooGenericExceptionCaught") e: RuntimeException,
         ) {
-            Timber.w(e, "ExportFolderStore: the grant of %s could not be released", uri)
+            Timber.w(e, "ExportFolderStore: the grant of a folder could not be released")
         }
     }
 
@@ -114,7 +114,7 @@ class ExportFolderStore internal constructor(
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: IllegalArgumentException,
             ) {
-                Timber.w(e, "ExportFolderStore: not a tree Uri: %s", tree)
+                Timber.w(e, "ExportFolderStore: not a tree Uri")
                 return ExportProblem.WRONG_VOLUME
             }
         return when {
@@ -137,7 +137,7 @@ class ExportFolderStore internal constructor(
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: IllegalArgumentException,
             ) {
-                Timber.w(e, "ExportFolderStore: not a tree Uri: %s", tree)
+                Timber.w(e, "ExportFolderStore: not a tree Uri")
                 tree.toString()
             }
     }
