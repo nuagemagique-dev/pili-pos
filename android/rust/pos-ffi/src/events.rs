@@ -10,7 +10,8 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::convert;
 use crate::error::PosError;
 use crate::records::common::{
-    CallbackEvent, FdmHealth, IdleLockWarning, PresenceFailed, PresenceRegistered, SessionLocked, SignMessages,
+    CallbackEvent, FdmHealth, IdleLockWarning, PresenceFailed, PresenceRegistered, SessionLocked,
+    SignMessages,
 };
 use crate::records::scale::ScaleProgress;
 
