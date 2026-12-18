@@ -11,7 +11,7 @@ import {
 // The chrome around every screen (UX audit lot 3): C5 toasts at the top
 // centre, L3 the FDM veil under the header, L2 the status light sheet.
 
-const HEADER = 64
+const HEADER = 72
 
 /** The ticket printer answers what the test says (window.__printerOk), and each call is logged. */
 const printerMock = {
@@ -142,7 +142,7 @@ test.describe('L3 FDM veil under the header', () => {
     mandatory: true,
   })
 
-  test('starts at 64 px and leaves the header nav usable', async ({ page }) => {
+  test('starts at 72 px and leaves the header nav usable', async ({ page }) => {
     await toTables(page)
     await emitTauriEvent(page, 'fdm-status', BLOCKING)
     const veil = page.locator('.fdm-veil')
