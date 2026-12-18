@@ -820,7 +820,7 @@ test.describe('Settings - digital tickets panel', () => {
       check_mail_status: () => ({ configured: true, reachable: true, allowDigitalOnly: true }),
       list_ticket_deliveries: () => SAMPLE_DELIVERIES,
     })
-    await loginAndGoto(page, '/#/settings')
+    await loginAndGoto(page, '/settings')
     await expect(page.locator('.delivery-row')).toHaveCount(2)
     await expect(page.locator('.delivery-hint').first()).toHaveText('j***@e***.be')
     await expect(page.locator('.delivery-status-badge').first()).toContainText('Envoyé')
@@ -834,7 +834,7 @@ test.describe('Settings - digital tickets panel', () => {
       list_users: () => [DEFAULT_USER],
       check_mail_status: () => ({ configured: true, reachable: true, allowDigitalOnly: false }),
     })
-    await loginAndGoto(page, '/#/settings')
+    await loginAndGoto(page, '/settings')
     await expect(page.locator('.mail-status-pill.mail-status-ok')).toHaveCount(2)
   })
 
@@ -843,7 +843,7 @@ test.describe('Settings - digital tickets panel', () => {
       login: () => DEFAULT_USER,
       list_users: () => [DEFAULT_USER],
     })
-    await loginAndGoto(page, '/#/settings')
+    await loginAndGoto(page, '/settings')
     await expect(page.locator('.mail-status-pill.mail-status-off')).toBeVisible()
   })
 
@@ -853,7 +853,7 @@ test.describe('Settings - digital tickets panel', () => {
       list_users: () => [DEFAULT_USER],
       list_ticket_deliveries: () => SAMPLE_DELIVERIES,
     })
-    await loginAndGoto(page, '/#/settings')
+    await loginAndGoto(page, '/settings')
     await page.locator('.refresh-btn').click()
     expect(await ipcCalls(page, 'list_ticket_deliveries')).toHaveLength(2)
   })
@@ -863,7 +863,7 @@ test.describe('Settings - digital tickets panel', () => {
       login: () => DEFAULT_USER,
       list_users: () => [DEFAULT_USER],
     })
-    await loginAndGoto(page, '/#/settings')
+    await loginAndGoto(page, '/settings')
     await expect(page.locator('.deliveries-section .empty')).toBeVisible()
   })
 })

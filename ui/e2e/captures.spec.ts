@@ -621,7 +621,7 @@ test.describe('09a-09f - ticket numérique par e-mail', () => {
         createdAt: new Date().toISOString(),
       },
     ])
-    await loginAndGoto(page, '/#/settings')
+    await loginAndGoto(page, '/settings')
     // The panel is below the fold - scroll it into view for the capture.
     await page.locator('.deliveries-section').scrollIntoViewIfNeeded()
     await expect(page.locator('.mail-status-pill.mail-status-ok')).toHaveCount(2)

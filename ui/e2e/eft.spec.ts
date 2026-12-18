@@ -632,7 +632,7 @@ test.describe('settings: the linked terminal', () => {
         list_users: () => [DEFAULT_USER],
         get_settings: settingsWith(kind ? { paymentTerminal: kind } : {}),
       })
-      await loginAndGoto(page, '/#/settings')
+      await loginAndGoto(page, '/settings')
       const row = page.getByTestId('payment-terminal')
       await expect(row).toContainText('Terminal de paiement')
       await expect(row).toContainText(label)
