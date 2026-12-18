@@ -27,6 +27,8 @@ $(scripts/android/check_android_frozen.sh --list)` on the release machine gives 
 
 - 2026-12-17: fixes of the static review, package pos-android (Android navigation, checkout,
   FFI output records, release key checks, logs, kiosk, network config, watchdog).
+- 2026-12-18: feat(android): FFI methods for close_refused_sign_request, eft_resolve_by_hand,
+  refund_preview (`android/rust/pos-ffi`: three facade methods and their records, parity 164/164).
 
 ## Purpose
 
