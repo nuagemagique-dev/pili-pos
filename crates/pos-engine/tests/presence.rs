@@ -532,6 +532,72 @@ async fn the_retries_stop_once_the_employee_is_on_shift() {
     rig.stop().await;
 }
 
+/// The FDM signs every clock-in, slowly.
+struct SlowEcho(serde_json::Value, Duration);
+
+impl wiremock::Respond for SlowEcho {
+    fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
+        ResponseTemplate::new(200)
+            .set_body_json(EchoRequest::answer(&self.0, &request.body))
+            .set_delay(self.1)
+    }
+}
+
+/// P19: a retry and a new login's job for the same employee both pass
+/// the check made before the signing lock while the FDM is slow; only
+/// the first to hold the lock signs: exactly one signWorkIn is signed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_and_a_new_login_sign_one_clock_in() {
+    let rig = Rig::start_with(true, Duration::from_millis(200)).await;
+    rig.user(FIRST, None);
+    let envelope = read_response_envelope(&load_uc(&basic_set_root(), "M140"));
+    // Above the echo mounted by the rig, below the refusal.
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("signWorkIn"))
+        .respond_with(SlowEcho(envelope, Duration::from_millis(1500)))
+        .with_priority(2)
+        .mount(&rig.fdm)
+        .await;
+    refuse_next(&rig.fdm, 1).await;
+
+    do_login(&rig.engine, FIRST.into(), None).expect("login");
+    let waited = tokio::time::timeout(Duration::from_secs(10), async {
+        while rig.events.presence_failed().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "no presence-failed event");
+    // The same employee logs in again before the retry: its job starts
+    // a slow clock-in, and the retry comes while it is in flight.
+    do_login(&rig.engine, FIRST.into(), None).expect("login again");
+
+    rig.wait_for("signWorkIn", 2).await;
+    // Well past the slow answer and a few retry periods.
+    tokio::time::sleep(Duration::from_millis(3000)).await;
+    assert_eq!(
+        rig.sent("signWorkIn").await.len(),
+        2,
+        "the refused clock-in and a single signed one"
+    );
+    let events = rig
+        .engine
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM fiscal_events WHERE event_type = 'S'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap();
+    assert_eq!(events, 1, "one S event for one employee");
+    let open = pos_engine::commands::social::do_list_open_shifts(&rig.engine).unwrap();
+    assert_eq!(open.iter().filter(|s| s.user_insz == FIRST).count(), 1);
+    rig.stop().await;
+}
+
 /// P20: an end of shift is refused, with nothing signed, when the
 /// employee is not on shift or another employee's session is open.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

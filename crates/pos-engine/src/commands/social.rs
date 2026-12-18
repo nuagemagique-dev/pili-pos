@@ -121,6 +121,23 @@ pub(crate) async fn sign_work_event(
     event: WorkEvent,
     by: Option<String>,
 ) -> Result<SocialResult, String> {
+    sign_work_event_unless(state, employee_insz, event, by, None).await
+}
+
+/// [`sign_work_event`], with the login clock-in's condition checked
+/// again under the signing lock: with `unless_presence_since`, nothing
+/// is signed (and the result is a success) when the employee is on
+/// shift, or clocked out at or after that time, once the lock is held.
+/// The check made before waiting for the lock can be stale: a retry and
+/// a new login's job for the same employee may both pass it, and only
+/// the first to hold the lock may sign the `WorkIn` (P19).
+async fn sign_work_event_unless(
+    state: &AppState,
+    employee_insz: String,
+    event: WorkEvent,
+    by: Option<String>,
+    unless_presence_since: Option<&str>,
+) -> Result<SocialResult, String> {
     let is_in = event == WorkEvent::In;
     let kind = if is_in { Kind::WorkIn } else { Kind::WorkOut };
     let op = Op::new(kind, &employee_insz);
@@ -130,6 +147,13 @@ pub(crate) async fn sign_work_event(
         Ok(Begin::AlreadyDone(_)) => return Ok(SocialResult::done()),
         Err(e) => return Ok(SocialResult::failed(e)),
     };
+    if let Some(since) = unless_presence_since {
+        match presence_since(state, &employee_insz, since) {
+            Ok(true) => return Ok(SocialResult::done()),
+            Ok(false) => {}
+            Err(e) => tracing::warn!(%e, "open shifts unknown under the lock: clocking in anyway"),
+        }
+    }
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
     let bp_id = super::current_booking(state, &guard)?;
     let label = EventLabel::S.in_mode(Mode::from(config.training_mode));
@@ -309,6 +333,8 @@ pub(crate) enum ClockIn {
 ///   locked), do nothing;
 /// - when the employee clocked out since `queued_at` (end of shift, a
 ///   manager), do nothing: the presence they registered stands;
+/// - both checks are made again once the signing lock is held, so two
+///   jobs for one employee (a retry and a new login) sign one `WorkIn`;
 /// - a failure comes back as [`ClockIn::Failed`]; it never reaches the
 ///   login.
 pub(crate) async fn clock_in_if_off_shift(
@@ -326,7 +352,17 @@ pub(crate) async fn clock_in_if_off_shift(
     if on_shift {
         return ClockIn::Done;
     }
-    match sign_work_event(state, insz.to_string(), WorkEvent::In, None).await {
+    // Checked again under the signing lock: another job for the same
+    // employee may have signed meanwhile.
+    let signed = sign_work_event_unless(
+        state,
+        insz.to_string(),
+        WorkEvent::In,
+        None,
+        Some(queued_at),
+    )
+    .await;
+    match signed {
         Ok(SocialResult { success: true, .. }) => ClockIn::Done,
         Ok(SocialResult { error, .. }) => {
             ClockIn::Failed(error.unwrap_or_else(|| "FDM error".to_string()))
