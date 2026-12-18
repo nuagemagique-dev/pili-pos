@@ -136,6 +136,7 @@ fn verify_pin_with(
     right: impl FnOnce() -> bool,
 ) -> Result<(), String> {
     let locked = |seconds: u64| errors::coded(errors::PIN_LOCKED, &[("seconds", &seconds)]);
+    let imposed;
     {
         let mut table = throttle.0.lock().map_err(errors::internal)?;
         let now = Instant::now();
@@ -144,7 +145,8 @@ fn verify_pin_with(
             return Err(locked(seconds));
         }
         attempts.failures = attempts.failures.saturating_add(1);
-        attempts.locked_until = lockout_after(attempts.failures).map(|d| now + d);
+        imposed = lockout_after(attempts.failures);
+        attempts.locked_until = imposed.map(|d| now + d);
     }
 
     let right = right();
@@ -153,6 +155,12 @@ fn verify_pin_with(
     if right {
         table.remove(insz);
         return Ok(());
+    }
+    // The try that brings a lockout says its whole length: the lockout
+    // started before the comparison, which is slow on purpose, and the
+    // operator is told "30 s", not what is left of them after bcrypt.
+    if let Some(whole) = imposed {
+        return Err(locked(whole.as_secs()));
     }
     let until = table.get(insz).and_then(|a| a.locked_until);
     Err(match seconds_locked(until, Instant::now()) {
