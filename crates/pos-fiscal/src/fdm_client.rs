@@ -12,7 +12,9 @@ use crate::inputs::{
 use crate::response::{
     FdmStatus, GraphQlError, GraphQlResponse, MessageItem, MultiLangStatus, SignResult,
 };
-use crate::response_check::{ExpectedEvent, PlaceholderSignatures, check_sign_result};
+use crate::response_check::{
+    ExpectedEvent, PlaceholderSignatures, check_fdm_id, check_sign_result,
+};
 use crate::types::Mode;
 
 /// Parse one sign result out of the GraphQL `data` object and check it
@@ -20,6 +22,7 @@ use crate::types::Mode;
 fn parse_checked<D: Serialize>(
     sink: Option<&SignMessageSink>,
     placeholders: PlaceholderSignatures,
+    pinned_fdm_id: Option<&str>,
     data: &serde_json::Value,
     mutation_name: &str,
     request: &D,
@@ -34,15 +37,20 @@ fn parse_checked<D: Serialize>(
         .ok_or_else(|| FdmError::Serialization(format!("Unknown sign mutation {mutation_name}")))?;
     let request = serde_json::to_value(request)
         .map_err(|e| FdmError::Serialization(format!("{mutation_name}: {e}")))?;
-    check_sign_result(&request, expected, &result, placeholders).map_err(|mismatch| {
-        tracing::error!(
-            mutation = mutation_name,
-            %mismatch,
-            response = %value,
-            "FDM response does not match its request; event not archived"
-        );
-        FdmError::ResponseMismatch(mismatch.to_string())
-    })?;
+    check_sign_result(&request, expected, &result, placeholders)
+        .and_then(|()| check_fdm_id(pinned_fdm_id, &result))
+        .map_err(|mismatch| {
+            tracing::error!(
+                mutation = mutation_name,
+                %mismatch,
+                response = %value,
+                "FDM response does not match its request; event not archived"
+            );
+            FdmError::ResponseMismatch(mismatch.to_string())
+        })?;
+    for oddity in crate::response_check::sanity_warnings(&result, chrono::Utc::now()) {
+        tracing::warn!(mutation = mutation_name, %oddity, "FDM answer accepted with an oddity");
+    }
     report_sign_messages(sink, mutation_name, &request, &result);
     Ok(result)
 }
@@ -115,6 +123,12 @@ pub enum FdmError {
     /// signed by `fdm_ca_file`, or the FDM wants the client certificate.
     #[error("FDM_CERTIFICATE_REFUSED: {0}")]
     CertificateRefused(String),
+    /// The FDM ended the secure connection on a certificate alert after
+    /// the request went out (TLS 1.3 checks the client certificate once
+    /// the client has finished its handshake). Most likely nothing was
+    /// signed, but the request did leave: it is kept to send again.
+    #[error("FDM_CERTIFICATE_REFUSED: {0} (after the request was sent)")]
+    CertificateRefusedAfterSend(String),
     #[error("FDM not operational: {0}")]
     NotOperational(String),
     /// The FDM answered, but its response does not match the request
@@ -144,7 +158,54 @@ const NOT_SIGNED_CODES: &[&str] = &[
     "FDM_NOT_OPERATIONAL",
     "UNKNOWN_POS",
     "CLIENT_CERT_EXPIRED",
+    HTTP_NOT_FOUND,
 ];
+
+/// module2's answer to a missing or wrong bearer token: no
+/// `extensions.code`, nothing signed. Read as `UNAUTHORIZED`.
+const TOKEN_REFUSED_MESSAGE: &str = "Not a valid Token";
+
+/// The code given to an HTTP 404 that carries no GraphQL answer: the
+/// URL leads to no FDM endpoint, nothing was signed.
+const HTTP_NOT_FOUND: &str = "HTTP_404";
+
+/// module2's `INVALID_REQUEST` text when a request has the key fields
+/// of one already processed with other values: an event with that key
+/// exists, so it is not "nothing was signed".
+const KEY_CONFLICT_MESSAGE: &str = "same key fields";
+
+/// Whether a refusal's text is the key conflict above (an outcome
+/// [`SignOutcome::Unknown`]: only the same request, sent again, tells).
+fn is_key_conflict(message: &str) -> bool {
+    message.to_ascii_lowercase().contains(KEY_CONFLICT_MESSAGE)
+}
+
+/// The code of a GraphQL error: its `extensions.code`, else the code of
+/// a known code-less message (module2's token refusal).
+fn error_code(error: &GraphQlError) -> Option<String> {
+    error.code().map(str::to_string).or_else(|| {
+        error
+            .message
+            .trim()
+            .eq_ignore_ascii_case(TOKEN_REFUSED_MESSAGE)
+            .then(|| "UNAUTHORIZED".to_string())
+    })
+}
+
+/// The refusal of an HTTP answer whose status alone says nothing was
+/// signed (401, 403, 404) and whose body is no GraphQL refusal. A 5xx
+/// is not one: the FDM may have signed before failing.
+fn http_refusal(status: reqwest::StatusCode) -> Option<FdmError> {
+    let code = match status.as_u16() {
+        401 | 403 => "UNAUTHORIZED",
+        404 => HTTP_NOT_FOUND,
+        _ => return None,
+    };
+    Some(FdmError::Refused {
+        codes: vec![code.to_string()],
+        message: format!("{code}: HTTP {status}"),
+    })
+}
 
 impl FdmError {
     /// Whether the event may have been signed. Anything not known to be
@@ -155,9 +216,10 @@ impl FdmError {
             Self::NotConnected | Self::CertificateRefused(_) | Self::Serialization(_) => {
                 SignOutcome::NotSent
             }
-            Self::Refused { codes, .. }
+            Self::Refused { codes, message }
                 if !codes.is_empty()
-                    && codes.iter().all(|c| NOT_SIGNED_CODES.contains(&c.as_str())) =>
+                    && codes.iter().all(|c| NOT_SIGNED_CODES.contains(&c.as_str()))
+                    && !is_key_conflict(message) =>
             {
                 SignOutcome::Refused
             }
@@ -414,7 +476,9 @@ mod erased {
     }
 }
 
-/// Client for communicating with the FDM over GraphQL/HTTP.
+/// Client for communicating with the FDM over GraphQL/HTTP. A clone
+/// shares the connection pool.
+#[derive(Clone)]
 pub struct FdmClient {
     http: reqwest::Client,
     url: String,
@@ -424,8 +488,10 @@ pub struct FdmClient {
     /// Where the messages of signed events go ([`FdmClient::with_sign_messages`]).
     sign_messages: Option<SignMessageSink>,
     /// Whether this endpoint may answer with the simulator's placeholder
-    /// signature (decided from the URL).
+    /// signature (`fdm_simulator` and the URL).
     placeholders: PlaceholderSignatures,
+    /// The configured `fdm_id`: a sign answer from another FDM is refused.
+    pinned_fdm_id: Option<String>,
 }
 
 impl std::fmt::Debug for FdmClient {
@@ -480,13 +546,20 @@ impl FdmClient {
             Some(tls) => reqwest::Client::builder().tls_backend_preconfigured(tls),
             None => http_tls.client_builder().expect("valid HttpTls"),
         };
-        let http = http.connect_timeout(connect_timeout).timeout(timeout);
+        // A kept connection is dropped after 15 s idle, before a server's
+        // usual keep-alive timeout, so a request rarely meets a connection
+        // the FDM just closed (that failure would leave the outcome unknown).
+        let http = http
+            .connect_timeout(connect_timeout)
+            .timeout(timeout)
+            .pool_idle_timeout(Duration::from_secs(15));
         Self {
             http: http.build().expect("reqwest client builder"),
             url: fdm_url.to_string(),
             bearer_token: None,
             sign_messages: None,
-            placeholders: PlaceholderSignatures::for_url(fdm_url),
+            placeholders: PlaceholderSignatures::Refused,
+            pinned_fdm_id: None,
         }
     }
 
@@ -502,21 +575,14 @@ impl FdmClient {
     /// own TLS files are not configured. `http_tls` must be usable
     /// ([`HttpTls::client_builder`]).
     pub fn from_config_with(config: &pos_core::config::PosConfig, http_tls: &HttpTls) -> Self {
-        let token =
-            config
-                .fdm_token_file
-                .as_deref()
-                .and_then(|path| match std::fs::read_to_string(path) {
-                    Ok(raw) if !raw.trim().is_empty() => Some(raw.trim().to_string()),
-                    Ok(_) => {
-                        tracing::error!(path, "FDM token file is empty");
-                        None
-                    }
-                    Err(e) => {
-                        tracing::error!(path, error = %e, "FDM token file unreadable");
-                        None
-                    }
-                });
+        Self::from_config_and_token(config, http_tls, read_token(config))
+    }
+
+    fn from_config_and_token(
+        config: &pos_core::config::PosConfig,
+        http_tls: &HttpTls,
+        token: Option<String>,
+    ) -> Self {
         Self::build(
             &config.fdm_url,
             Duration::from_secs(5),
@@ -525,6 +591,51 @@ impl FdmClient {
             http_tls,
         )
         .with_bearer_token(token)
+        .with_placeholders(Self::placeholders_from_config(config))
+        .with_pinned_fdm_id(config.fdm_id.clone())
+    }
+
+    /// Refuse a sign answer whose `fdmId` is not `fdm_id` (when set).
+    #[must_use]
+    pub fn with_pinned_fdm_id(mut self, fdm_id: Option<String>) -> Self {
+        self.pinned_fdm_id = fdm_id
+            .map(|id| id.trim().to_string())
+            .filter(|id| !id.is_empty());
+        self
+    }
+
+    /// [`PlaceholderSignatures::for_config`], with a warning when the
+    /// configuration looks like a simulator's but does not say so.
+    fn placeholders_from_config(config: &pos_core::config::PosConfig) -> PlaceholderSignatures {
+        let placeholders = PlaceholderSignatures::for_config(config);
+        let simulator_host =
+            PlaceholderSignatures::for_url(&config.fdm_url) == PlaceholderSignatures::Accepted;
+        if config.fdm_simulator && !simulator_host {
+            tracing::warn!(
+                fdm_url = %config.fdm_url,
+                "fdm_simulator is on but fdm_url is no simulator: placeholder signatures stay refused"
+            );
+        } else if !config.fdm_simulator && simulator_host {
+            tracing::warn!(
+                fdm_url = %config.fdm_url,
+                "fdm_url looks like a simulator but fdm_simulator is off: placeholder signatures are refused"
+            );
+        }
+        placeholders
+    }
+
+    /// Accept (or not) the simulator's placeholder signatures. Off unless
+    /// set: [`FdmClient::from_config`] sets it from `fdm_simulator`.
+    #[must_use]
+    pub fn with_placeholders(mut self, placeholders: PlaceholderSignatures) -> Self {
+        self.placeholders = placeholders;
+        self
+    }
+
+    /// Whether this client accepts the simulator's placeholder
+    /// signatures: the FDM is a simulator, not a real one.
+    pub fn is_simulator(&self) -> bool {
+        self.placeholders == PlaceholderSignatures::Accepted
     }
 
     /// The configuration's problems ([`PosConfig::problems`]) plus what
@@ -552,8 +663,9 @@ impl FdmClient {
 
     /// HTTPS with the FDM's CA (and client certificate for mTLS), when
     /// `fdm_url` is https and `fdm_ca_file` is set; see
-    /// [`crate::fdm_tls`]. Files that cannot be used are logged, and the
-    /// FDM's certificate is then refused, which the operator sees.
+    /// [`crate::fdm_tls`]. Files that cannot be used are logged, and
+    /// every certificate is then refused ([`crate::fdm_tls::refuse_all`],
+    /// never the platform's trust), which the operator sees.
     fn tls_from_config(config: &pos_core::config::PosConfig) -> Option<rustls::ClientConfig> {
         if !config.fdm_url.starts_with("https://") {
             return None;
@@ -563,9 +675,12 @@ impl FdmClient {
             .fdm_client_cert_file
             .as_deref()
             .zip(config.fdm_client_key_file.as_deref());
-        crate::fdm_tls::client_config(ca, client)
-            .inspect_err(|e| tracing::error!(error = %e, "FDM TLS setup failed"))
-            .ok()
+        Some(
+            crate::fdm_tls::client_config(ca, client).unwrap_or_else(|e| {
+                tracing::error!(error = %e, "FDM TLS setup failed: every FDM certificate is refused");
+                crate::fdm_tls::refuse_all(&e.to_string())
+            }),
+        )
     }
 
     /// Send `token` as a bearer token with every request.
@@ -857,10 +972,7 @@ impl FdmClient {
                 codes: if partly_signed {
                     Vec::new()
                 } else {
-                    errors
-                        .iter()
-                        .filter_map(|e| e.code().map(str::to_string))
-                        .collect()
+                    errors.iter().filter_map(error_code).collect()
                 },
                 message: format_gql_errors(resp.errors.clone()),
             });
@@ -878,6 +990,7 @@ impl FdmClient {
                 parse_checked(
                     self.sign_messages.as_ref(),
                     self.placeholders,
+                    self.pinned_fdm_id.as_deref(),
                     &data,
                     field,
                     input,
@@ -913,19 +1026,22 @@ impl FdmClient {
         if let Some(token) = &self.bearer_token {
             request = request.bearer_auth(token);
         }
-        let resp = request.body(body).send().await.map_err(|e| {
-            if let Some(tls) = tls_cause(&e) {
-                FdmError::CertificateRefused(tls.to_string())
-            } else if e.is_connect() {
-                FdmError::NotConnected
-            } else {
-                FdmError::Http(e)
-            }
-        })?;
+        let resp = request.body(body).send().await.map_err(send_error)?;
 
         let status = resp.status();
         let bytes = resp.bytes().await?;
-        serde_json::from_slice(&bytes).map_err(|e| {
+        let parsed: Result<GraphQlResponse<R>, _> = serde_json::from_slice(&bytes);
+        if let Some(refusal) = http_refusal(status) {
+            // A GraphQL refusal in the body says more: keep it.
+            if !parsed
+                .as_ref()
+                .is_ok_and(|r| r.errors.as_ref().is_some_and(|e| !e.is_empty()))
+            {
+                tracing::warn!(%status, "FDM endpoint refused the request");
+                return Err(refusal);
+            }
+        }
+        parsed.map_err(|e| {
             // The body excerpt is for the log only: the error text reaches the UI.
             let head = &bytes[..bytes.len().min(200)];
             tracing::warn!(
@@ -936,6 +1052,150 @@ impl FdmClient {
             FdmError::BadResponse(format!("HTTP {status}, body is not a GraphQL answer ({e})"))
         })
     }
+}
+
+/// The bearer token of `fdm_token_file`, trimmed. An unreadable or
+/// empty file is logged and gives none.
+fn read_token(config: &pos_core::config::PosConfig) -> Option<String> {
+    let path = config.fdm_token_file.as_deref()?;
+    match std::fs::read_to_string(path) {
+        Ok(raw) if !raw.trim().is_empty() => Some(raw.trim().to_string()),
+        Ok(_) => {
+            tracing::error!(path, "FDM token file is empty");
+            None
+        }
+        Err(e) => {
+            tracing::error!(path, error = %e, "FDM token file unreadable");
+            None
+        }
+    }
+}
+
+/// What makes an [`FdmClient`]: the settings that reach the FDM, the
+/// token as read, and each TLS file's modification time and size, so a
+/// file replaced in place builds a new client.
+#[derive(Clone, PartialEq, Eq)]
+struct ClientKey {
+    url: String,
+    simulator: bool,
+    fdm_id: Option<String>,
+    http_tls: HttpTls,
+    token: Option<String>,
+    tls_files: Vec<(String, Option<(std::time::SystemTime, u64)>)>,
+}
+
+impl ClientKey {
+    fn of(config: &pos_core::config::PosConfig, http_tls: &HttpTls) -> Self {
+        let tls_files = [
+            &config.fdm_ca_file,
+            &config.fdm_client_cert_file,
+            &config.fdm_client_key_file,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|path| {
+            let stamp = std::fs::metadata(path)
+                .ok()
+                .and_then(|m| Some((m.modified().ok()?, m.len())));
+            (path.clone(), stamp)
+        })
+        .collect();
+        Self {
+            url: config.fdm_url.clone(),
+            simulator: config.fdm_simulator,
+            fdm_id: config.fdm_id.clone(),
+            http_tls: http_tls.clone(),
+            token: read_token(config),
+            tls_files,
+        }
+    }
+}
+
+/// The FDM client of the current configuration, kept between calls:
+/// one connection pool (keep-alive, one mTLS handshake) instead of a new
+/// client, token read and certificate load for every FDM call. A changed
+/// setting, token or TLS file builds a new one. Use it from one tokio
+/// runtime (the engine's): a pooled connection belongs to the runtime
+/// that opened it.
+#[derive(Default)]
+pub struct FdmClientCache {
+    slot: std::sync::Mutex<Option<(ClientKey, FdmClient)>>,
+    builds: std::sync::atomic::AtomicU64,
+}
+
+impl std::fmt::Debug for FdmClientCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FdmClientCache")
+            .field("builds", &self.builds())
+            .finish_non_exhaustive()
+    }
+}
+
+impl FdmClientCache {
+    /// The client of `config` ([`FdmClient::from_config_with`]), built
+    /// again only when what makes it changed.
+    pub fn get(&self, config: &pos_core::config::PosConfig, http_tls: &HttpTls) -> FdmClient {
+        let key = ClientKey::of(config, http_tls);
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((cached, client)) = slot.as_ref()
+            && *cached == key
+        {
+            return client.clone();
+        }
+        let client = FdmClient::from_config_and_token(config, http_tls, key.token.clone());
+        self.builds
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        *slot = Some((key, client.clone()));
+        client
+    }
+
+    /// How many clients were built so far.
+    pub fn builds(&self) -> u64 {
+        self.builds.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// What a failed `send()` says. Only a failure to connect (TCP, or the
+/// TLS handshake, which reqwest runs in its connector and hyper reports
+/// as a connect error) proves the request never left. Any later failure,
+/// a TLS error while the answer is read included, may come after the FDM
+/// signed: it must keep the outcome unknown so the same bytes are sent
+/// again, never free the number (a new posDateTime would sign twice).
+fn send_error(e: reqwest::Error) -> FdmError {
+    let tls = tls_cause(&e);
+    if e.is_connect() {
+        return match tls {
+            Some(tls) => FdmError::CertificateRefused(tls.to_string()),
+            None => FdmError::NotConnected,
+        };
+    }
+    match tls {
+        Some(alert @ rustls::Error::AlertReceived(description))
+            if is_certificate_alert(*description) =>
+        {
+            FdmError::CertificateRefusedAfterSend(alert.to_string())
+        }
+        _ => FdmError::Http(e),
+    }
+}
+
+/// Alerts a server sends when it refuses the client's certificate.
+fn is_certificate_alert(description: rustls::AlertDescription) -> bool {
+    use rustls::AlertDescription as A;
+    matches!(
+        description,
+        A::BadCertificate
+            | A::UnsupportedCertificate
+            | A::CertificateRevoked
+            | A::CertificateExpired
+            | A::CertificateUnknown
+            | A::UnknownCA
+            | A::CertificateRequired
+            | A::AccessDenied
+    )
 }
 
 /// The TLS error behind a failed request, if any. An `io::Error`'s

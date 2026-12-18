@@ -57,6 +57,18 @@ pub struct PosConfig {
     pub fdm_client_cert_file: Option<String>,
     #[serde(default)]
     pub fdm_client_key_file: Option<String>,
+    /// The FDM is a simulator: module2's online simulator (the
+    /// certification test machine) or a local mock. Only then are its
+    /// placeholder signatures (`dummy_...`, short signature not derived)
+    /// accepted, and only from the simulator's host or a local address.
+    /// Off by default; never on in a restaurant.
+    #[serde(default)]
+    pub fdm_simulator: bool,
+    /// The `fdmId` of this POS's FDM (e.g. `FDM02000425`), when pinned:
+    /// a sign answer from another FDM is then refused and never
+    /// archived. Absent: any FDM the connection reaches is taken.
+    #[serde(default)]
+    pub fdm_id: Option<String>,
     /// Printer address (TCP, e.g. 192.168.1.200:9100)
     #[serde(default)]
     pub printer_address: Option<String>,
@@ -561,6 +573,8 @@ impl Default for PosConfig {
             fdm_ca_file: None,
             fdm_client_cert_file: None,
             fdm_client_key_file: None,
+            fdm_simulator: false,
+            fdm_id: None,
             restaurant_legal_name: None,
             training_mode: false,
             online_orders_enabled: false,

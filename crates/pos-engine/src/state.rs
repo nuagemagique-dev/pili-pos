@@ -36,6 +36,8 @@ pub struct AppState {
     /// Whom the engine's HTTPS clients trust
     /// ([`crate::engine::EngineConfig::http_tls`]); checked at open.
     pub http_tls: pos_fiscal::http_tls::HttpTls,
+    /// The FDM client, kept between calls (one connection pool).
+    pub fdm_clients: pos_fiscal::fdm_client::FdmClientCache,
     /// Current booking period ID (UUID, set on first sale of the day / shift).
     #[cfg(feature = "hubrise")]
     pub shared_http: reqwest::Client,
@@ -151,7 +153,8 @@ impl AppState {
     /// v2.2, Message), whichever command signed.
     pub fn fdm_client(&self, config: &PosConfig) -> pos_fiscal::fdm_client::FdmClient {
         let events = std::sync::Arc::clone(&self.events);
-        pos_fiscal::fdm_client::FdmClient::from_config_with(config, &self.http_tls)
+        self.fdm_clients
+            .get(config, &self.http_tls)
             .with_sign_messages(std::sync::Arc::new(move |messages| {
                 events.emit(crate::events::EngineEvent::FdmSignMessages(
                     messages.clone(),

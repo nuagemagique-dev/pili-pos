@@ -143,6 +143,9 @@ impl TestApp {
             fdm_ca_file: None,
             fdm_client_cert_file: None,
             fdm_client_key_file: None,
+            // The harness signs on pos-fdm-mock, module2 shape included.
+            fdm_simulator: true,
+            fdm_id: None,
             restaurant_legal_name: None,
             day_end_hour: 5,
             digital_ticket: None,
@@ -157,6 +160,7 @@ impl TestApp {
             config: Mutex::new(config),
             identity: pos_engine::SoftwareIdentity::new("pili-pos/1.0.0").unwrap(),
             http_tls: pos_engine::HttpTls::Platform,
+            fdm_clients: pos_fiscal::fdm_client::FdmClientCache::default(),
             shared_http: pos_pili_api::client::http_builder(reqwest::Client::builder())
                 .build()
                 .expect("http client"),
