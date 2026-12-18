@@ -17,7 +17,7 @@ import { useRoute } from 'vue-router'
 import { useFdmStore } from '../stores/fdm'
 import { usePosStore } from '../stores/pos'
 import { useI18n } from '../i18n'
-import { fdmCode, translateFdmError, translateFdmErrorZh } from '../utils/fdmMessages'
+import { fdmCode, translateFdmError } from '../utils/fdmMessages'
 
 const AUTO_CLOSE_S = 10
 const SALES_ROUTES = new Set(['tables', 'order', 'checkout'])
@@ -28,8 +28,9 @@ const route = useRoute()
 const { t } = useI18n()
 
 const message = computed(() => translateFdmError(fdm.lastError))
+// The same message in the user's language, under the French one.
 const messageZh = computed(() =>
-  pos.language === 'zh' ? translateFdmErrorZh(fdm.lastError) : null,
+  pos.language === 'fr' ? null : translateFdmError(fdm.lastError, pos.language),
 )
 const code = computed(
   () => fdmCode(fdm.lastError) ?? (fdm.lastError ? 'FDM_NOT_OPERATIONAL' : null),

@@ -151,7 +151,7 @@ async function probeFdm(): Promise<Check> {
           ? t('check_warning')
           : t('check_connected'),
     reason:
-      translateFdmError(fdm.lastError) ??
+      translateFdmError(fdm.lastError, pos.language) ??
       (state === 'ok' ? t('status_reason_ok') : t('status_reason_fdm_offline')),
   })
 }
