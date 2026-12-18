@@ -31,6 +31,11 @@ $(scripts/android/check_android_frozen.sh --list)` on the release machine gives 
   refund_preview (`android/rust/pos-ffi`: three facade methods and their records, parity 164/164).
 - 2026-12-18: style(ffi): rustfmt the events.rs import list (`android/rust/pos-ffi/src/events.rs`,
   formatting only, no code change).
+- 2026-12-18: feat(android): fixes from the D3 PRO UX review (#74) (`android/app`: touch targets,
+  type scale, checkout, login and tickets screens, training confirmation, kitchen printing panel;
+  `android/rust/pos-ffi`: `get_kitchen_printing` / `set_kitchen_printing`, parity 166/166;
+  `crates/pos-engine`: owner setting `kitchen_printing`, refunds left out of `list_refundable_events`;
+  `crates/pos-db`: fiscal queries).
 
 ## Purpose
 
