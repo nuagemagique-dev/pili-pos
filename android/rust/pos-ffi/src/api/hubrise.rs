@@ -17,7 +17,7 @@
 use pos_engine::commands::delivery::TicketDeliveryRequest as EngineDeliveryRequest;
 use pos_fiscal::payment::PaymentPart as EnginePaymentPart;
 
-use crate::api::checkout::checkout_out;
+use crate::api::checkout::{checkout_out, signed_or_partial};
 use crate::convert;
 use crate::core::PosEngine;
 use crate::error::PosError;
@@ -239,16 +239,56 @@ impl PosEngine {
 /// The answer of `webshop_accept_order`: the order is already signed (N or P) when the engine
 /// answers, so a contract failure keeps the signed outcome (the rule of [`checkout_out`]).
 fn accept_out(result: &pos_engine::commands::webshop::AcceptResult) -> AcceptResult {
-    convert::out(result).unwrap_or_else(|_| {
-        tracing::error!(
-            fiscal_event_id = result.fiscal_event_id,
-            "signing answer: contract failure, partial answer sent instead"
-        );
-        AcceptResult {
-            fiscal_state: result.fiscal_state.clone(),
-            fiscal_event_id: result.fiscal_event_id,
-            sale: result.sale.as_ref().map(checkout_out),
-            kitchen_printed: result.kitchen_printed,
-        }
+    signed_or_partial(convert::out(result), Some(result.fiscal_event_id), || {
+        accept_partial(result)
     })
+}
+
+/// The fallback of [`accept_out`]: the fiscal state, the archive id and the kitchen print, with
+/// the sale converted by [`checkout_out`] (its parts on their own).
+fn accept_partial(result: &pos_engine::commands::webshop::AcceptResult) -> AcceptResult {
+    AcceptResult {
+        fiscal_state: result.fiscal_state.clone(),
+        fiscal_event_id: result.fiscal_event_id,
+        sale: result.sale.as_ref().map(checkout_out),
+        kitchen_printed: result.kitchen_printed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::checkout::tests::populated_sale;
+    use pos_engine::commands::webshop::AcceptResult as EngineAcceptResult;
+
+    fn accepted_prepaid() -> EngineAcceptResult {
+        EngineAcceptResult {
+            fiscal_state: "signed_n".into(),
+            fiscal_event_id: 42,
+            sale: Some(populated_sale()),
+            kitchen_printed: true,
+        }
+    }
+
+    #[test]
+    fn the_accept_fallback_converts_every_part_of_a_full_answer() {
+        let result = accepted_prepaid();
+        let whole: AcceptResult = convert::out(&result).expect("the whole answer converts");
+        assert!(whole.sale.as_ref().is_some_and(|s| s.ticket.is_some()));
+        assert_eq!(accept_partial(&result), whole);
+        assert_eq!(accept_out(&result), whole);
+    }
+
+    #[test]
+    fn a_contract_failure_after_acceptance_keeps_the_signed_outcome() {
+        let result = accepted_prepaid();
+        let whole: AcceptResult = convert::out(&result).expect("the whole answer converts");
+        let failed: Result<AcceptResult, PosError> = Err(PosError::Internal {
+            detail: "contract: test".into(),
+        });
+        let record = signed_or_partial(failed, Some(result.fiscal_event_id), || {
+            accept_partial(&result)
+        });
+        assert_eq!(record, whole);
+    }
 }

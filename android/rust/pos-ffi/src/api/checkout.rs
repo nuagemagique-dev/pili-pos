@@ -247,37 +247,49 @@ impl PosEngine {
 /// handover, refund and closing). The engine has already signed and archived the event when it
 /// answers, so a record that does not convert must not reach Kotlin as an error (the till would
 /// show a failed sale for a signed one): the contract failure is logged by `convert::out`, and
-/// the answer keeps its outcome, its error text and the archive id, with each other part
-/// converted on its own (a part that does not convert is left out).
+/// the answer is [`checkout_partial`].
 pub(crate) fn checkout_out(result: &EngineCheckoutResult) -> CheckoutResult {
     signed_or_partial(convert::out(result), result.fiscal_event_id, || {
-        CheckoutResult {
-            success: result.success,
-            ticket: convert::out(&result.ticket).unwrap_or(None),
-            error: result.error.clone(),
-            fdm_connected: result.fdm_connected,
-            fiscal_event_id: result.fiscal_event_id,
-            delivery: convert::out(&result.delivery).unwrap_or(None),
-            kitchen_slip: convert::out(&result.kitchen_slip).unwrap_or(None),
-            gift_voucher_prints: convert::out(&result.gift_voucher_prints).unwrap_or_default(),
-        }
+        checkout_partial(result)
     })
+}
+
+/// The fallback of [`checkout_out`]: the outcome, its error text and the archive id, with each
+/// other part converted on its own (a part that does not convert is left out).
+fn checkout_partial(result: &EngineCheckoutResult) -> CheckoutResult {
+    CheckoutResult {
+        success: result.success,
+        ticket: convert::out(&result.ticket).unwrap_or(None),
+        error: result.error.clone(),
+        fdm_connected: result.fdm_connected,
+        fiscal_event_id: result.fiscal_event_id,
+        delivery: convert::out(&result.delivery).unwrap_or(None),
+        kitchen_slip: convert::out(&result.kitchen_slip).unwrap_or(None),
+        gift_voucher_prints: convert::out(&result.gift_voucher_prints).unwrap_or_default(),
+    }
 }
 
 /// The answer of `copy_ticket` (a signed C event): same rule as [`checkout_out`].
 fn copy_out(result: &EngineCopyResult) -> CopyResult {
     signed_or_partial(convert::out(result), result.fiscal_event_id, || {
-        CopyResult {
-            success: result.success,
-            error: result.error.clone(),
-            ticket: convert::out(&result.ticket).unwrap_or(None),
-            fiscal_event_id: result.fiscal_event_id,
-            delivery: convert::out(&result.delivery).unwrap_or(None),
-        }
+        copy_partial(result)
     })
 }
 
-fn signed_or_partial<F>(
+/// The fallback of [`copy_out`]: same rule as [`checkout_partial`].
+fn copy_partial(result: &EngineCopyResult) -> CopyResult {
+    CopyResult {
+        success: result.success,
+        error: result.error.clone(),
+        ticket: convert::out(&result.ticket).unwrap_or(None),
+        fiscal_event_id: result.fiscal_event_id,
+        delivery: convert::out(&result.delivery).unwrap_or(None),
+    }
+}
+
+/// The record `converted`, or, when the answer of a signed event did not convert, `partial()`
+/// (logged with the archive id).
+pub(crate) fn signed_or_partial<F>(
     converted: Result<F, PosError>,
     fiscal_event_id: Option<i64>,
     partial: impl FnOnce() -> F,
@@ -349,10 +361,14 @@ pub async fn cash_due_cents(total_cents: i64, parts: Vec<PaymentPart>) -> Result
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::records::common::SlipOutcome;
     use pos_engine::commands::bar_slip::SlipOutcome as EngineSlipOutcome;
+    use pos_engine::commands::delivery::{DeliveryOutcome, EmailStatus};
+    use pos_engine::commands::gift_vouchers::GiftVoucherPrint;
+    use pos_fiscal::ticket::FiscalTicket;
+    use pos_fiscal::types::TicketMedium;
 
     fn signed_sale() -> EngineCheckoutResult {
         EngineCheckoutResult {
@@ -367,6 +383,116 @@ mod tests {
         }
     }
 
+    /// A ticket with every optional part filled (control data, VAT, payments, original).
+    fn full_ticket() -> FiscalTicket {
+        let fdm_ref = serde_json::json!({
+            "fdmId": "FDM02030462",
+            "fdmDateTime": "2026-12-18T10:00:00+01:00",
+            "eventLabel": "N",
+            "eventCounter": 12,
+            "totalCounter": 40,
+        });
+        serde_json::from_value(serde_json::json!({
+            "restaurant_name": "Tokyo Sushi Bar",
+            "restaurant_address": "Rue Test 1, 4000 Liege",
+            "restaurant_vat": "BE0499999960",
+            "restaurant_est_no": "2123456789",
+            "restaurant_legal_name": "Societe Exemple SRL",
+            "pos_id": "CPOS0031234567",
+            "pos_sw_version": "pili-pos-android/1.0.0",
+            "terminal_id": "POS1",
+            "device_id": "aa:bb:cc:dd:ee:ff",
+            "operator": "Marie",
+            "pos_datetime": "2026-12-18T10:00:00+01:00",
+            "ticket_number": 12,
+            "event_label": "N",
+            "is_training": false,
+            "lines": [{
+                "quantity": 2.0,
+                "description": "Saumon roll",
+                "unit_price": 7.68,
+                "total": 15.36,
+                "vat_code": "B",
+            }],
+            "subtotal": 15.36,
+            "total": 15.35,
+            "vat_breakdown": [{
+                "label": "B",
+                "rate": 12.0,
+                "taxableAmount": 13.71,
+                "vatAmount": 1.65,
+                "totalAmount": 15.36,
+                "outOfScope": false,
+            }],
+            "payments": [{"method": "Card", "amount": 15.35, "brand": "Bancontact"}],
+            "rounding": -0.01,
+            "fdm_ref": fdm_ref,
+            "short_signature": "ABCDEFGHIJKLMNOPQRST",
+            "verification_url": "https://example.be/q",
+            "footer": ["Merci"],
+            "ticket_type_label": "TICKET DE CAISSE T.V.A.",
+            "is_refund": false,
+            "lang": "fr",
+            "original": {"fdm_ref": fdm_ref, "short_signature": "TSRQPONMLKJIHGFEDCBA"},
+            "copy_made_at": "2026-12-18T10:05:00+01:00",
+            "unpaid": false,
+        }))
+        .expect("a fiscal ticket")
+    }
+
+    fn full_delivery() -> DeliveryOutcome {
+        DeliveryOutcome {
+            fiscal_event_id: 42,
+            delivery_id: Some(5),
+            medium: TicketMedium::PaperDigital,
+            email: EmailStatus::Queued,
+            recipient_hint: Some("c***@example.be".into()),
+            paper_printed: false,
+            needs_paper: true,
+        }
+    }
+
+    /// A signed sale with every part filled: ticket, delivery, kitchen slip, voucher prints.
+    pub(crate) fn populated_sale() -> EngineCheckoutResult {
+        EngineCheckoutResult {
+            success: true,
+            ticket: Some(full_ticket()),
+            error: Some("printer_offline".into()),
+            fdm_connected: true,
+            fiscal_event_id: Some(42),
+            delivery: Some(full_delivery()),
+            kitchen_slip: Some(EngineSlipOutcome::Printed),
+            gift_voucher_prints: vec![
+                GiftVoucherPrint {
+                    voucher_id: 3,
+                    kind: "voucher".into(),
+                    outcome: EngineSlipOutcome::Printed,
+                },
+                GiftVoucherPrint {
+                    voucher_id: 4,
+                    kind: "balance".into(),
+                    outcome: EngineSlipOutcome::Failed,
+                },
+            ],
+        }
+    }
+
+    fn populated_copy() -> EngineCopyResult {
+        EngineCopyResult {
+            success: true,
+            error: None,
+            ticket: Some(full_ticket()),
+            fiscal_event_id: Some(43),
+            delivery: Some(full_delivery()),
+        }
+    }
+
+    fn contract_failure<F>() -> Result<F, PosError> {
+        Err(PosError::Internal {
+            detail: "contract: test".into(),
+        })
+    }
+
     #[test]
     fn a_signed_sale_converts_whole() {
         let record = checkout_out(&signed_sale());
@@ -376,18 +502,51 @@ mod tests {
     }
 
     #[test]
+    fn the_sale_fallback_converts_every_part_of_a_full_answer() {
+        let result = populated_sale();
+        let whole: CheckoutResult = convert::out(&result).expect("the whole answer converts");
+        assert!(whole.ticket.is_some() && whole.delivery.is_some());
+        assert_eq!(whole.gift_voucher_prints.len(), 2);
+        assert_eq!(checkout_partial(&result), whole);
+    }
+
+    #[test]
+    fn the_copy_fallback_converts_every_part_of_a_full_answer() {
+        let result = populated_copy();
+        let whole: CopyResult = convert::out(&result).expect("the whole answer converts");
+        assert!(whole.ticket.is_some() && whole.delivery.is_some());
+        assert_eq!(copy_partial(&result), whole);
+    }
+
+    #[test]
     fn a_contract_failure_after_signing_keeps_the_signed_outcome() {
-        let result = signed_sale();
-        let failed: Result<CheckoutResult, PosError> = Err(PosError::Internal {
-            detail: "contract: test".into(),
+        let result = populated_sale();
+        let whole: CheckoutResult = convert::out(&result).expect("the whole answer converts");
+        let record = signed_or_partial(contract_failure(), result.fiscal_event_id, || {
+            checkout_partial(&result)
         });
-        let record = signed_or_partial(failed, result.fiscal_event_id, || checkout_out(&result));
         assert!(
             record.success,
             "a signed sale must never come back as a failure"
         );
-        assert_eq!(record.fiscal_event_id, Some(42));
-        assert_eq!(record.kitchen_slip, Some(SlipOutcome::Failed));
+        assert_eq!(record, whole);
+
+        let copy = populated_copy();
+        let whole: CopyResult = convert::out(&copy).expect("the whole answer converts");
+        let record = signed_or_partial(contract_failure(), copy.fiscal_event_id, || {
+            copy_partial(&copy)
+        });
+        assert_eq!(record, whole);
+    }
+
+    #[test]
+    fn a_converted_answer_is_kept_and_the_fallback_not_run() {
+        let result = populated_sale();
+        let whole: CheckoutResult = convert::out(&result).expect("the whole answer converts");
+        let record = signed_or_partial(Ok(whole.clone()), result.fiscal_event_id, || {
+            panic!("the fallback runs only on a contract failure")
+        });
+        assert_eq!(record, whole);
     }
 
     #[test]
