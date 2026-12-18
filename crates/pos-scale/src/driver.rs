@@ -55,6 +55,42 @@ pub struct ProbeOutcome {
     pub checks: Vec<CheckEvent>,
 }
 
+/// The link and the busy flag for one conversation. Dropped before it
+/// finished (the weighing future was dropped), it still clears the busy
+/// flag and drops the link, whose state is then unknown.
+struct Held<'a> {
+    slot: tokio::sync::MutexGuard<'a, Option<TcpStream>>,
+    busy: &'a StdMutex<bool>,
+    finished: bool,
+}
+
+impl<'a> Held<'a> {
+    fn take(
+        slot: tokio::sync::MutexGuard<'a, Option<TcpStream>>,
+        busy: &'a StdMutex<bool>,
+    ) -> Self {
+        if let Ok(mut b) = busy.lock() {
+            *b = true;
+        }
+        Self {
+            slot,
+            busy,
+            finished: false,
+        }
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        if !self.finished {
+            *self.slot = None;
+        }
+        if let Ok(mut b) = self.busy.lock() {
+            *b = false;
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ScaleDriver {
     config: DriverConfig,
@@ -135,17 +171,23 @@ impl ScaleDriver {
         limit: Duration,
         on_progress: impl Fn(Progress) + Send,
     ) -> (Result<Option<Reading>, Failure>, Vec<CheckEvent>) {
-        let mut slot = self.link.lock().await;
-        if let Ok(mut busy) = self.busy.lock() {
-            *busy = true;
-        }
+        let mut held = Held::take(self.link.lock().await, &self.busy);
         let mut checks = Vec::new();
         let result = self
-            .converse(&mut slot, &mut session, limit, &on_progress, &mut checks)
+            .converse(
+                &mut held.slot,
+                &mut session,
+                limit,
+                &on_progress,
+                &mut checks,
+            )
             .await;
-        if let Ok(mut busy) = self.busy.lock() {
-            *busy = false;
+        // A conversation cut short leaves the scale mid-exchange: late
+        // bytes would feed the next one. Start the next one afresh.
+        if matches!(result, Err(Failure::Cancelled | Failure::TimedOut)) {
+            *held.slot = None;
         }
+        held.finished = true;
         (result, checks)
     }
 
@@ -234,5 +276,76 @@ impl ScaleDriver {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A scale that takes every connection and never answers; counts
+    /// the connections.
+    async fn silent_scale() -> (String, Arc<AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&accepted);
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut sink = [0u8; 64];
+                    while matches!(stream.read(&mut sink).await, Ok(n) if n > 0) {}
+                });
+            }
+        });
+        (address, accepted)
+    }
+
+    fn driver(address: String) -> ScaleDriver {
+        let mut config =
+            DriverConfig::new(PriceDigits::Five, Vec::new(), Duration::from_millis(300));
+        config.answer_timeout = Duration::from_millis(100);
+        config.poll_interval = Duration::from_millis(20);
+        ScaleDriver::new(config, address)
+    }
+
+    fn request() -> WeighRequest {
+        WeighRequest {
+            unit_price_cents: 1990,
+            tare_grams: None,
+            text: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_timed_out_weighing_drops_the_link() {
+        let (address, accepted) = silent_scale().await;
+        let scale = driver(address);
+        let first = scale.weigh(request(), |_| {}).await;
+        assert_eq!(first.result, Err(Failure::TimedOut));
+        assert!(!scale.is_busy());
+        let second = scale.weigh(request(), |_| {}).await;
+        assert_eq!(second.result, Err(Failure::TimedOut));
+        assert_eq!(
+            accepted.load(Ordering::SeqCst),
+            2,
+            "the next weighing starts on a new link"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dropped_weighing_is_not_left_busy_and_drops_the_link() {
+        let (address, accepted) = silent_scale().await;
+        let scale = driver(address);
+        let cut =
+            tokio::time::timeout(Duration::from_millis(50), scale.weigh(request(), |_| {})).await;
+        assert!(cut.is_err(), "the weighing was cut off");
+        assert!(!scale.is_busy());
+        let next = scale.weigh(request(), |_| {}).await;
+        assert_eq!(next.result, Err(Failure::TimedOut));
+        assert_eq!(accepted.load(Ordering::SeqCst), 2);
     }
 }

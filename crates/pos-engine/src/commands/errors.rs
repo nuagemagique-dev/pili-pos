@@ -281,6 +281,10 @@ pub const EFT_BELOW_CHARGED: &str = "eft_below_charged";
 /// unknown): its amount is not final, so the order cannot be edited
 /// until it is checked. Nothing was changed.
 pub const EFT_EDIT_PENDING: &str = "eft_edit_pending";
+/// A manual resolution of a card payment without a reason, or approved
+/// without the terminal's reference (each at most 200 characters).
+/// Nothing was changed.
+pub const EFT_RESOLUTION_INVALID: &str = "eft_resolution_invalid";
 
 // Settings.
 pub const OPEN_ORDERS_TRAINING: &str = "open_orders_training";
@@ -686,6 +690,7 @@ pub const ALL: &[&str] = &[
     EFT_PAYMENT_NOT_USABLE,
     EFT_BELOW_CHARGED,
     EFT_EDIT_PENDING,
+    EFT_RESOLUTION_INVALID,
     OPEN_ORDERS_TRAINING,
     DIGITAL_UNAVAILABLE,
     EMAIL_INVALID,

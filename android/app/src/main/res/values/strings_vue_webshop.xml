@@ -87,8 +87,8 @@
     <string name="webshop_attention_unknown_option">Option absente du menu.</string>
     <string name="webshop_attention_unknown_charge">Frais absents du menu.</string>
     <string name="webshop_attention_sold_by_weight">Produit vendu au poids : personne ne le pèse à distance.</string>
-    <string name="webshop_attention_fractional_quantity">Quantité non entière.</string>
-    <string name="webshop_attention_bad_price">Prix illisible.</string>
+    <string name="webshop_attention_fractional_quantity">Quantité non entière ou inférieure à 1.</string>
+    <string name="webshop_attention_bad_price">Prix illisible ou négatif.</string>
     <string name="webshop_attention_vat_mismatch">TVA différente du menu.</string>
     <string name="webshop_attention_discount">Remise plus grande que les produits.</string>
     <string name="webshop_attention_total_mismatch">Les lignes ne font pas le total.</string>

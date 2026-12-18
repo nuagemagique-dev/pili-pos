@@ -195,6 +195,7 @@ object EngineErrorCodes {
             "eft_payment_not_usable",
             "eft_below_charged",
             "eft_edit_pending",
+            "eft_resolution_invalid",
             "open_orders_training",
             "digital_unavailable",
             "email_invalid",

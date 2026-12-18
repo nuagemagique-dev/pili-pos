@@ -1,6 +1,8 @@
 use tauri::State;
 
-use pos_engine::commands::eft::{EftPayment, PaymentTerminalStatus, UnsettledCardPayment};
+use pos_engine::commands::eft::{
+    EftPayment, ManualEftOutcome, PaymentTerminalStatus, UnsettledCardPayment,
+};
 
 use super::Managed;
 
@@ -51,4 +53,21 @@ pub fn list_unsettled_card_payments(
     state: State<'_, Managed>,
 ) -> Result<Vec<UnsettledCardPayment>, String> {
     pos_engine::commands::eft::do_list_unsettled_card_payments(state.inner())
+}
+
+/// Settle by hand, as a manager confirmed by PIN, a card payment whose
+/// answer never comes, from the terminal's journal. An approval carries
+/// the journal's reference, card kind and optional brand
+/// (`{"outcome":"approved","terminal_reference":..,"card_type":"debit"|"credit"|"unknown","brand":..}`);
+/// a charge for another amount is reversed on the terminal, then declined.
+#[tauri::command(async)]
+pub fn eft_resolve_by_hand(
+    state: State<'_, Managed>,
+    id: i64,
+    outcome: ManualEftOutcome,
+    reason: String,
+    insz: String,
+    pin: String,
+) -> Result<EftPayment, String> {
+    pos_engine::commands::eft::do_eft_resolve_by_hand(state.inner(), id, outcome, reason, insz, pin)
 }

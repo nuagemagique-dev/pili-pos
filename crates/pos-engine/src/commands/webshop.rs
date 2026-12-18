@@ -98,6 +98,20 @@ fn transition(state: &AppState, order_id: i64, from: &str, to: &str) -> Result<b
     Ok(n == 1)
 }
 
+/// Move a pending order whose resolution is `ok` to `signing`, in one
+/// statement; false when it is not pending or needs review.
+fn claim_for_signing(state: &AppState, order_id: i64) -> Result<bool, String> {
+    let db = state.db.lock().map_err(errors::internal)?;
+    let n = db
+        .execute(
+            "UPDATE webshop_orders SET fiscal_state = 'signing'
+             WHERE order_id = ?1 AND fiscal_state = 'pending' AND resolution = 'ok'",
+            params![order_id],
+        )
+        .map_err(errors::internal)?;
+    Ok(n == 1)
+}
+
 /// Write the resolved lines on the order, once: a retry after a failed
 /// signature reuses them (order lines are an append-only journal).
 fn write_lines(state: &AppState, ws: &WebshopState) -> Result<(), String> {
@@ -276,16 +290,25 @@ pub async fn do_accept_webshop_order(
         return Err(errors::hubrise::TRAINING.to_string());
     }
 
-    let ws = load(state, order_id)?;
-    if ws.fiscal_state != "pending" {
-        return Err(errors::hubrise::ALREADY_HANDLED.to_string());
+    // Claim first, then read: a re-ingest between a read and the claim
+    // could change the stored lines and resolution; once `signing`, an
+    // ingest no longer touches them.
+    if !claim_for_signing(state, order_id)? {
+        let ws = load(state, order_id)?;
+        return Err(if ws.fiscal_state == "pending" {
+            errors::hubrise::NEEDS_REVIEW
+        } else {
+            errors::hubrise::ALREADY_HANDLED
+        }
+        .to_string());
     }
-    if ws.resolution != "ok" {
-        return Err(errors::hubrise::NEEDS_REVIEW.to_string());
-    }
-    if !transition(state, order_id, "pending", "signing")? {
-        return Err(errors::hubrise::ALREADY_HANDLED.to_string());
-    }
+    let ws = match load(state, order_id) {
+        Ok(ws) => ws,
+        Err(e) => {
+            transition(state, order_id, "signing", "pending")?;
+            return Err(e);
+        }
+    };
 
     let signed = match ws.payment_mode.as_deref() {
         Some("prepaid") => sign_prepaid(state, &operator, &ws).await,
@@ -779,6 +802,56 @@ pub async fn do_close_cancelled_webshop_order(
             other
         }
     }
+}
+
+/// Clear the customer's contact details (name, e-mail, phone, address,
+/// delivery, note) from every online order settled more than
+/// [`crate::commands::takeaway::CONTACT_RETENTION`] (72 h) ago, like a
+/// takeaway name or a ticket's e-mail address, so neither the database
+/// nor its nightly export keeps them; the same for the orders pili-api
+/// sent that could not be stored (`pili_api_failed_orders`, by
+/// `failed_at`). Run by the mail-outbox tick. Returns how many orders
+/// and failed orders were cleared.
+pub fn purge_online_contacts(state: &AppState) -> usize {
+    purge_online_contacts_at(state, chrono::Utc::now())
+}
+
+/// [`purge_online_contacts`] at the instant `now`.
+pub fn purge_online_contacts_at(state: &AppState, now: chrono::DateTime<chrono::Utc>) -> usize {
+    let cutoff = (now - crate::commands::takeaway::CONTACT_RETENTION)
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+    let Ok(db) = state.db.lock() else { return 0 };
+    let orders = match webshop::purge_customer_contacts(&db, &cutoff) {
+        Ok(cleared) => {
+            if cleared > 0 {
+                tracing::info!(cleared, "online order customer contacts cleared (72 h)");
+            }
+            cleared
+        }
+        Err(err) => {
+            tracing::warn!(%err, "online order customer contacts not cleared");
+            0
+        }
+    };
+    // The orders pili-api sent that could not be stored keep their raw
+    // JSON for a person to look at, but not its customer past 72 h.
+    let failed = match webshop::purge_failed_order_contacts(&db, &cutoff) {
+        Ok(cleared) => {
+            if cleared > 0 {
+                tracing::info!(
+                    cleared,
+                    "failed online order customer contacts cleared (72 h)"
+                );
+            }
+            cleared
+        }
+        Err(err) => {
+            tracing::warn!(%err, "failed online order customer contacts not cleared");
+            0
+        }
+    };
+    orders + failed
 }
 
 /// Boot recovery for orders a crash left in `signing`: signed if the

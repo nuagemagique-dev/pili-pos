@@ -824,6 +824,11 @@ const coreMessages: Messages = {
     en: 'A card payment is still waiting for its answer: check it first. The order cannot be changed meanwhile.',
     zh: '有一笔刷卡付款仍在等待结果：请先查询。在此之前不能修改订单。',
   },
+  err_eft_resolution_invalid: {
+    fr: "Indiquez la raison et, pour un paiement approuvé, la référence du terminal (200 caractères au plus). Rien n'a été modifié.",
+    en: "Give the reason and, for an approved payment, the terminal's reference (at most 200 characters). Nothing was changed.",
+    zh: '请填写原因；若为已批准付款，还需填写终端参考号（最多 200 个字符）。未做任何更改。',
+  },
   err_digital_unavailable: {
     fr: "Le ticket par e-mail n'est pas configuré sur cette caisse.",
     en: 'Email tickets are not set up on this terminal.',

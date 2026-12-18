@@ -128,11 +128,18 @@ const MIGRATIONS: &[Migration] = &[
 /// Migrations of the linked card payment terminal (EFT), in the
 /// certified binary on every installation: the table exists everywhere
 /// and is written only when `pos.json` has a `payment_terminal`.
-const EFT_MIGRATIONS: &[Migration] = &[Migration {
-    version: 27,
-    name: "eft-payments",
-    sql: crate::schema_eft::MIGRATION_027_EFT_PAYMENTS,
-}];
+const EFT_MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 27,
+        name: "eft-payments",
+        sql: crate::schema_eft::MIGRATION_027_EFT_PAYMENTS,
+    },
+    Migration {
+        version: 107,
+        name: "eft-manual-resolutions",
+        sql: crate::schema_eft::MIGRATION_107_EFT_MANUAL_RESOLUTIONS,
+    },
+];
 
 /// Migrations of the till additions (discounts, kitchen notes), in the
 /// certified binary on every installation (28 is presence registration
@@ -770,12 +777,17 @@ mod tests {
         assert_eq!(applied, 1);
     }
 
-    /// The payment terminal's table is migration 27, in every build.
+    /// The payment terminal's table is migration 27 and its manual
+    /// resolutions 107, in every build.
     #[test]
-    fn the_eft_migration_is_27_and_in_every_build() {
+    fn the_eft_migrations_are_27_and_107_and_in_every_build() {
         let eft: Vec<(i64, &str)> = EFT_MIGRATIONS.iter().map(|m| (m.version, m.name)).collect();
-        assert_eq!(eft, vec![(27, "eft-payments")]);
+        assert_eq!(
+            eft,
+            vec![(27, "eft-payments"), (107, "eft-manual-resolutions")]
+        );
         assert!(all_versions().contains(&27));
+        assert!(all_versions().contains(&107));
         // It keeps clear of the reserved 12 to 19.
         assert!(EFT_MIGRATIONS.iter().all(|m| m.version >= 20));
     }
@@ -783,7 +795,7 @@ mod tests {
     /// The till discounts are migration 30 and the kitchen notes 31, in
     /// every build, after 28 (presence registration) and before the
     /// invoicing block (40 to 42), the owner block (60 to 63) and 70 (staff
-    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes), 98 (catalog export id), 99 (catalog sent exports) and 100 (catalog holds and publish), then 101 (hot path indexes), 103 (archive look-up indexes), 104 (integrity triggers), 105 (sign request closures) and, with the online orders schema, 102 (price change index); 29 stays free.
+    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes), 98 (catalog export id), 99 (catalog sent exports) and 100 (catalog holds and publish), then 101 (hot path indexes), 103 (archive look-up indexes), 104 (integrity triggers), 105 (sign request closures), 107 (manual card payment resolutions) and, with the online orders schema, 102 (price change index); 29 stays free.
     #[test]
     fn the_till_migrations_are_30_and_31_in_every_build() {
         let till: Vec<(i64, &str)> = TILL_MIGRATIONS
@@ -805,7 +817,7 @@ mod tests {
             from_28,
             vec![
                 28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95, 96, 97, 98,
-                99, 100, 101, 103, 104, 105
+                99, 100, 101, 103, 104, 105, 107
             ]
         );
     }

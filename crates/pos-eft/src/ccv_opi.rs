@@ -56,6 +56,11 @@ use crate::{Approval, EftError, Outcome, PaymentRequest, amount_text, brand, rec
 const DEFAULT_DEVICE_PORT: u16 = 4102;
 /// Largest message accepted from the terminal.
 const MAX_FRAME: usize = 1 << 20;
+/// Most receipt lines kept per receipt (customer, merchant) of one
+/// payment, and the longest line kept: a terminal sending more is not
+/// printing a receipt.
+const MAX_RECEIPT_LINES: usize = 400;
+const MAX_RECEIPT_LINE: usize = 200;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Connect timeout of [`CcvOpi::check`].
 const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
@@ -144,6 +149,9 @@ async fn write_frame<W: AsyncWriteExt + Unpin>(stream: &mut W, xml: &str) -> io:
 struct Printed {
     customer: Vec<String>,
     merchant: Vec<String>,
+    /// A device request of this payment carried a `RequestID`: the
+    /// terminal numbers its messages, so its answer must carry ours.
+    request_id_seen: bool,
 }
 
 /// The till's side of channel 1 while a payment runs.
@@ -165,6 +173,40 @@ impl DeviceChannel {
         let text = text.trim().to_string();
         (!text.is_empty()).then_some(text)
     }
+
+    fn request_id_seen(&self) -> bool {
+        lock(&self.printed).request_id_seen
+    }
+}
+
+/// Add `lines` to a receipt, within [`MAX_RECEIPT_LINES`] lines of at
+/// most [`MAX_RECEIPT_LINE`] characters.
+fn keep_lines(receipt: &mut Vec<String>, lines: Vec<String>) {
+    let room = MAX_RECEIPT_LINES.saturating_sub(receipt.len());
+    if lines.len() > room {
+        warn!(
+            dropped = lines.len() - room,
+            "opi: receipt lines over the cap dropped"
+        );
+    }
+    receipt.extend(
+        lines
+            .into_iter()
+            .take(room)
+            .map(|l| l.chars().take(MAX_RECEIPT_LINE).collect()),
+    );
+}
+
+/// Whether a terminal message carries a `RequestID` (on its root or on
+/// a `CardServiceResponse` in it).
+fn carries_request_id(root: &Elem) -> bool {
+    let named = |e: &Elem| e.attr("RequestID").is_some_and(|v| !v.trim().is_empty());
+    if named(root) {
+        return true;
+    }
+    let mut responses = Vec::new();
+    root.find_all("CardServiceResponse", &mut responses);
+    responses.into_iter().any(named)
 }
 
 async fn serve_device(mut stream: TcpStream, printed: Arc<Mutex<Printed>>, software: String) {
@@ -175,6 +217,9 @@ async fn serve_device(mut stream: TcpStream, printed: Arc<Mutex<Printed>>, softw
         };
         if !root.name.eq_ignore_ascii_case("DeviceRequest") {
             continue;
+        }
+        if carries_request_id(&root) {
+            lock(&printed).request_id_seen = true;
         }
         let request_type = root.attr("RequestType").unwrap_or("Output");
         let mut outputs = Vec::new();
@@ -189,14 +234,8 @@ async fn serve_device(mut stream: TcpStream, printed: Arc<Mutex<Printed>>, softw
                 .map(|c| c.text.trim_end().to_string())
                 .collect();
             match target {
-                "PrinterReceipt" => {
-                    let mut p = lock(&printed);
-                    p.customer.extend(lines);
-                }
-                "Printer" | "JournalPrinter" => {
-                    let mut p = lock(&printed);
-                    p.merchant.extend(lines);
-                }
+                "PrinterReceipt" => keep_lines(&mut lock(&printed).customer, lines),
+                "Printer" | "JournalPrinter" => keep_lines(&mut lock(&printed).merchant, lines),
                 _ => debug!(target, "opi: display text from the terminal"),
             }
             let _ = write!(
@@ -235,6 +274,11 @@ enum Reading {
 
 impl CcvOpi {
     pub fn new(config: &PaymentTerminalConfig, software: &str) -> Result<Self, EftError> {
+        if !config.accept_unvalidated_driver {
+            return Err(EftError::Config(
+                pos_core::config::OPI_UNVALIDATED.to_string(),
+            ));
+        }
         let address = config
             .address
             .as_deref()
@@ -309,9 +353,11 @@ impl CcvOpi {
         }
     }
 
-    /// Listen for the terminal's channel 1.
-    async fn open_device_channel(&self) -> Result<DeviceChannel, EftError> {
-        let address = SocketAddr::from(([0, 0, 0, 0], self.device_port));
+    /// Listen for the terminal's channel 1, on `local` only: the till's
+    /// address on the route to the terminal (the local end of channel
+    /// 0), never every interface.
+    async fn open_device_channel(&self, local: IpAddr) -> Result<DeviceChannel, EftError> {
+        let address = SocketAddr::new(local, self.device_port);
         // The previous payment's listener is dropped by its aborted task a
         // moment after the payment returned: give it a little time before
         // calling the port taken.
@@ -364,8 +410,11 @@ impl CcvOpi {
 
     pub async fn pay(&self, request: &PaymentRequest) -> Result<Outcome, EftError> {
         let id = request_id(&request.reference);
-        let device = self.open_device_channel().await?;
         let mut stream = self.connect().await?;
+        let local = stream.local_addr().map_err(|e| {
+            EftError::Unreachable(format!("no local address toward the terminal: {e}"))
+        })?;
+        let device = self.open_device_channel(local.ip()).await?;
         info!(
             reference = %request.reference,
             request_id = %id,
@@ -379,6 +428,7 @@ impl CcvOpi {
             });
         }
         let deadline = Instant::now() + self.timeout;
+        let mut ids_seen = false;
         loop {
             let xml = match timeout_at(deadline, read_frame(&mut stream)).await {
                 Ok(Ok(xml)) => xml,
@@ -405,13 +455,16 @@ impl CcvOpi {
                 }
             };
             let by_till = Stopped::from(lock(&self.aborted).contains(&request.reference));
-            match interpret(
-                &root,
-                &id,
-                Some(request.amount_cents),
-                by_till,
-                RequestIdRule::Optional,
-            ) {
+            // The samples' first answer may lack the RequestID; once the
+            // terminal numbered any message of this payment, an answer
+            // without ours is not taken for it (it times out as unknown).
+            let rule = if ids_seen || device.request_id_seen() {
+                RequestIdRule::Required
+            } else {
+                RequestIdRule::Optional
+            };
+            ids_seen |= carries_request_id(&root);
+            match interpret(&root, &id, Some(request.amount_cents), by_till, rule) {
                 Reading::NotOurs => debug!("opi: message that is not the payment's answer"),
                 Reading::Done(Ok(Outcome::Approved(mut approval))) => {
                     approval.customer_receipt = device.customer_receipt();
@@ -757,6 +810,7 @@ mod tests {
             address: Some("127.0.0.1:4100".into()),
             device_port: None,
             timeout_seconds: 60,
+            accept_unvalidated_driver: true,
         }
     }
 
@@ -965,5 +1019,84 @@ mod tests {
         );
         assert_eq!(p.customer.len(), 4);
         assert_eq!(p.merchant.len(), 0);
+    }
+
+    /// A fake terminal: channel 0 on an ephemeral port; when `device`,
+    /// it first sends the device request example (it carries a
+    /// `RequestID`) on the till's channel 1; then it answers the payment
+    /// with the response example stripped of its `RequestID`.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test fake: with or without a numbered device request"
+    )]
+    async fn pay_against(device: bool) -> Outcome {
+        let terminal = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let device_port = free.local_addr().unwrap().port();
+        drop(free);
+        let mut c = config();
+        c.address = Some(terminal.local_addr().unwrap().to_string());
+        c.device_port = Some(device_port);
+        let mut opi = CcvOpi::new(&c, "pili-pos/1.0.0").unwrap();
+        opi.set_timeout(Duration::from_millis(1500));
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = terminal.accept().await.unwrap();
+            let _request = read_frame(&mut stream).await.unwrap();
+            let mut channel1 = None;
+            if device {
+                let mut ch = TcpStream::connect(("127.0.0.1", device_port))
+                    .await
+                    .unwrap();
+                write_frame(&mut ch, DEVICE_REQUEST).await.unwrap();
+                let _ = read_frame(&mut ch).await.unwrap();
+                channel1 = Some(ch);
+            }
+            let anonymous = RESPONSE.replace("RequestID=\"1\"", "");
+            write_frame(&mut stream, &anonymous).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(2000)).await;
+            drop(channel1);
+        });
+        let request = PaymentRequest {
+            reference: "6f1f0a52-0000-4000-8000-000000000001".into(),
+            amount_cents: 100_000,
+            description: "test".into(),
+            language: "fr".into(),
+        };
+        let out = opi.pay(&request).await.unwrap();
+        server.abort();
+        out
+    }
+
+    #[tokio::test]
+    async fn an_answer_without_request_id_is_not_taken_once_the_terminal_numbers_its_messages() {
+        let out = pay_against(true).await;
+        assert!(matches!(out, Outcome::Unknown { .. }), "{out:?}");
+    }
+
+    #[tokio::test]
+    async fn an_answer_without_request_id_is_taken_from_a_terminal_that_never_numbers() {
+        let out = pay_against(false).await;
+        assert!(matches!(out, Outcome::Approved(_)), "{out:?}");
+    }
+
+    #[test]
+    fn an_opi_driver_is_refused_unless_its_validation_is_accepted() {
+        let mut c = config();
+        c.accept_unvalidated_driver = false;
+        assert!(matches!(
+            CcvOpi::new(&c, "x"),
+            Err(EftError::Config(m)) if m == pos_core::config::OPI_UNVALIDATED
+        ));
+    }
+
+    #[test]
+    fn receipt_lines_are_capped_in_number_and_length() {
+        let mut receipt = Vec::new();
+        keep_lines(&mut receipt, vec!["x".repeat(1000)]);
+        assert_eq!(receipt[0].chars().count(), MAX_RECEIPT_LINE);
+        keep_lines(&mut receipt, vec!["line".to_string(); 1000]);
+        assert_eq!(receipt.len(), MAX_RECEIPT_LINES);
+        keep_lines(&mut receipt, vec!["more".to_string()]);
+        assert_eq!(receipt.len(), MAX_RECEIPT_LINES);
     }
 }
