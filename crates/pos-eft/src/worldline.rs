@@ -483,11 +483,13 @@ pub(crate) fn interpret_status(root: &Value, reference: &str) -> Result<Outcome,
     // UnreachableHost, UnavailableService, LoggedOut, MessageFormat,
     // NotAllowed, ...) may describe the lookup, not the payment: an
     // approved payment whose answer was lost must never be stored as
-    // declined because the terminal was offline when asked.
+    // declined because the terminal was offline when asked. A failed
+    // lookup that gives no reason at all says nothing about the payment
+    // either, so it is unknown as well.
     if lookup_failed
         && let Some(r) = lookup
-        && let Some(reason) = str_at(r, &["ResponseReason"])
-        && !STATUS_REASONS_READ.contains(&reason)
+        && !str_at(r, &["ResponseReason"])
+            .is_some_and(|reason| STATUS_REASONS_READ.contains(&reason))
     {
         return Ok(Outcome::Unknown {
             detail: format!(
@@ -885,6 +887,21 @@ mod tests {
                     "{reason} {with_payment}: {out:?}"
                 );
             }
+        }
+        // A failed lookup that gives no reason is not a refusal either,
+        // with or without a payment block.
+        for with_payment in [false, true] {
+            let mut body = failed_status("Refusal", with_payment);
+            body["data"]["SaleToPOIMessageStatusResponse"]["StatusResponse"]
+                ["MessageStatusResponseData"]["TransactionResponse"]
+                .as_object_mut()
+                .unwrap()
+                .remove("ResponseReason");
+            let out = interpret_status(&body, "R26197055");
+            assert!(
+                matches!(&out, Ok(Outcome::Unknown { detail }) if detail.contains("status lookup failed")),
+                "no reason {with_payment}: {out:?}"
+            );
         }
     }
 
