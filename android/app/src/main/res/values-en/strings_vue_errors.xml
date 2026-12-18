@@ -23,6 +23,8 @@
     <string name="err_presence_training">Training mode: an employee cannot be clocked in or out. Leave training mode.</string>
     <string name="err_presence_self">Your own clock-in and clock-out happen at login and with \"End of shift\"</string>
     <string name="err_presence_already_in">This employee is already on shift</string>
+    <string name="err_sign_request_not_closable">The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending</string>
+    <string name="err_end_shift_other_session">Another employee is logged in: lock the till first</string>
     <string name="err_presence_not_in">This employee is not on shift</string>
     <string name="err_badge_reader_off">The badge reader is off</string>
     <string name="err_badge_token_invalid">Badge not readable: present it again</string>
@@ -91,7 +93,10 @@
     <string name="err_refund_already_done">This sale has already been refunded in full.</string>
     <string name="err_takeaway_not_registered">A takeaway ends with a payment.</string>
     <string name="err_order_total_negative">The total cannot be negative.</string>
+    <string name="err_amount_zero">Enter an amount above zero.</string>
+    <string name="err_money_reason_invalid">Choose the reason for the movement (100 characters at most).</string>
     <string name="err_amount_negative">The amount cannot be negative.</string>
+    <string name="err_z_report_empty">Nothing to close: no operation was recorded since the last Z report.</string>
     <string name="err_previous_day_open">The previous day is not closed: its automatic Z report is under way. Try again in a minute.</string>
     <string name="err_order_already_closed">This order is already paid.</string>
     <string name="err_event_not_found">Ticket not found.</string>

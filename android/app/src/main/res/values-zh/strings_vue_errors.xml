@@ -23,6 +23,8 @@
     <string name="err_presence_training">培训模式下不能为员工打卡，请先退出培训模式。</string>
     <string name="err_presence_self">您本人的上下班在登录时和\"下班\"时登记</string>
     <string name="err_presence_already_in">该员工已在岗</string>
+    <string name="err_sign_request_not_closable">FDM 拒绝此请求的次数不足（{refusals}/{needed}）：请求仍在等待</string>
+    <string name="err_end_shift_other_session">另一名员工已登录：请先锁定收银机</string>
     <string name="err_presence_not_in">该员工不在岗</string>
     <string name="err_badge_reader_off">工牌读卡器已关闭</string>
     <string name="err_badge_token_invalid">无法读取工牌，请重新出示</string>
@@ -91,7 +93,10 @@
     <string name="err_refund_already_done">此笔销售已全额退款。</string>
     <string name="err_takeaway_not_registered">外带订单须以付款结束。</string>
     <string name="err_order_total_negative">总额不能为负数。</string>
+    <string name="err_amount_zero">请输入大于零的金额。</string>
+    <string name="err_money_reason_invalid">请选择款项变动原因（最多100个字符）。</string>
     <string name="err_amount_negative">金额不能为负数。</string>
+    <string name="err_z_report_empty">无需结账：自上次Z报表以来没有任何记录。</string>
     <string name="err_previous_day_open">前一天尚未结账：正在自动生成Z报表。请一分钟后重试。</string>
     <string name="err_order_already_closed">该订单已付款。</string>
     <string name="err_event_not_found">未找到票据。</string>

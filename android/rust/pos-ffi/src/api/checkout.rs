@@ -266,6 +266,7 @@ fn checkout_partial(result: &EngineCheckoutResult) -> CheckoutResult {
         delivery: convert::out(&result.delivery).unwrap_or(None),
         kitchen_slip: convert::out(&result.kitchen_slip).unwrap_or(None),
         gift_voucher_prints: convert::out(&result.gift_voucher_prints).unwrap_or_default(),
+        recovered: result.recovered,
     }
 }
 
@@ -380,6 +381,7 @@ pub(crate) mod tests {
             delivery: None,
             kitchen_slip: Some(EngineSlipOutcome::Failed),
             gift_voucher_prints: Vec::new(),
+            recovered: false,
         }
     }
 
@@ -449,6 +451,7 @@ pub(crate) mod tests {
             recipient_hint: Some("c***@example.be".into()),
             paper_printed: false,
             needs_paper: true,
+            printer_warning: Some("paper_end".into()),
         }
     }
 
@@ -474,6 +477,7 @@ pub(crate) mod tests {
                     outcome: EngineSlipOutcome::Failed,
                 },
             ],
+            recovered: true,
         }
     }
 
@@ -507,6 +511,11 @@ pub(crate) mod tests {
         let whole: CheckoutResult = convert::out(&result).expect("the whole answer converts");
         assert!(whole.ticket.is_some() && whole.delivery.is_some());
         assert_eq!(whole.gift_voucher_prints.len(), 2);
+        assert!(whole.recovered);
+        assert_eq!(
+            whole.delivery.as_ref().and_then(|d| d.printer_warning.as_deref()),
+            Some("paper_end")
+        );
         assert_eq!(checkout_partial(&result), whole);
     }
 

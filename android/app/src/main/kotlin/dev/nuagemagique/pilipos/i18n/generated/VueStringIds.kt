@@ -117,6 +117,8 @@ internal object VueStringIds {
         this["err_presence_training"] = R.string.err_presence_training
         this["err_presence_self"] = R.string.err_presence_self
         this["err_presence_already_in"] = R.string.err_presence_already_in
+        this["err_sign_request_not_closable"] = R.string.err_sign_request_not_closable
+        this["err_end_shift_other_session"] = R.string.err_end_shift_other_session
         this["err_presence_not_in"] = R.string.err_presence_not_in
         this["badge_link"] = R.string.badge_link
         this["badge_revoke"] = R.string.badge_revoke
@@ -202,7 +204,10 @@ internal object VueStringIds {
         this["err_refund_already_done"] = R.string.err_refund_already_done
         this["err_takeaway_not_registered"] = R.string.err_takeaway_not_registered
         this["err_order_total_negative"] = R.string.err_order_total_negative
+        this["err_amount_zero"] = R.string.err_amount_zero
+        this["err_money_reason_invalid"] = R.string.err_money_reason_invalid
         this["err_amount_negative"] = R.string.err_amount_negative
+        this["err_z_report_empty"] = R.string.err_z_report_empty
         this["err_previous_day_open"] = R.string.err_previous_day_open
         this["err_order_already_closed"] = R.string.err_order_already_closed
         this["err_event_not_found"] = R.string.err_event_not_found
@@ -261,14 +266,14 @@ internal object VueStringIds {
         this["err_config_peppol"] = R.string.err_config_peppol
         this["err_invoice_no_sales"] = R.string.err_invoice_no_sales
         this["err_invoice_sale_not_found"] = R.string.err_invoice_sale_not_found
+    }
+
+    private fun MutableMap<String, Int>.part1() {
         this["err_invoice_not_a_sale"] = R.string.err_invoice_not_a_sale
         this["err_invoice_gift_voucher_sale"] = R.string.err_invoice_gift_voucher_sale
         this["err_invoice_sale_already_invoiced"] = R.string.err_invoice_sale_already_invoiced
         this["err_invoice_training_mode"] = R.string.err_invoice_training_mode
         this["err_invoice_peppol_required"] = R.string.err_invoice_peppol_required
-    }
-
-    private fun MutableMap<String, Int>.part1() {
         this["err_customer_vat_invalid"] = R.string.err_customer_vat_invalid
         this["err_customer_incomplete"] = R.string.err_customer_incomplete
         this["err_customer_not_found"] = R.string.err_customer_not_found
@@ -514,14 +519,14 @@ internal object VueStringIds {
         this["pin_auto_hint"] = R.string.pin_auto_hint
         this["other_person_insz"] = R.string.other_person_insz
         this["on_shift_since"] = R.string.on_shift_since
+    }
+
+    private fun MutableMap<String, Int>.part2() {
         this["off_shift"] = R.string.off_shift
         this["end_shift"] = R.string.end_shift
         this["end_shift_hint"] = R.string.end_shift_hint
         this["shift_ended"] = R.string.shift_ended
         this["by_nuage_magique"] = R.string.by_nuage_magique
-    }
-
-    private fun MutableMap<String, Int>.part2() {
         this["check_title"] = R.string.check_title
         this["check_ticket_printer"] = R.string.check_ticket_printer
         this["check_kitchen_printer"] = R.string.check_kitchen_printer
@@ -767,14 +772,14 @@ internal object VueStringIds {
         this["reports_pc_terminal_note"] = R.string.reports_pc_terminal_note
         this["reports_pc_voucher_note"] = R.string.reports_pc_voucher_note
         this["reports_pc_method_gift_voucher"] = R.string.reports_pc_method_gift_voucher
+    }
+
+    private fun MutableMap<String, Int>.part3() {
         this["reports_pc_pick_method"] = R.string.reports_pc_pick_method
         this["reports_pc_method_cash"] = R.string.reports_pc_method_cash
         this["reports_pc_method_card"] = R.string.reports_pc_method_card
         this["reports_pc_method_meal_voucher"] = R.string.reports_pc_method_meal_voucher
         this["reports_pc_summary"] = R.string.reports_pc_summary
-    }
-
-    private fun MutableMap<String, Int>.part3() {
         this["reports_pc_confirm"] = R.string.reports_pc_confirm
         this["reports_pc_pin_hint"] = R.string.reports_pc_pin_hint
         this["reports_pc_done"] = R.string.reports_pc_done
@@ -1020,14 +1025,14 @@ internal object VueStringIds {
         this["menu_ed_allergens"] = R.string.menu_ed_allergens
         this["menu_ed_allergens_declared"] = R.string.menu_ed_allergens_declared
         this["menu_ed_allergens_unknown"] = R.string.menu_ed_allergens_unknown
+    }
+
+    private fun MutableMap<String, Int>.part4() {
         this["menu_ed_allergens_hint"] = R.string.menu_ed_allergens_hint
         this["menu_ed_allergens_save_first"] = R.string.menu_ed_allergens_save_first
         this["menu_ed_history_title"] = R.string.menu_ed_history_title
         this["menu_ed_history_empty"] = R.string.menu_ed_history_empty
         this["menu_ed_history_by"] = R.string.menu_ed_history_by
-    }
-
-    private fun MutableMap<String, Int>.part4() {
         this["menu_ed_action_create"] = R.string.menu_ed_action_create
         this["menu_ed_action_update"] = R.string.menu_ed_action_update
         this["menu_ed_entity_category"] = R.string.menu_ed_entity_category
@@ -1273,15 +1278,15 @@ internal object VueStringIds {
         this["webshop_action_collect_card"] = R.string.webshop_action_collect_card
         this["webshop_action_refund"] = R.string.webshop_action_refund
         this["webshop_action_close_cancelled"] = R.string.webshop_action_close_cancelled
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["webshop_cancelled_refund"] = R.string.webshop_cancelled_refund
         this["webshop_cancelled_close"] = R.string.webshop_cancelled_close
         this["webshop_manager_needed"] = R.string.webshop_manager_needed
         this["webshop_status_refunded"] = R.string.webshop_status_refunded
         this["webshop_changed_after_signing"] = R.string.webshop_changed_after_signing
         this["webshop_attention_unknown_channel"] = R.string.webshop_attention_unknown_channel
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["webshop_attention_missing_service_type"] = R.string.webshop_attention_missing_service_type
         this["webshop_attention_no_items"] = R.string.webshop_attention_no_items
         this["webshop_attention_item_without_ref"] = R.string.webshop_attention_item_without_ref

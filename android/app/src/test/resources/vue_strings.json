@@ -1746,6 +1746,12 @@
       "zh": "金额不能为负数。",
       "area": "errors"
     },
+    "err_amount_zero": {
+      "fr": "Saisissez un montant supérieur à zéro.",
+      "en": "Enter an amount above zero.",
+      "zh": "请输入大于零的金额。",
+      "area": "errors"
+    },
     "err_badge_already_linked": {
       "fr": "Cet employé a déjà un badge : retirez-le d'abord",
       "en": "This employee already has a badge: remove it first",
@@ -2118,6 +2124,12 @@
       "zh": "票据已通过电子邮件发送：请打印副本。",
       "area": "errors"
     },
+    "err_end_shift_other_session": {
+      "fr": "Un autre employé est connecté : verrouillez d'abord la caisse",
+      "en": "Another employee is logged in: lock the till first",
+      "zh": "另一名员工已登录：请先锁定收银机",
+      "area": "errors"
+    },
     "err_event_label_unknown": {
       "fr": "Type de ticket inconnu ({label}).",
       "en": "Unknown ticket type ({label}).",
@@ -2428,6 +2440,12 @@
       "fr": "Option inconnue pour ce produit.",
       "en": "Unknown option for this product.",
       "zh": "该产品没有此选项。",
+      "area": "errors"
+    },
+    "err_money_reason_invalid": {
+      "fr": "Choisissez le motif du mouvement (100 caractères au plus).",
+      "en": "Choose the reason for the movement (100 characters at most).",
+      "zh": "请选择款项变动原因（最多100个字符）。",
       "area": "errors"
     },
     "err_name_required": {
@@ -2946,6 +2964,12 @@
       "zh": "电子秤无响应。请检查是否已开机并连接。",
       "area": "errors"
     },
+    "err_sign_request_not_closable": {
+      "fr": "Le FDM n'a pas refusé cette demande assez de fois ({refusals} sur {needed}) : elle reste en attente",
+      "en": "The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending",
+      "zh": "FDM 拒绝此请求的次数不足（{refusals}/{needed}）：请求仍在等待",
+      "area": "errors"
+    },
     "err_signing_busy": {
       "fr": "La caisse enregistre une autre opération : réessayez dans un instant.",
       "en": "The till is recording another operation: try again in a moment.",
@@ -3100,6 +3124,12 @@
       "fr": "Pas de commande en ligne en mode formation.",
       "en": "No online orders in training mode.",
       "zh": "培训模式下不能处理在线订单。",
+      "area": "errors"
+    },
+    "err_z_report_empty": {
+      "fr": "Rien à clôturer : aucune opération n'a été enregistrée depuis le dernier rapport Z.",
+      "en": "Nothing to close: no operation was recorded since the last Z report.",
+      "zh": "无需结账：自上次Z报表以来没有任何记录。",
       "area": "errors"
     },
     "exact": {
@@ -7984,6 +8014,7 @@
     "presence_self",
     "presence_already_in",
     "presence_not_in",
+    "end_shift_other_session",
     "badge_reader_off",
     "badge_token_invalid",
     "badge_key_unavailable",
@@ -8012,7 +8043,10 @@
     "order_no_lines",
     "order_total_negative",
     "amount_negative",
+    "amount_zero",
+    "money_reason_invalid",
     "previous_day_open",
+    "z_report_empty",
     "order_already_closed",
     "event_not_found",
     "original_incomplete",
@@ -8055,6 +8089,7 @@
     "support_running",
     "support_start_failed",
     "signing_busy",
+    "sign_request_not_closable",
     "order_sign_pending",
     "period_closed",
     "concurrent_operation",
