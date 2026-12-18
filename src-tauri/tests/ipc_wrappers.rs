@@ -94,6 +94,7 @@ fn fixture(name: &str) -> Fixture {
         http_tls: HttpTls::Platform,
         device_id_override: None,
         support_program: None,
+        allow_newer_db: false,
     })
     .expect("open the engine");
     {

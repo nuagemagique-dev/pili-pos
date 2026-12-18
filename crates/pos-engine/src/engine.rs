@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pos_core::config::PosConfig;
-use pos_db::schema;
+use pos_db::migrate::MigrateOptions;
 use rusqlite::Connection;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -220,6 +220,13 @@ pub struct EngineConfig {
     /// support commands answer as on a terminal without it (not
     /// available, and a start is refused).
     pub support_program: Option<PathBuf>,
+    /// Open a database that a newer build migrated (review P22): the
+    /// technician's override after a rollback to an older binary, which
+    /// otherwise refuses to start on it. Off in normal operation; the
+    /// Linux shell sets it from `PILI_POS_ALLOW_NEWER_DB=1`, Android
+    /// never sets it. Every open with it is logged as an error, with the
+    /// versions this build does not know.
+    pub allow_newer_db: bool,
 }
 
 impl std::fmt::Debug for EngineConfig {
@@ -232,6 +239,7 @@ impl std::fmt::Debug for EngineConfig {
             .field("http_tls", &HttpTlsKind(&self.http_tls))
             .field("device_id_override", &self.device_id_override)
             .field("support_program", &self.support_program)
+            .field("allow_newer_db", &self.allow_newer_db)
             .finish_non_exhaustive()
     }
 }
@@ -299,6 +307,7 @@ impl Engine {
             http_tls,
             device_id_override,
             support_program,
+            allow_newer_db,
         } = cfg;
         // Before anything is created or opened: a trust setting that
         // cannot make a client is a refusal, not a later panic.
@@ -317,7 +326,12 @@ impl Engine {
         }
 
         let conn = Connection::open(&db_path)?;
-        schema::run_migrations(&conn)?;
+        open_migrated(
+            &conn,
+            MigrateOptions {
+                allow_unknown_versions: allow_newer_db,
+            },
+        )?;
         // A badge key that is gone or changed (a restore on new hardware)
         // revokes the badges it hashed (L5-D4); never a reason not to open.
         match crate::badge_key::open_check(&conn, &paths.data_dir) {
@@ -500,9 +514,51 @@ impl Deref for Engine {
     }
 }
 
+/// The environment variable a Linux technician sets to open a database a
+/// newer build migrated, after a rollback (review P22).
+pub const ALLOW_NEWER_DB_ENV: &str = "PILI_POS_ALLOW_NEWER_DB";
+
+/// [`EngineConfig::allow_newer_db`] from the value of
+/// [`ALLOW_NEWER_DB_ENV`]: only the exact value `1` turns it on, so an
+/// empty, `0` or misspelt value keeps the database guard.
+pub fn allow_newer_db_from(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|v| v == "1")
+}
+
+/// Migrate the database; with `allow_unknown_versions` (the engine's
+/// `allow_newer_db`), a database that a newer build migrated is opened
+/// too, and said loudly (review P22).
+fn open_migrated(conn: &Connection, options: MigrateOptions) -> anyhow::Result<()> {
+    if options.allow_unknown_versions {
+        tracing::error!(
+            "PILI_POS_ALLOW_NEWER_DB: opening the database even if a newer build migrated it \
+             (technician override after a rollback); remove the override once the newer build \
+             is back"
+        );
+    }
+    pos_db::migrate::run_migrations_with(conn, options).map_err(|e| {
+        anyhow::anyhow!(
+            "database migration: {e} (a database a newer build migrated opens only with \
+             {ALLOW_NEWER_DB_ENV}=1, see deploy/UPDATE-STRATEGY.md)"
+        )
+    })?;
+    if options.allow_unknown_versions {
+        for (version, name) in pos_db::migrate::unknown_applied_versions(conn)? {
+            tracing::error!(
+                version,
+                name = %name,
+                "database migration unknown to this build (applied by a newer build): \
+                 running on a schema this build does not know"
+            );
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pos_db::schema;
 
     /// The one place a test builds an [`EngineConfig`]: the development
     /// identity on a data directory of the caller's.
@@ -516,6 +572,7 @@ mod tests {
             http_tls: HttpTls::Platform,
             device_id_override: None,
             support_program: None,
+            allow_newer_db: false,
         }
     }
 
@@ -540,6 +597,46 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tables, 3);
+    }
+
+    /// P22: after a rollback to an older binary, a database a newer build
+    /// migrated is refused by default and opened with `allow_newer_db`
+    /// (the technician's `PILI_POS_ALLOW_NEWER_DB=1` on Linux).
+    #[test]
+    fn a_database_from_a_newer_build_opens_only_with_the_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = test_config(dir.path());
+        {
+            let conn = Connection::open(&cfg.paths.db).unwrap();
+            schema::run_migrations(&conn).unwrap();
+            conn.execute(
+                "INSERT INTO _migrations_applied (version, name) VALUES (9999, 'from-a-newer-build')",
+                [],
+            )
+            .unwrap();
+        }
+        let err = Engine::open(cfg).unwrap_err();
+        assert!(format!("{err:#}").contains("newer build"), "{err:#}");
+
+        let engine = Engine::open(EngineConfig {
+            allow_newer_db: true,
+            ..test_config(dir.path())
+        })
+        .expect("the override opens the database");
+        let db = engine.db.lock().unwrap();
+        assert_eq!(
+            pos_db::migrate::unknown_applied_versions(&db).unwrap(),
+            vec![(9999, "from-a-newer-build".to_string())]
+        );
+    }
+
+    #[test]
+    fn only_the_value_1_turns_the_newer_database_override_on() {
+        use std::ffi::OsStr;
+        assert!(allow_newer_db_from(Some(OsStr::new("1"))));
+        for off in [None, Some(""), Some("0"), Some("true"), Some(" 1")] {
+            assert!(!allow_newer_db_from(off.map(OsStr::new)), "{off:?}");
+        }
     }
 
     #[test]

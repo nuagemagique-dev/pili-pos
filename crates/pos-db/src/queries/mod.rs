@@ -36,24 +36,49 @@ pub mod users;
 /// engine groups several queries in one transaction), where `unchecked_transaction`
 /// would fail. On an error everything `f` wrote is rolled back and the error is
 /// returned.
+///
+/// Outside any transaction it opens one with `BEGIN IMMEDIATE` first (review P23): a bare
+/// SAVEPOINT starts a deferred transaction, which reads, then fails at once with
+/// `SQLITE_BUSY` ("database is locked") when it tries to write while another connection
+/// committed meanwhile; an immediate one takes the write lock up front and waits for it
+/// (busy timeout).
 pub fn with_savepoint<T>(
     conn: &rusqlite::Connection,
     f: impl FnOnce(&rusqlite::Connection) -> Result<T, rusqlite::Error>,
 ) -> Result<T, rusqlite::Error> {
+    let outermost = conn.is_autocommit();
+    if outermost {
+        conn.execute_batch("BEGIN IMMEDIATE")?;
+    }
     conn.execute_batch("SAVEPOINT pili_atomic")?;
-    match f(conn) {
+    let result = match f(conn) {
         Ok(v) => match conn.execute_batch("RELEASE pili_atomic") {
             Ok(()) => Ok(v),
             Err(e) => {
-                // RELEASE of the outermost savepoint commits, and a deferred
-                // constraint can refuse it: the savepoint (and the transaction
-                // it opened) would stay open and break every later BEGIN.
                 let _ = conn.execute_batch("ROLLBACK TO pili_atomic; RELEASE pili_atomic");
                 Err(e)
             }
         },
         Err(e) => {
             let _ = conn.execute_batch("ROLLBACK TO pili_atomic; RELEASE pili_atomic");
+            Err(e)
+        }
+    };
+    if !outermost {
+        return result;
+    }
+    match result {
+        Ok(v) => match conn.execute_batch("COMMIT") {
+            Ok(()) => Ok(v),
+            Err(e) => {
+                // A deferred constraint can refuse the COMMIT: the transaction would
+                // stay open and break every later BEGIN.
+                let _ = conn.execute_batch("ROLLBACK");
+                Err(e)
+            }
+        },
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK");
             Err(e)
         }
     }
@@ -143,5 +168,53 @@ mod tests {
         assert_eq!(count(&c), 2);
         c.execute_batch("ROLLBACK").unwrap();
         assert_eq!(count(&c), 0);
+    }
+
+    /// P23: two connections on one WAL database. `a` reads then writes; `b` writes in
+    /// between. In a deferred transaction `a`'s write failed at once with `SQLITE_BUSY`
+    /// (its read snapshot was stale); `with_savepoint` takes the write lock up front, so
+    /// `b` waits for it (busy timeout) and both writes land.
+    #[test]
+    fn two_connections_writing_wait_for_each_other_instead_of_failing() {
+        let dir = std::env::temp_dir().join(format!(
+            "pili-savepoint-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("db.sqlite");
+        let _ = std::fs::remove_file(&path);
+        let open = || {
+            let c = Connection::open(&path).unwrap();
+            c.busy_timeout(std::time::Duration::from_secs(5)).unwrap();
+            c
+        };
+        let a = open();
+        a.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE t (a INTEGER)")
+            .unwrap();
+        let b = open();
+        // `a` reads in its transaction, then `b` commits a write, then `a` writes.
+        let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+        let (read_tx, read_rx) = std::sync::mpsc::channel::<()>();
+        let writer = std::thread::spawn(move || {
+            read_rx.recv().unwrap();
+            let r = with_savepoint(&b, |b| {
+                b.execute("INSERT INTO t VALUES (2)", []).map(|_| ())
+            });
+            go_tx.send(()).unwrap();
+            r
+        });
+        let r = with_savepoint(&a, |a| {
+            let _: i64 = a.query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))?;
+            read_tx.send(()).unwrap();
+            // Give `b` the time to try; it has to wait for `a`'s lock.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            a.execute("INSERT INTO t VALUES (1)", []).map(|_| ())
+        });
+        r.unwrap();
+        writer.join().unwrap().unwrap();
+        go_rx.recv().unwrap();
+        assert_eq!(count(&a), 2);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

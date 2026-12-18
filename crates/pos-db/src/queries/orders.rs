@@ -189,12 +189,22 @@ pub fn remove_order_line(conn: &Connection, line_id: i64) -> Result<(), rusqlite
 }
 
 /// Change a line's quantity on an open order, journalling the
-/// difference (an addition, or a correction when it decreases).
+/// difference (an addition, or a correction when it decreases). The
+/// quantity is at least 1: removing a line is [`remove_order_line`], and a
+/// sale line is never negative (a refund is its own ticket).
 pub fn update_order_line_quantity(
     conn: &Connection,
     line_id: i64,
     quantity: i32,
 ) -> Result<(), rusqlite::Error> {
+    if quantity <= 0 {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT),
+            Some(format!(
+                "line {line_id}: quantity {quantity} is not positive"
+            )),
+        ));
+    }
     with_savepoint(conn, |_| {
         let (order_id, previous): (i64, i32) = conn.query_row(
             "SELECT order_id, quantity FROM order_lines WHERE id = ?1",
@@ -446,8 +456,9 @@ const LINE_CODE: &str = "(SELECT code FROM menu_items WHERE id = ol.menu_item_id
 #[cfg(not(feature = "catalog-sync"))]
 const LINE_CODE: &str = "NULL";
 
-pub fn get_cart_lines(conn: &Connection, order_id: i64) -> Result<Vec<CartLine>, rusqlite::Error> {
-    let mut stmt = conn.prepare(&format!(
+/// The query of [`get_cart_lines`] (a function so the plan test reads the same text).
+fn cart_lines_sql() -> String {
+    format!(
         "SELECT ol.id, ol.order_id, ol.menu_item_id, ol.quantity, ol.unit_price_cents, ol.vat_code,
                 ol.name, ol.modifiers_json, ol.created_at,
                 COALESCE(ol.department_id, ''), COALESCE(ol.department_name, ''),
@@ -471,7 +482,11 @@ pub fn get_cart_lines(conn: &Connection, order_id: i64) -> Result<Vec<CartLine>,
                     AND t.entity_id = m.category_id AND t.field = 'name' AND t.lang = 'zh'
                  WHERE m.id = ol.menu_item_id)
          FROM order_lines ol WHERE ol.order_id = ?1 ORDER BY ol.id",
-    ))?;
+    )
+}
+
+pub fn get_cart_lines(conn: &Connection, order_id: i64) -> Result<Vec<CartLine>, rusqlite::Error> {
+    let mut stmt = conn.prepare(&cart_lines_sql())?;
     let released = super::courses::released_course(conn, order_id)?;
     let rows = stmt.query_map(params![order_id], |row| {
         let course: i32 = row.get(17)?;
@@ -688,32 +703,45 @@ pub fn void_all_empty(conn: &Connection) -> Result<usize, rusqlite::Error> {
 /// The condition of an order that never held anything (the orders row
 /// is `orders`): what [`void_if_empty`] voids, and what never makes a
 /// table taken ([`table_taken`]).
+///
+/// A dine-in order whose journal holds entries not yet registered (an item
+/// added then removed: an entry and its correction, the line deleted) still
+/// owes its event P (review P24): leaving the order signs it first, but a crash
+/// before that left it to the start-up sweep, which voided it and lost the
+/// entries. A takeaway is a direct sale (FAQ Q205): its entries are only ever
+/// signed in the sale's N, so an emptied takeaway is still voided.
 const NEVER_HELD_ANYTHING: &str =
     "NOT EXISTS (SELECT 1 FROM order_lines WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM fiscal_events WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM payments WHERE order_id = orders.id)
-           AND NOT EXISTS (SELECT 1 FROM eft_payments WHERE order_id = orders.id)";
+           AND NOT EXISTS (SELECT 1 FROM eft_payments WHERE order_id = orders.id)
+           AND (orders.order_type <> 'dine_in' OR NOT EXISTS (
+               SELECT 1 FROM order_entries
+               WHERE order_id = orders.id AND sent_event_id IS NULL))";
 
 fn void_empty(conn: &Connection, order_id: Option<i64>) -> Result<usize, rusqlite::Error> {
-    // A takeaway number is not spent on an order that held nothing: its
-    // tag goes first, while the order still reads as open.
-    conn.execute(
-        &format!(
-            "DELETE FROM takeaway_tags WHERE order_id IN (
-                 SELECT id FROM orders
+    // One unit: the tag never goes without the order being voided.
+    super::with_savepoint(conn, |conn| {
+        // A takeaway number is not spent on an order that held nothing: its
+        // tag goes first, while the order still reads as open.
+        conn.execute(
+            &format!(
+                "DELETE FROM takeaway_tags WHERE order_id IN (
+                     SELECT id FROM orders
+                     WHERE (?1 IS NULL OR id = ?1) AND status = 'open'
+                       AND hubrise_order_id IS NULL AND {NEVER_HELD_ANYTHING})"
+            ),
+            params![order_id],
+        )?;
+        conn.execute(
+            &format!(
+                "UPDATE orders SET status = 'voided', closed_at = datetime('now')
                  WHERE (?1 IS NULL OR id = ?1) AND status = 'open' AND hubrise_order_id IS NULL
-                   AND {NEVER_HELD_ANYTHING})"
-        ),
-        params![order_id],
-    )?;
-    conn.execute(
-        &format!(
-            "UPDATE orders SET status = 'voided', closed_at = datetime('now')
-             WHERE (?1 IS NULL OR id = ?1) AND status = 'open' AND hubrise_order_id IS NULL
-               AND {NEVER_HELD_ANYTHING}"
-        ),
-        params![order_id],
-    )
+                   AND {NEVER_HELD_ANYTHING}"
+            ),
+            params![order_id],
+        )
+    })
 }
 
 /// Whether table `table` holds an open dine-in till order other than
@@ -772,13 +800,13 @@ pub(crate) fn recalculate_totals(conn: &Connection, order_id: i64) -> Result<(),
     recalculate_order_totals(conn, order_id)
 }
 
+/// The sum of an order's lines, before its discounts.
+const ORDER_TOTAL_SQL: &str =
+    "SELECT COALESCE(SUM(COALESCE(weighed_amount_cents, unit_price_cents) * quantity), 0)
+     FROM order_lines WHERE order_id = ?1";
+
 fn recalculate_order_totals(conn: &Connection, order_id: i64) -> Result<(), rusqlite::Error> {
-    let total: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(COALESCE(weighed_amount_cents, unit_price_cents) * quantity), 0)
-         FROM order_lines WHERE order_id = ?1",
-        params![order_id],
-        |row| row.get(0),
-    )?;
+    let total: i64 = conn.query_row(ORDER_TOTAL_SQL, params![order_id], |row| row.get(0))?;
     // The total is after the order's discounts.
     #[cfg(feature = "hubrise")]
     let total = total + super::price_changes::order_total_cents(conn, order_id)?;
@@ -1372,6 +1400,77 @@ mod tests {
         assert_eq!(updated.total_cents, 0);
     }
 
+    /// Low: a line quantity of zero or less is refused, nothing is journalled.
+    #[test]
+    fn a_line_quantity_is_positive() {
+        let conn = setup();
+        let order = create_order(&conn, OrderType::DineIn, Some(3), "00000000029").unwrap();
+        let line = cola(&conn, order.id, 2);
+        for quantity in [0, -1] {
+            let err = update_order_line_quantity(&conn, line.id, quantity).unwrap_err();
+            assert!(err.to_string().contains("not positive"), "{err}");
+        }
+        assert_eq!(get_order_entries(&conn, order.id).unwrap().len(), 1);
+        assert_eq!(get_order_lines(&conn, order.id).unwrap()[0].quantity, 2);
+        update_order_line_quantity(&conn, line.id, 1).unwrap();
+    }
+
+    /// P24: an item added then removed leaves two unsent entries and no line. A dine-in
+    /// order still owes its event P for them and is kept (the start-up sweep too); a
+    /// takeaway, signed only by its sale, is voided with its number.
+    #[test]
+    fn unsent_entries_keep_a_dine_in_order_but_not_a_takeaway() {
+        let conn = setup();
+        let table = create_order(&conn, OrderType::DineIn, Some(3), "00000000029").unwrap();
+        let line = cola(&conn, table.id, 1);
+        remove_order_line(&conn, line.id).unwrap();
+        assert_eq!(get_unsent_order_entries(&conn, table.id).unwrap().len(), 2);
+        assert!(!void_if_empty(&conn, table.id).unwrap());
+        assert_eq!(void_all_empty(&conn).unwrap(), 0);
+        assert!(table_taken(&conn, 3, 0).unwrap());
+        assert_eq!(
+            get_order(&conn, table.id).unwrap().status,
+            OrderStatus::Open
+        );
+
+        let takeaway = create_order(&conn, OrderType::Takeaway, None, "00000000029").unwrap();
+        conn.execute(
+            "INSERT INTO takeaway_tags (order_id, day, number) VALUES (?1, '2026-12-17', 61)",
+            [takeaway.id],
+        )
+        .unwrap();
+        let line = cola(&conn, takeaway.id, 1);
+        remove_order_line(&conn, line.id).unwrap();
+        assert!(void_if_empty(&conn, takeaway.id).unwrap());
+        let tags: i64 = conn
+            .query_row("SELECT COUNT(*) FROM takeaway_tags", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tags, 0);
+    }
+
+    /// P24: the tag and the void are one unit: a refused void keeps the tag.
+    #[test]
+    fn a_refused_void_keeps_the_takeaway_tag() {
+        let conn = setup();
+        let takeaway = create_order(&conn, OrderType::Takeaway, None, "00000000029").unwrap();
+        conn.execute(
+            "INSERT INTO takeaway_tags (order_id, day, number) VALUES (?1, '2026-12-17', 61)",
+            [takeaway.id],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER refuse_void BEFORE UPDATE OF status ON orders
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+        assert!(void_if_empty(&conn, takeaway.id).is_err());
+        let tags: i64 = conn
+            .query_row("SELECT COUNT(*) FROM takeaway_tags", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tags, 1);
+        assert!(conn.is_autocommit());
+    }
+
     fn cola(conn: &Connection, order_id: i64, quantity: i32) -> OrderLine {
         conn.execute_batch(
             "INSERT OR IGNORE INTO categories (id, sort_order) VALUES (12, 0);
@@ -1449,6 +1548,73 @@ mod tests {
         assert!(update_order_line_quantity(&conn, line.id, 2).is_err());
         assert!(remove_order_line(&conn, line.id).is_err());
         assert_eq!(get_order_entries(&conn, order.id).unwrap().len(), 1);
+    }
+
+    /// The query plan of `sql`, one detail per line.
+    fn plan(conn: &Connection, sql: &str) -> String {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let count = stmt.parameter_count();
+        let args: Vec<i64> = vec![1; count];
+        stmt.query_map(rusqlite::params_from_iter(args), |r| r.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n")
+    }
+
+    /// No table of `tables` is read whole by the plan of `sql`.
+    fn assert_no_scan(conn: &Connection, sql: &str, tables: &[&str]) {
+        let plan = plan(conn, sql);
+        for table in tables {
+            assert!(
+                !plan
+                    .lines()
+                    .any(|l| l == format!("SCAN {table}")
+                        || l.starts_with(&format!("SCAN {table} "))),
+                "{table} is scanned:\n{plan}"
+            );
+        }
+    }
+
+    /// P11: the hot paths of the till search an index, they never scan
+    /// the lines, the journal, the archive or the payments.
+    #[test]
+    fn the_hot_paths_use_an_index() {
+        let conn = setup();
+        assert_no_scan(
+            &conn,
+            &cart_lines_sql(),
+            &["ol", "e", "order_lines", "order_entries"],
+        );
+        assert!(plan(&conn, &cart_lines_sql()).contains("idx_order_lines_order"));
+        assert!(plan(&conn, &cart_lines_sql()).contains("idx_order_entries_line"));
+        assert_no_scan(&conn, ORDER_TOTAL_SQL, &["order_lines"]);
+        let never_held = format!("SELECT id FROM orders WHERE id = ?1 AND {NEVER_HELD_ANYTHING}");
+        assert_no_scan(
+            &conn,
+            &never_held,
+            &[
+                "order_lines",
+                "fiscal_events",
+                "payments",
+                "eft_payments",
+                "order_entries",
+            ],
+        );
+        let open = "SELECT id FROM orders WHERE status = 'open' AND hubrise_order_id IS NULL";
+        assert!(
+            plan(&conn, open).contains("idx_orders_status"),
+            "{}",
+            plan(&conn, open)
+        );
+        #[cfg(feature = "hubrise")]
+        assert!(
+            plan(
+                &conn,
+                "SELECT EXISTS(SELECT 1 FROM order_price_changes WHERE line_id = ?1)"
+            )
+            .contains("idx_order_price_changes_line")
+        );
     }
 
     #[test]

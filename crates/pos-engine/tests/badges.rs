@@ -589,6 +589,7 @@ async fn opening_the_engine_without_the_key_revokes_the_badges() {
             http_tls: pos_engine::HttpTls::Platform,
             device_id_override: None,
             support_program: None,
+            allow_newer_db: false,
         })
         .expect("open the engine")
     };
@@ -1297,6 +1298,7 @@ impl Rig {
             http_tls: pos_engine::HttpTls::Platform,
             device_id_override: None,
             support_program: None,
+            allow_newer_db: false,
         })
         .expect("open the engine");
 
@@ -1620,6 +1622,7 @@ async fn opening_the_engine_with_an_unreadable_key_revokes_nothing() {
             http_tls: pos_engine::HttpTls::Platform,
             device_id_override: None,
             support_program: None,
+            allow_newer_db: false,
         })
     };
     {
