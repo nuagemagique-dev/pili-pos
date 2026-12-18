@@ -99,8 +99,8 @@ internal class CheckoutSaleStore
         /** Waits for the answer of the sale of [orderId] and takes it, or null when no sale of that order runs. */
         suspend fun await(orderId: Long): SaleRun? {
             if (!mutableRuns.value.containsKey(orderId)) return null
-            val done = runs.first { it[orderId]?.outcome != null || !it.containsKey(orderId) }[orderId] ?: return null
-            return take(orderId, done)
+            val done = runs.first { it[orderId]?.outcome != null || !it.containsKey(orderId) }[orderId]
+            return done?.let { take(orderId, it) }
         }
 
         /** True when a sale of [orderId] is being signed or its answer waits to be taken. */
