@@ -122,6 +122,14 @@ const coreMessages: Messages = {
   change: { fr: 'Rendu', en: 'Change', zh: '找零' },
   processing_fdm: { fr: 'Communication FDM...', en: 'FDM communication...', zh: 'FDM通信中...' },
   finish: { fr: 'Terminer', en: 'Done', zh: '完成' },
+  // No longer shown by the Vue checkout (the engine never signs without the
+  // FDM), but still used by the Android checkout screen (CheckoutScreen.kt),
+  // which takes its strings from this file.
+  fdm_no_sig: {
+    fr: 'FDM non connecté : ticket sans signature',
+    en: 'FDM offline: ticket unsigned',
+    zh: 'FDM未连接：票据无签名',
+  },
   before_rounding: { fr: 'avant arrondi', en: 'before rounding', zh: '四舍五入前' },
 
   // Login / PIN
