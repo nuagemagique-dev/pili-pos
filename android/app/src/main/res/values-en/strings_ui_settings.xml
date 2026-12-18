@@ -6,4 +6,8 @@
     <!-- Badge reader (lane 5): the texts that exist only on Android (built-in NFC). -->
     <string name="ui_settings_badge_reader_nfc">Built-in NFC</string>
     <string name="ui_settings_badge_nfc_disabled">NFC is turned off in the device settings</string>
+    <!-- Training confirmation dialog (UX review 2026-12-18 section 8.1). -->
+    <string name="ui_settings_training_on_action">Turn on</string>
+    <string name="ui_settings_training_off_action">Turn off</string>
+    <string name="ui_settings_training_off_message">The following sales will count again.</string>
 </resources>

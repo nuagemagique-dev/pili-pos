@@ -65,10 +65,11 @@ private const val PULSE_MS = 180L
 
 private const val PULSE_SCALE = 1.6f
 private const val NONE_ALPHA = 0.4f
-private val DotSize = 10.dp
+/** The dot: 14 dp (2.5 mm on the D3 PRO), readable at a glance (UX review 2026-12-18 section 13.5). */
+private val DotSize = 14.dp
 
-/** Hit area of a light: 48 dp even though the dot is 10 dp (UX audit L2). */
-private val LightHitSize = 48.dp
+/** Hit area of a light: 56 dp even though the dot is 14 dp (UX audit L2, UX review 2026-12-18). */
+private val LightHitSize = 56.dp
 
 /** The colour of a device light (UX guide section 8.1): green is OK, amber a warning, red an error, grey unknown. */
 internal enum class LightState {
@@ -447,7 +448,7 @@ private fun StatusLight(
         label = "lightPulse",
     )
     val spoken = description ?: vueText("status_light_aria", "name" to label, "state" to vueText(stateWordKey(state)))
-    // The visible dot and label sit in a box of at least 48 dp; a transparent button lies over it, so the dot and the
+    // The visible dot and label sit in a box of at least 56 dp; a transparent button lies over it, so the dot and the
     // label stay separate nodes (tests, TalkBack) while the whole box takes the tap.
     Box(modifier = Modifier.heightIn(min = LightHitSize).widthIn(min = LightHitSize)) {
         Row(
@@ -466,7 +467,7 @@ private fun StatusLight(
             )
             Text(
                 text = label.uppercase(),
-                style = t.body.copy(fontSize = t.sizeSm, fontFamily = t.familyFigures, fontWeight = t.weightBold, letterSpacing = 0.04.em),
+                style = t.body.copy(fontSize = t.sizeMd, fontFamily = t.familyFigures, fontWeight = t.weightBold, letterSpacing = 0.04.em),
                 color = if (pulseOnDegrade && state == LightState.ERR) c.accentDanger else c.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,

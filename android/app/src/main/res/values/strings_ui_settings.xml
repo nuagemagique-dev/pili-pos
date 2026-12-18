@@ -6,4 +6,8 @@
     <!-- Badge reader (lane 5): the texts that exist only on Android (built-in NFC). -->
     <string name="ui_settings_badge_reader_nfc">NFC intégré</string>
     <string name="ui_settings_badge_nfc_disabled">Le NFC est désactivé dans les réglages de l\'appareil</string>
+    <!-- Training confirmation dialog (UX review 2026-12-18 section 8.1). -->
+    <string name="ui_settings_training_on_action">Activer</string>
+    <string name="ui_settings_training_off_action">Désactiver</string>
+    <string name="ui_settings_training_off_message">Les ventes suivantes compteront de nouveau.</string>
 </resources>

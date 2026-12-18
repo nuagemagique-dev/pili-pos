@@ -765,7 +765,7 @@ test('13_training - bandeau et filigrane TRAINING', async ({ page }) => {
   await page.locator('.app-header .nav-btn', { hasText: 'Tables' }).click()
   await page.waitForURL(/tables/u)
   await expect(page.locator('.training-banner')).toHaveText(
-    'MODE FORMATION · Les transactions ne sont PAS enregistrées',
+    'MODE FORMATION · Les ventes ne comptent pas dans le chiffre d’affaires',
   )
   await expect(page.locator('.training-watermark')).toBeVisible()
   await capture(page, '13_training')

@@ -52,6 +52,7 @@ class SettingsContentTest {
     private val callbacks =
         SettingsCallbacks(
             onToggleTraining = { taps += "training" },
+            onCancelTraining = { taps += "training_cancel" },
             onLanguage = { taps += "language:${it.code}" },
             onProductLabel = { taps += "label:${it.code}" },
             onAddBeep = { taps += "beep:$it" },
@@ -189,15 +190,23 @@ class SettingsContentTest {
     }
 
     @Test
-    fun anArmedTrainingToggleAsksTheQuestion() {
+    fun anArmedTrainingToggleAsksTheQuestionInADialog() {
         show(managerState().copy(trainingArmed = true))
-        compose.onNodeWithTag("settings_training_toggle").assertTextContains("Activer le mode formation ?")
+        compose.onNodeWithTag("settings_training_dialog").assertExists()
+        compose.onNodeWithText("Activer le mode formation ?").assertExists()
+        // The switch keeps telling the state, not the question.
+        compose.onNodeWithTag("settings_training_toggle").assertTextContains(text("settings_training_off"))
+
+        compose.onNodeWithTag("confirm_ok").performClick()
+        compose.onNodeWithTag("confirm_cancel").performClick()
+
+        assertEquals(listOf("training", "training_cancel"), taps)
     }
 
     @Test
     fun anArmedTrainingToggleOfATrainingTillAsksToTurnItOff() {
         show(managerState().copy(training = true, trainingArmed = true))
-        compose.onNodeWithTag("settings_training_toggle").assertTextContains("Désactiver le mode formation ?")
+        compose.onNodeWithText("Désactiver le mode formation ?").assertExists()
     }
 
     @Test

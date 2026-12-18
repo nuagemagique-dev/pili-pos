@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.i18n.AppLanguage
@@ -26,6 +27,7 @@ import dev.nuagemagique.pilipos.ui.state.LineAdd
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -159,6 +161,21 @@ class OrderLineItemTest {
 
         assertEquals(emptyList<String>(), seen)
         compose.onNodeWithTag("cart_line_1_qty").assertTextEquals("1")
+    }
+
+    @Test
+    fun theStepperKeysAreTenMillimetresAndDeleteStandsApartFromTheOtherActions() {
+        show(row(2).copy(canNote = true, canOffer = true))
+
+        // 56 dp is 10 mm on the D3 PRO (UX review 2026-12-18 sections 0 and 6.1).
+        listOf("cart_line_1_minus", "cart_line_1_plus", "cart_line_1_remove", "cart_line_1_note").forEach {
+            compose.onNodeWithTag(it).assertHeightIsAtLeast(56.dp)
+        }
+        compose.onNodeWithTag("cart_line_1_minus").assertWidthIsAtLeast(56.dp)
+        // "Supprimer" keeps at least 16 dp from the action before it (section 6.2).
+        val note = compose.onNodeWithTag("cart_line_1_offer").getUnclippedBoundsInRoot()
+        val remove = compose.onNodeWithTag("cart_line_1_remove").getUnclippedBoundsInRoot()
+        assertTrue("delete is 16 dp or more away", remove.left - note.right >= 16.dp || remove.top >= note.bottom)
     }
 
     @Test

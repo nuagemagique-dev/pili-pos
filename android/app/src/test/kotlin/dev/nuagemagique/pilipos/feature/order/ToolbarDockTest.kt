@@ -33,7 +33,7 @@ import uniffi.pos_ffi.AllergenEntry
 import uniffi.pos_ffi.AllergenNames
 
 /**
- * UX audit C1 (the one 56 dp toolbar row between the category tabs and the grid) and C6 (the code pad docked under
+ * UX audit C1 (the one toolbar row, 64 dp since the UX review 2026-12-18, between the category tabs and the grid) and C6 (the code pad docked under
  * the grid, which keeps its 5 columns). The behaviour behind the buttons and the keys is tested elsewhere
  * (`SoldOutContentTest`, `AllergenModeTest`, `CodePadFlowTest`); this is the layout.
  */
@@ -90,10 +90,10 @@ class ToolbarDockTest {
     private val buttons = listOf("soldout_mode", "code_pad_toggle", "allergen_mode", "gift_voucher_sell", "soldout_list_button")
 
     @Test
-    fun allTheModesSitOnOne56dpRowBetweenTheTabsAndTheGrid() {
+    fun allTheModesSitOnOne64dpRowBetweenTheTabsAndTheGrid() {
         show()
 
-        compose.onNodeWithTag("mode_toolbar").assertHeightIsEqualTo(56.dp)
+        compose.onNodeWithTag("mode_toolbar").assertHeightIsEqualTo(64.dp)
         val row = bounds("mode_toolbar")
         val tabs = bounds("category_1")
         val grid = bounds("menu_grid")
@@ -143,7 +143,7 @@ class ToolbarDockTest {
         compose.onNodeWithTag("gift_voucher_sell").assertDoesNotExist()
         compose.onNodeWithTag("code_pad_toggle").assertIsDisplayed()
         compose.onNodeWithTag("allergen_mode").assertIsDisplayed()
-        compose.onNodeWithTag("mode_toolbar").assertHeightIsEqualTo(56.dp)
+        compose.onNodeWithTag("mode_toolbar").assertHeightIsEqualTo(64.dp)
     }
 
     @Test
@@ -152,7 +152,7 @@ class ToolbarDockTest {
         val row = bounds("mode_toolbar")
         val hint = bounds("soldout_hint")
         assertTrue(hint.top >= row.top && hint.bottom <= row.bottom)
-        compose.onNodeWithTag("mode_toolbar").assertHeightIsEqualTo(56.dp)
+        compose.onNodeWithTag("mode_toolbar").assertHeightIsEqualTo(64.dp)
     }
 
     @Test
@@ -166,7 +166,7 @@ class ToolbarDockTest {
         val hint = bounds("allergen_hint")
         assertTrue(hint.top >= row.top && hint.bottom <= row.bottom)
         assertTrue(bounds("allergen_legend").top >= row.bottom)
-        compose.onNodeWithTag("mode_toolbar").assertHeightIsEqualTo(56.dp)
+        compose.onNodeWithTag("mode_toolbar").assertHeightIsEqualTo(64.dp)
     }
 
     private fun withPad(text: String = "") = base.copy(menu = menu.copy(codePad = CodePadState(open = true, text = text, items = items)))

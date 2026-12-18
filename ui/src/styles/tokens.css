@@ -61,7 +61,7 @@
   --font-weight-heavy: 800;
 
   /* Layout (UX guide §3, §12: one 1920×1080 form factor) */
-  --header-height: 64px;
+  --header-height: 72px;
   --cart-width: 670px;
 
   /* Tap feedback (UX guide §4.2) */

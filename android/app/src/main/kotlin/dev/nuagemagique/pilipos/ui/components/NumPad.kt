@@ -54,6 +54,9 @@ private val KeyWidth = 96.dp
 /** Height of a key. */
 private val KeyHeight = 72.dp
 
+/** Gap between two keys: 12 dp (2 mm on the D3 PRO, UX review 2026-12-18 section 0; it was 4 dp). */
+private val KeyGap = 12.dp
+
 private const val DISABLED_ALPHA = 0.4f
 
 private val DigitRows: List<List<Char>> = listOf(listOf('7', '8', '9'), listOf('4', '5', '6'), listOf('1', '2', '3'))
@@ -74,7 +77,7 @@ fun NumPad(
     val colors = PiliTheme.colors
     val typography = PiliTheme.typography
     val digitStyle = typography.body.copy(fontSize = typography.sizeXl, fontWeight = typography.weightBold)
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceXs)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(KeyGap)) {
         DigitRows.forEach { row ->
             KeyRow {
                 row.forEach { d ->
@@ -105,7 +108,7 @@ fun NumPad(
 
 @Composable
 private fun KeyRow(content: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceXs)) { content() }
+    Row(horizontalArrangement = Arrangement.spacedBy(KeyGap)) { content() }
 }
 
 @Composable

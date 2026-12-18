@@ -104,6 +104,7 @@ private val Languages = listOf(AppLanguage.FR, AppLanguage.ZH, AppLanguage.EN)
 /** Everything the operator can do on the settings screen, except the HubRise panel ([HubriseCallbacks]). */
 internal data class SettingsCallbacks(
     val onToggleTraining: () -> Unit = {},
+    val onCancelTraining: () -> Unit = {},
     val onLanguage: (AppLanguage) -> Unit = {},
     val onProductLabel: (ProductLabel) -> Unit = {},
     val onAddBeep: (Boolean) -> Unit = {},
@@ -288,6 +289,7 @@ private fun settingsCallbacks(
 ): SettingsCallbacks =
     SettingsCallbacks(
         onToggleTraining = model::toggleTraining,
+        onCancelTraining = model::cancelTraining,
         onLanguage = model::setLanguage,
         onProductLabel = model::setProductLabel,
         onAddBeep = model::setAddBeep,
@@ -416,7 +418,7 @@ private fun WideLayout(
     val gap = PiliTheme.dimens.spaceLg
     Row(Modifier.fillMaxSize().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-            TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining)
+            TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining, callbacks.onCancelTraining)
             LanguagePanel(state.language, callbacks.onLanguage)
             ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
             AddBeepPanel(state.addBeep, callbacks.onAddBeep)
@@ -457,7 +459,7 @@ private fun NarrowLayout(
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         RowsPanel(state.rows, callbacks.onRow, Modifier, scroll = false)
-        TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining)
+        TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining, callbacks.onCancelTraining)
         LanguagePanel(state.language, callbacks.onLanguage)
         ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
         AddBeepPanel(state.addBeep, callbacks.onAddBeep)
@@ -499,6 +501,7 @@ private fun TrainingPanel(
     training: Boolean,
     armed: Boolean,
     onToggle: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     Panel(
         modifier = Modifier.testTag("settings_training"),
@@ -508,19 +511,27 @@ private fun TrainingPanel(
             PanelTitle(vueText("training_mode"), Modifier.weight(1f))
             TrainingToggle(
                 on = training,
-                armed = armed,
-                text =
-                    when {
-                        armed && training -> vueText("settings_training_confirm_off")
-                        armed -> vueText("settings_training_confirm_on")
-                        training -> vueText("settings_training_on")
-                        else -> vueText("settings_training_off")
-                    },
+                text = if (training) vueText("settings_training_on") else vueText("settings_training_off"),
                 onClick = onToggle,
                 modifier = Modifier.testTag("settings_training_toggle"),
             )
         }
         PanelText(vueText("settings_training_effect"))
+    }
+    // A real question, with no time limit, in the violet of training (UX review 2026-12-18 sections 8.1 and 8.2).
+    if (armed) {
+        ConfirmDialog(
+            title = if (training) vueText("settings_training_confirm_off") else vueText("settings_training_confirm_on"),
+            message =
+                if (training) uiText(R.string.ui_settings_training_off_message) else vueText("settings_training_pin_hint"),
+            confirmText =
+                if (training) uiText(R.string.ui_settings_training_off_action) else uiText(R.string.ui_settings_training_on_action),
+            cancelText = vueText("back"),
+            onConfirm = onToggle,
+            onCancel = onCancel,
+            training = true,
+            modifier = Modifier.testTag("settings_training_dialog"),
+        )
     }
 }
 

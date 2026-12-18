@@ -77,11 +77,14 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.TableInfo
 import uniffi.pos_ffi.TakeawayInfo
 
-/** Tables per row of the grid (`repeat(5, ...)` in `TablesView.vue`). */
-private const val GRID_COLUMNS = 5
+/**
+ * Tables per row of the grid: 6 (5 in `TablesView.vue`). On the D3 PRO a card is then about 185 x 165 dp (33 x 30 mm),
+ * still far above a touch target, and 30 tables fit without scrolling (UX review 2026-12-18 section 6.4).
+ */
+private const val GRID_COLUMNS = 6
 
-/** Rows the grid divides the height into (`repeat(4, ...)`); more tables scroll. */
-private const val GRID_ROWS = 4
+/** Rows the grid divides the height into (4 in `TablesView.vue`); more tables scroll. */
+private const val GRID_ROWS = 5
 
 /** The `status` the engine gives a table with an open order. */
 private const val STATUS_OCCUPIED = "occupied"
@@ -166,7 +169,7 @@ internal fun TablesRoute(navigator: AppNavigator) {
 }
 
 /**
- * The tables screen, stateless: the table grid (5 columns, occupied tables filled with their total, free ones
+ * The tables screen, stateless: the table grid (6 columns, occupied tables filled with their total, free ones
  * dashed) and the open takeaways on the right with the new takeaway button, laid out for 1920 x 1080 dp. Without a
  * user it shows an empty state instead. The "Déplacer une table" bar sits over the grid. Test tags: `tables_grid`,
  * `move_toggle`, `move_hint`, `table_<number>`, `table_<number>_total`, `table_<number>_server`, `zone_<letter>`,

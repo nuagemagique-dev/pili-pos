@@ -181,7 +181,7 @@ class FdmBannerTest {
 
         assertEquals(FDM_BANNER_OVERLAY_ORDER, overlay.order)
         assertEquals(200, overlay.order)
-        compose.onNodeWithTag("fdm_banner").assertTopPositionInRootIsEqualTo(64.dp)
+        compose.onNodeWithTag("fdm_banner").assertTopPositionInRootIsEqualTo(72.dp)
     }
 
     @Test

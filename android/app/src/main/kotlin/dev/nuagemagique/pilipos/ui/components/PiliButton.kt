@@ -6,6 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -46,10 +47,22 @@ enum class PiliButtonVariant {
 
     /** No fill: a quiet action next to a filled one. */
     Ghost,
+
+    /** No fill, a grey outline: an action on a surface of the same colour (a list row), so it still reads as a button. */
+    Outline,
+
+    /** No fill, a red outline and red text: an action that takes money out or cannot be undone, not yet confirmed. */
+    DangerOutline,
+
+    /** Violet fill: the confirmation of training mode, in its own colour (red means an error, BRAND.md). */
+    Training,
 }
 
-/** Minimum height of a button (UX guide section 4.1: 48 dp is the floor of every secondary action). */
-private val ButtonMinHeight = 48.dp
+/** Minimum height of a button: 56 dp (10 mm on the D3 PRO, UX review 2026-12-18 section 0), the floor of every action. */
+private val ButtonMinHeight = 56.dp
+
+/** Width of the outline of [PiliButtonVariant.Outline] and [PiliButtonVariant.DangerOutline]. */
+private val OutlineWidth = 2.dp
 
 /** Alpha of a disabled control. */
 private const val DISABLED_ALPHA = 0.4f
@@ -100,12 +113,22 @@ fun PiliButton(
             PiliButtonVariant.Primary -> if (pressed) darker(colors.accentPrimary) else colors.accentPrimary
             PiliButtonVariant.Secondary -> if (pressed) colors.bgPressed else colors.bgSurface
             PiliButtonVariant.Danger -> if (pressed) darker(colors.accentDanger) else colors.accentDanger
-            PiliButtonVariant.Ghost -> if (pressed) colors.bgPressed else Color.Transparent
+            PiliButtonVariant.Training -> if (pressed) darker(colors.accentTraining) else colors.accentTraining
+            PiliButtonVariant.Ghost, PiliButtonVariant.Outline, PiliButtonVariant.DangerOutline ->
+                if (pressed) colors.bgPressed else Color.Transparent
         }
     val foreground =
         when (variant) {
             PiliButtonVariant.Primary, PiliButtonVariant.Danger -> colors.textOnAccent
-            PiliButtonVariant.Secondary, PiliButtonVariant.Ghost -> colors.textPrimary
+            PiliButtonVariant.Training -> colors.textPrimary
+            PiliButtonVariant.Secondary, PiliButtonVariant.Ghost, PiliButtonVariant.Outline -> colors.textPrimary
+            PiliButtonVariant.DangerOutline -> colors.accentDanger
+        }
+    val outline =
+        when (variant) {
+            PiliButtonVariant.Outline -> colors.textSecondary
+            PiliButtonVariant.DangerOutline -> colors.accentDanger
+            else -> null
         }
     val shape = RoundedCornerShape(dimens.radiusMd)
     Row(
@@ -115,6 +138,7 @@ fun PiliButton(
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .defaultMinSize(minHeight = ButtonMinHeight)
                 .background(fill, shape)
+                .then(if (outline != null) Modifier.border(OutlineWidth, outline, shape) else Modifier)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,

@@ -220,22 +220,21 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun theArmedTrainingSwitchDisarmsItselfAfterFiveSeconds() =
+    fun theTrainingQuestionWaitsForAnAnswerAndCancelChangesNothing() =
         runTest {
             val r = start()
             r.model.toggleTraining()
             runCurrent()
 
-            advanceTimeBy(TRAINING_ARM_MS - 1)
+            // No time limit: the question stays until it is answered (UX review 2026-12-18 section 8.1).
+            advanceTimeBy(60_000L)
             assertTrue(r.state.trainingArmed)
-            advanceTimeBy(2)
 
-            assertFalse(r.state.trainingArmed)
-            // A tap after the delay arms again instead of confirming.
-            r.model.toggleTraining()
+            r.model.cancelTraining()
             runCurrent()
-            assertTrue(r.state.trainingArmed)
+            assertFalse(r.state.trainingArmed)
             assertFalse(r.state.trainingPin)
+            coVerify(exactly = 0) { r.engine.setTrainingMode(any(), any()) }
         }
 
     @Test

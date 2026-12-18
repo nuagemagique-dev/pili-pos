@@ -41,11 +41,8 @@ import javax.inject.Inject
 /** Stacking order of the toasts: above every other shell overlay. */
 const val TOAST_OVERLAY_ORDER: Int = 900
 
-/** Maximum width of a toast, as in ToastStack.vue (560 px, 1 dp is 1 CSS px). */
-private val ToastMaxWidth = 560.dp
-
-/** Height of the header (`--header-height` of the Vue UI): the toasts start just under it so they never cover it. */
-private val HeaderHeight = 64.dp
+/** Maximum width of a toast: 720 dp, wider than the 560 px of ToastStack.vue so the larger error text fits. */
+private val ToastMaxWidth = 720.dp
 
 /** Height of a toast at least (56 px in ToastStack.vue). */
 private val ToastMinHeight = 56.dp
@@ -53,8 +50,8 @@ private val ToastMinHeight = 56.dp
 /** Width of the coloured edge of a toast (the 4 px left border). */
 private val ToastEdgeWidth = 4.dp
 
-/** Height of the button of a toast: a touch target (48 dp, like the 48 px of ToastStack.vue). */
-private val ToastActionHeight = 48.dp
+/** Height of the button of a toast: a touch target of 56 dp (10 mm on the D3 PRO). */
+private val ToastActionHeight = 56.dp
 
 /** Blur of the shadow of a toast (the 12 px of `box-shadow`). */
 private val ToastShadow = 12.dp
@@ -92,7 +89,7 @@ fun ToastStack(
     if (toasts.isEmpty()) return
     val d = PiliTheme.dimens
     Box(
-        modifier = modifier.fillMaxSize().padding(top = HeaderHeight + d.spaceSm, start = d.spaceMd, end = d.spaceMd),
+        modifier = modifier.fillMaxSize().padding(top = d.headerHeight + d.spaceSm, start = d.spaceMd, end = d.spaceMd),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -139,11 +136,16 @@ private fun ToastCard(
             modifier = Modifier.weight(1f).padding(horizontal = d.spaceMd, vertical = d.spaceSm),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(text = toast.message, style = t.label, color = c.textPrimary)
+            // An error blocks the operator: its text is 20 dp (3.6 mm on the D3 PRO, UX review 2026-12-18 section 11.3).
+            Text(
+                text = toast.message,
+                style = if (sticky) t.label.copy(fontSize = t.sizeLg) else t.label.copy(fontSize = t.sizeMd),
+                color = c.textPrimary,
+            )
             if (sticky) {
                 Text(
                     text = tapToCloseText,
-                    style = t.body.copy(fontSize = t.sizeXs),
+                    style = t.body.copy(fontSize = t.sizeSm),
                     color = c.textSecondary,
                     modifier = Modifier.testTag("toast_hint_${toast.id}"),
                 )

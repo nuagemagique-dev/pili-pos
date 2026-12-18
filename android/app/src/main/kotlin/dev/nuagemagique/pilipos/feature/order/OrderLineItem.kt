@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -69,8 +71,8 @@ import org.json.JSONTokener
 import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.OrderType
 
-private val ControlSize = 48.dp
-private val QuantityWidth = 28.dp
+private val ControlSize = 56.dp
+private val QuantityWidth = 40.dp
 private val LineMinHeight = 56.dp
 private val PendingMark = 3.dp
 private val PendingInset = 12.dp
@@ -506,6 +508,8 @@ private fun LineActions(
             )
         }
         if (state.coursesEnabled && !voucher) CourseButton(line, actions)
+        // "Supprimer" stands apart at the right end, never next to "Offrir" (UX review 2026-12-18 section 6.2).
+        Spacer(Modifier.weight(1f).widthIn(min = d.spaceLg))
         RemoveButton(id, actions)
     }
 }
@@ -644,7 +648,7 @@ internal fun QuantityStepper(
     }
 }
 
-/** A 48 dp touch target with an icon; [enabled] false draws it faded and not clickable. */
+/** A 56 dp touch target with an icon; [enabled] false draws it faded and not clickable. */
 @Composable
 internal fun LineControl(
     icon: ImageVector,

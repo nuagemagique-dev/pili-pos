@@ -7285,9 +7285,9 @@
       "area": "core"
     },
     "training_banner": {
-      "fr": "MODE FORMATION · Les transactions ne sont PAS enregistrées",
-      "en": "TRAINING MODE · Transactions are NOT recorded",
-      "zh": "培训模式 · 交易不会被记录",
+      "fr": "MODE FORMATION · Les ventes ne comptent pas dans le chiffre d’affaires",
+      "en": "TRAINING MODE · Sales do not count in the turnover",
+      "zh": "培训模式 · 销售不计入营业额",
       "area": "core"
     },
     "training_desc": {

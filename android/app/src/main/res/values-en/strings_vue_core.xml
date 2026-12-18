@@ -194,7 +194,7 @@
     <string name="cash_failed">Movement not recorded</string>
     <string name="cash_drawer_opened">Drawer opened</string>
     <string name="cash_err_amount">Invalid amount</string>
-    <string name="training_banner">TRAINING MODE · Transactions are NOT recorded</string>
+    <string name="training_banner">TRAINING MODE · Sales do not count in the turnover</string>
     <string name="delivery_paper">Paper</string>
     <string name="delivery_email">Email</string>
     <string name="delivery_both">Both</string>

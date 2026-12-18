@@ -266,7 +266,7 @@ function menuPin() {
 }
 
 .header-user {
-  height: 48px;
+  height: 56px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
   display: flex;
@@ -296,7 +296,7 @@ function menuPin() {
 
 /* The current table: outlined in Brume, never an action colour. */
 .header-table {
-  height: 40px;
+  height: 48px;
   padding: 0 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--text-primary);
@@ -308,7 +308,7 @@ function menuPin() {
 }
 /* A table that can move is a button: 48 px high, same Brume outline. */
 .header-table-btn {
-  height: 48px;
+  height: 56px;
   background: transparent;
   color: var(--text-primary);
 }
@@ -339,7 +339,7 @@ function menuPin() {
   border-radius: 12px;
 }
 .segmented .nav-btn {
-  height: 48px;
+  height: 56px;
   padding: 0 22px;
   border-radius: var(--radius-sm);
   font-size: 16px;
@@ -357,7 +357,7 @@ function menuPin() {
   margin-left: 12px;
 }
 .nav-admin {
-  height: 48px;
+  height: 56px;
   padding: 0 20px;
   border-radius: 12px;
   background: var(--bg-surface);
@@ -377,7 +377,7 @@ function menuPin() {
 }
 
 .nav-logout {
-  height: 48px;
+  height: 56px;
   padding: 0 20px;
   margin-left: 20px;
   border-radius: 12px;

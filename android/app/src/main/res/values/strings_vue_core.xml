@@ -194,7 +194,7 @@
     <string name="cash_failed">Mouvement non enregistré</string>
     <string name="cash_drawer_opened">Tiroir ouvert</string>
     <string name="cash_err_amount">Montant invalide</string>
-    <string name="training_banner">MODE FORMATION · Les transactions ne sont PAS enregistrées</string>
+    <string name="training_banner">MODE FORMATION · Les ventes ne comptent pas dans le chiffre d’affaires</string>
     <string name="delivery_paper">Papier</string>
     <string name="delivery_email">E-mail</string>
     <string name="delivery_both">Les deux</string>

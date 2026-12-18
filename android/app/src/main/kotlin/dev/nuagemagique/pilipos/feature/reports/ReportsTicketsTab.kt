@@ -35,8 +35,8 @@ import uniffi.pos_ffi.CorrectionDone
 import uniffi.pos_ffi.InvoiceableSale
 
 private val RowMinHeight = 72.dp
-private val CheckSize = 48.dp
-private val CheckColumn = 56.dp
+private val CheckSize = 56.dp
+private val CheckColumn = 80.dp
 private val CheckBorder = 2.dp
 private val NumberWidth = 120.dp
 private val KindWidth = 200.dp
@@ -81,6 +81,15 @@ internal fun TicketsTab(
             } else if (tickets.lookup == null && tickets.loaded && rows.isEmpty()) {
                 Text(vueText("copy_none"), style = t.body, color = c.textSecondary, modifier = Modifier.testTag("tickets_empty"))
             } else {
+                // The title of the column of boxes: what ticking a sale does (UX review 2026-12-18 section 4.5).
+                if (rows.any { sales[it.fiscalEventId]?.invoicedBy == null && sales.containsKey(it.fiscalEventId) }) {
+                    Box(
+                        Modifier.padding(start = PiliTheme.dimens.spaceMd).width(CheckColumn).testTag("ticket_check_title"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(vueText("invoice_action"), style = t.label, color = c.textSecondary)
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().testTag("ticket_list"),
                     verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm),
@@ -269,14 +278,13 @@ private fun TicketFacts(
     val c = PiliTheme.colors
     val t = PiliTheme.typography
     val id = row.fiscalEventId
-    Text(
-        "#${row.ticketNumber}",
-        style = t.figure,
-        color = c.textPrimary,
-        modifier = Modifier.width(NumberWidth).testTag("ticket_number_$id"),
-    )
     Column(Modifier.width(KindWidth)) {
-        Text(kindText(row.kind), style = t.body, color = c.textPrimary, modifier = Modifier.testTag("ticket_kind_$id"))
+        Text(
+            kindText(row.kind),
+            style = t.body.copy(fontWeight = t.weightBold),
+            color = if (row.kind == TicketKind.PRE_BILL) c.textSecondary else c.textPrimary,
+            modifier = Modifier.testTag("ticket_kind_$id"),
+        )
         sale?.invoicedBy?.let {
             Text(
                 vueText("invoice_invoiced_by", "no" to it),
@@ -286,6 +294,14 @@ private fun TicketFacts(
             )
         }
     }
+    // The number after the kind, "Addition #2" next to "Vente #2": each label counts its own numbers
+    // (UX review 2026-12-18 section 4.4); a pre-bill is greyed, it is not a sale.
+    Text(
+        "#${row.ticketNumber}",
+        style = t.figure,
+        color = if (row.kind == TicketKind.PRE_BILL) c.textSecondary else c.textPrimary,
+        modifier = Modifier.width(NumberWidth).testTag("ticket_number_$id"),
+    )
     Text(
         text = row.tableNumber?.let { LocalTableLabeler.current.short(it) } ?: "",
         style = t.figure,
@@ -320,7 +336,7 @@ private fun TicketActions(
             PiliButton(
                 text = vueText("reports_copy"),
                 onClick = { callbacks.onCopy(row.copyable.fiscalEventId) },
-                variant = PiliButtonVariant.Secondary,
+                variant = PiliButtonVariant.Outline,
                 modifier = Modifier.fillMaxWidth().testTag("ticket_copy_$id"),
             )
         }
@@ -330,7 +346,8 @@ private fun TicketActions(
             PiliButton(
                 text = vueText("refund_confirm"),
                 onClick = { callbacks.onRefund(row.refundable) },
-                variant = PiliButtonVariant.Secondary,
+                // Red outline: the refund takes money out of the drawer (UX review 2026-12-18 section 4.3).
+                variant = PiliButtonVariant.DangerOutline,
                 modifier = Modifier.fillMaxWidth().testTag("ticket_refund_$id"),
             )
         } else if (row.refundBlocked != null) {
@@ -368,7 +385,7 @@ private fun CorrectionSlot(
             PiliButton(
                 text = vueText("reports_pc_action"),
                 onClick = { callbacks.onCorrect(row) },
-                variant = PiliButtonVariant.Secondary,
+                variant = PiliButtonVariant.Outline,
                 modifier = Modifier.fillMaxWidth().testTag("ticket_correct_$id"),
             )
         }

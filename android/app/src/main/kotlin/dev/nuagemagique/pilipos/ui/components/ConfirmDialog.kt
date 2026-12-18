@@ -21,6 +21,7 @@ fun ConfirmDialog(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
+    training: Boolean = false,
 ) {
     PiliDialog(
         title = title,
@@ -36,7 +37,12 @@ fun ConfirmDialog(
             PiliButton(
                 text = confirmText,
                 onClick = onConfirm,
-                variant = if (destructive) PiliButtonVariant.Danger else PiliButtonVariant.Primary,
+                variant =
+                    when {
+                        destructive -> PiliButtonVariant.Danger
+                        training -> PiliButtonVariant.Training
+                        else -> PiliButtonVariant.Primary
+                    },
                 modifier = Modifier.testTag("confirm_ok"),
             )
         },

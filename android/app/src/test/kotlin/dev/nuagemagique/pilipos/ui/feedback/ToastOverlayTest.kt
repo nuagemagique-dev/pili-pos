@@ -75,12 +75,12 @@ class ToastOverlayTest {
     }
 
     @Test
-    fun theStackSitsAtTheTopCentreJustUnderTheHeaderAndAtMost560Wide() {
+    fun theStackSitsAtTheTopCentreJustUnderTheHeaderAndAtMost720Wide() {
         show(three)
         val bounds = compose.onNodeWithTag("toast_stack").getUnclippedBoundsInRoot()
-        assertTrue("under the 64 dp header", bounds.top >= 64.dp)
-        assertTrue("just under it", bounds.top < 64.dp + 40.dp)
-        assertTrue("560 wide at most", bounds.width <= 560.dp)
+        assertTrue("under the 72 dp header", bounds.top >= 72.dp)
+        assertTrue("just under it", bounds.top < 72.dp + 40.dp)
+        assertTrue("720 wide at most", bounds.width <= 720.dp)
         // Centred on a 960 dp wide screen.
         assertTrue(kotlin.math.abs((bounds.left + bounds.width / 2).value - 480f) < 1f)
     }
@@ -137,7 +137,7 @@ class ToastOverlayTest {
         compose.setContent {
             PiliTheme {
                 Box(Modifier.fillMaxSize()) {
-                    // The button sits where the toast is drawn (under the 64 dp header and its margin).
+                    // The button sits where the toast is drawn (under the 72 dp header and its margin).
                     Button(onClick = { clicks++ }, modifier = Modifier.fillMaxSize().testTag("under")) { Text("under") }
                     ToastStack(info, onDismiss = {}, tapToCloseText = hint)
                 }
