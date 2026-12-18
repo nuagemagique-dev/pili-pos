@@ -397,7 +397,7 @@ async fn vi_training_a_training_sale_prints_its_training_marks() {
     assert!(!receipt.contains("[QR"), "no verification URL for T");
     // The FDM's control data of the T event.
     assert!(receipt.contains("INFORMATIONS FDM"), "{receipt}");
-    assert!(receipt.contains("Event: T;"), "{receipt}");
+    assert!(receipt.contains("Type d'evenement : T"), "{receipt}");
 }
 
 // ── Reports ────────────────────────────────────────────────────

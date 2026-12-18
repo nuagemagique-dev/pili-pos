@@ -338,10 +338,10 @@ pub fn format_report(data: &ReportPrintData, paper: PaperWidth) -> Vec<u8> {
             ..Default::default()
         });
         if let Some(ref dt) = data.fdm_datetime {
-            p.textln_wrapped(&format!("fdmDateTime: {dt};"));
+            p.textln_wrapped(&format!("{} {dt}", l.fdm_date_time));
         }
         if let Some(ref sig) = data.short_signature {
-            p.textln_wrapped(&format!("shortSignature: {sig};"));
+            p.textln_wrapped(&format!("{} {sig}", l.short_signature));
         }
         p.style_reset();
     }
