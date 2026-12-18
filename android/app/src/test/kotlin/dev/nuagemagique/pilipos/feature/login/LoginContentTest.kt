@@ -397,7 +397,6 @@ class LoginContentTest {
                 StartupCheck(CheckId.Ticket, CheckState.Err, "check_unreachable"),
                 StartupCheck(CheckId.Kitchen, CheckState.None, "check_not_configured"),
                 StartupCheck(CheckId.Hubrise, CheckState.Warn, "check_not_connected"),
-                StartupCheck(CheckId.Mail, CheckState.Ok, "check_reachable"),
             )
         show(base.copy(checks = checks))
 
@@ -406,7 +405,6 @@ class LoginContentTest {
         compose.onNodeWithTag("login_check_text_ticket").assertTextEquals("injoignable")
         compose.onNodeWithTag("login_check_text_kitchen").assertTextEquals("non configuré")
         compose.onNodeWithTag("login_check_text_hubrise").assertTextEquals("non connecté")
-        compose.onNodeWithTag("login_check_text_mail").assertTextEquals("joignable")
         compose.onNodeWithText("FDM").assertIsDisplayed()
         compose.onNodeWithText("Commandes en ligne").assertIsDisplayed()
         compose.onNodeWithText("Imprimante ticket").assertIsDisplayed()

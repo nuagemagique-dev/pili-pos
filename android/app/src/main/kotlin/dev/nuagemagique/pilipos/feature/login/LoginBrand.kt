@@ -32,9 +32,8 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
-/** The wordmark is 120 dp high (LoginView.vue), the hanzi and the title 1.4 times the big type size. */
+/** The wordmark is 120 dp high (LoginView.vue); no hanzi under it since 2026-12-18 (Bruno). */
 private val WordmarkHeight = 120.dp
-private const val HEADLINE_SCALE = 1.4f
 
 /** Opacity of the dot of a check without a result, and of the version line. */
 private const val MUTED_ALPHA = 0.4f
@@ -84,16 +83,6 @@ private fun BrandMark() {
             modifier = Modifier.testTag("login_brand"),
             backdrop = colors.bgPrimary,
             height = WordmarkHeight,
-        )
-        Text(
-            text = uiText(R.string.ui_login_brand_hanzi),
-            style =
-                typography.body.copy(
-                    fontFamily = typography.familyZh,
-                    fontSize = typography.sizeXl * HEADLINE_SCALE,
-                    fontWeight = typography.weightBold,
-                ),
-            color = colors.textSecondary,
         )
     }
 }
@@ -195,7 +184,6 @@ private fun BrandFooter(state: LoginUiState) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(state.footer, style = small, color = colors.textSecondary, modifier = Modifier.testTag("login_footer"))
-        Text(vueText("by_nuage_magique"), style = small, color = colors.textSecondary)
     }
     if (state.version.isNotEmpty()) {
         Text(

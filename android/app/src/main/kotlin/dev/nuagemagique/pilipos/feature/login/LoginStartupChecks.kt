@@ -60,7 +60,6 @@ internal class LoginStartupChecks(
             // Informative like the printers: a terminal that does not answer never blocks the login.
             CheckId.Terminal -> terminalCheck()
             CheckId.Hubrise -> if (hubriseEnabled) hubriseCheck() else null
-            CheckId.Mail -> mailCheck()
         }
 
     private suspend fun fdmCheck(): StartupCheck {
@@ -109,15 +108,6 @@ internal class LoginStartupChecks(
             null -> StartupCheck(CheckId.Hubrise, CheckState.None, "check_not_connected")
             true -> StartupCheck(CheckId.Hubrise, CheckState.Ok, "check_connected")
             false -> StartupCheck(CheckId.Hubrise, CheckState.Warn, "check_not_connected")
-        }
-    }
-
-    private suspend fun mailCheck(): StartupCheck {
-        val mail = quiet { gateway.call { engine -> engine.checkMailStatus() } }
-        return when {
-            mail == null || !mail.configured -> StartupCheck(CheckId.Mail, CheckState.None, "check_not_configured")
-            mail.reachable -> StartupCheck(CheckId.Mail, CheckState.Ok, "check_reachable")
-            else -> StartupCheck(CheckId.Mail, CheckState.Warn, "check_unreachable")
         }
     }
 

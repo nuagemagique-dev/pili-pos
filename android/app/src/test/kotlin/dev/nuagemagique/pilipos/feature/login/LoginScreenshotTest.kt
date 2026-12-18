@@ -30,7 +30,6 @@ class LoginScreenshotTest {
             StartupCheck(CheckId.Ticket, CheckState.Ok, "check_ready"),
             StartupCheck(CheckId.Kitchen, CheckState.None, "check_not_configured"),
             StartupCheck(CheckId.Hubrise, CheckState.Warn, "check_not_connected"),
-            StartupCheck(CheckId.Mail, CheckState.Err, "check_unreachable"),
         )
 
     private val base =
