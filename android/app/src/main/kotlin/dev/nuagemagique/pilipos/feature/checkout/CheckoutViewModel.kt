@@ -59,6 +59,12 @@ internal const val SLIP_TOAST_MS: Long = 8000L
 internal const val DONE_AUTO_RETURN_MS: Long = 2000L
 
 /**
+ * The done step of a till takeaway stays longer, so "Nouvelle vente à emporter" can be reached (UX review
+ * 2026-12-18 section 2.3: two seconds left it on the screen for less time than it takes to read it).
+ */
+internal const val TAKEAWAY_DONE_AUTO_RETURN_MS: Long = 8000L
+
+/**
  * State holder of the checkout screen, a port of the script of `ui/src/views/CheckoutView.vue`.
  *
  * The engine owns every amount (PD208, UI-PD306). The total is [Order.totalCents]. What is left to pay and the
@@ -576,11 +582,14 @@ internal class CheckoutViewModel(
         }
     }
 
-    /** The done step leaves by itself after [DONE_AUTO_RETURN_MS] unless it holds something to read or decide. */
+    /**
+     * The done step leaves by itself after [DONE_AUTO_RETURN_MS] ([TAKEAWAY_DONE_AUTO_RETURN_MS] for a takeaway)
+     * unless it holds something to read or decide.
+     */
     private fun scheduleAutoReturn(done: CheckoutDone) {
         if (done.needsAttention) return
         viewModelScope.launch {
-            delay(DONE_AUTO_RETURN_MS)
+            delay(if (done.takeaway) TAKEAWAY_DONE_AUTO_RETURN_MS else DONE_AUTO_RETURN_MS)
             if (own.value.done === done) finish()
         }
     }

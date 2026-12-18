@@ -212,7 +212,11 @@ class CheckoutQuickViewModelTest {
 
             r.model.validate()
             runCurrent()
+            // Long enough to reach "Nouvelle vente à emporter" (UX review 2026-12-18).
             testScheduler.advanceTimeBy(DONE_AUTO_RETURN_MS + 1)
+            runCurrent()
+            assertEquals(emptyList<CheckoutEffect>(), r.effects)
+            testScheduler.advanceTimeBy(TAKEAWAY_DONE_AUTO_RETURN_MS)
             runCurrent()
 
             assertEquals(listOf<CheckoutEffect>(CheckoutEffect.NewOrder), r.effects)
