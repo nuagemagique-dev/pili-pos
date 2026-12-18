@@ -162,7 +162,7 @@
     <string name="settings_pos_id_label">POS ID</string>
     <string name="settings_terminal_label">终端</string>
     <string name="settings_restaurant_label">餐厅</string>
-    <string name="settings_fdm_label">黑盒</string>
+    <string name="settings_fdm_label">FDM</string>
     <string name="settings_printer_label">打印机</string>
     <string name="copy_ticket">票据副本</string>
     <string name="copy_select_ticket">选择要复制的票据</string>
@@ -243,7 +243,7 @@
     <string name="status_state_none">未配置</string>
     <string name="status_reason_ok">没有发现问题。</string>
     <string name="status_reason_none">未配置，或引擎没有响应。</string>
-    <string name="status_reason_fdm_offline">黑匣子没有响应。请检查是否已开机并接好线。</string>
+    <string name="status_reason_fdm_offline">FDM没有响应。请检查是否已开机并接好线。</string>
     <string name="status_reason_printer_err">打印机没有响应。请检查是否已开机并连上网络。</string>
     <string name="status_reason_hubrise_err">线上订单服务拒绝访问，或有更新被卡住。请查看设置。</string>
     <string name="status_reason_hubrise_warn">线上订单服务无响应、有订单在等待，或更新未能发送。</string>

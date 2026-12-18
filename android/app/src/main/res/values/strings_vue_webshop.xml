@@ -52,6 +52,7 @@
     <string name="webshop_action_print_customer">Ticket client</string>
     <string name="webshop_toast_delay_ok">Délai appliqué</string>
     <string name="webshop_toast_print_ok">Ticket envoyé à l\'imprimante</string>
+    <string name="webshop_eft_overpaid">Paiements carte approuvés ({paid} €) supérieurs au total de la commande ({total} €) : rien n’est enregistré. Appelez un responsable.</string>
     <string name="webshop_toast_printer_missing">Imprimante non configurée</string>
     <string name="status_orders">Commandes</string>
     <string name="online_orders_title">Commandes en ligne</string>

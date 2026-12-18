@@ -1238,6 +1238,7 @@ internal object VueStringIds {
         this["webshop_action_print_customer"] = R.string.webshop_action_print_customer
         this["webshop_toast_delay_ok"] = R.string.webshop_toast_delay_ok
         this["webshop_toast_print_ok"] = R.string.webshop_toast_print_ok
+        this["webshop_eft_overpaid"] = R.string.webshop_eft_overpaid
         this["webshop_toast_printer_missing"] = R.string.webshop_toast_printer_missing
         this["status_orders"] = R.string.status_orders
         this["online_orders_title"] = R.string.online_orders_title
@@ -1277,10 +1278,10 @@ internal object VueStringIds {
         this["webshop_status_refunded"] = R.string.webshop_status_refunded
         this["webshop_changed_after_signing"] = R.string.webshop_changed_after_signing
         this["webshop_attention_unknown_channel"] = R.string.webshop_attention_unknown_channel
-        this["webshop_attention_missing_service_type"] = R.string.webshop_attention_missing_service_type
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["webshop_attention_missing_service_type"] = R.string.webshop_attention_missing_service_type
         this["webshop_attention_no_items"] = R.string.webshop_attention_no_items
         this["webshop_attention_item_without_ref"] = R.string.webshop_attention_item_without_ref
         this["webshop_attention_unknown_product"] = R.string.webshop_attention_unknown_product

@@ -127,7 +127,7 @@
     <string name="err_support_running">Une session d\'assistance est déjà en cours.</string>
     <string name="err_support_start_failed">L\'assistance à distance n\'a pas démarré. ({detail})</string>
     <string name="err_signing_busy">La caisse enregistre une autre opération : réessayez dans un instant.</string>
-    <string name="err_order_sign_pending">Cette commande attend la réponse de la boîte noire : elle ne peut pas changer pour l\'instant.</string>
+    <string name="err_order_sign_pending">Cette commande attend la réponse du FDM : elle ne peut pas changer pour l\'instant.</string>
     <string name="err_period_closed">La journée de cet enregistrement est déjà clôturée : rien n\'a été enregistré.</string>
     <string name="err_concurrent_operation">Une autre opération était en cours : rien n\'a été enregistré, réessayez.</string>
     <string name="err_config_tables">Plan de salle invalide : indiquez des numéros et des plages, par exemple « 1-12, 20-25 ». Détail : {detail}</string>
@@ -136,8 +136,8 @@
     <string name="err_config_restaurant_est_no">Numéro d\'unité d\'établissement invalide : 10 chiffres. Détail : {detail}</string>
     <string name="err_config_identity">Identifiant du terminal ou de l\'appareil invalide. Détail : {detail}</string>
     <string name="err_config_ticket_header">Le nom ou l\'adresse du restaurant, imprimés sur chaque ticket, ne peuvent pas être vides. Détail : {detail}</string>
-    <string name="err_config_fdm_url">Adresse de la boîte noire (fdm_url) invalide : une adresse http ou https est attendue. Détail : {detail}</string>
-    <string name="err_config_fdm_files">Fichiers de la boîte noire (jeton, certificats) manquants ou inutilisables. Détail : {detail}</string>
+    <string name="err_config_fdm_url">Adresse du FDM (fdm_url) invalide : une adresse http ou https est attendue. Détail : {detail}</string>
+    <string name="err_config_fdm_files">Fichiers du FDM (jeton, certificats) manquants ou inutilisables. Détail : {detail}</string>
     <string name="err_config_language">Langue de la configuration invalide : fr, nl, de, en ou zh. Détail : {detail}</string>
     <string name="err_config_day_end_hour">Heure de fin de journée invalide : de 0 à 12. Détail : {detail}</string>
     <string name="err_config_missing">Aucune configuration : l\'identité de développement n\'est pas acceptable sur une caisse installée. Détail : {detail}</string>
