@@ -1,16 +1,29 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { fdmCodeMessages, fdmFallbackMessages, fdmPosMessages } from '../i18n-fdm'
-import { ERROR_MESSAGES, fdmCode, translateFdmError, translateFdmErrorZh } from './fdmMessages'
+import {
+  ERROR_MESSAGES,
+  MESSAGES_EN,
+  MESSAGES_ZH,
+  POS_CHECK_MESSAGES,
+  VENDOR_MESSAGES,
+  fdmCode,
+  translateFdmError,
+  translateFdmErrorZh,
+} from './fdmMessages'
 
 describe('FDM messages', () => {
   it('have a text in every UI language', () => {
-    for (const table of [fdmCodeMessages, fdmPosMessages, fdmFallbackMessages]) {
-      for (const [code, texts] of Object.entries(table)) {
-        for (const lang of ['fr', 'en', 'zh'] as const) {
-          expect(texts[lang], `${code}.${lang}`).toMatch(/\S/u)
-        }
-      }
+    const keys = [
+      ...Object.keys(POS_CHECK_MESSAGES),
+      ...Object.keys(ERROR_MESSAGES),
+      ...Object.keys(VENDOR_MESSAGES),
+    ]
+    for (const key of keys) {
+      expect(MESSAGES_EN[key], `${key}.en`).toMatch(/\S/u)
+      expect(MESSAGES_ZH[key], `${key}.zh`).toMatch(/\S/u)
     }
+    // Nothing in the other languages that French does not have.
+    expect(Object.keys(MESSAGES_EN).sort()).toEqual([...keys].sort())
+    expect(Object.keys(MESSAGES_ZH).sort()).toEqual([...keys].sort())
   })
 
   it('stay in French by default, the dossier wording', () => {
@@ -26,6 +39,9 @@ describe('FDM messages', () => {
     )
     expect(translateFdmErrorZh('FDM error: GraphQL error: FDM_LOCKED')).toBe(
       'FDM已锁定。请联系技术人员。',
+    )
+    expect(translateFdmError('FDM error: GraphQL error: NOP_FAILED', 'zh')).toBe(
+      '与FDM的中间通信失败。',
     )
     expect(translateFdmError('FDM error: connection refused', 'en')).toBe(
       'Connection to the FDM lost. Check the network cable.',
