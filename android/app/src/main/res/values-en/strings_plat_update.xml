@@ -42,4 +42,6 @@
     <string name="plat_update_install_engine_busy">The till engine could not stop in time: the update is refused, the till keeps working.</string>
     <string name="plat_update_install_silent_install_refused">The system asks for a confirmation on screen, which is impossible on this till: the update is refused.</string>
     <string name="plat_update_install_install_failed">The install failed before it began or was refused by the system. The till keeps working.</string>
+    <string name="plat_settings">Android settings (5 min)</string>
+    <string name="plat_settings_failed">Cannot open Android settings</string>
 </resources>

@@ -1,6 +1,7 @@
 package dev.nuagemagique.pilipos.platform.update
 
 import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,9 +30,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dagger.hilt.android.EntryPointAccessors
+import dev.nuagemagique.pilipos.BuildConfig
+import dev.nuagemagique.pilipos.MainActivity
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.platform.PlatformBackButton
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
+import kotlinx.coroutines.launch
 
 @Composable
 private fun rememberUpdateViewModel(): UpdateViewModel {
@@ -63,6 +68,8 @@ fun UpdateScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK) result.data?.data?.let(viewModel::onFolderPicked)
         }
+    val activity = LocalActivity.current as? MainActivity
+    val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.refresh() }
@@ -75,6 +82,15 @@ fun UpdateScreen(
                 onCheckOnline = viewModel::checkOnline,
                 onFromUsb = { viewModel.pickerIntent()?.let(picker::launch) },
                 onInstall = viewModel::install,
+                onSettings = if (BuildConfig.DEBUG && activity != null) {
+                    {
+                        scope.launch {
+                            if (viewModel.canOpenSettings() && owner.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                activity.openManagerSettings()
+                            }
+                        }
+                    }
+                } else null,
             ),
     )
 }
@@ -84,6 +100,7 @@ internal class UpdateActions(
     val onCheckOnline: () -> Unit = {},
     val onFromUsb: () -> Unit = {},
     val onInstall: () -> Unit = {},
+    val onSettings: (() -> Unit)? = null,
 )
 
 /** The stateless body of [UpdateScreen]. */
@@ -126,6 +143,9 @@ private fun Body(
     Row(horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd)) {
         ActionButton(R.string.plat_update_check_online, "update_check_online", actions.onCheckOnline, enabled = state.canCheck)
         ActionButton(R.string.plat_update_from_usb, "update_from_usb", actions.onFromUsb, enabled = state.canCheck)
+    }
+    actions.onSettings?.let {
+        ActionButton(R.string.plat_settings, "update_settings", it, enabled = state.canCheck)
     }
     when (val phase = state.phase) {
         is UpdatePhase.Checking -> Message(R.string.plat_update_checking, "update_checking")

@@ -65,6 +65,20 @@ class KioskControllerTest {
     }
 
     @Test
+    fun maintenanceKeepsOwnerAndOtherLaunchersSuspendedAndPrepareRestoresSettings() {
+        shadowOf(manager).setDeviceOwner(admin)
+        controller.prepare()
+        val activity = Robolectric.buildActivity(CountingActivity::class.java).setup().get()
+        controller.openSettings(activity)
+        assertEquals(SETTINGS, shadowOf(activity).nextStartedActivity.`package`)
+        assertTrue(deviceOwner.isDeviceOwner())
+        assertTrue(manager.isPackageSuspended(admin, FAKE_LAUNCHER))
+        assertFalse(manager.isPackageSuspended(admin, SETTINGS))
+        controller.prepare()
+        assertTrue(manager.isPackageSuspended(admin, SETTINGS))
+    }
+
+    @Test
     fun preparingAsOwnerSetsTheLockTaskPackagesToOurPackageOnly() {
         shadowOf(manager).setDeviceOwner(admin)
         controller.prepare()

@@ -101,6 +101,14 @@ class UpdateViewModel(
         }
     }
 
+    /** Check the live session again before opening system settings. */
+    internal suspend fun canOpenSettings(): Boolean {
+        if (!state.value.canCheck) return false
+        val failures = preconditions.check()
+        mutable.update { it.copy(failures = failures) }
+        return state.value.canCheck && PreconditionFailure.ENGINE_NOT_READY !in failures
+    }
+
     /** "Check online": verifies the release declared in the registry. */
     fun checkOnline() {
         if (!mutable.value.canCheck) return
