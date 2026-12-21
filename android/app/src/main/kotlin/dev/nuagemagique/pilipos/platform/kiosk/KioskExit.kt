@@ -1,0 +1,124 @@
+package dev.nuagemagique.pilipos.platform.kiosk
+
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.nuagemagique.pilipos.engine.EngineGateway
+import dev.nuagemagique.pilipos.kiosk.KioskController
+import dev.nuagemagique.pilipos.platform.audit.PlatformAudit
+import dev.nuagemagique.pilipos.platform.policy.PolicyApplier
+import dev.nuagemagique.pilipos.provisioning.DeviceOwner
+import kotlinx.coroutines.CancellationException
+import timber.log.Timber
+import uniffi.pos_ffi.UserRole
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** The outcome of [KioskExit.exit]. */
+sealed interface KioskExitResult {
+    /** The current user is not a manager: nothing was changed. */
+    data object NotManager : KioskExitResult
+
+    /** The kiosk is released and the app is no longer the device owner. */
+    data object Done : KioskExitResult
+
+    /** The kiosk is released but the device owner role could not be removed. */
+    data class Failed(
+        val detail: String,
+    ) : KioskExitResult
+}
+
+/**
+ * The manager's "exit kiosk mode" (Settings, manager only): the till leaves the kiosk for good. In order:
+ * the owner policies are reverted ([PolicyApplier.revert]), the kiosk is released ([KioskController.release]),
+ * Lock Task is stopped and the device owner role is removed (`clearDeviceOwnerApp`, as the debug teardown
+ * receiver does). The database and every file of the app are kept. Going back to the kiosk needs a new
+ * provisioning by a technician.
+ *
+ * There is no precondition other than the manager role: open orders, a due Z report or an engine that is
+ * busy do not block it. Audit rows, kind `kiosk`: `exit_refused` (`code`), `exit_started`, then `exited`
+ * (`policy_failed`) or `exit_failed` (`detail`).
+ */
+@Singleton
+class KioskExit internal constructor(
+    private val isManager: suspend () -> Boolean,
+    private val isOwner: () -> Boolean,
+    private val revertPolicies: () -> List<String>,
+    private val releaseKiosk: () -> Unit,
+    private val clearOwner: () -> Unit,
+    private val audit: PlatformAudit,
+) {
+    @Suppress("DEPRECATION")
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        gateway: EngineGateway,
+        applier: PolicyApplier,
+        kiosk: KioskController,
+        deviceOwner: DeviceOwner,
+        audit: PlatformAudit,
+    ) : this(
+        isManager = { gateway.call { it.getCurrentUser()?.role == UserRole.ADMIN } },
+        isOwner = deviceOwner::isDeviceOwner,
+        revertPolicies = { applier.revert().failed.map { it.name } },
+        releaseKiosk = kiosk::release,
+        // clearDeviceOwnerApp is deprecated for apps but still works for the owner itself on API 33; it is the
+        // only way to drop the role from inside the app.
+        clearOwner = { context.getSystemService(DevicePolicyManager::class.java).clearDeviceOwnerApp(context.packageName) },
+        audit = audit,
+    )
+
+    /** Leaves the kiosk; [stopLockTask] ends Lock Task on the activity that shows the screen. */
+    suspend fun exit(stopLockTask: () -> Unit): KioskExitResult {
+        if (!manager()) {
+            audit.append(KIND, "exit_refused", mapOf("code" to "not_manager"))
+            return KioskExitResult.NotManager
+        }
+        audit.append(KIND, "exit_started")
+        val failedPolicies = isolated("revert policies") { revertPolicies() }.getOrDefault(emptyList())
+        isolated("release kiosk") { releaseKiosk() }
+        isolated("stop lock task") { stopLockTask() }
+        val cleared = if (isOwner()) isolated("clear device owner") { clearOwner() } else Result.success(Unit)
+        val error = cleared.exceptionOrNull()
+        val failure =
+            when {
+                error != null -> "${error.javaClass.simpleName}: ${error.message ?: "no message"}"
+                isOwner() -> "still device owner"
+                else -> null
+            }
+        if (failure != null) {
+            audit.append(KIND, "exit_failed", mapOf("detail" to failure))
+        } else {
+            audit.append(KIND, "exited", mapOf("policy_failed" to failedPolicies.joinToString(",")))
+        }
+        return failure?.let { KioskExitResult.Failed(it) } ?: KioskExitResult.Done
+    }
+
+    private suspend fun manager(): Boolean =
+        try {
+            isManager()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: Exception,
+        ) {
+            Timber.w(e, "KioskExit: the engine did not answer")
+            false
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun <T> isolated(
+        name: String,
+        block: () -> T,
+    ): Result<T> =
+        try {
+            Result.success(block())
+        } catch (e: Exception) {
+            Timber.w(e, "KioskExit: %s failed", name)
+            Result.failure(e)
+        }
+
+    private companion object {
+        const val KIND = "kiosk"
+    }
+}

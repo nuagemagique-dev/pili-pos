@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plat_kiosk_title">退出信息亭模式</string>
+    <string name="plat_kiosk_explain">信息亭模式将被解除，收银机不再是设备所有者：Android、系统设置和其他应用将重新可用。收银机数据会被保留。如需恢复信息亭模式，技术人员必须重新进行配置。</string>
+    <string name="plat_kiosk_exit">退出信息亭模式</string>
+    <string name="plat_kiosk_confirm_title">退出信息亭模式？</string>
+    <string name="plat_kiosk_confirm_ok">退出</string>
+    <string name="plat_kiosk_confirm_cancel">取消</string>
+    <string name="plat_kiosk_running">正在退出信息亭模式…</string>
+    <string name="plat_kiosk_done">已退出信息亭模式。现在按 Android 主屏幕键可打开启动器和系统设置。</string>
+    <string name="plat_kiosk_not_manager">仅限经理。</string>
+    <string name="plat_kiosk_failed">退出信息亭模式失败：%1$s</string>
+</resources>

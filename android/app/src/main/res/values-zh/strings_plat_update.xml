@@ -42,6 +42,6 @@
     <string name="plat_update_install_engine_busy">收银机引擎未能及时停止：更新被拒绝，收银机继续正常工作。</string>
     <string name="plat_update_install_silent_install_refused">系统要求在屏幕上确认，这在本收银机上无法完成：更新被拒绝。</string>
     <string name="plat_update_install_install_failed">安装在开始前失败，或被系统拒绝。收银机继续正常工作。</string>
-    <string name="plat_settings">Android 设置（5 分钟）</string>
-    <string name="plat_settings_failed">无法打开 Android 设置</string>
+    <string name="plat_update_settings">Android 设置（5 分钟）</string>
+    <string name="plat_update_settings_failed">无法打开 Android 设置</string>
 </resources>

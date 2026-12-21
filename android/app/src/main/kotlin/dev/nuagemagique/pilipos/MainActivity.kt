@@ -3,8 +3,8 @@ package dev.nuagemagique.pilipos
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.Lifecycle
@@ -58,18 +58,21 @@ class MainActivity : ComponentActivity() {
 
     internal fun openManagerSettings() {
         if (!BuildConfig.DEBUG || maintenance != null || lifecycle.currentState != Lifecycle.State.RESUMED) return
-        maintenance = lifecycleScope.launch {
-            delay(5 * 60_000L)
-            kiosk.prepare()
-            startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        }
+        maintenance =
+            lifecycleScope.launch {
+                delay(MAINTENANCE_MILLIS)
+                kiosk.prepare()
+                startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            }
         try {
             kiosk.openSettings(this)
-        } catch (error: RuntimeException) {
+        } catch (
+            @Suppress("TooGenericExceptionCaught") error: RuntimeException,
+        ) {
             Timber.w(error, "Cannot start Android Settings")
             finishMaintenance()
             kiosk.relock(this)
-            Toast.makeText(this, R.string.plat_settings_failed, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.plat_update_settings_failed, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -118,5 +121,10 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         forwarder.onInteraction()
+    }
+
+    private companion object {
+        /** How long the debug maintenance shortcut leaves Android Settings open: 5 minutes. */
+        const val MAINTENANCE_MILLIS = 300_000L
     }
 }

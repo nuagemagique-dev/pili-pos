@@ -35,7 +35,7 @@ class PlatformModuleTest {
 
     @Test
     fun platformEntryRegistersTheExportRoute() {
-        assertEquals(listOf("platform/about", "platform/export", "platform/update"), PlatformEntry().routes)
+        assertEquals(listOf("platform/about", "platform/export", "platform/update", "platform/kiosk"), PlatformEntry().routes)
     }
 
     @Test
@@ -72,5 +72,17 @@ class PlatformModuleTest {
             listOf("platform.about", "platform.export", "platform.update"),
             rows.sortedBy { it.order }.map { it.id },
         )
+    }
+
+    @Test
+    fun kioskExitSettingsRowIsDeclaredForManagersOnlyAfterTheUpdate() {
+        val row = PlatformModule.provideKioskExitSettings()
+        assertEquals("platform.kiosk", row.id)
+        assertEquals(R.string.plat_kiosk_title, row.titleRes)
+        assertEquals(PlatformRoutes.KIOSK_EXIT, row.route)
+        assertEquals(930, row.order)
+        assertTrue(row.managerOnly)
+        assertTrue(row.route in PlatformEntry().routes)
+        assertTrue(row.order > PlatformModule.provideUpdateSettings().order)
     }
 }

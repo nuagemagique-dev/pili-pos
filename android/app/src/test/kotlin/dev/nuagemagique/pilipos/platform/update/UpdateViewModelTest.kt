@@ -43,16 +43,17 @@ class UpdateViewModelTest {
     private val installed = InstalledInfo("1.0.1", 101, "f".repeat(40))
 
     @Test
-    fun settingsRequireCurrentManager() = runTest {
-        val vm = viewModel()
-        vm.refresh()
-        assertTrue(vm.canOpenSettings())
-        failures = listOf(PreconditionFailure.ENGINE_NOT_READY)
-        assertFalse(vm.canOpenSettings())
-        failures = listOf(PreconditionFailure.NOT_MANAGER)
-        assertFalse(vm.canOpenSettings())
-        assertTrue(vm.state.value.notManager)
-    }
+    fun settingsRequireCurrentManager() =
+        runTest {
+            val vm = viewModel()
+            vm.refresh()
+            assertTrue(vm.canOpenSettings())
+            failures = listOf(PreconditionFailure.ENGINE_NOT_READY)
+            assertFalse(vm.canOpenSettings())
+            failures = listOf(PreconditionFailure.NOT_MANAGER)
+            assertFalse(vm.canOpenSettings())
+            assertTrue(vm.state.value.notManager)
+        }
 
     @Before
     fun setUp() {

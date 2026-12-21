@@ -82,15 +82,18 @@ fun UpdateScreen(
                 onCheckOnline = viewModel::checkOnline,
                 onFromUsb = { viewModel.pickerIntent()?.let(picker::launch) },
                 onInstall = viewModel::install,
-                onSettings = if (BuildConfig.DEBUG && activity != null) {
-                    {
-                        scope.launch {
-                            if (viewModel.canOpenSettings() && owner.lifecycle.currentState == Lifecycle.State.RESUMED) {
-                                activity.openManagerSettings()
+                onSettings =
+                    if (BuildConfig.DEBUG && activity != null) {
+                        {
+                            scope.launch {
+                                if (viewModel.canOpenSettings() && owner.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                    activity.openManagerSettings()
+                                }
                             }
                         }
-                    }
-                } else null,
+                    } else {
+                        null
+                    },
             ),
     )
 }
@@ -145,7 +148,7 @@ private fun Body(
         ActionButton(R.string.plat_update_from_usb, "update_from_usb", actions.onFromUsb, enabled = state.canCheck)
     }
     actions.onSettings?.let {
-        ActionButton(R.string.plat_settings, "update_settings", it, enabled = state.canCheck)
+        ActionButton(R.string.plat_update_settings, "update_settings", it, enabled = state.canCheck)
     }
     when (val phase = state.phase) {
         is UpdatePhase.Checking -> Message(R.string.plat_update_checking, "update_checking")

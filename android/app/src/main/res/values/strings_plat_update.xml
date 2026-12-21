@@ -42,6 +42,6 @@
     <string name="plat_update_install_engine_busy">Le moteur de la caisse n\'a pas pu s\'arrêter à temps : la mise à jour est refusée, la caisse continue de fonctionner.</string>
     <string name="plat_update_install_silent_install_refused">Le système demande une confirmation à l\'écran, ce qui est impossible sur cette caisse : la mise à jour est refusée.</string>
     <string name="plat_update_install_install_failed">L\'installation a échoué avant de commencer ou a été refusée par le système. La caisse continue de fonctionner.</string>
-    <string name="plat_settings">Réglages Android (5 min)</string>
-    <string name="plat_settings_failed">Impossible d’ouvrir les réglages Android</string>
+    <string name="plat_update_settings">Réglages Android (5 min)</string>
+    <string name="plat_update_settings_failed">Impossible d’ouvrir les réglages Android</string>
 </resources>
