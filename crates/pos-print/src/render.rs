@@ -103,22 +103,10 @@ pub fn render_plain_text_for(bytes: &[u8], paper: PaperWidth) -> String {
                 }
             }
             0x1C if bytes.get(i + 1..i + 3) == Some(b"(C") => {
-                // FS ( C pL pH fn ...: function 48 selects UTF-8 (m = 2, 50).
-                let at = |n: usize| bytes.get(i + n).copied().unwrap_or(0);
-                if at(5) == 48 {
-                    utf8 = matches!(at(6), 2 | 50);
-                }
-                i += 5 + usize::from(at(3)) + (usize::from(at(4)) << 8);
+                i = character_encoding(bytes, i, &mut utf8);
             }
             b if utf8 && !b.is_ascii() => {
-                let len = match b {
-                    0xF0.. => 4,
-                    0xE0.. => 3,
-                    _ => 2,
-                };
-                let end = (i + len).min(bytes.len());
-                line.push_str(&String::from_utf8_lossy(&bytes[i..end]));
-                i = end;
+                i = render_utf8(bytes, i, b, &mut line);
             }
             0x1D => {
                 // GS commands
@@ -133,32 +121,12 @@ pub fn render_plain_text_for(bytes: &[u8], paper: PaperWidth) -> String {
                         i += 4;
                     }
                     Some(b'(') if bytes.get(i + 2) == Some(&b'k') => {
-                        // QR functions: GS ( k pL pH cn fn ...
-                        let pl = usize::from(bytes.get(i + 3).copied().unwrap_or(0));
-                        let ph = usize::from(bytes.get(i + 4).copied().unwrap_or(0));
-                        let len = pl | (ph << 8);
-                        let func = bytes.get(i + 6).copied().unwrap_or(0);
-                        if func == 80 {
-                            // Function 180: store QR data - payload after cn/fn/m
-                            let start = i + 8;
-                            let end = (i + 5 + len).min(bytes.len());
-                            let data =
-                                String::from_utf8_lossy(bytes.get(start..end).unwrap_or_default());
-                            let _ = writeln!(out, "{:^width$}", format!("[QR: {data}]"));
-                        }
-                        i += 5 + len;
+                        i = render_qr(bytes, i, width, &mut out);
                     }
                     // GS h n / GS w n / GS H n / GS f n: barcode settings, one parameter.
                     Some(b'h' | b'w' | b'H' | b'f') => i += 3,
                     Some(b'k') => i = render_barcode(bytes, i, width, &mut out),
-                    Some(b'v') => {
-                        // raster image - skip header + data
-                        let at = |n: usize| usize::from(bytes.get(i + n).copied().unwrap_or(0));
-                        let bpr = at(4) | (at(5) << 8);
-                        let h = at(6) | (at(7) << 8);
-                        let _ = writeln!(out, "{:^width$}", "[IMAGE]");
-                        i += 8 + bpr * h;
-                    }
+                    Some(b'v') => i = render_image(bytes, i, width, &mut out),
                     _ => i += 2,
                 }
             }
@@ -172,6 +140,54 @@ pub fn render_plain_text_for(bytes: &[u8], paper: PaperWidth) -> String {
         flush(&mut line, &mut out, align, double_width);
     }
     out
+}
+
+/// Read the `FS ( C pL pH fn ...` at `at`: function 48 selects UTF-8 (m = 2
+/// or 50) or not. Returns where the next command starts.
+fn character_encoding(bytes: &[u8], at: usize, utf8: &mut bool) -> usize {
+    let byte = |n: usize| bytes.get(at + n).copied().unwrap_or(0);
+    if byte(5) == 48 {
+        *utf8 = matches!(byte(6), 2 | 50);
+    }
+    at + 5 + usize::from(byte(3)) + (usize::from(byte(4)) << 8)
+}
+
+/// Add the UTF-8 character that starts at `at` with `first` to `line`;
+/// returns where the next one starts.
+fn render_utf8(bytes: &[u8], at: usize, first: u8, line: &mut String) -> usize {
+    let len = match first {
+        0xF0.. => 4,
+        0xE0.. => 3,
+        _ => 2,
+    };
+    let end = (at + len).min(bytes.len());
+    line.push_str(&String::from_utf8_lossy(&bytes[at..end]));
+    end
+}
+
+/// Draw the placeholder of the QR function `GS ( k pL pH cn fn ...` at `at`
+/// when it is the one that stores the data (180); returns where the next
+/// command starts.
+fn render_qr(bytes: &[u8], at: usize, width: usize, out: &mut String) -> usize {
+    let byte = |n: usize| bytes.get(at + n).copied().unwrap_or(0);
+    let next = at + 5 + (usize::from(byte(3)) | (usize::from(byte(4)) << 8));
+    if byte(6) == 80 {
+        // The payload comes after cn/fn/m.
+        let data = bytes.get(at + 8..next.min(bytes.len())).unwrap_or_default();
+        let data = String::from_utf8_lossy(data);
+        let _ = writeln!(out, "{:^width$}", format!("[QR: {data}]"));
+    }
+    next
+}
+
+/// Draw the placeholder of the raster image (`GS v 0`) at `at`; returns
+/// where the next command starts.
+fn render_image(bytes: &[u8], at: usize, width: usize, out: &mut String) -> usize {
+    let byte = |n: usize| usize::from(bytes.get(at + n).copied().unwrap_or(0));
+    let bytes_per_row = byte(4) | (byte(5) << 8);
+    let rows = byte(6) | (byte(7) << 8);
+    let _ = writeln!(out, "{:^width$}", "[IMAGE]");
+    at + 8 + bytes_per_row * rows
 }
 
 /// The columns `text` takes, two per Chinese character.

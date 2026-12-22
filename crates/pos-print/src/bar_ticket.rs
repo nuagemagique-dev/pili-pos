@@ -354,6 +354,7 @@ pub fn format_note_slip(slip: &NoteSlip, paper: PaperWidth) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::labels::bar_labels;
     use crate::render::render_plain_text;
 
     fn ticket(lang: ReceiptLanguage) -> BarTicket {

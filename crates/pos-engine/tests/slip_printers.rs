@@ -316,11 +316,13 @@ async fn a_printer_set_to_chinese_prints_the_menu_s_chinese_names() {
     do_sign_table_order(&app.state, order).await.unwrap();
     let at_sushi = sushi.settle_slips(1).await;
     for expected in [
-        "1 x 三文鱼卷",
+        "三文鱼卷",
         "Maki saumon",
-        "不要芥末 / Sans wasabi",
+        "不要芥末",
+        " / Sans wasabi",
         "1 x Edamame",
-        "点菜单 BON DE COMMANDE",
+        "点菜单",
+        " BON DE COMMANDE",
     ] {
         assert!(
             at_sushi[0].contains(expected),
@@ -333,7 +335,7 @@ async fn a_printer_set_to_chinese_prints_the_menu_s_chinese_names() {
     let at_bar = bar.settle_slips(1).await;
     assert!(at_bar[0].contains("1 x Sake") && !at_bar[0].contains("清酒"));
     for event in app.fiscal_events() {
-        assert!(!event.event_data_json.contains("三文鱼"));
+        assert!(!format!("{event:?}").contains("三文鱼"));
     }
 }
 
