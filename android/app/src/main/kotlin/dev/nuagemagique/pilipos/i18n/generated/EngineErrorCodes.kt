@@ -83,6 +83,7 @@ object EngineErrorCodes {
             "gift_voucher_line_fixed",
             "line_needs_scale",
             "line_weighed_fixed",
+            "line_options_fixed",
             "refund_weighed_line_whole",
             "scale_not_configured",
             "scale_not_sold_by_weight",

@@ -423,6 +423,8 @@ pub const GIFT_VOUCHER_LINE_FIXED: &str = "gift_voucher_line_fixed";
 pub const LINE_NEEDS_SCALE: &str = "line_needs_scale";
 /// A weighed line has no + and -: remove it and weigh again.
 pub const LINE_WEIGHED_FIXED: &str = "line_weighed_fixed";
+/// The options of this line cannot change at the till (a weighed bowl, an online order).
+pub const LINE_OPTIONS_FIXED: &str = "line_options_fixed";
 /// A weighed line is refunded whole.
 pub const REFUND_WEIGHED_LINE_WHOLE: &str = "refund_weighed_line_whole";
 /// A paid option of a weighed bowl (its broth) follows its bowl: no
@@ -561,6 +563,7 @@ pub const ALL: &[&str] = &[
     GIFT_VOUCHER_LINE_FIXED,
     LINE_NEEDS_SCALE,
     LINE_WEIGHED_FIXED,
+    LINE_OPTIONS_FIXED,
     REFUND_WEIGHED_LINE_WHOLE,
     SCALE_NOT_CONFIGURED,
     SCALE_NOT_SOLD_BY_WEIGHT,

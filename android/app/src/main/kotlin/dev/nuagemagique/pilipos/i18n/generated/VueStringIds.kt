@@ -583,6 +583,7 @@ internal object VueStringIds {
         this["err_gift_voucher_lookup_throttled"] = R.string.err_gift_voucher_lookup_throttled
         this["err_gift_voucher_not_usable"] = R.string.err_gift_voucher_not_usable
         this["err_line_needs_scale"] = R.string.err_line_needs_scale
+        this["err_line_options_fixed"] = R.string.err_line_options_fixed
         this["err_line_weighed_fixed"] = R.string.err_line_weighed_fixed
         this["err_refund_weighed_line_whole"] = R.string.err_refund_weighed_line_whole
         this["err_bowl_option_fixed"] = R.string.err_bowl_option_fixed
@@ -771,10 +772,10 @@ internal object VueStringIds {
         this["invoice_step_customer"] = R.string.invoice_step_customer
         this["invoice_step_preview"] = R.string.invoice_step_preview
         this["invoice_step_done"] = R.string.invoice_step_done
-        this["invoice_sales_chosen"] = R.string.invoice_sales_chosen
     }
 
     private fun MutableMap<String, Int>.part3() {
+        this["invoice_sales_chosen"] = R.string.invoice_sales_chosen
         this["invoice_vat_label"] = R.string.invoice_vat_label
         this["invoice_vat_check"] = R.string.invoice_vat_check
         this["invoice_vat_checking"] = R.string.invoice_vat_checking
@@ -1024,10 +1025,10 @@ internal object VueStringIds {
         this["menu_ed_field_vat_code_takeaway"] = R.string.menu_ed_field_vat_code_takeaway
         this["menu_ed_field_kitchen_printer"] = R.string.menu_ed_field_kitchen_printer
         this["menu_ed_field_code"] = R.string.menu_ed_field_code
-        this["menu_ed_field_open_price"] = R.string.menu_ed_field_open_price
     }
 
     private fun MutableMap<String, Int>.part4() {
+        this["menu_ed_field_open_price"] = R.string.menu_ed_field_open_price
         this["menu_ed_field_menu_item_id"] = R.string.menu_ed_field_menu_item_id
         this["menu_ed_field_min_select"] = R.string.menu_ed_field_min_select
         this["menu_ed_field_max_select"] = R.string.menu_ed_field_max_select
@@ -1277,10 +1278,10 @@ internal object VueStringIds {
         this["hubrise_channel_saved"] = R.string.hubrise_channel_saved
         this["hubrise_health_outbox"] = R.string.hubrise_health_outbox
         this["hubrise_health_parked"] = R.string.hubrise_health_parked
-        this["webshop_stale_alarm"] = R.string.webshop_stale_alarm
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["webshop_stale_alarm"] = R.string.webshop_stale_alarm
         this["online_late_one"] = R.string.online_late_one
         this["online_late_many"] = R.string.online_late_many
         this["online_late_view"] = R.string.online_late_view

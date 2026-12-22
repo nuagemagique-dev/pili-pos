@@ -125,6 +125,19 @@ impl PosEngine {
         convert::out(&line)
     }
 
+    /// Change the options of a line: the line is corrected and the product ordered again with
+    /// `modifier_ids`, in one step.
+    pub async fn change_line_modifiers(
+        &self,
+        line_id: i64,
+        modifier_ids: Vec<i64>,
+    ) -> Result<OrderLine, PosError> {
+        let line = self
+            .blocking(move |st| modifiers::do_change_line_modifiers(st, line_id, &modifier_ids))
+            .await?;
+        convert::out(&line)
+    }
+
     /// The menu categories, names in `lang`.
     pub async fn get_categories(&self, lang: Option<String>) -> Result<Vec<Category>, PosError> {
         let categories = self
@@ -696,6 +709,9 @@ mod flow {
             .await
             .unwrap_err();
         assert_eq!(coded(missing), "modifier_count");
+        // The same options change nothing: the line stays.
+        let same = e.change_line_modifiers(burger.id, vec![2]).await.unwrap();
+        assert_eq!(same.id, burger.id);
 
         // The cart shows the three lines, all still to send.
         let cart = e.list_cart_lines(order.id).await.unwrap();
