@@ -8386,6 +8386,26 @@ public final class uniffi/pos_ffi/FfiConverterTypeSoldOutItem : uniffi/pos_ffi/F
 	public fun write (Luniffi/pos_ffi/SoldOutItem;Ljava/nio/ByteBuffer;)V
 }
 
+public final class uniffi/pos_ffi/FfiConverterTypeStaffSwitch : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeStaffSwitch;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/StaffSwitch;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/StaffSwitch;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/StaffSwitch;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/StaffSwitch;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/StaffSwitch;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/StaffSwitch;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/StaffSwitch;Ljava/nio/ByteBuffer;)V
+}
+
 public final class uniffi/pos_ffi/FfiConverterTypeSupportRunning : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeSupportRunning;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
@@ -10440,6 +10460,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun getScaleStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getSlipPrinters (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getStaffSwitch (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getTablePlan (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getTakeawayNumbering (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getTakeawayTag (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10530,6 +10551,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun setQuickNotes (Luniffi/pos_ffi/QuickNotes;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setSlipPrinters (Luniffi/pos_ffi/SlipPrinters;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setSoldOut (JZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setStaffSwitch (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setTablePlan (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setTakeawayCustomer (JLjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setTakeawayNumbering (Luniffi/pos_ffi/TakeawayNumbering;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10542,6 +10564,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun startBillSplit (JLjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun startRemoteSupport (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stopRemoteSupport (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun switchUser (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun syncCatalogNow (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun transferTable (JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun uniffiCloneHandle ()J
@@ -10623,6 +10646,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun getScaleStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getSlipPrinters (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getStaffSwitch (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getTablePlan (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getTakeawayNumbering (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getTakeawayTag (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10712,6 +10736,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun setQuickNotes (Luniffi/pos_ffi/QuickNotes;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setSlipPrinters (Luniffi/pos_ffi/SlipPrinters;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setSoldOut (JZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun setStaffSwitch (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setTablePlan (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setTakeawayCustomer (JLjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setTakeawayNumbering (Luniffi/pos_ffi/TakeawayNumbering;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10724,6 +10749,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun startBillSplit (JLjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun startRemoteSupport (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stopRemoteSupport (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun switchUser (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun syncCatalogNow (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun transferTable (JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun updateOrderLineQuantity (JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -12315,6 +12341,25 @@ public final class uniffi/pos_ffi/SoldOutItem {
 }
 
 public final class uniffi/pos_ffi/SoldOutItem$Companion {
+}
+
+public final class uniffi/pos_ffi/StaffSwitch {
+	public static final field Companion Luniffi/pos_ffi/StaffSwitch$Companion;
+	public fun <init> (ZLjava/util/List;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (ZLjava/util/List;)Luniffi/pos_ffi/StaffSwitch;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/StaffSwitch;ZLjava/util/List;ILjava/lang/Object;)Luniffi/pos_ffi/StaffSwitch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnabled ()Z
+	public final fun getReady ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun setEnabled (Z)V
+	public final fun setReady (Ljava/util/List;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/StaffSwitch$Companion {
 }
 
 public final class uniffi/pos_ffi/SupportRunning {
