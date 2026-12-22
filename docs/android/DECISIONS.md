@@ -2393,3 +2393,23 @@ shared and the Linux shell keeps the full command list (`change_line_modifiers` 
   stays as written in the settings, because the kitchen reads it.
 - **UX-D9 Merging two occupied tables stays out of v1.0.** It is a many-to-one `signCostCenterChange` (UC250 to UC252) and
   an optional function of the certification manual: V1F-D2 and V1F-D25 stand unless the owner decides otherwise.
+
+## Switching staff with one tap (2026-12-22)
+
+Owner's decision: once someone is on shift the PIN is no longer needed, managers included ("on fait confiance"). Android
+screens only; the engine rule is shared. To be confirmed with the SPF contact in January, with the badge question.
+
+- **SW-D1 An option, off by default.** `owner_settings` key `staff_switch`, set by a manager, logged. Off, nothing changes.
+- **SW-D2 PIN or badge at both ends of the shift.** In between, `login` without a PIN and `switch_user` open the session.
+  The identification lives in memory: a restart asks once more. It ends with the shift, the business day, a PIN set by a
+  manager or a badge removed. A clock-in registered by a manager for someone else is not an identification.
+- **SW-D3 No second PIN for a manager on shift** for a discount, an offered item, an unpaid sale, a payment correction and
+  the training mode. The commands take an optional PIN and answer `pin_required` when it is still needed, so a stale
+  screen falls back to the pad. A discount without a typed PIN is logged with `pin_reused`. The unpaid sale keeps a
+  confirmation button.
+- **SW-D4 What keeps the PIN.** Setting any PIN (one's own needs the current one), creating a manager, linking a badge,
+  ending a shift, the remote support, closing a refused sign request and settling a card payment by hand.
+- **SW-D5 The right person on each event.** The switch registers the order on screen first, in the name of the one who
+  leaves, and waits for a signature in progress; it is refused during a card payment and not offered at the checkout.
+  A refused registration keeps the session.
+- **SW-D6 The active name stands out**: large on a filled light badge in the header, never in Volt.

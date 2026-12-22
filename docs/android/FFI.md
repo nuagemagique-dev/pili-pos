@@ -139,7 +139,7 @@ Free functions, all `suspend`:
 
 ## 11. Command parity
 
-The parity script (`scripts/android/check_command_parity.py`) checks that each of the 161 cert commands has its wrapper, its engine function and a method of the same name on `PosEngine`, with the same parameter names. The table below is generated; `scripts/android/p2_gate.sh --exit` compares it byte for byte with `python3 scripts/android/check_command_parity.py --markdown`. Regenerate it, never edit it by hand.
+The parity script (`scripts/android/check_command_parity.py`) checks that each of the 164 cert commands has its wrapper, its engine function and a method of the same name on `PosEngine`, with the same parameter names. The table below is generated; `scripts/android/p2_gate.sh --exit` compares it byte for byte with `python3 scripts/android/check_command_parity.py --markdown`. Regenerate it, never edit it by hand.
 
 <!-- parity:begin -->
 | Command | Engine function | Call | FFI method (Kotlin) |
@@ -198,6 +198,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_quick_notes | quick_notes::do_get_quick_notes | blocking | posEngine.getQuickNotes() |
 | get_scale_status | scale::do_get_scale_status | spawn | posEngine.getScaleStatus() |
 | get_settings | settings::do_get_settings | blocking | posEngine.getSettings() |
+| get_staff_switch | staff_switch::do_get_staff_switch | blocking | posEngine.getStaffSwitch() |
 | get_table_plan | table_plan::do_get_table_plan | blocking | posEngine.getTablePlan() |
 | get_takeaway_numbering | takeaway::do_get_takeaway_numbering | blocking | posEngine.getTakeawayNumbering() |
 | get_takeaway_tag | takeaway::do_get_takeaway_tag | blocking | posEngine.getTakeawayTag() |
@@ -284,6 +285,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | set_pin | auth::do_set_pin | blocking | posEngine.setPin() |
 | set_quick_notes | quick_notes::do_set_quick_notes | blocking | posEngine.setQuickNotes() |
 | set_sold_out | sold_out::do_set_sold_out | blocking | posEngine.setSoldOut() |
+| set_staff_switch | staff_switch::do_set_staff_switch | blocking | posEngine.setStaffSwitch() |
 | set_table_plan | table_plan::do_set_table_plan | blocking | posEngine.setTablePlan() |
 | set_takeaway_customer | takeaway::do_set_takeaway_customer | blocking | posEngine.setTakeawayCustomer() |
 | set_takeaway_numbering | takeaway::do_set_takeaway_numbering | blocking | posEngine.setTakeawayNumbering() |
@@ -293,6 +295,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | sign_table_order | tables::do_sign_table_order | spawn | posEngine.signTableOrder() |
 | start_remote_support | support::do_start_remote_support | blocking | posEngine.startRemoteSupport() |
 | stop_remote_support | support::do_stop_remote_support | blocking | posEngine.stopRemoteSupport() |
+| switch_user | staff_switch::do_switch_user | spawn | posEngine.switchUser() |
 | sync_catalog_now | menu_sync::do_sync_catalog_now | spawn | posEngine.syncCatalogNow() |
 | transfer_table | table_transfer::do_transfer_table | spawn | posEngine.transferTable() |
 | update_order_line_quantity | order::do_update_order_line_quantity | blocking | posEngine.updateOrderLineQuantity() |
@@ -306,7 +309,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 161/161.
+Parity: 164/164.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates
