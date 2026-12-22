@@ -45,6 +45,7 @@ import uniffi.pos_ffi.OrderStatus
 import uniffi.pos_ffi.OrderType
 import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.SoldOutItem
+import uniffi.pos_ffi.TakeawayTag
 import uniffi.pos_ffi.VatSplitRow
 
 /** How long the error toast of a refused send or bill stays, in milliseconds (6 s in `CartSidebar.vue`). */
@@ -180,6 +181,10 @@ private data class Data(
     /** The covers of the order on screen (UX audit T5) and the zones of the plan (UX audit T1). */
     val covers: Int? = null,
     val zones: Map<Int, String> = emptyMap(),
+    /** The tag of the takeaway on screen, and whether this installation has "payer au retrait". */
+    val takeawayTag: TakeawayTag? = null,
+    val pickupEnabled: Boolean = false,
+    val closingPickup: Boolean = false,
 )
 
 /** What the cart shows of the table (UX audit T1, T5). */
@@ -306,6 +311,10 @@ internal class MenuViewModel(
         viewModelScope.launch { order.lastAdd.drop(1).collect { add -> data.update { it.copy(lastAdd = add) } } }
         viewModelScope.launch { order.heldParts.collect { held -> data.update { it.copy(heldParts = held) } } }
         viewModelScope.launch { order.covers.collect { covers -> data.update { it.copy(covers = covers) } } }
+        viewModelScope.launch { order.takeawayTag.collect { tag -> data.update { it.copy(takeawayTag = tag) } } }
+        viewModelScope.launch {
+            settings.settings.collect { s -> data.update { it.copy(pickupEnabled = s?.takeawayPayOnCollection == true) } }
+        }
         viewModelScope.launch { order.tableZones.collect { zones -> data.update { it.copy(zones = zones) } } }
         viewModelScope.launch {
             order.lines.collectLatest { lines ->
@@ -378,6 +387,7 @@ internal class MenuViewModel(
                     tableLabel = tableView.label,
                     covers = tableView.covers,
                     canSetCovers = tableView.canSetCovers,
+                    pickup = pickupViewOf(current, d),
                 ),
             zWarning = d.zWarning,
             dialog = d.dialog,
@@ -394,6 +404,20 @@ internal class MenuViewModel(
             label = current?.tableNumber?.let { tableLabel(d.zones[it], it) },
             covers = if (dineIn) d.covers else null,
             canSetCovers = dineIn && current?.status == OrderStatus.OPEN && current.tableNumber != null,
+        )
+    }
+
+    /** What the cart says of "payer au retrait" for [current]: nothing for a table or an order that is not open. */
+    private fun pickupViewOf(
+        current: Order?,
+        d: Data,
+    ): PickupView {
+        val tag = d.takeawayTag?.takeIf { it.orderId == current?.id && current.status == OrderStatus.OPEN } ?: return PickupView()
+        return PickupView(
+            payOnCollection = tag.payOnCollection,
+            time = tag.pickupTime,
+            canSet = d.pickupEnabled && !tag.payOnCollection,
+            closing = d.closingPickup,
         )
     }
 
@@ -902,6 +926,41 @@ internal class MenuViewModel(
         data.update { if (it.dialog is OrderDialog.Covers) it.copy(dialog = OrderDialog.None) else it }
         if (!isRouteOrderCurrent()) return
         viewModelScope.launch { order.setCovers(count.takeIf { it > 0 }) }
+    }
+
+    /** "Payer au retrait", or its time in the cart header: opens the time pad. */
+    fun askPickup() {
+        val pickup = state.value.cart.pickup
+        if (!isRouteOrderCurrent() || !(pickup.canSet || pickup.payOnCollection)) return
+        data.update { it.copy(dialog = OrderDialog.Pickup(pickup.time)) }
+    }
+
+    /**
+     * The pickup time (`onPickup` of `CartSidebar.vue`), null for none. The first time, the order also goes to the
+     * kitchen; later only the time changes. A refusal is shown as an error toast by [run] and sends nothing.
+     */
+    fun savePickup(time: String?) {
+        val first = !state.value.cart.pickup.payOnCollection
+        data.update { if (it.dialog is OrderDialog.Pickup) it.copy(dialog = OrderDialog.None) else it }
+        if (!isRouteOrderCurrent()) return
+        viewModelScope.launch { if (order.setTakeawayPickup(time) && first) sendToKitchen() }
+    }
+
+    /** Closes a takeaway cancelled after the kitchen got it, then leaves with [onClosed]. */
+    fun closeCancelledPickup(onClosed: () -> Unit) {
+        if (!isRouteOrderCurrent() || !state.value.cart.canCloseCancelled || data.value.closingPickup) return
+        data.update { it.copy(closingPickup = true) }
+        viewModelScope.launch {
+            val language = settings.language.value
+            attempt { order.closeCancelledPickup() }.fold(
+                onSuccess = {
+                    entry.toasts().show(entry.catalog().text("pickup_closed", language), ToastVariant.Success)
+                    onClosed()
+                },
+                onFailure = { entry.errors().show(it, language, null, ERROR_TTL_MS) },
+            )
+            data.update { it.copy(closingPickup = false) }
+        }
     }
 
     /**

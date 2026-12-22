@@ -11,11 +11,17 @@ object CheckoutRoutes {
     /** Name of the Boolean argument that starts an online collection on the card method. */
     const val ARG_CARD = "card"
 
-    /** Pattern of the checkout screen; the two optional arguments only matter for an online order. */
-    const val CHECKOUT = "checkout/{orderId}?online={online}&card={card}"
+    /** Name of the Boolean argument that opens a table's checkout by dishes, for the next separate bill. */
+    const val ARG_DISHES = "dishes"
+
+    /** Pattern of the checkout screen; [ARG_ONLINE] and [ARG_CARD] only matter for an online order. */
+    const val CHECKOUT = "checkout/{orderId}?online={online}&card={card}&dishes={dishes}"
 
     /** Route of the checkout screen for [orderId]. */
     fun checkout(orderId: Long): String = "checkout/$orderId"
+
+    /** Route of the checkout of the table order [orderId], by dishes: the next person pays. */
+    fun checkoutDishes(orderId: Long): String = "checkout/$orderId?dishes=true"
 
     /** Route of the checkout of the unpaid online order [orderId], starting on the card method when [card]. */
     fun checkoutOnline(

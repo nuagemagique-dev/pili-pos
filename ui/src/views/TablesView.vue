@@ -322,6 +322,10 @@ async function selectTable(table: ipc.TableInfo) {
             @click="resumeTakeaway(tk)"
           >
             <span class="takeaway-text">
+              <!-- Already in the kitchen, paid when the customer comes. -->
+              <span v-if="tk.payOnCollection" class="bill-tag" data-testid="takeaway-pickup">{{
+                tk.pickupTime ? `${t('pickup_list')} · ${tk.pickupTime}` : t('pickup_list')
+              }}</span>
               <span v-if="tk.label" class="takeaway-number" data-testid="takeaway-number">{{
                 tk.customerName ? `${tk.label} · ${tk.customerName}` : tk.label
               }}</span>

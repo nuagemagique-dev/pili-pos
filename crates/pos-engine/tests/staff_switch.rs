@@ -322,13 +322,23 @@ async fn a_shift_left_open_from_the_day_before_asks_again() {
     let app = service().await;
     // Move the end of the business day: now belongs to another day.
     let now = chrono::Timelike::hour(&pos_fiscal::event::now_in_belgium());
-    app.state.config.lock().unwrap().day_end_hour = (now + 1).try_into().unwrap();
+    {
+        let mut config = app.state.config.lock().unwrap();
+        config.day_end_hour = if now < config.day_end_hour {
+            0
+        } else {
+            now + 1
+        };
+    }
     assert_eq!(tap_login(&app, WAITER).unwrap_err(), errors::PIN_REQUIRED);
     assert_eq!(
         do_switch_user(&app.state, WAITER.into()).await.unwrap_err(),
         errors::PIN_REQUIRED
     );
-    assert!(do_get_staff_switch(&app.state).unwrap().ready.is_empty());
+    assert_eq!(
+        do_get_staff_switch(&app.state).unwrap().ready,
+        Vec::<String>::new()
+    );
 }
 
 #[tokio::test]
@@ -617,7 +627,7 @@ async fn a_tap_on_ones_own_name_changes_nothing() {
     let o = order(&app, Some(4), MANAGER);
     do_set_active_order(&app.state, Some(o)).unwrap();
     do_switch_user(&app.state, MANAGER.into()).await.unwrap();
-    assert!(signers(&app).is_empty());
+    assert_eq!(signers(&app), Vec::new());
 }
 
 #[tokio::test]

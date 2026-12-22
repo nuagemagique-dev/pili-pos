@@ -26,6 +26,18 @@ pub(crate) fn chars_per_line(paper: PaperWidth) -> u8 {
 const ESC: u8 = 0x1B;
 const GS: u8 = 0x1D;
 const LF: u8 = 0x0A;
+const FS: u8 = 0x1C;
+
+/// FS ( C, function 60: the fonts UTF-8 text is taken from, the Latin one
+/// first (m = 0, a = 0), then simplified Chinese (m = 1, a = 20).
+const CHINESE_FONTS: [u8; 16] = [
+    FS, b'(', b'C', 3, 0, 60, 0, 0, FS, b'(', b'C', 3, 0, 60, 1, 20,
+];
+/// FS ( C, function 48: the text that follows is UTF-8 (m = 2).
+const UTF8_ON: [u8; 7] = [FS, b'(', b'C', 2, 0, 48, 2];
+/// FS ( C, function 48: back to one byte per character (m = 1), the CP858
+/// code page.
+const UTF8_OFF: [u8; 7] = [FS, b'(', b'C', 2, 0, 48, 1];
 
 /// Barcode height in dots (10 mm at 203 DPI).
 const BARCODE_HEIGHT_DOTS: u8 = 80;
@@ -39,6 +51,9 @@ const BARCODE_MAX_DIGITS: usize = 15;
 pub struct EscPosBuilder {
     buf: Vec<u8>,
     paper: PaperWidth,
+    /// Chinese characters are printed ([`with_chinese`](Self::with_chinese)),
+    /// not replaced by `?`.
+    chinese: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +87,7 @@ impl EscPosBuilder {
         let mut builder = Self {
             buf: Vec::with_capacity(4096),
             paper,
+            chinese: false,
         };
         builder.init();
         builder
@@ -84,6 +100,42 @@ impl EscPosBuilder {
         self.buf.extend_from_slice(&[ESC, b'@']);
         self.buf.extend_from_slice(&[ESC, b't', 19]);
         self
+    }
+
+    /// Print Chinese characters with the printer's own font, over two
+    /// columns each. Only the runs of Chinese are sent as UTF-8: all the
+    /// rest stays CP858, byte for byte what it is without this.
+    #[must_use]
+    pub fn with_chinese(mut self) -> Self {
+        self.buf.extend_from_slice(&CHINESE_FONTS);
+        self.chinese = true;
+        self
+    }
+
+    /// The columns `ch` takes on this slip.
+    fn columns_of(&self, ch: char) -> usize {
+        if self.chinese && is_wide(ch) { 2 } else { 1 }
+    }
+
+    /// The columns `s` takes on this slip.
+    pub(crate) fn columns(&self, s: &str) -> usize {
+        s.chars().map(|ch| self.columns_of(ch)).sum()
+    }
+
+    /// The start of `s` that fits `width` columns.
+    fn cut_to(&self, s: &str, width: usize) -> String {
+        let mut used = 0;
+        s.chars()
+            .take_while(|ch| {
+                used += self.columns_of(*ch);
+                used <= width
+            })
+            .collect()
+    }
+
+    /// [`wrap`] counting the columns of this slip.
+    pub fn wrap(&self, s: &str, width: usize) -> Vec<String> {
+        wrap_by(s, width, |ch| self.columns_of(ch))
     }
 
     // ── Text Formatting ────────────────────────────────────────
@@ -131,8 +183,23 @@ impl EscPosBuilder {
     /// [`printable`] replaced what CP858 lacks. Characters with no
     /// stand-in print as `?`. No automatic line feed.
     pub fn text(&mut self, s: &str) -> &mut Self {
+        let mut utf8 = false;
         for ch in printable(s).chars() {
-            self.buf.push(encode_cp858(ch));
+            let wide = self.chinese && is_wide(ch);
+            if wide != utf8 {
+                self.buf
+                    .extend_from_slice(if wide { &UTF8_ON } else { &UTF8_OFF });
+                utf8 = wide;
+            }
+            if wide {
+                self.buf
+                    .extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
+            } else {
+                self.buf.push(encode_cp858(ch));
+            }
+        }
+        if utf8 {
+            self.buf.extend_from_slice(&UTF8_OFF);
         }
         self
     }
@@ -147,7 +214,16 @@ impl EscPosBuilder {
     /// [`chars_per_line`](Self::chars_per_line) columns, breaking between words (see [`wrap`]), so a long name
     /// or address is never cut by the printer mid-word.
     pub fn textln_wrapped(&mut self, s: &str) -> &mut Self {
-        for line in wrap(s, usize::from(self.chars_per_line())) {
+        for line in self.wrap(s, usize::from(self.chars_per_line())) {
+            self.textln(&line);
+        }
+        self
+    }
+
+    /// [`textln_wrapped`](Self::textln_wrapped) for text in double width:
+    /// half the columns.
+    pub fn textln_wrapped_wide(&mut self, s: &str) -> &mut Self {
+        for line in self.wrap(s, usize::from(self.chars_per_line()) / 2) {
             self.textln(&line);
         }
         self
@@ -161,15 +237,15 @@ impl EscPosBuilder {
     /// never push the printed row past the physical paper width -
     /// see `text_columns_never_exceeds_the_configured_width_*` tests.
     pub fn text_columns(&mut self, left: &str, right: &str) -> &mut Self {
-        // Widths count printed characters (CP858 is single-byte, so
-        // one char == one column), not UTF-8 bytes.
+        // Widths count printed columns, not UTF-8 bytes: one per CP858
+        // character, two per Chinese one.
         let width = usize::from(self.chars_per_line());
         let (left, right) = (printable(left), printable(right));
-        let right_len = right.chars().count().min(width);
-        let right_truncated: String = right.chars().take(right_len).collect();
+        let right_truncated = self.cut_to(&right, width);
+        let right_len = self.columns(&right_truncated);
         let left_max = width.saturating_sub(right_len + 1);
-        let left_truncated: String = left.chars().take(left_max).collect();
-        let padding = width - left_truncated.chars().count() - right_len;
+        let left_truncated = self.cut_to(&left, left_max);
+        let padding = width - self.columns(&left_truncated) - right_len;
 
         self.text(&left_truncated);
         for _ in 0..padding {
@@ -465,15 +541,34 @@ const CP858_HIGH: &[(char, u8)] = &[
 /// columns, breaking at spaces; a word longer than a line is split.
 /// Always returns at least one line.
 pub fn wrap(s: &str, width: usize) -> Vec<String> {
+    wrap_by(s, width, |_| 1)
+}
+
+/// Whether the printer draws `ch` over two columns: Chinese characters and
+/// their punctuation.
+pub(crate) fn is_wide(ch: char) -> bool {
+    matches!(ch,
+        '\u{2E80}'..='\u{A4CF}'
+        | '\u{AC00}'..='\u{D7A3}'
+        | '\u{F900}'..='\u{FAFF}'
+        | '\u{FE30}'..='\u{FE6F}'
+        | '\u{FF00}'..='\u{FF60}'
+        | '\u{FFE0}'..='\u{FFE6}'
+        | '\u{20000}'..='\u{3FFFD}')
+}
+
+/// [`wrap`] with the columns `width_of` gives each character.
+fn wrap_by(s: &str, width: usize, width_of: impl Fn(char) -> usize) -> Vec<String> {
+    let columns = |chars: &[char]| chars.iter().map(|ch| width_of(*ch)).sum::<usize>();
     let width = width.max(1);
     let mut lines = Vec::new();
     let mut line = String::new();
     for word in printable(s).split_whitespace() {
         let mut word: Vec<char> = word.chars().collect();
         loop {
-            let used = line.chars().count();
+            let used: usize = line.chars().map(&width_of).sum();
             let sep = usize::from(used > 0);
-            if used + sep + word.len() <= width {
+            if used + sep + columns(&word) <= width {
                 if sep == 1 {
                     line.push(' ');
                 }
@@ -485,7 +580,15 @@ pub fn wrap(s: &str, width: usize) -> Vec<String> {
                 continue;
             }
             // A word wider than the paper: cut it.
-            let rest = word.split_off(width);
+            let mut fits = 0;
+            let at = word
+                .iter()
+                .take_while(|ch| {
+                    fits += width_of(**ch);
+                    fits <= width
+                })
+                .count();
+            let rest = word.split_off(at.max(1));
             lines.push(word.iter().collect());
             word = rest;
         }
@@ -1029,5 +1132,40 @@ mod tests {
         assert!(bytes.windows(3).any(|w| w == [ESC, b'-', 0]));
         assert!(bytes.windows(3).any(|w| w == [GS, b'!', 0]));
         assert!(bytes.windows(3).any(|w| w == [ESC, b'M', 0]));
+    }
+
+    // ── Chinese ──────────────────────────────────────────────────
+
+    #[test]
+    fn only_the_chinese_runs_are_sent_as_utf8() {
+        let mut p = EscPosBuilder::new().with_chinese();
+        let start = p.len();
+        p.text("2 x 寿司 é");
+        let mut expected = b"2 x ".to_vec();
+        expected.extend_from_slice(b"\x1c(C\x02\x00\x30\x02");
+        expected.extend_from_slice("寿司".as_bytes());
+        expected.extend_from_slice(b"\x1c(C\x02\x00\x30\x01 \x82");
+        assert_eq!(&p.as_bytes()[start..], expected);
+    }
+
+    #[test]
+    fn latin_text_is_the_same_with_and_without_chinese() {
+        let (mut with, mut without) = (EscPosBuilder::new().with_chinese(), EscPosBuilder::new());
+        let start = (with.len(), without.len());
+        for p in [&mut with, &mut without] {
+            p.text_columns("Crème brûlée", "12,00 €");
+            p.textln_wrapped("Un article au nom vraiment tres long qui depasse la largeur");
+        }
+        assert_eq!(with.as_bytes()[start.0..], without.as_bytes()[start.1..]);
+    }
+
+    #[test]
+    fn a_chinese_character_takes_two_columns() {
+        let p = EscPosBuilder::new().with_chinese();
+        assert_eq!(p.wrap("三文鱼寿司", 4), vec!["三文", "鱼寿", "司"]);
+        assert_eq!(p.wrap("三文鱼寿司", 5), vec!["三文", "鱼寿", "司"]);
+        assert_eq!(p.wrap("辣 三文鱼", 6), vec!["辣", "三文鱼"]);
+        // Narrower than one character: still one per line, never stuck.
+        assert_eq!(p.wrap("三文", 1), vec!["三", "文"]);
     }
 }

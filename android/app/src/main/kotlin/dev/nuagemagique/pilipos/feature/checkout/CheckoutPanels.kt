@@ -498,6 +498,7 @@ internal fun SummaryPanel(
     val c = PiliTheme.colors
     Column(modifier.background(c.bgSecondary).testTag("checkout_summary")) {
         SummaryHead(state)
+        state.bill?.let { BillBanner(it) }
         Column(
             modifier =
                 Modifier
@@ -519,6 +520,23 @@ internal fun SummaryPanel(
             }
         }
         SummaryFoot(state, callbacks)
+    }
+}
+
+/** This order is one person's bill: it gets its own ticket, and the rest stays on the table. */
+@Composable
+private fun BillBanner(bill: SeparateBill) {
+    val c = PiliTheme.colors
+    val d = PiliTheme.dimens
+    val t = PiliTheme.typography
+    Column(Modifier.fillMaxWidth().background(c.bgPrimary).padding(d.spaceMd).testTag("checkout_bill_banner")) {
+        Text(uiText(R.string.ui_checkout_bill_title), style = t.body.copy(fontWeight = t.weightBold), color = c.textPrimary)
+        Text(
+            text = uiText(R.string.ui_checkout_bill_rest, "amount" to formatCents(bill.remainingCents)),
+            style = t.body,
+            color = c.textSecondary,
+            modifier = Modifier.testTag("checkout_bill_rest"),
+        )
     }
 }
 
@@ -845,6 +863,14 @@ private fun SummaryFoot(
                 modifier = Modifier.testTag("checkout_no_rights"),
             )
         }
+        if (state.separateAllowed) {
+            PiliButton(
+                text = uiText(R.string.ui_checkout_bill_separate),
+                onClick = callbacks.onSeparateBill,
+                variant = PiliButtonVariant.Secondary,
+                modifier = Modifier.fillMaxWidth().height(SecondaryHeight).testTag("checkout_bill_separate"),
+            )
+        }
         FootActions(state, callbacks)
     }
 }
@@ -862,7 +888,7 @@ private fun FootActions(
     val spacing = PiliTheme.dimens.spaceMd
     val back: @Composable (Modifier) -> Unit = { modifier ->
         PiliButton(
-            text = vueText("back_to_order"),
+            text = if (state.bill != null) uiText(R.string.ui_checkout_bill_cancel) else vueText("back_to_order"),
             onClick = callbacks.onBack,
             variant = PiliButtonVariant.Secondary,
             modifier = modifier.testTag("checkout_back"),

@@ -80,6 +80,11 @@ internal sealed interface OrderDialog {
         val chips: List<String> = emptyList(),
     ) : OrderDialog
 
+    /** "Payer au retrait": the pad for the pickup time, on [initial] (`HH:MM`) when one is set. */
+    data class Pickup(
+        val initial: String?,
+    ) : OrderDialog
+
     /** The manager PIN that confirms a discount or its removal; [userName] is shown as the hint. */
     data class DiscountPin(
         val userName: String,
@@ -217,30 +222,48 @@ internal data class OrderCartState(
     val covers: Int? = null,
     /** The covers may be set: an open table order. */
     val canSetCovers: Boolean = false,
+    /** What a takeaway paid on collection adds to the cart ("À emporter, payer au retrait"). */
+    val pickup: PickupView = PickupView(),
 ) {
-    private val dineIn: Boolean get() = order?.orderType == OrderType.DINE_IN
+    /** The order goes to the kitchen before it is paid (`kitchenFirst` of `order.ts`): a table, or a takeaway paid on collection. */
+    val kitchenFirst: Boolean get() = order?.orderType == OrderType.DINE_IN || pickup.payOnCollection
+
+    /** A takeaway cancelled after the kitchen got it: its empty cart still ends in a sale of 0,00 EUR. */
+    val canCloseCancelled: Boolean get() = pickup.payOnCollection && rows.isEmpty() && canPay
 
     /**
      * The lines the kitchen still has to receive (`sendableLineCount` of `utils/cartPrimary.ts`): unsent quantity
-     * and not a bowl's paid option (it follows its bowl). Zero for a takeaway.
+     * and not a bowl's paid option (it follows its bowl). Zero for a takeaway paid at once.
      */
     val sendableLineCount: Int
         get() =
-            if (!dineIn) {
+            if (!kitchenFirst) {
                 0
             } else {
                 rows.count { it.line.unsentQuantity > 0 && it.line.bowlLineId == null }
             }
 
     /**
-     * "Envoyer en cuisine" is the Volt primary (`kitchenIsPrimary`): a dine-in order with lines to send, or a role
+     * "Envoyer en cuisine" is the Volt primary (`kitchenIsPrimary`): an order sent before its payment with lines to send, or a role
      * that cannot take payment. PAYER is then an outlined secondary button.
      */
-    val kitchenPrimary: Boolean get() = dineIn && (!canPay || sendableLineCount > 0)
+    val kitchenPrimary: Boolean get() = kitchenFirst && (!canPay || sendableLineCount > 0)
 
     /** The "Plus" button of the cart header has at least one action to offer. */
     val hasMoreActions: Boolean get() = canTransfer || canDiscount || canCloseUnpaid
 }
+
+/** The "pay on collection" part of a takeaway's cart. */
+internal data class PickupView(
+    /** The kitchen gets the order before the payment. */
+    val payOnCollection: Boolean = false,
+    /** When the customer comes (`HH:MM`), if known. */
+    val time: String? = null,
+    /** "Payer au retrait" shows: an ordinary open takeaway of an installation that has it (off by default). */
+    val canSet: Boolean = false,
+    /** The cancelled order is being closed. */
+    val closing: Boolean = false,
+)
 
 /** What the cart column can ask for. */
 internal data class OrderCartActions(
@@ -263,6 +286,10 @@ internal data class OrderCartActions(
     val onMore: () -> Unit = {},
     /** The covers button of the cart header: opens the pad (UX audit T5). */
     val onCovers: () -> Unit = {},
+    /** "Payer au retrait", or its time once it is set: opens the time pad. */
+    val onPickup: () -> Unit = {},
+    /** Closes a takeaway cancelled after the kitchen got it. */
+    val onCloseCancelled: () -> Unit = {},
 )
 
 /** The menu part of the screen: the categories, the products of the selected one and what is already in the cart. */

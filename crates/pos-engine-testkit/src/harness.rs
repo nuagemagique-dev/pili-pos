@@ -132,6 +132,7 @@ impl TestApp {
             printer_address: None,
             training_mode: false,
             online_orders_enabled: false,
+            takeaway_pay_on_collection: false,
             pili_api: None,
             language: "fr".to_string(),
             backup_dir: None,
@@ -188,6 +189,7 @@ impl TestApp {
             scale: pos_engine::commands::scale::ScaleSlot::default(),
             badge_repeats: Mutex::default(),
             originals_printing: Mutex::default(),
+            failed_slips: Mutex::default(),
             owner_alerts: pos_engine::alerts::AlertRuntime::default(),
             eft_terminal_override: None,
         };

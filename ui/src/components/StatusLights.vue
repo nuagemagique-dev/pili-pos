@@ -24,6 +24,8 @@ import { useI18n } from '../i18n'
 import { translateFdmError } from '../utils/fdmMessages'
 import { stateWordKey, type DeviceStatus, type Light } from '../utils/deviceStatus'
 import DeviceStatusSheet from './DeviceStatusSheet.vue'
+import FailedSlips from './FailedSlips.vue'
+import { useFailedSlipsStore } from '../stores/failedSlips'
 import type { PaymentTerminalStatus } from '../types'
 
 const fdm = useFdmStore()
@@ -37,6 +39,20 @@ const fdmLight = computed<Light>(() => {
 })
 const ticket = ref<Light>('none')
 const kitchen = ref<Light>('none')
+/** The printers of the settings list that do not answer, by name. */
+const kitchenDown = ref<string[]>([])
+const failedSlips = useFailedSlipsStore()
+// Amber while a slip waits to be printed again, even once the printer is back.
+const kitchenLight = computed<Light>(() =>
+  kitchen.value !== 'err' && failedSlips.slips.length > 0 ? 'warn' : kitchen.value,
+)
+const kitchenReason = computed(() => {
+  if (kitchenLight.value === 'warn') return t('status_reason_slips_waiting')
+  if (kitchen.value === 'err' && kitchenDown.value.length > 0) {
+    return t('status_reason_printers_down', { names: kitchenDown.value.join(', ') })
+  }
+  return plainReason(kitchen.value, 'status_reason_printer_err')
+})
 const hubrise = ref<Light>('none')
 const eft = useEftStore()
 const terminalStatus = ref<PaymentTerminalStatus | null>(null)
@@ -99,9 +115,14 @@ async function checkKitchen() {
   try {
     const reachable = await ipc.checkKitchenPrinter()
     kitchen.value = reachable === null ? 'none' : reachable ? 'ok' : 'err'
+    kitchenDown.value =
+      reachable === false
+        ? (await ipc.checkSlipPrinters()).filter((p) => !p.connected).map((p) => p.name)
+        : []
   } catch {
     kitchen.value = 'none'
   }
+  await failedSlips.refresh()
   stamp('kitchen')
 }
 
@@ -212,8 +233,8 @@ const rows = computed<LightRow[]>(() => {
       key: 'kitchen',
       label: t('status_kitchen'),
       name: t('check_kitchen_printer'),
-      state: kitchen.value,
-      reason: plainReason(kitchen.value, 'status_reason_printer_err'),
+      state: kitchenLight.value,
+      reason: kitchenReason.value,
     },
   ]
   if (terminalLight.value) {
@@ -337,7 +358,9 @@ onUnmounted(() => {
         :busy="retrying"
         @retry="retryOpen"
         @close="openKey = null"
-      />
+      >
+        <FailedSlips v-if="openKey === 'kitchen'" />
+      </DeviceStatusSheet>
     </Teleport>
   </div>
 </template>

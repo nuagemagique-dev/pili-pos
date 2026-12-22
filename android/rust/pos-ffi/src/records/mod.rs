@@ -107,6 +107,8 @@
 //! | `TablePlanChange` | `pos_db::queries::table_plan::PlanChange` | orders | get_table_plan, set_table_plan |
 //! | `TableZone` | `pos_engine::commands::table_plan::TableZone` | orders | get_table_plan, set_table_plan |
 //! | `TableTransferResult` | `pos_engine::commands::table_transfer::TableTransferResult` | orders | transfer_table |
+//! | `BillUnits` | `pos_engine::commands::bill_split::BillUnits` | orders | start_bill_split |
+//! | `BillSplit` | `pos_engine::commands::bill_split::BillSplit` | orders | start_bill_split, get_open_bill_split |
 //! | `TakeawayInfo` | `pos_engine::commands::tables::TakeawayInfo` | orders | list_open_takeaways |
 //! | `CopyResult` | `pos_engine::commands::copy::CopyResult` | checkout | copy_ticket |
 //! | `CopyableTicket` | `pos_db::queries::fiscal::CopyableTicket` | checkout | list_copyable_tickets |
@@ -143,10 +145,16 @@
 //! | `GiftVoucherSettings` | `pos_engine::commands::gift_vouchers::GiftVoucherSettings` | gift_vouchers | get_gift_voucher_settings, set_gift_voucher_settings |
 //! | `GiftVoucherView` | `pos_engine::commands::gift_vouchers::GiftVoucherView` | gift_vouchers | list_gift_vouchers, lookup_gift_voucher |
 //! | `TakeawayNumbering` | `pos_engine::commands::takeaway::TakeawayNumbering` | takeaway | get_takeaway_numbering, set_takeaway_numbering |
-//! | `TakeawayTag` | `pos_engine::commands::takeaway::TakeawayTag` | takeaway | get_takeaway_tag, set_takeaway_customer |
+//! | `TakeawayTag` | `pos_engine::commands::takeaway::TakeawayTag` | takeaway | get_takeaway_tag, set_takeaway_customer, set_takeaway_pickup |
 //! | `FavouritesMode` | `pos_engine::commands::favourites::FavouritesMode` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `FavouritesSettings` | `pos_engine::commands::favourites::FavouritesSettings` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `QuickNotes` | `pos_engine::commands::quick_notes::QuickNotes` | quick_notes | get_quick_notes, set_quick_notes |
+//! | `FailedSlip` | `pos_engine::commands::slip_printers::FailedSlip` | slip_printers | list_failed_slips |
+//! | `SlipLanguage` | `pos_core::config::SlipLanguage` | slip_printers | get_slip_printers, set_slip_printers |
+//! | `SlipPrinter` | `pos_engine::commands::slip_printers::SlipPrinter` | slip_printers | get_slip_printers, set_slip_printers |
+//! | `SlipPrinterStatus` | `pos_engine::commands::slip_printers::SlipPrinterStatus` | slip_printers | check_slip_printers |
+//! | `SlipPrinters` | `pos_engine::commands::slip_printers::SlipPrinters` | slip_printers | get_slip_printers, set_slip_printers |
+//! | `SlipRoute` | `pos_engine::commands::slip_printers::SlipRoute` | slip_printers | get_slip_printers, set_slip_printers |
 //! | `StaffSwitch` | `pos_engine::commands::staff_switch::StaffSwitch` | staff_switch | get_staff_switch, set_staff_switch |
 //! | `FinancialResult` | `pos_engine::commands::financial::FinancialResult` | reports | correct_payment, money_in_out, open_drawer_fiscal |
 //! | `MoneyDirection` | `pos_engine::commands::financial::MoneyDirection` | reports | money_in_out |
@@ -247,5 +255,6 @@ pub mod orders;
 pub mod quick_notes;
 pub mod reports;
 pub mod scale;
+pub mod slip_printers;
 pub mod staff_switch;
 pub mod takeaway;

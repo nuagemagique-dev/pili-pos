@@ -86,6 +86,8 @@ internal class CheckoutViewModel(
     private val online: Boolean = false,
     /** An online collection starts on the card method (the "Encaisser carte" button of the board). */
     startOnCard: Boolean = false,
+    /** The checkout of a table after a separate bill: it opens by dishes, for the next person. */
+    private val startOnDishes: Boolean = false,
 ) : ViewModel() {
     private val order = entry.order()
     private val session = entry.session()
@@ -128,6 +130,8 @@ internal class CheckoutViewModel(
         val cardManual: Boolean = false,
         val giftVouchersEnabled: Boolean = false,
         val voucher: VoucherDialogState? = null,
+        val bill: SeparateBill? = null,
+        val billBusy: Boolean = false,
     )
 
     private data class OrderInputs(
@@ -224,10 +228,12 @@ internal class CheckoutViewModel(
                 .collect { usable ->
                     if (usable) {
                         ensureOrder()
+                        loadBill()
                         refreshMail()
                         loadGiftVoucherSetting()
                         refreshEft()
                         restoreHeld()
+                        if (startOnDishes && dishLinesOf(order.lines.value).sumOf { it.quantity } > 1) selectDishes()
                     }
                 }
         }
@@ -513,8 +519,63 @@ internal class CheckoutViewModel(
         launchRecompute(prefill = true)
     }
 
-    /** The back button of the pay step: the order screen of the order being paid. */
+    // ── Separate bill ─────────────────────────────────────────────
+
+    /**
+     * Reads whether this order is the separate bill of one person. A table whose bill still waits for its payment (a
+     * card was charged for it, then the till stopped) opens that bill: it is settled first.
+     */
+    private suspend fun loadBill() {
+        if (online || routeOrderId < 0L || order.current.value?.orderType == OrderType.TAKEAWAY) return
+        val open = attempt { gateway.call { engine -> engine.getOpenBillSplit(routeOrderId) } }.getOrNull() ?: return
+        if (open.order.id == routeOrderId) {
+            own.update { it.copy(bill = SeparateBill(open.tableOrderId, open.remainingCents)) }
+        } else {
+            effectChannel.trySend(CheckoutEffect.OpenBill(open.order.id))
+        }
+    }
+
+    /**
+     * "Ticket séparé pour cette part": the units checked become a bill of their own, with its own VAT ticket, and its
+     * checkout opens. The table keeps the rest; nothing leaves it before that bill is paid.
+     */
+    fun startSeparateBill() {
+        val snapshot = snapshot()
+        if (!snapshot.separateAllowed) return
+        billAction { CheckoutEffect.OpenBill(order.startBillSplit(routeOrderId, snapshot.separateUnits).order.id) }
+    }
+
+    /** Runs one action on a separate bill, once at a time, then its move; a refusal shows in the footer. */
+    private fun billAction(action: suspend () -> CheckoutEffect) {
+        var free = false
+        own.update { local ->
+            free = !local.billBusy
+            if (free) local.copy(billBusy = true, error = null) else local
+        }
+        if (!free) return
+        viewModelScope.launch {
+            // On success the screen leaves: it stays busy, so that no second tap is taken on the way.
+            attempt { action() }
+                .onSuccess { effectChannel.send(it) }
+                .onFailure { failure ->
+                    own.update { it.copy(billBusy = false, error = entry.errors().text(failure, settings.language.value)) }
+                }
+        }
+    }
+
+    /**
+     * The back button of the pay step: the order screen of the order being paid. From a separate bill it gives the bill
+     * up and returns to the checkout of its table (refused once a card was charged for it).
+     */
     fun back() {
+        val bill = own.value.bill
+        if (bill != null) {
+            billAction {
+                order.cancelBillSplit(routeOrderId)
+                CheckoutEffect.NextBill(bill.tableOrderId)
+            }
+            return
+        }
         effectChannel.trySend(if (online) CheckoutEffect.BackToBoard else CheckoutEffect.BackToOrder(routeOrderId))
     }
 
@@ -528,8 +589,16 @@ internal class CheckoutViewModel(
             leaving = local.step == CheckoutStep.DONE && local.done != null
             if (leaving) local.copy(done = null) else local
         }
-        // An online order goes back to the board it came from, the others to the tables.
-        if (leaving) effectChannel.trySend(if (online) CheckoutEffect.BoardAfterSale else CheckoutEffect.NewOrder)
+        if (!leaving) return
+        // An online order goes back to the board it came from, a separate bill to its table, the others to the tables.
+        val bill = own.value.bill
+        effectChannel.trySend(
+            when {
+                online -> CheckoutEffect.BoardAfterSale
+                bill != null -> CheckoutEffect.NextBill(bill.tableOrderId)
+                else -> CheckoutEffect.NewOrder
+            },
+        )
     }
 
     /**
@@ -1065,6 +1134,8 @@ internal class CheckoutViewModel(
             sellsVoucher = inputs.sellsVoucher,
             voucher = local.voucher,
             online = online,
+            bill = local.bill,
+            billBusy = local.billBusy,
         )
     }
 

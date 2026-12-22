@@ -353,6 +353,7 @@ internal fun TestScope.checkoutFixture(
     coEvery { f.engine.listCartLines(ORDER_ID) } returns lines
     coEvery { f.engine.setActiveOrder(any()) } returns Unit
     coEvery { f.engine.checkMailStatus() } returns mail
+    coEvery { f.engine.getOpenBillSplit(any()) } returns null
     return f
 }
 
@@ -368,6 +369,7 @@ internal suspend fun TestScope.startCheckout(
     natives: CheckoutNatives = CheckoutNatives(),
     online: Boolean = false,
     startOnCard: Boolean = false,
+    startOnDishes: Boolean = false,
     scans: FakeScanClaims = FakeScanClaims(),
 ): CheckoutRig {
     val gateway = f.gateway(this)
@@ -406,7 +408,7 @@ internal suspend fun TestScope.startCheckout(
             sales,
             scans,
         )
-    val model = CheckoutViewModel(entry, orderId, online, startOnCard)
+    val model = CheckoutViewModel(entry, orderId, online, startOnCard, startOnDishes)
     val seen = mutableListOf<CheckoutEffect>()
     val collector = CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch { model.effects.collect { seen += it } }
     runCurrent()

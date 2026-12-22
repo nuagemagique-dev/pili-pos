@@ -133,6 +133,10 @@ pub struct PosSettings {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[uniffi(default = false)]
     pub scale_configured: bool,
+    /// A takeaway may go to the kitchen before it is paid ("payer au retrait").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[uniffi(default = false)]
+    pub takeaway_pay_on_collection: bool,
 }
 
 /// `pos_engine::commands::sales_report::SalesDay`: one booking period of a sales report with its

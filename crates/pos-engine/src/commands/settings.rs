@@ -34,6 +34,10 @@ pub struct PosSettings {
     /// out when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub scale_configured: bool,
+    /// A takeaway may go to the kitchen before it is paid ("payer au
+    /// retrait"). Left out when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub takeaway_pay_on_collection: bool,
 }
 
 pub fn do_get_settings(state: &AppState) -> Result<PosSettings, String> {
@@ -56,6 +60,7 @@ pub fn do_get_settings(state: &AppState) -> Result<PosSettings, String> {
             .as_ref()
             .map(|t| t.kind.as_str().to_string()),
         scale_configured: config.scale.is_some(),
+        takeaway_pay_on_collection: config.takeaway_pay_on_collection,
     })
 }
 

@@ -17,6 +17,10 @@ pub enum ConfigError {
     },
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of pos.json, not one state"
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PosConfig {
     /// 14-character POS identifier (SCE 2.0)
@@ -107,6 +111,12 @@ pub struct PosConfig {
     /// `hubrise_enabled` is the name older files use.
     #[serde(default, alias = "hubrise_enabled")]
     pub online_orders_enabled: bool,
+    /// Whether a takeaway of the till may go to the kitchen before it is
+    /// paid ("À emporter, payer au retrait"). Off by default and settable
+    /// here only: it stays off until the SPF confirms how such an order is
+    /// signed.
+    #[serde(default)]
+    pub takeaway_pay_on_collection: bool,
     /// How this installation reaches pili-api for external orders and the
     /// catalog export. Absent: no external order reaches the POS. The POS
     /// never talks to a delivery platform or an order hub itself.
@@ -583,6 +593,7 @@ impl Default for PosConfig {
             restaurant_legal_name: None,
             training_mode: false,
             online_orders_enabled: false,
+            takeaway_pay_on_collection: false,
             pili_api: None,
             language: "fr".to_string(),
             day_end_hour: default_day_end_hour(),
@@ -624,6 +635,20 @@ impl From<PaperWidth> for u16 {
             PaperWidth::Mm58 => 58,
         }
     }
+}
+
+/// The language of the bar / kitchen slips of one printer. The customer's
+/// ticket and everything the FDM signs never depend on it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlipLanguage {
+    /// The language of the tickets (French, Dutch or German).
+    #[default]
+    Ticket,
+    /// Chinese; a product without a Chinese name keeps its ticket name.
+    Chinese,
+    /// Chinese in large type, the ticket language under it.
+    Both,
 }
 
 /// How the POS reaches pili-api, from `pos.json` as `pili_api`: the

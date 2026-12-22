@@ -51,6 +51,10 @@ import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesSection
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesUiState
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesViewModel
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersCallbacks
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersSection
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersUiState
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersViewModel
 import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchSection
 import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchViewModel
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherCallbacks
@@ -162,6 +166,7 @@ internal fun SettingsRoute(
     val menuSyncModel = viewModel { MenuSyncViewModel(entry) }
     val vouchersModel = viewModel { GiftVoucherViewModel(entry) }
     val quickNotesModel = viewModel { QuickNotesViewModel(entry) }
+    val slipPrintersModel = viewModel { SlipPrintersViewModel(entry) }
     val favouritesModel = viewModel { FavouritesViewModel(entry) }
     val staffSwitchModel = viewModel { StaffSwitchViewModel(entry) }
     val loaded by model.state.collectAsState()
@@ -171,6 +176,7 @@ internal fun SettingsRoute(
     val menuSync by menuSyncModel.state.collectAsState()
     val vouchers by vouchersModel.state.collectAsState()
     val quickNotes by quickNotesModel.state.collectAsState()
+    val slipPrinters by slipPrintersModel.state.collectAsState()
     val favourites by favouritesModel.state.collectAsState()
     val staffSwitch by staffSwitchModel.state.collectAsState()
     val pending by entry.webshop().pendingCount.collectAsState()
@@ -190,6 +196,7 @@ internal fun SettingsRoute(
     val alertsCallbacks = alertsCallbacksOf(alertsModel)
     val vouchersCallbacks = vouchersCallbacksOf(vouchersModel)
     val quickNotesCallbacks = quickNotesCallbacksOf(quickNotesModel)
+    val slipPrintersCallbacks = slipPrintersCallbacksOf(slipPrintersModel)
     val favouritesCallbacks = FavouritesCallbacks(onMode = favouritesModel::setMode, onRemove = favouritesModel::remove)
     LaunchedEffect(model) { entry.delivery().refreshMailStatus() }
     // The menu sync status is read every 30 s while its panel is shown, and no longer once it is left.
@@ -236,6 +243,8 @@ internal fun SettingsRoute(
                     quickNotesCallbacks,
                     favourites,
                     favouritesCallbacks,
+                    slipPrinters,
+                    slipPrintersCallbacks,
                     staffSwitch = { StaffSwitchSection(staffSwitch, staffSwitchModel::setEnabled) },
                 )
             },
@@ -257,7 +266,23 @@ private fun quickNotesCallbacksOf(model: QuickNotesViewModel) =
         onSave = model::save,
     )
 
-/** The manager panels of the second column: the staff switch, the gift vouchers, the favourites and the quick notes. */
+private fun slipPrintersCallbacksOf(model: SlipPrintersViewModel) =
+    SlipPrintersCallbacks(
+        onAdd = model::startAdd,
+        onEditName = model::editName,
+        onEditAddress = model::editAddress,
+        onPaper = model::togglePaper,
+        onLanguage = model::nextLanguage,
+        onRemove = model::remove,
+        onEntryConfirm = model::confirmEntry,
+        onEntryCancel = model::cancelEntry,
+        onToggleCategory = model::toggleCategory,
+        onCategory = model::setCategory,
+        onProduct = model::setProduct,
+        onSave = model::save,
+    )
+
+/** The manager panels of the second column: staff switch, gift vouchers, favourites, quick notes and slip printers. */
 @Composable
 internal fun ManagerPanels(
     vouchers: GiftVoucherUiState,
@@ -266,6 +291,8 @@ internal fun ManagerPanels(
     quickNotesCallbacks: QuickNotesCallbacks = QuickNotesCallbacks(),
     favourites: FavouritesUiState = FavouritesUiState(),
     favouritesCallbacks: FavouritesCallbacks = FavouritesCallbacks(),
+    slipPrinters: SlipPrintersUiState = SlipPrintersUiState(),
+    slipPrintersCallbacks: SlipPrintersCallbacks = SlipPrintersCallbacks(),
     staffSwitch: @Composable () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd)) {
@@ -273,6 +300,7 @@ internal fun ManagerPanels(
         GiftVoucherSection(vouchers, vouchersCallbacks)
         FavouritesSection(favourites, favouritesCallbacks)
         QuickNotesSection(quickNotes, quickNotesCallbacks)
+        SlipPrintersSection(slipPrinters, slipPrintersCallbacks)
     }
 }
 

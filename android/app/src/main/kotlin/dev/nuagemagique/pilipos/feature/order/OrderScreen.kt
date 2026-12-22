@@ -83,6 +83,8 @@ internal data class OrderCallbacks(
     val onMoreUnpaid: () -> Unit = {},
     /** The covers typed on the pad of the cart header (0 clears them). */
     val onCoversSaved: (Int) -> Unit = {},
+    /** The pickup time of a takeaway paid on collection (null for none): the order goes to the kitchen. */
+    val onPickupSaved: (String?) -> Unit = {},
     /** The input of the discount dialog. */
     val onDiscountChosen: (DiscountInput) -> Unit = {},
     /** The manager PIN of a discount or its removal; throws what the engine refused. */
@@ -161,6 +163,7 @@ internal fun OrderRoute(
             onDiscountDone = model::discountDone,
             onNoteSaved = model::saveNote,
             onCoversSaved = model::saveCovers,
+            onPickupSaved = model::savePickup,
             onUnpaidDone = {
                 model.unpaidClosed()
                 navigator.navigate(TablesRoutes.TABLES)
@@ -178,6 +181,8 @@ internal fun OrderRoute(
             onTransfer = model::askTransfer,
             onMore = model::openCartMore,
             onCovers = model::askCovers,
+            onPickup = model::askPickup,
+            onCloseCancelled = { model.closeCancelledPickup { navigator.navigate(TablesRoutes.TABLES) } },
             onDiscount = { model.askDiscount() },
             onRemoveOrderDiscount = { model.askRemoveDiscount() },
             onOffer = { model.askDiscount(it) },
@@ -344,6 +349,7 @@ internal fun BoxScope.OrderDialogs(
                 onConfirm = { callbacks.onCoversSaved(it.toIntOrNull() ?: 0) },
                 onCancel = callbacks.onDismiss,
             )
+        is OrderDialog.Pickup -> PickupDialog(dialog.initial, onConfirm = callbacks.onPickupSaved, onCancel = callbacks.onDismiss)
         is OrderDialog.TablePicker ->
             TablePickerDialog(dialog.fromLabel, dialog.tables, onPick = callbacks.onTransferTarget, onCancel = callbacks.onDismiss)
         is OrderDialog.SoldOut -> SoldOutDialog(dialog.item, callbacks.onAvailability, callbacks.onDismiss)

@@ -38,3 +38,17 @@ CREATE TABLE IF NOT EXISTS takeaway_tags (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_takeaway_tags_day_number
     ON takeaway_tags(day, number);
 ";
+
+/// v108 - the takeaway paid on collection ("À emporter, payer au retrait").
+///
+/// - `pay_on_collection`: 1 when the order goes to the kitchen before it is
+///   paid. Its lines are then registered like those of a table (event P,
+///   then the N of the sale) instead of staying a draft until the payment.
+/// - `pickup_time`: when the customer comes (`HH:MM`, Belgian time), if the
+///   operator typed it. Local data, printed on the kitchen slip only.
+pub(crate) const MIGRATION_108_PAY_ON_COLLECTION: &str = r"
+ALTER TABLE takeaway_tags ADD COLUMN pay_on_collection INTEGER NOT NULL DEFAULT 0
+    CHECK (pay_on_collection IN (0, 1));
+ALTER TABLE takeaway_tags ADD COLUMN pickup_time TEXT
+    CHECK (pickup_time IS NULL OR length(pickup_time) = 5);
+";

@@ -24,6 +24,7 @@ import OwnerAlertsSettings from '../components/OwnerAlertsSettings.vue'
 import GiftVoucherSettings from '../components/GiftVoucherSettings.vue'
 import FavouritesSettings from '../components/FavouritesSettings.vue'
 import QuickNotesSettings from '../components/QuickNotesSettings.vue'
+import SlipPrintersSettings from '../components/SlipPrintersSettings.vue'
 import NumberEntryDialog from '../components/NumberEntryDialog.vue'
 import KeypadField from '../components/KeypadField.vue'
 import { NAME_SYMBOLS, TABLE_PLAN_SYMBOLS, ZONE_NAME_SYMBOLS } from '../utils/keypadSymbols'
@@ -719,6 +720,7 @@ onMounted(() => {
           <GiftVoucherSettings class="panel" />
           <FavouritesSettings class="panel" />
           <QuickNotesSettings class="panel" />
+          <SlipPrintersSettings class="panel" />
         </div>
       </div>
 

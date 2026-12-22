@@ -123,6 +123,9 @@ fn fixture(name: &str) -> Fixture {
         .manage(engine)
         .invoke_handler(tauri::generate_handler![
             ipc::tables::transfer_table,
+            ipc::bill_split::start_bill_split,
+            ipc::bill_split::cancel_bill_split,
+            ipc::bill_split::get_open_bill_split,
             ipc::financial::correct_payment,
             ipc::financial::list_sale_payments,
             ipc::refund::refund_preview,
@@ -137,6 +140,12 @@ fn fixture(name: &str) -> Fixture {
             ipc::kitchen_printing::set_kitchen_printing,
             ipc::quick_notes::get_quick_notes,
             ipc::quick_notes::set_quick_notes,
+            ipc::slip_printers::get_slip_printers,
+            ipc::slip_printers::set_slip_printers,
+            ipc::slip_printers::check_slip_printers,
+            ipc::slip_printers::list_failed_slips,
+            ipc::slip_printers::reprint_failed_slip,
+            ipc::slip_printers::dismiss_failed_slip,
             ipc::staff_switch::get_staff_switch,
             ipc::staff_switch::set_staff_switch,
             ipc::staff_switch::switch_user,
@@ -144,6 +153,7 @@ fn fixture(name: &str) -> Fixture {
             ipc::takeaway::set_takeaway_numbering,
             ipc::takeaway::get_takeaway_tag,
             ipc::takeaway::set_takeaway_customer,
+            ipc::takeaway::set_takeaway_pickup,
         ])
         .build(mock_context(noop_assets()))
         .expect("the mock app");
@@ -220,6 +230,30 @@ fn transfer_table_takes_orderid_and_totable() {
         )
         .unwrap_err();
     assert!(wrong.to_string().contains("orderId"), "{wrong}");
+}
+
+#[test]
+fn a_split_bill_takes_the_units_in_camel_case() {
+    let f = fixture("bill-split");
+    let (order, line) = order_with_a_line(&f, 4);
+
+    // The unit reached the engine: a line that is not on the table is refused.
+    assert_eq!(
+        refusal(f.call(
+            "start_bill_split",
+            json!({ "orderId": order, "units": [{ "lineId": line + 1000, "quantity": 1 }] })
+        )),
+        "bill_split_invalid"
+    );
+    assert_eq!(
+        f.call("get_open_bill_split", json!({ "orderId": order }))
+            .unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        refusal(f.call("cancel_bill_split", json!({ "orderId": order }))),
+        "order_not_open"
+    );
 }
 
 #[test]
@@ -565,6 +599,14 @@ fn takeaway_commands_take_the_arguments_the_ui_builds() {
             json!({ "orderId": order, "name": "x".repeat(31), "phone": null })
         )),
         "takeaway_name_invalid|max=30"
+    );
+    // Off for this installation: refused, the parameters arrive.
+    assert_eq!(
+        refusal(f.call(
+            "set_takeaway_pickup",
+            json!({ "orderId": order, "payOnCollection": true, "pickupTime": "19:00" })
+        )),
+        "takeaway_pickup_disabled"
     );
     // An order without a tag reads as `null`.
     assert_eq!(

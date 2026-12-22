@@ -3,7 +3,8 @@
 //! wrapper's single engine call and converting the answer. Plus the `vat_split` helper (PD62).
 
 use pos_engine::commands::{
-    covers, discount, menu, modifiers, order, session, sold_out, table_plan, table_transfer, tables,
+    bill_split, covers, discount, menu, modifiers, order, session, sold_out, table_plan,
+    table_transfer, tables,
 };
 
 use crate::convert;
@@ -11,9 +12,10 @@ use crate::core::PosEngine;
 use crate::error::PosError;
 use crate::records::common::{SlipOutcome, VatCode};
 use crate::records::orders::{
-    AddOrderLineInput, AddWithModifiersInput, CartLine, Category, CreateOrderInput, DiscountInput,
-    DiscountResult, LeaveReason, LockOutcome, MenuItem, ModifierGroup, Order, OrderLine,
-    SoldOutItem, TableInfo, TablePlan, TableTransferResult, TakeawayInfo, VatLine, VatSplitRow,
+    AddOrderLineInput, AddWithModifiersInput, BillSplit, BillUnits, CartLine, Category,
+    CreateOrderInput, DiscountInput, DiscountResult, LeaveReason, LockOutcome, MenuItem,
+    ModifierGroup, Order, OrderLine, SoldOutItem, TableInfo, TablePlan, TableTransferResult,
+    TakeawayInfo, VatLine, VatSplitRow,
 };
 
 #[uniffi::export]
@@ -288,6 +290,39 @@ impl PosEngine {
             })
             .await?;
         convert::out(&result)
+    }
+
+    /// Make the bill of one person from `units` of the open table `order_id`: an order of its own,
+    /// paid with `checkout` like any other. The table keeps the rest.
+    pub async fn start_bill_split(
+        &self,
+        order_id: i64,
+        units: Vec<BillUnits>,
+    ) -> Result<BillSplit, PosError> {
+        let units: Vec<bill_split::BillUnits> = convert::inp(&units)?;
+        let split = self
+            .spawn(
+                move |e| async move { bill_split::do_start_bill_split(&e, order_id, units).await },
+            )
+            .await?;
+        convert::out(&split)
+    }
+
+    /// Give up the unpaid split bill `order_id`; answers the table's order, unchanged. Refused
+    /// (`bill_split_open`) once a card was charged for it.
+    pub async fn cancel_bill_split(&self, order_id: i64) -> Result<Order, PosError> {
+        let table = self
+            .blocking(move |st| bill_split::do_cancel_bill_split(st, order_id))
+            .await?;
+        convert::out(&table)
+    }
+
+    /// The split bill that waits for its payment, by its own id or by its table's order.
+    pub async fn get_open_bill_split(&self, order_id: i64) -> Result<Option<BillSplit>, PosError> {
+        let split = self
+            .blocking(move |st| bill_split::do_get_open_bill_split(st, order_id))
+            .await?;
+        convert::out(&split)
     }
 
     /// Give a discount on an open till order (order discount or one free line); a manager
@@ -824,6 +859,30 @@ mod flow {
         assert_eq!(tables[6].status, "free");
         assert_eq!(tables[19].order_id, Some(order.id));
         assert!(tables[19].pre_bill_printed);
+
+        // One unit on a bill of its own, then given up: the table is as before.
+        let cart = e.list_cart_lines(order.id).await.unwrap();
+        let line = cart.iter().max_by_key(|l| l.quantity).unwrap();
+        let units = vec![BillUnits {
+            line_id: line.id,
+            quantity: 1,
+        }];
+        let bill = e.start_bill_split(order.id, units).await.unwrap();
+        assert_eq!(bill.table_order_id, order.id);
+        assert_eq!(bill.kitchen_slip, SlipOutcome::NothingToPrint);
+        for id in [order.id, bill.order.id] {
+            let open = e.get_open_bill_split(id).await.unwrap().unwrap();
+            assert_eq!(
+                (open.order.id, open.remaining_cents),
+                (bill.order.id, bill.remaining_cents)
+            );
+        }
+        let table = e.cancel_bill_split(bill.order.id).await.unwrap();
+        assert_eq!(
+            table.total_cents,
+            bill.order.total_cents + bill.remaining_cents
+        );
+        assert!(e.get_open_bill_split(order.id).await.unwrap().is_none());
 
         // A takeaway is a direct sale: leaving it registers nothing.
         let takeaway = e
