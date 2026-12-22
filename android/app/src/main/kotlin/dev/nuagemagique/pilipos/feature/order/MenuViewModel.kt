@@ -1029,16 +1029,17 @@ internal class MenuViewModel(
      * PIN the pad opens, any other refusal is shown as an error toast.
      */
     suspend fun confirmUnpaid(): Boolean {
-        val insz = session.currentUser.value?.insz ?: return false
-        val failure = attempt { order.closeUnpaid(insz, null) }.exceptionOrNull() ?: return true
-        if (KeptPin.isRequired(failure)) {
-            val name = session.currentUser.value?.name.orEmpty()
-            data.update { it.copy(dialog = OrderDialog.CloseUnpaid(name)) }
-        } else {
-            data.update { it.copy(dialog = OrderDialog.None) }
-            entry.toasts().show(describe(failure), ToastVariant.Error, ERROR_TTL_MS)
+        val user = session.currentUser.value ?: return false
+        val failure = attempt { order.closeUnpaid(user.insz, null) }.exceptionOrNull()
+        when {
+            failure == null -> Unit
+            KeptPin.isRequired(failure) -> data.update { it.copy(dialog = OrderDialog.CloseUnpaid(user.name)) }
+            else -> {
+                data.update { it.copy(dialog = OrderDialog.None) }
+                entry.toasts().show(describe(failure), ToastVariant.Error, ERROR_TTL_MS)
+            }
         }
-        return false
+        return failure == null
     }
 
     /** The text of a refusal of [closeUnpaid], for the line of the PIN pad. */
@@ -1107,9 +1108,9 @@ internal class MenuViewModel(
 
     /**
      * `startApply` / `startRemove` of `CartSidebar.vue` (UX audit P8): the PIN pad opens, except when the engine said it
-     * keeps the manager's PIN for this order or while one tap switches staff; then the command runs with no PIN. If the engine no longer does
-     * (`pin_required`: locked, expired, another order in between) the pad opens after all; any other refusal is
-     * shown as an error toast.
+     * keeps the manager's PIN for this order or while one tap switches staff; then the command runs with no PIN. If the
+     * engine still wants it (`pin_required`: locked, expired, another order in between) the pad opens after all; any
+     * other refusal is shown as an error toast.
      */
     private fun startDiscount(action: DiscountAction) {
         val name = session.currentUser.value?.name.orEmpty()

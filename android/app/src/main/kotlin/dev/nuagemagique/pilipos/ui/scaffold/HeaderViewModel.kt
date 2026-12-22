@@ -12,6 +12,7 @@ import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.feedback.lateCounts
 import dev.nuagemagique.pilipos.ui.state.EndShiftResult
 import dev.nuagemagique.pilipos.ui.state.IdleWarning
+import dev.nuagemagique.pilipos.ui.state.KeptPin
 import dev.nuagemagique.pilipos.ui.state.TableMoves
 import dev.nuagemagique.pilipos.ui.state.tableLabel
 import kotlinx.coroutines.CancellationException
@@ -572,10 +573,29 @@ internal class HeaderViewModel(
      * and the dialog asks for the current one ([submitCurrentPin]). A refusal propagates to the dialog.
      */
     suspend fun submitPin(pin: String) {
-        if (session.staffSwitch.value.enabled) {
+        if (!session.staffSwitch.value.enabled) {
+            savePin(pin, null)
+        } else if (session.currentUser.value?.hasPin == true) {
             staff.update { it.copy(newPin = pin) }
         } else {
-            savePin(pin, null)
+            submitFirstPin(pin)
+        }
+    }
+
+    /**
+     * Someone without a PIN chose one while one tap switches staff: there is no current PIN to ask. The session can
+     * be older than a PIN set since; the engine then answers `pin_required` and the dialog asks for that one.
+     */
+    private suspend fun submitFirstPin(pin: String) {
+        val failure = attempt { savePin(pin, null) }.exceptionOrNull()
+        when {
+            failure == null -> {
+                // The end of this shift asks for the PIN from now on.
+                session.currentUser.value?.let { session.remember(it.copy(hasPin = true)) }
+                closePin()
+            }
+            KeptPin.isRequired(failure) -> staff.update { it.copy(newPin = pin) }
+            else -> throw failure
         }
     }
 

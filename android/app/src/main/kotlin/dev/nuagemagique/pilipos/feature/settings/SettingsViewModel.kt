@@ -429,7 +429,8 @@ internal class SettingsViewModel(
 
     /**
      * The PIN typed twice in the choose dialog. Your own PIN is saved at once (`set_pin`, no operator PIN) and
-     * confirmed by a toast, unless one tap switches staff ([SettingsPinFlow.confirmed]); another employee's or a new manager's is kept and the manager's own PIN is asked next.
+     * confirmed by a toast, unless one tap switches staff ([SettingsPinFlow.confirmed]); another employee's or a new
+     * manager's is kept and the manager's own PIN is asked next.
      * A refusal is thrown for the dialog.
      */
     suspend fun submitChosenPin(pin: String) {

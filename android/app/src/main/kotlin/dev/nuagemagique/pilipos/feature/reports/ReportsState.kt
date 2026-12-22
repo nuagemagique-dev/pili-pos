@@ -424,6 +424,25 @@ internal data class CorrectionFlow(
     /** True when a line and a method are picked: the confirm button is enabled. */
     val canConfirm: Boolean get() = picked != null && method != null
 
+    /** The payment lines arrived: the only line left to pick is picked on its own. */
+    fun loaded(answer: SalePayments): CorrectionFlow {
+        val free = answer.lines.filter { it.amountType == AMOUNT_PAYMENT && !isLockedLine(it) }
+        return copy(payments = answer, lineIndex = free.singleOrNull()?.index?.takeIf { answer.correctable })
+    }
+
+    /** Picks the line [index]; a card the linked terminal took or a gift voucher cannot be picked. */
+    fun pickLine(index: Int): CorrectionFlow {
+        val line = lines.firstOrNull { it.index == index }?.takeUnless { isLockedLine(it) } ?: return this
+        // The method the line already has is not a choice.
+        return copy(lineIndex = index, method = method?.takeIf { it != methodOf(line.paymentType) })
+    }
+
+    /** Picks the method the payment really was made with, once a line is picked. */
+    fun pickMethod(wanted: PaymentMethod): CorrectionFlow {
+        val line = picked ?: return this
+        return if (wanted in CORRECTION_METHODS && wanted != methodOf(line.paymentType)) copy(method = wanted) else this
+    }
+
     companion object {
         /** `amountType` of a payment line (the other one is the rounding). */
         const val AMOUNT_PAYMENT: String = "PAYMENT"

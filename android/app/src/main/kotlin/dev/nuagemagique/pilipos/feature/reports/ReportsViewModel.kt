@@ -30,7 +30,6 @@ import uniffi.pos_ffi.PaymentMethod
 import uniffi.pos_ffi.RefundItem
 import uniffi.pos_ffi.RefundableEvent
 import uniffi.pos_ffi.RequestedMedium
-import uniffi.pos_ffi.SalePayments
 import uniffi.pos_ffi.SlipOutcome
 import uniffi.pos_ffi.TableInfo
 import uniffi.pos_ffi.TicketDeliveryRequest
@@ -537,7 +536,7 @@ internal class ReportsViewModel(
         own.update { it.copy(correctionFlow = CorrectionFlow(row.fiscalEventId, row.ticketNumber)) }
         viewModelScope.launch {
             attempt { entry.gateway().call { engine -> engine.listSalePayments(row.fiscalEventId) } }.fold(
-                onSuccess = { payments -> showPayments(row.fiscalEventId, payments) },
+                onSuccess = { payments -> updateCorrection(row.fiscalEventId) { it.loaded(payments) } },
                 onFailure = { failure ->
                     val message = entry.errors().text(failure, language())
                     updateCorrection(row.fiscalEventId) { it.copy(loadFailure = message) }
@@ -546,50 +545,23 @@ internal class ReportsViewModel(
         }
     }
 
-    private fun showPayments(
-        fiscalEventId: Long,
-        payments: SalePayments,
-    ) {
-        updateCorrection(fiscalEventId) { flow ->
-            // The only line left is picked on its own.
-            val free =
-                payments.lines.filter { it.amountType == CorrectionFlow.AMOUNT_PAYMENT && !isLockedLine(it) }
-            val only = free.singleOrNull()?.index?.takeIf { payments.correctable }
-            flow.copy(payments = payments, lineIndex = only)
-        }
-    }
-
+    /** Changes the open correction, unless another sale ([fiscalEventId]) was opened in between. */
     private fun updateCorrection(
-        fiscalEventId: Long,
+        fiscalEventId: Long? = null,
         change: (CorrectionFlow) -> CorrectionFlow,
     ) {
         own.update { current ->
             val flow = current.correctionFlow
-            if (flow == null || flow.fiscalEventId != fiscalEventId) current else current.copy(correctionFlow = change(flow))
+            val other = fiscalEventId != null && flow?.fiscalEventId != fiscalEventId
+            if (flow == null || other) current else current.copy(correctionFlow = change(flow))
         }
     }
 
     /** Picks the payment line to correct; a card the linked terminal took or a gift voucher cannot be picked. */
-    fun pickCorrectionLine(index: Int) {
-        own.update { current ->
-            val flow = current.correctionFlow ?: return@update current
-            val line = flow.lines.firstOrNull { it.index == index } ?: return@update current
-            if (isLockedLine(line)) return@update current
-            // The method the line already has is not a choice.
-            val method = flow.method?.takeIf { it != methodOf(line.paymentType) }
-            current.copy(correctionFlow = flow.copy(lineIndex = index, method = method))
-        }
-    }
+    fun pickCorrectionLine(index: Int) = updateCorrection { it.pickLine(index) }
 
     /** Picks the method the payment really was made with. */
-    fun pickCorrectionMethod(method: PaymentMethod) {
-        own.update { current ->
-            val flow = current.correctionFlow ?: return@update current
-            val line = flow.picked ?: return@update current
-            val allowed = method in CORRECTION_METHODS && method != methodOf(line.paymentType)
-            if (allowed) current.copy(correctionFlow = flow.copy(method = method)) else current
-        }
-    }
+    fun pickCorrectionMethod(method: PaymentMethod) = updateCorrection { it.pickMethod(method) }
 
     /** One correction at a time: a second tap on the confirm button while the first is signed does nothing. */
     private val correcting = AtomicBoolean(false)
@@ -620,17 +592,10 @@ internal class ReportsViewModel(
         if (failure is OrderRefusedException) errorRaw(failure.raw, ERROR_TOAST_TTL_MS) else errorOf(failure, ERROR_TOAST_TTL_MS)
     }
 
-    private fun askCorrectionPin() {
-        own.update { current ->
-            val flow = current.correctionFlow
-            if (flow == null || !flow.canConfirm) current else current.copy(correctionFlow = flow.copy(askPin = true))
-        }
-    }
+    private fun askCorrectionPin() = updateCorrection { it.copy(askPin = it.askPin || it.canConfirm) }
 
     /** Back from the PIN dialog to the choices. */
-    fun cancelCorrectionPin() {
-        own.update { current -> current.copy(correctionFlow = current.correctionFlow?.copy(askPin = false)) }
-    }
+    fun cancelCorrectionPin() = updateCorrection { it.copy(askPin = false) }
 
     /**
      * The PIN typed in the dialog: the engine corrects the payment for the logged-in manager, or refuses and the
