@@ -332,10 +332,10 @@ test.describe('Language per user (R5)', () => {
     await expect(page.getByRole('button', { name: /^(FR|EN|ZH|中文)$/u })).toHaveCount(0)
   })
 
-  test('Settings names its language "Langue par défaut du terminal"', async ({ page }) => {
+  test('Settings names its language "Langue de la page d’accueil"', async ({ page }) => {
     await loginToTables(page)
     await page.locator('.nav-admin', { hasText: 'Config' }).click()
     await page.waitForURL(/settings/u)
-    await expect(page.locator('h2', { hasText: 'Langue par défaut du terminal' })).toBeVisible()
+    await expect(page.locator('h2', { hasText: 'Langue de la page d’accueil' })).toBeVisible()
   })
 })
