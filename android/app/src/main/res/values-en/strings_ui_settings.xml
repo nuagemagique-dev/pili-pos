@@ -13,4 +13,14 @@
     <!-- Kitchen printing switch (2026-12-18). -->
     <string name="ui_settings_kitchen_title">Kitchen printing</string>
     <string name="ui_settings_kitchen_note">Bar and kitchen slips. Off: no slip is printed and the KITCHEN light goes away; orders are registered as usual.</string>
+    <!-- Token of the FDM, Android only (2026-12-22). -->
+    <string name="ui_settings_fdm_token_title">FDM token</string>
+    <string name="ui_settings_fdm_token_note">The password the till sends to the FDM. Without it, the FDM refuses the sales. Once entered it is never shown again; each change is logged.</string>
+    <string name="ui_settings_fdm_token_none">No token: an FDM that asks for one refuses the till.</string>
+    <string name="ui_settings_fdm_token_installed">Token brought by the installation.</string>
+    <string name="ui_settings_fdm_token_entered">Token entered on {date} by {name}.</string>
+    <string name="ui_settings_fdm_token_enter">Enter the token</string>
+    <string name="ui_settings_fdm_token_replace">Replace the token</string>
+    <string name="ui_settings_fdm_token_saved">Token saved</string>
+    <string name="ui_settings_fdm_token_hint">Copy the token of the FDM, dashes included.</string>
 </resources>

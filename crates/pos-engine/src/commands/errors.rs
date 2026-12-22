@@ -176,6 +176,10 @@ pub const STAFF_SWITCH_PAYMENT: &str = "staff_switch_payment";
 /// More quick notes than the list holds (`quick_notes_too_many|max=<n>`).
 pub const QUICK_NOTES_TOO_MANY: &str = "quick_notes_too_many";
 
+// The bearer token of the FDM, entered in the settings.
+/// Not 16 to 256 characters an `Authorization` header can carry.
+pub const FDM_TOKEN_INVALID: &str = "fdm_token_invalid";
+
 // Bar / kitchen printers (local data).
 /// The printer list is refused (`slip_printers_invalid`): too many printers, a
 /// blank, long or repeated name, or no usable address.
@@ -541,6 +545,7 @@ pub const ALL: &[&str] = &[
     STAFF_SWITCH_OFF,
     STAFF_SWITCH_PAYMENT,
     QUICK_NOTES_TOO_MANY,
+    FDM_TOKEN_INVALID,
     SLIP_PRINTERS_INVALID,
     FAVOURITES_INVALID,
     FAVOURITES_TOO_MANY,

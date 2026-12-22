@@ -32,6 +32,7 @@ screen only calls it through the shared stores and the gateway.
 | none (Android only: switch staff with one tap, off by default; managers) | feature/settings/staffswitch/StaffSwitchSection.kt, StaffSwitchViewModel.kt over ui/state/SessionStore.kt | none in the Vue UI; engine module staff_switch |
 | ui/src/components/GiftVoucherSettings.vue (gift vouchers: switch, validity, maximum amount; managers) | feature/settings/vouchers/GiftVoucherSection.kt, GiftVoucherViewModel.kt, GiftVoucherState.kt | `get_gift_voucher_settings` `set_gift_voucher_settings` |
 | ui/src/components/NumberEntryDialog.vue (chat id with a minus toggle, small numbers) | feature/settings/alerts/NumberEntryDialog.kt over ui/components/NumPad.kt | none |
+| none: Android only, no Vue screen (the FDM token: whether there is one, since when, by whom, and a keypad to enter it; managers; the token is never shown again; each change is a row of `owner_settings_log`; get_fdm_token_state and set_fdm_token) | feature/settings/fdmtoken/FdmTokenSection.kt, FdmTokenViewModel.kt, FdmTokenState.kt | none |
 
 ## Differences
 

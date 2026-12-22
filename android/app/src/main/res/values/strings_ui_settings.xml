@@ -13,4 +13,14 @@
     <!-- Kitchen printing switch (2026-12-18). -->
     <string name="ui_settings_kitchen_title">Impression cuisine</string>
     <string name="ui_settings_kitchen_note">Bons de bar et de cuisine. Coupée : aucun bon n’est imprimé et le voyant CUISINE disparaît ; les commandes sont enregistrées comme d’habitude.</string>
+    <!-- Token of the FDM, Android only (2026-12-22). -->
+    <string name="ui_settings_fdm_token_title">Jeton du FDM</string>
+    <string name="ui_settings_fdm_token_note">Le mot de passe que la caisse envoie au FDM. Sans lui, le FDM refuse les ventes. Une fois saisi, il n’est plus jamais affiché ; chaque changement est noté.</string>
+    <string name="ui_settings_fdm_token_none">Aucun jeton : un FDM qui en demande un refuse la caisse.</string>
+    <string name="ui_settings_fdm_token_installed">Jeton fourni par l’installation.</string>
+    <string name="ui_settings_fdm_token_entered">Jeton saisi le {date} par {name}.</string>
+    <string name="ui_settings_fdm_token_enter">Saisir le jeton</string>
+    <string name="ui_settings_fdm_token_replace">Remplacer le jeton</string>
+    <string name="ui_settings_fdm_token_saved">Jeton enregistré</string>
+    <string name="ui_settings_fdm_token_hint">Recopiez le jeton du FDM, tirets compris.</string>
 </resources>

@@ -71,6 +71,7 @@
     <string name="err_note_too_long">Note trop longue : 60 caractères au plus.</string>
     <string name="err_favourites_invalid">Ce produit n\'existe pas dans la carte.</string>
     <string name="err_favourites_too_many">Trop de favoris : {max} au plus.</string>
+    <string name="err_fdm_token_invalid">Jeton du FDM refusé : 16 à 256 lettres, chiffres ou tirets, sans espace.</string>
     <string name="err_staff_switch_off">Le changement de personne d\'un appui est désactivé dans les réglages.</string>
     <string name="err_staff_switch_payment">Un paiement par carte n\'est pas terminé : terminez-le avant de changer de personne.</string>
     <string name="err_quick_notes_too_many">Trop de notes rapides : {max} au plus.</string>

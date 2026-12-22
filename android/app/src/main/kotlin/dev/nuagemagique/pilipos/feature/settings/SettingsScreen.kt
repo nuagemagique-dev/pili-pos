@@ -44,6 +44,10 @@ import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesSection
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesUiState
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesViewModel
+import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenCallbacks
+import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenSection
+import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenUiState
+import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenViewModel
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncCallbacks
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncSection
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncViewModel
@@ -168,6 +172,7 @@ internal fun SettingsRoute(
     val quickNotesModel = viewModel { QuickNotesViewModel(entry) }
     val slipPrintersModel = viewModel { SlipPrintersViewModel(entry) }
     val favouritesModel = viewModel { FavouritesViewModel(entry) }
+    val fdmTokenModel = viewModel { FdmTokenViewModel(entry) }
     val staffSwitchModel = viewModel { StaffSwitchViewModel(entry) }
     val loaded by model.state.collectAsState()
     val hubrise by hubriseModel.state.collectAsState()
@@ -178,6 +183,7 @@ internal fun SettingsRoute(
     val quickNotes by quickNotesModel.state.collectAsState()
     val slipPrinters by slipPrintersModel.state.collectAsState()
     val favourites by favouritesModel.state.collectAsState()
+    val fdmToken by fdmTokenModel.state.collectAsState()
     val staffSwitch by staffSwitchModel.state.collectAsState()
     val pending by entry.webshop().pendingCount.collectAsState()
     LaunchedEffect(hubriseModel) {
@@ -198,6 +204,7 @@ internal fun SettingsRoute(
     val quickNotesCallbacks = quickNotesCallbacksOf(quickNotesModel)
     val slipPrintersCallbacks = slipPrintersCallbacksOf(slipPrintersModel)
     val favouritesCallbacks = FavouritesCallbacks(onMode = favouritesModel::setMode, onRemove = favouritesModel::remove)
+    val fdmTokenCallbacks = FdmTokenCallbacks(fdmTokenModel::enter, fdmTokenModel::confirm, fdmTokenModel::cancel)
     LaunchedEffect(model) { entry.delivery().refreshMailStatus() }
     // The menu sync status is read every 30 s while its panel is shown, and no longer once it is left.
     DisposableEffect(menuSyncModel, menuSync.shown) {
@@ -243,6 +250,8 @@ internal fun SettingsRoute(
                     quickNotesCallbacks,
                     favourites,
                     favouritesCallbacks,
+                    fdmToken,
+                    fdmTokenCallbacks,
                     slipPrinters,
                     slipPrintersCallbacks,
                     staffSwitch = { StaffSwitchSection(staffSwitch, staffSwitchModel::setEnabled) },
@@ -282,7 +291,7 @@ private fun slipPrintersCallbacksOf(model: SlipPrintersViewModel) =
         onSave = model::save,
     )
 
-/** The manager panels of the second column: staff switch, gift vouchers, favourites, quick notes and slip printers. */
+/** The manager panels of the second column: staff switch, gift vouchers, favourites, quick notes, FDM token and slip printers. */
 @Composable
 internal fun ManagerPanels(
     vouchers: GiftVoucherUiState,
@@ -291,6 +300,8 @@ internal fun ManagerPanels(
     quickNotesCallbacks: QuickNotesCallbacks = QuickNotesCallbacks(),
     favourites: FavouritesUiState = FavouritesUiState(),
     favouritesCallbacks: FavouritesCallbacks = FavouritesCallbacks(),
+    fdmToken: FdmTokenUiState = FdmTokenUiState(),
+    fdmTokenCallbacks: FdmTokenCallbacks = FdmTokenCallbacks(),
     slipPrinters: SlipPrintersUiState = SlipPrintersUiState(),
     slipPrintersCallbacks: SlipPrintersCallbacks = SlipPrintersCallbacks(),
     staffSwitch: @Composable () -> Unit = {},
@@ -300,6 +311,7 @@ internal fun ManagerPanels(
         GiftVoucherSection(vouchers, vouchersCallbacks)
         FavouritesSection(favourites, favouritesCallbacks)
         QuickNotesSection(quickNotes, quickNotesCallbacks)
+        FdmTokenSection(fdmToken, fdmTokenCallbacks)
         SlipPrintersSection(slipPrinters, slipPrintersCallbacks)
     }
 }

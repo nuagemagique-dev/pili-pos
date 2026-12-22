@@ -71,6 +71,7 @@
     <string name="err_note_too_long">备注太长：最多60个字符。</string>
     <string name="err_favourites_invalid">菜单中没有这个商品。</string>
     <string name="err_favourites_too_many">常用菜品太多：最多{max}个。</string>
+    <string name="err_fdm_token_invalid">FDM 令牌无效：16 到 256 个字母、数字或连字符，不含空格。</string>
     <string name="err_staff_switch_off">设置中未开启一键切换员工。</string>
     <string name="err_staff_switch_payment">银行卡付款尚未完成：请先完成再切换员工。</string>
     <string name="err_quick_notes_too_many">快捷备注太多：最多{max}条。</string>

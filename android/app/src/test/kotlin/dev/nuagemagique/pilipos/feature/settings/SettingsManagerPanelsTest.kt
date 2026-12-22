@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 import uniffi.pos_ffi.GiftVoucherSettings
 
 /**
- * The alerts, gift voucher and quick notes panels of the settings screen are drawn for a manager only, in the wide
+ * The alerts, gift voucher, quick notes and FDM token panels of the settings screen are drawn for a manager only, in the wide
  * and in the narrow layout (`SettingsView.vue`: `v-if="auth.isManager"`).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -87,7 +87,7 @@ abstract class ManagerPanelsRules {
         compose.waitForIdle()
     }
 
-    private val panels = listOf("alerts_section", "gv_settings", "quick_notes_section")
+    private val panels = listOf("alerts_section", "gv_settings", "quick_notes_section", "fdm_token_section")
 
     @Test
     fun aNonManagerGetsNoneOfThePanels() {

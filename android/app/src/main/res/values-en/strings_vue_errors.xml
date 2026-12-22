@@ -71,6 +71,7 @@
     <string name="err_note_too_long">Note too long: 60 characters at most.</string>
     <string name="err_favourites_invalid">This product is not in the menu.</string>
     <string name="err_favourites_too_many">Too many favourites: {max} at most.</string>
+    <string name="err_fdm_token_invalid">FDM token refused: 16 to 256 letters, digits or dashes, no space.</string>
     <string name="err_staff_switch_off">Switching staff with one tap is off in the settings.</string>
     <string name="err_staff_switch_payment">A card payment is not finished: finish it before switching staff.</string>
     <string name="err_quick_notes_too_many">Too many quick notes: {max} at most.</string>

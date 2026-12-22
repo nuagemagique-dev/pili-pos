@@ -2034,6 +2034,12 @@
       "zh": "常用菜品太多：最多{max}个。",
       "area": "errors"
     },
+    "err_fdm_token_invalid": {
+      "fr": "Jeton du FDM refusé : 16 à 256 lettres, chiffres ou tirets, sans espace.",
+      "en": "FDM token refused: 16 to 256 letters, digits or dashes, no space.",
+      "zh": "FDM 令牌无效：16 到 256 个字母、数字或连字符，不含空格。",
+      "area": "errors"
+    },
     "err_first_pin_needs_manager": {
       "fr": "Un gérant doit choisir le PIN de ce compte dans Paramètres.",
       "en": "A manager must set this account's PIN in Settings.",
@@ -7997,6 +8003,7 @@
     "staff_switch_off",
     "staff_switch_payment",
     "quick_notes_too_many",
+    "fdm_token_invalid",
     "slip_printers_invalid",
     "favourites_invalid",
     "favourites_too_many",

@@ -396,6 +396,7 @@ impl Engine {
         if let Some(device_id) = device_id_override {
             config.device_id = device_id;
         }
+        crate::commands::fdm_token::apply(&mut config, &paths.data_dir, &conn);
         for problem in pos_fiscal::fdm_client::FdmClient::config_problems(&config) {
             tracing::error!(%problem, "pos.json: the FDM will refuse this setting");
         }

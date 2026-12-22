@@ -13,4 +13,14 @@
     <!-- Kitchen printing switch (2026-12-18). -->
     <string name="ui_settings_kitchen_title">厨房打印</string>
     <string name="ui_settings_kitchen_note">吧台和厨房小票。关闭后不再打印小票，厨房指示灯也会隐藏；订单照常登记。</string>
+    <!-- Token of the FDM, Android only (2026-12-22). -->
+    <string name="ui_settings_fdm_token_title">FDM 令牌</string>
+    <string name="ui_settings_fdm_token_note">收银机发送给 FDM 的密码。没有它，FDM 会拒绝销售。输入后不再显示；每次更改都会记录。</string>
+    <string name="ui_settings_fdm_token_none">没有令牌：需要令牌的 FDM 会拒绝收银机。</string>
+    <string name="ui_settings_fdm_token_installed">令牌由安装程序提供。</string>
+    <string name="ui_settings_fdm_token_entered">令牌由 {name} 于 {date} 输入。</string>
+    <string name="ui_settings_fdm_token_enter">输入令牌</string>
+    <string name="ui_settings_fdm_token_replace">更换令牌</string>
+    <string name="ui_settings_fdm_token_saved">令牌已保存</string>
+    <string name="ui_settings_fdm_token_hint">请照抄 FDM 的令牌，包括连字符。</string>
 </resources>
