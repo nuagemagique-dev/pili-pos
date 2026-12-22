@@ -6,4 +6,9 @@
     <string name="ui_reports_quantity_more">增加</string>
     <string name="ui_reports_line_per_unit">{quantity} × {price}</string>
     <string name="ui_reports_total_unavailable">金额由系统在签名时计算。</string>
+    <!-- Orders still open, told above the Z button (UX study 2026-12-22). -->
+    <string name="ui_reports_open_title">仍未结账的订单：{n}</string>
+    <string name="ui_reports_open_table">桌台 {table} · {amount}</string>
+    <string name="ui_reports_open_takeaway">外带 {label} · {amount}</string>
+    <string name="ui_reports_open_note">仍可日结：这些订单计入付款当天。</string>
 </resources>

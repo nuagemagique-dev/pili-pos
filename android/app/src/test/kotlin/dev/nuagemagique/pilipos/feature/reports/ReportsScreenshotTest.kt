@@ -3,6 +3,8 @@ package dev.nuagemagique.pilipos.feature.reports
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.nuagemagique.pilipos.feature.tables.table
+import dev.nuagemagique.pilipos.feature.tables.takeaway
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
@@ -73,6 +75,20 @@ class ReportsScreenshotTest {
         val last = ReportOutcome(ReportKind.X, reportResult())
         val day = DayState(zHistory = listOf(zSummary(5L), zSummary(4L)), zPending = true, lastReport = last)
         capture(base.copy(day = day), "reports_day")
+    }
+
+    @Test
+    fun dayWithOpenOrders() {
+        val open =
+            DayState(
+                openTables =
+                    listOf(
+                        table(4, orderId = 40L, lines = 2, totalCents = 4_730),
+                        table(12, orderId = 41L, lines = 5, totalCents = 9_850),
+                    ),
+                openTakeaways = listOf(takeaway(60L, totalCents = 2_150, number = 61L)),
+            )
+        capture(base.copy(day = open), "reports_day_open_orders")
     }
 
     @Test

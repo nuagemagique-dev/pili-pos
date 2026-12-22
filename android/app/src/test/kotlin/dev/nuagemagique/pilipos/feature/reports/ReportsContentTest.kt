@@ -13,6 +13,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.nuagemagique.pilipos.feature.tables.table
+import dev.nuagemagique.pilipos.feature.tables.takeaway
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.format.LineAmount
@@ -209,9 +211,28 @@ class ReportsContentTest {
     }
 
     @Test
+    fun theOrdersStillOpenAreListedAboveTheZWhichStaysUsable() {
+        show(
+            day {
+                copy(
+                    openTables = listOf(table(4, orderId = 40L, lines = 2, totalCents = 1_700, zone = "A")),
+                    openTakeaways = listOf(takeaway(60L, totalCents = 950, number = 61L)),
+                )
+            },
+        )
+
+        compose.onNodeWithTag("report_z_open").assertIsDisplayed()
+        compose.onNodeWithText("Commandes encore ouvertes : 2").assertIsDisplayed()
+        compose.onNodeWithTag("report_z_open_table_4", useUnmergedTree = true).assertTextEquals("- Table A-4 · 17,00 €")
+        compose.onNodeWithTag("report_z_open_order_60", useUnmergedTree = true).assertTextEquals("- À emporter E-61 · 9,50 €")
+        compose.onNodeWithTag("report_z").assertIsEnabled()
+    }
+
+    @Test
     fun withEveryCardSettledThereIsNoWarning() {
         show(day { this })
 
+        compose.onNodeWithTag("report_z_open").assertDoesNotExist()
         compose.onNodeWithTag("report_z_unsettled").assertDoesNotExist()
     }
 

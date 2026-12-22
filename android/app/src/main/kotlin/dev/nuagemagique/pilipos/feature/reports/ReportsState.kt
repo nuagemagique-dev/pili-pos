@@ -11,6 +11,8 @@ import uniffi.pos_ffi.RefundableEvent
 import uniffi.pos_ffi.ReportResult
 import uniffi.pos_ffi.SalePaymentLine
 import uniffi.pos_ffi.SalePayments
+import uniffi.pos_ffi.TableInfo
+import uniffi.pos_ffi.TakeawayInfo
 import uniffi.pos_ffi.TicketLookup
 import uniffi.pos_ffi.UnsettledCardPayment
 import uniffi.pos_ffi.ZReportSummary
@@ -105,6 +107,9 @@ internal data class DayState(
     val zPending: Boolean = false,
     /** Card payments taken on the terminal that no sale records yet: told at the Z, which they never block. */
     val unsettled: List<UnsettledCardPayment> = emptyList(),
+    /** The tables and takeaways with something on them, not paid yet: told at the Z, which they never block. */
+    val openTables: List<TableInfo> = emptyList(),
+    val openTakeaways: List<TakeawayInfo> = emptyList(),
     /** The report being generated, or null: while set, every report button is disabled. */
     val loadingKind: ReportKind? = null,
     /** True after the first tap on the Z button; the second tap within [Z_ARM_WINDOW_MS] generates it. */

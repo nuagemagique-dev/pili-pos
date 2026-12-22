@@ -24,11 +24,8 @@ import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
-import dev.nuagemagique.pilipos.ui.format.formatCents
-import dev.nuagemagique.pilipos.ui.state.LocalTableLabeler
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
-import uniffi.pos_ffi.UnsettledCardPayment
 import uniffi.pos_ffi.ZReportSummary
 
 private val ReportCardHeight = 160.dp
@@ -40,7 +37,7 @@ private val ZButtonWidth = 520.dp
  * cards, the answer of the last report, and the Z bar. The Z button needs two taps: the first arms it (the label
  * becomes the confirmation) and the second one, within five seconds, generates the report.
  * Test tags: `reports_z_notice`, `report_x`, `report_user_x`, `report_z_history`, `report_result`,
- * `report_result_failure`, `report_z_explain`, `report_z`, `report_spinner`.
+ * `report_result_failure`, `report_z_explain`, `report_z`, `report_z_open`, `report_z_unsettled`, `report_spinner`.
  */
 @Composable
 internal fun DayTab(
@@ -169,6 +166,7 @@ private fun ZBar(
 ) {
     val d = PiliTheme.dimens
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(d.spaceMd)) {
+        if (day.openTables.isNotEmpty() || day.openTakeaways.isNotEmpty()) OpenOrdersWarning(day)
         if (day.unsettled.isNotEmpty()) UnsettledWarning(day.unsettled)
         Row(
             Modifier.fillMaxWidth(),
@@ -178,50 +176,6 @@ private fun ZBar(
             ZExplainAndButton(day, onZ)
         }
     }
-}
-
-/**
- * The card payments the terminal approved that no sale records yet, listed above the Z button. Only a warning: the Z
- * is never blocked, each payment is recorded with the sale of its order.
- */
-@Composable
-private fun UnsettledWarning(unsettled: List<UnsettledCardPayment>) {
-    val c = PiliTheme.colors
-    val shape = RoundedCornerShape(PiliTheme.dimens.radiusMd)
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(c.bgSecondary, shape)
-                .border(1.dp, c.accentWarning, shape)
-                .padding(PiliTheme.dimens.spaceMd)
-                .testTag("report_z_unsettled"),
-        verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceXs),
-    ) {
-        Text(
-            text = vueText("reports_z_unsettled"),
-            style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
-            color = c.accentWarning,
-        )
-        unsettled.forEach { payment ->
-            Text(
-                text = "- " + unsettledLine(payment),
-                style = PiliTheme.typography.figure,
-                color = c.textPrimary,
-                modifier = Modifier.testTag("report_z_unsettled_${payment.paymentId}"),
-            )
-        }
-        Text(vueText("reports_z_unsettled_note"), style = PiliTheme.typography.body, color = c.textSecondary)
-    }
-}
-
-/** One payment of the warning: where it was taken, the amount and the card brand (`unsettledLine` of `ReportsView.vue`). */
-@Composable
-internal fun unsettledLine(payment: UnsettledCardPayment): String {
-    val labeler = LocalTableLabeler.current
-    val place = payment.tableNumber?.let { vueText("table") + " " + labeler.label(it) } ?: vueText("takeaway_badge")
-    val brand = payment.brand?.let { " · $it" } ?: ""
-    return vueText("reports_z_unsettled_item", "where" to place, "amount" to formatCents(payment.amountCents), "brand" to brand)
 }
 
 @Composable
