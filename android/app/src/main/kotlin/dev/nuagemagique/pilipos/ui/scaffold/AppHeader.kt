@@ -242,7 +242,8 @@ private fun LogoLayer(
 
 /**
  * The operator: the name and the role with a drop-down mark; a tap opens the menu under it (UX audit L1, R5: language,
- * "Changer mon PIN", "Fin de service", "Verrouiller"). Test tags: `header_user`, `header_user_name`, `header_user_role`.
+ * "Changer mon PIN", "Fin de service", "Verrouiller"). While one tap switches staff, the name is large on a filled Brume
+ * badge: everyone sees who is ordering. Test tags: `header_user`, `header_user_name`, `header_user_role`.
  */
 @Composable
 private fun UserButton(
@@ -250,26 +251,31 @@ private fun UserButton(
     actions: HeaderActions,
 ) {
     val c = PiliTheme.colors
+    val d = PiliTheme.dimens
     val t = PiliTheme.typography
     val label = vueText("user_menu")
     val source = remember { MutableInteractionSource() }
     val role = state.roleKey?.let { vueText(it) }.orEmpty()
+    val big = state.staffSwitch
+    val nameColor = if (big) c.selectedFg else c.textPrimary
+    val roleColor = if (big) c.selectedFg else c.textSecondary
     Box {
         Column(
             modifier =
                 Modifier
                     .height(ControlHeight)
                     .tapScale(source)
+                    .then(if (big) Modifier.background(c.selectedBg, RoundedCornerShape(SegmentRadius)) else Modifier)
                     .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = actions.onOpenUserMenu)
                     .semantics { contentDescription = label }
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = if (big) d.spaceMd else 10.dp)
                     .testTag("header_user"),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = state.userName,
-                style = t.body.copy(fontWeight = t.weightBold),
-                color = c.textPrimary,
+                style = if (big) t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightHeavy) else t.body.copy(fontWeight = t.weightBold),
+                color = nameColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 260.dp).testTag("header_user_name"),
@@ -278,11 +284,11 @@ private fun UserButton(
                 Text(
                     text = role,
                     style = t.body.copy(fontSize = t.sizeXs),
-                    color = c.textSecondary,
+                    color = roleColor,
                     maxLines = 1,
                     modifier = Modifier.testTag("header_user_role"),
                 )
-                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(MenuMarkSize))
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = roleColor, modifier = Modifier.size(MenuMarkSize))
             }
         }
         if (state.userMenuOpen) UserMenu(state, actions)

@@ -4,6 +4,7 @@ import dev.nuagemagique.pilipos.ui.components.PinMode
 import dev.nuagemagique.pilipos.ui.components.PinPadState
 import uniffi.pos_ffi.OpenShift
 import uniffi.pos_ffi.User
+import uniffi.pos_ffi.UserRole
 import java.time.Instant
 
 /** Result of one start-up check, the `state` of a `Check` in `LoginView.vue`. */
@@ -106,7 +107,20 @@ internal data class LoginUiState(
     val idleLockedAfterMin: Int? = null,
     /** True when the reader is on and a badge logs the cashiers and waiters in (the tiles invite to present it). */
     val badgeLoginOn: Boolean = false,
+    /** True while the restaurant lets staff switch with one tap once clocked in. */
+    val staffSwitch: Boolean = false,
+    /** The people on shift whose name alone opens their session (INSZ). */
+    val ready: Set<String> = emptySet(),
+    /** "Terminer un service" was tapped: a tile now opens the pad that ends the shift. */
+    val endShiftPick: Boolean = false,
 ) {
+    /** The button "Terminer un service" shows: the tiles of the people on shift log in, so the end needs its own way. */
+    val offersEndShift: Boolean get() = staffSwitch && !numpadMode && !pickList && shownUsers.isNotEmpty()
+
+    /** One tap on the tile of [user] opens their session: identified today, or on shift without a PIN. */
+    fun tapLogsIn(user: User): Boolean =
+        staffSwitch && shiftStart(user.insz) != null && (user.insz in ready || (!user.hasPin && user.role != UserRole.ADMIN))
+
     /** When the open shift of [insz] started, or null when that operator is off shift. */
     fun shiftStart(insz: String): String? = shifts.firstOrNull { it.userInsz == insz }?.startedAt
 

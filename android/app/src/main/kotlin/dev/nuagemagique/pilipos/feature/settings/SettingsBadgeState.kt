@@ -66,6 +66,8 @@ internal data class BadgePanelState(
     val hasNfc: Boolean = false,
     /** True when the NFC adapter is turned on in the device settings. */
     val nfcEnabled: Boolean = false,
+    /** True while one tap switches staff: a manager's badge logs them in without the PIN. */
+    val managersByBadge: Boolean = false,
 ) {
     /** The reader value, `off` before the engine answered. */
     val reader: String get() = settings?.reader ?: "off"

@@ -313,7 +313,9 @@ async fn a_refund_ticket_is_found_and_is_not_refundable_with_the_refund_code() {
 async fn a_sale_closed_unpaid_is_not_refundable() {
     let app = app().await;
     let id = order(&app, Some(7));
-    let closed = do_close_unpaid(&app.state, id, MANAGER, PIN).await.unwrap();
+    let closed = do_close_unpaid(&app.state, id, MANAGER, Some(PIN))
+        .await
+        .unwrap();
     assert!(closed.success, "{:?}", closed.error);
     let event = closed.fiscal_event_id.unwrap();
 

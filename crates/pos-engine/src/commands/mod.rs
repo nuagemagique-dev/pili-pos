@@ -50,6 +50,7 @@ pub mod settings;
 pub mod signing;
 pub mod social;
 pub mod sold_out;
+pub mod staff_switch;
 pub mod support;
 pub mod table_plan;
 pub mod table_transfer;

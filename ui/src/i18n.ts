@@ -570,6 +570,16 @@ const coreMessages: Messages = {
     en: 'Too many favourites: {max} at most.',
     zh: '常用菜品太多：最多{max}个。',
   },
+  err_staff_switch_off: {
+    fr: "Le changement de personne d'un appui est désactivé dans les réglages.",
+    en: 'Switching staff with one tap is off in the settings.',
+    zh: '设置中未开启一键切换员工。',
+  },
+  err_staff_switch_payment: {
+    fr: "Un paiement par carte n'est pas terminé : terminez-le avant de changer de personne.",
+    en: 'A card payment is not finished: finish it before switching staff.',
+    zh: '银行卡付款尚未完成：请先完成再切换员工。',
+  },
   err_quick_notes_too_many: {
     fr: 'Trop de notes rapides : {max} au plus.',
     en: 'Too many quick notes: {max} at most.',

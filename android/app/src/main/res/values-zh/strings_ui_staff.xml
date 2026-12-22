@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Switching staff with one tap once clocked in (no Vue key: Android only). -->
+    <string name="ui_staff_title">一键切换员工</string>
+    <string name="ui_staff_note">上班和下班时需要输入 PIN 或刷工牌。上班期间，员工（包括经理）只需点屏幕上方自己的名字；折扣、更正和培训模式不再需要 PIN。</string>
+    <string name="ui_staff_note_pin">修改 PIN 或绑定工牌始终需要输入 PIN。POS 重启后也需要再输入一次 PIN。</string>
+    <string name="ui_staff_off">关闭</string>
+    <string name="ui_staff_on">开启</string>
+    <string name="ui_staff_badge_note">经理也只需刷工牌。</string>
+    <string name="ui_staff_menu_title">切换到</string>
+    <string name="ui_staff_current_pin">请输入您当前的PIN确认</string>
+    <string name="ui_staff_login_end_shift">结束班次</string>
+    <string name="ui_staff_login_who_ends">谁要下班？</string>
+    <string name="ui_staff_unpaid_message">该销售将以未付款登记并打印票据。</string>
+    <string name="ui_staff_unpaid_action">按未付款结束</string>
+</resources>

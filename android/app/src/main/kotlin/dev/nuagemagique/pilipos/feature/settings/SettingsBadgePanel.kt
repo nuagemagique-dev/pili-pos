@@ -76,7 +76,7 @@ internal fun BadgePanel(
         }
         if (panel.open && settings != null) {
             ReaderChoice(panel, callbacks)
-            if (panel.readerOn) LoginSwitch(settings.loginEnabled, callbacks.onToggleLogin)
+            if (panel.readerOn) LoginSwitch(settings.loginEnabled, panel.managersByBadge, callbacks.onToggleLogin)
             if (panel.reader == "usb") UsbTiming(panel, callbacks)
             panel.error?.let {
                 Text(
@@ -136,10 +136,11 @@ private fun ReaderChoice(
     }
 }
 
-/** "Connexion par badge" and its switch, then the note that managers still type their PIN. */
+/** "Connexion par badge" and its switch, then whether managers still type their PIN ([managersByBadge] false). */
 @Composable
 private fun LoginSwitch(
     on: Boolean,
+    managersByBadge: Boolean,
     onToggle: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -151,7 +152,7 @@ private fun LoginSwitch(
         )
         BadgeSwitch(on, onToggle, Modifier.testTag("badge_login_switch"))
     }
-    PanelText(vueText("settings_badge_login_note"))
+    PanelText(if (managersByBadge) uiText(R.string.ui_staff_badge_note) else vueText("settings_badge_login_note"))
 }
 
 /** The on/off switch of the panel: a track and a thumb, in the primary accent when on (`.toggle` of the Vue panel). */

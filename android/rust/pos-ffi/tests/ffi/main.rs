@@ -39,5 +39,6 @@ mod orders;
 mod quick_notes;
 mod reports;
 mod scale;
+mod staff_switch;
 mod support;
 mod takeaway;

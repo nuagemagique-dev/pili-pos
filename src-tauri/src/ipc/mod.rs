@@ -43,6 +43,7 @@ pub mod session;
 pub mod settings;
 pub mod signing;
 pub mod social;
+pub mod staff_switch;
 pub mod support;
 pub mod tables;
 pub mod takeaway;

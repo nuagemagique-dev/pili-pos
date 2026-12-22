@@ -17,7 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +33,7 @@ import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.components.AmountDialog
+import dev.nuagemagique.pilipos.ui.components.ConfirmDialog
 import dev.nuagemagique.pilipos.ui.components.NumberKeypad
 import dev.nuagemagique.pilipos.ui.components.NumberKeypadSpec
 import dev.nuagemagique.pilipos.ui.components.PinDialog
@@ -65,6 +69,8 @@ internal data class OrderCallbacks(
     val onVoucherAmount: (Long) -> Unit = {},
     /** The manager PIN of "customer left without paying"; throws what the engine refused. */
     val onUnpaidPin: suspend (String) -> Unit = {},
+    /** The confirm button of "customer left without paying" when no PIN is asked: true when the sale was closed. */
+    val onUnpaidConfirm: suspend () -> Boolean = { false },
     val describeError: (Throwable) -> String = { it.message.orEmpty() },
     /** The sale was closed unpaid. */
     val onUnpaidDone: () -> Unit = {},
@@ -143,6 +149,7 @@ internal fun OrderRoute(
             onSellVoucher = model::askGiftVoucher,
             onVoucherAmount = model::confirmGiftVoucher,
             onUnpaidPin = model::closeUnpaid,
+            onUnpaidConfirm = model::confirmUnpaid,
             describeError = model::describe,
             onMoreTransfer = model::askTransfer,
             onMoreDiscount = { model.askDiscount() },
@@ -341,7 +348,8 @@ internal fun BoxScope.OrderDialogs(
             TablePickerDialog(dialog.fromLabel, dialog.tables, onPick = callbacks.onTransferTarget, onCancel = callbacks.onDismiss)
         is OrderDialog.SoldOut -> SoldOutDialog(dialog.item, callbacks.onAvailability, callbacks.onDismiss)
         OrderDialog.SoldOutList -> SoldOutList(soldOut, callbacks.onAvailability, callbacks.onDismiss)
-        is OrderDialog.CloseUnpaid -> CloseUnpaidDialog(dialog.userName, callbacks)
+        is OrderDialog.CloseUnpaid ->
+            if (dialog.askPin) CloseUnpaidDialog(dialog.userName, callbacks) else ConfirmUnpaidDialog(callbacks)
         is OrderDialog.Discount ->
             DiscountDialog(dialog.baseCents, dialog.lineId, onConfirm = callbacks.onDiscountChosen, onCancel = callbacks.onDismiss)
         is OrderDialog.DiscountPin -> DiscountPinDialog(dialog, callbacks)
@@ -366,6 +374,32 @@ private fun DiscountPinDialog(
         describeError = callbacks.describeError,
         onDone = callbacks.onDiscountDone,
         onCancel = callbacks.onDismiss,
+    )
+}
+
+/** "Customer left without paying" while one tap switches staff: a red confirm button instead of the PIN. */
+@Composable
+private fun ConfirmUnpaidDialog(callbacks: OrderCallbacks) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    ConfirmDialog(
+        title = vueText("unpaid_close"),
+        message = uiText(R.string.ui_staff_unpaid_message),
+        confirmText = uiText(R.string.ui_staff_unpaid_action),
+        cancelText = vueText("back"),
+        onConfirm = {
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    val closed = callbacks.onUnpaidConfirm()
+                    busy = false
+                    if (closed) callbacks.onUnpaidDone()
+                }
+            }
+        },
+        onCancel = { if (!busy) callbacks.onDismiss() },
+        modifier = Modifier.testTag("unpaid_confirm_dialog"),
+        destructive = true,
     )
 }
 

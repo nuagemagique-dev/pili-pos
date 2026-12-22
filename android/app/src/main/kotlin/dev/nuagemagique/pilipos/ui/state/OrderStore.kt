@@ -616,12 +616,13 @@ class OrderStore
         }
 
         /**
-         * Closes the current order unpaid, confirmed by the manager's [pin]. When the engine does not report
+         * Closes the current order unpaid, confirmed by the manager's [pin] (null while one tap switches staff: the
+         * engine answers `pin_required` when it still wants it). When the engine does not report
          * success, [OrderRefusedException] carries its error text. On success the local order is cleared.
          */
         suspend fun closeUnpaid(
             userInsz: String,
-            pin: String,
+            pin: String?,
         ) = mutex.withLock {
             val order = requireCurrent()
             val result = gateway.call { engine -> engine.closeUnpaid(order.id, userInsz, pin) }

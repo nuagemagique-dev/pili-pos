@@ -297,7 +297,7 @@ private fun correctionCallbacks(model: ReportsViewModel): CorrectionCallbacks =
     CorrectionCallbacks(
         onLine = model::pickCorrectionLine,
         onMethod = model::pickCorrectionMethod,
-        onConfirm = model::askCorrectionPin,
+        onConfirm = model::confirmCorrection,
         onClose = model::closeCorrection,
         onPinCancel = model::cancelCorrectionPin,
         onPin = model::correctPayment,

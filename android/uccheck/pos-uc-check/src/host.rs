@@ -381,7 +381,7 @@ impl Host {
                 e,
                 req_i64(a, "orderId")?,
                 &req_str(a, "insz")?,
-                &req_str(a, "pin")?,
+                Some(&req_str(a, "pin")?),
             )
             .await),
             "refund_checkout" => {

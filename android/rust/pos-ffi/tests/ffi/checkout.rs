@@ -930,7 +930,9 @@ async fn every_command_of_the_domain_is_wired() {
         assert!(result.error.is_some());
         assert_eq!(result.ticket, None);
     }
-    let unpaid = e.close_unpaid(1, MANAGER_INSZ.into(), "0000".into()).await;
+    let unpaid = e
+        .close_unpaid(1, MANAGER_INSZ.into(), Some("0000".into()))
+        .await;
     if let Some(result) = assert_ok_or_coded("close_unpaid", unpaid) {
         assert!(!result.success, "a wrong PIN closes nothing");
     }

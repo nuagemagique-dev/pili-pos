@@ -96,7 +96,7 @@ internal fun LoginPeopleColumn(
 private fun PeopleHeader(state: LoginUiState) {
     val typography = PiliTheme.typography
     Text(
-        text = vueText("who_are_you"),
+        text = if (state.endShiftPick) uiText(R.string.ui_staff_login_who_ends) else vueText("who_are_you"),
         style = typography.title.copy(fontSize = typography.sizeXl * TITLE_SCALE),
         color = PiliTheme.colors.textPrimary,
     )
@@ -182,12 +182,20 @@ private fun PeopleFooter(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (!state.numpadMode) {
+        if (!state.numpadMode && !state.endShiftPick) {
             PiliButton(
                 text = if (state.pickList) vueText("back") else uiText(R.string.ui_login_start_shift),
                 onClick = callbacks.onPickList,
                 variant = PiliButtonVariant.Secondary,
                 modifier = Modifier.height(ButtonHeight).testTag("login_pick"),
+            )
+        }
+        if (state.offersEndShift) {
+            PiliButton(
+                text = if (state.endShiftPick) vueText("back") else uiText(R.string.ui_staff_login_end_shift),
+                onClick = callbacks.onEndShiftPick,
+                variant = PiliButtonVariant.Secondary,
+                modifier = Modifier.height(ButtonHeight).testTag("login_end_shift_pick"),
             )
         }
         if (state.numpadMode || state.pickList) {

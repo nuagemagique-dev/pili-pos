@@ -51,6 +51,8 @@ import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesSection
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesUiState
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesViewModel
+import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchSection
+import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchViewModel
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherCallbacks
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherSection
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherUiState
@@ -161,6 +163,7 @@ internal fun SettingsRoute(
     val vouchersModel = viewModel { GiftVoucherViewModel(entry) }
     val quickNotesModel = viewModel { QuickNotesViewModel(entry) }
     val favouritesModel = viewModel { FavouritesViewModel(entry) }
+    val staffSwitchModel = viewModel { StaffSwitchViewModel(entry) }
     val loaded by model.state.collectAsState()
     val hubrise by hubriseModel.state.collectAsState()
     val peppol by peppolModel.state.collectAsState()
@@ -169,6 +172,7 @@ internal fun SettingsRoute(
     val vouchers by vouchersModel.state.collectAsState()
     val quickNotes by quickNotesModel.state.collectAsState()
     val favourites by favouritesModel.state.collectAsState()
+    val staffSwitch by staffSwitchModel.state.collectAsState()
     val pending by entry.webshop().pendingCount.collectAsState()
     LaunchedEffect(hubriseModel) {
         hubriseModel.effects.collect {
@@ -232,6 +236,7 @@ internal fun SettingsRoute(
                     quickNotesCallbacks,
                     favourites,
                     favouritesCallbacks,
+                    staffSwitch = { StaffSwitchSection(staffSwitch, staffSwitchModel::setEnabled) },
                 )
             },
         )
@@ -252,7 +257,7 @@ private fun quickNotesCallbacksOf(model: QuickNotesViewModel) =
         onSave = model::save,
     )
 
-/** The manager panels of the second column: the gift vouchers, the favourites and the quick notes. */
+/** The manager panels of the second column: the staff switch, the gift vouchers, the favourites and the quick notes. */
 @Composable
 internal fun ManagerPanels(
     vouchers: GiftVoucherUiState,
@@ -261,8 +266,10 @@ internal fun ManagerPanels(
     quickNotesCallbacks: QuickNotesCallbacks = QuickNotesCallbacks(),
     favourites: FavouritesUiState = FavouritesUiState(),
     favouritesCallbacks: FavouritesCallbacks = FavouritesCallbacks(),
+    staffSwitch: @Composable () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd)) {
+        staffSwitch()
         GiftVoucherSection(vouchers, vouchersCallbacks)
         FavouritesSection(favourites, favouritesCallbacks)
         QuickNotesSection(quickNotes, quickNotesCallbacks)
@@ -1169,14 +1176,13 @@ private fun SettingsPinDialog(
             clearLabel = uiText(R.string.ui_common_numpad_clear),
             backspaceLabel = uiText(R.string.ui_common_numpad_backspace),
         )
-    val own = flow.purpose == PinPurpose.Own
     PinDialog(
         mode = if (confirming) PinMode.Verify else PinMode.Choose,
         texts = texts,
         onSubmit = if (confirming) actions.onManagerPin else actions.onChosen,
         describeError = actions.describeError,
         // The choose dialog of another employee or of a new manager moved the flow on in onChosen: nothing to close.
-        onDone = if (confirming || own) actions.onDone else ({}),
+        onDone = if (confirming || !flow.confirmed) actions.onDone else ({}),
         onCancel = actions.onCancel,
         modifier = Modifier.testTag("settings_pin_dialog"),
     )

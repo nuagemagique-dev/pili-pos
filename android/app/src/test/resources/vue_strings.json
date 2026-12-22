@@ -2826,6 +2826,18 @@
       "zh": "收银机正在登记另一操作：请稍后重试。",
       "area": "errors"
     },
+    "err_staff_switch_off": {
+      "fr": "Le changement de personne d'un appui est désactivé dans les réglages.",
+      "en": "Switching staff with one tap is off in the settings.",
+      "zh": "设置中未开启一键切换员工。",
+      "area": "errors"
+    },
+    "err_staff_switch_payment": {
+      "fr": "Un paiement par carte n'est pas terminé : terminez-le avant de changer de personne.",
+      "en": "A card payment is not finished: finish it before switching staff.",
+      "zh": "银行卡付款尚未完成：请先完成再切换员工。",
+      "area": "errors"
+    },
     "err_support_running": {
       "fr": "Une session d'assistance est déjà en cours.",
       "en": "A support session is already running.",
@@ -7730,6 +7742,8 @@
     "line_has_price_changes",
     "note_too_long",
     "note_unprintable",
+    "staff_switch_off",
+    "staff_switch_payment",
     "quick_notes_too_many",
     "favourites_invalid",
     "favourites_too_many",

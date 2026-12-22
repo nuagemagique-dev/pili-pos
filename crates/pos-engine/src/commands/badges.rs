@@ -12,7 +12,8 @@
 //! (POS description v2.2 §6.4); the S event it signs is byte for byte the
 //! one of the manager's clock-in (`social::sign_work_event`). A badge
 //! never grants manager rights: a manager's badge only asks for their
-//! PIN (L5-D6).
+//! PIN (L5-D6), unless the staff switch option is on, where the badge
+//! identifies a manager like anyone else (`commands::staff_switch`).
 
 use std::time::Instant;
 
@@ -26,6 +27,7 @@ use crate::commands::access::{self, Access};
 use crate::commands::auth;
 use crate::commands::errors;
 use crate::commands::social;
+use crate::commands::staff_switch;
 use crate::state::{AppState, Repeat};
 
 /// Log rows the manager's overview carries.
@@ -298,7 +300,9 @@ pub fn do_revoke_badge(state: &AppState, employee_insz: String) -> Result<(), St
         Some(&operator.insz),
     )
     .map_err(db_err)?;
+    drop(db);
     if revoked {
+        staff_switch::forget(state, &employee_insz);
         Ok(())
     } else {
         Err(errors::BADGE_NONE.to_string())
@@ -383,7 +387,7 @@ impl Journal<'_> {
 /// 3. no session, `end_shift`: clock-out only, `presence_not_in` when
 ///    not on shift, no session opened;
 /// 4. no session, badge login on, employee not presence-only: a manager
-///    gets `pin_required`, anyone else is logged in like a PIN login
+///    gets `pin_required` (staff switch option off, or no PIN yet), anyone else is logged in like a PIN login
 ///    minus the PIN;
 /// 5. otherwise the presence toggles.
 ///
@@ -450,10 +454,11 @@ pub async fn do_badge_tap(
 
     // 4. Badge login, for those who log in.
     if settings.login_enabled && !user.presence_only {
-        if user.role == UserRole::Admin {
+        if user.role == UserRole::Admin && !(user.has_pin && staff_switch::enabled(state)?) {
             journal.record("pin_required", Some(&user.insz), None);
             return Ok(BadgeOutcome::for_user(BadgeOutcomeKind::PinRequired, &user));
         }
+        staff_switch::identified(state, &user.insz)?;
         auth::open_login_session(state, &user)?;
         journal.record("login", Some(&user.insz), None);
         return Ok(BadgeOutcome {
@@ -497,6 +502,7 @@ async fn toggle_presence(
     };
     if result.success {
         let kind = if is_in {
+            staff_switch::identified(state, &user.insz)?;
             BadgeOutcomeKind::ClockIn
         } else {
             BadgeOutcomeKind::ClockOut

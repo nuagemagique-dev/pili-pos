@@ -460,9 +460,16 @@ async fn a_sale_paid_with_a_voucher_is_invoiced_like_any_sale() {
 // ── Payment correction (M132) ─────────────────────────────────────
 
 async fn correct(app: &TestApp, event: i64, line: i32, method: PaymentMethod) -> Option<String> {
-    let r = do_correct_payment(&app.state, event, line, method, MANAGER.into(), PIN.into())
-        .await
-        .unwrap();
+    let r = do_correct_payment(
+        &app.state,
+        event,
+        line,
+        method,
+        MANAGER.into(),
+        Some(PIN.into()),
+    )
+    .await
+    .unwrap();
     if r.success { None } else { r.error }
 }
 

@@ -44,7 +44,6 @@ import uniffi.pos_ffi.Order
 import uniffi.pos_ffi.OrderStatus
 import uniffi.pos_ffi.OrderType
 import uniffi.pos_ffi.PosEvent
-import uniffi.pos_ffi.PosException
 import uniffi.pos_ffi.SoldOutItem
 import uniffi.pos_ffi.VatSplitRow
 
@@ -947,11 +946,14 @@ internal class MenuViewModel(
         }
     }
 
-    /** Opens the manager PIN dialog of "customer left without paying", when the order may be closed that way. */
+    /**
+     * Opens the dialog of "customer left without paying", when the order may be closed that way: the manager PIN, or
+     * a plain confirmation while one tap switches staff.
+     */
     fun askCloseUnpaid() {
         if (!state.value.cart.canCloseUnpaid) return
         val name = session.currentUser.value?.name.orEmpty()
-        data.update { it.copy(dialog = OrderDialog.CloseUnpaid(name)) }
+        data.update { it.copy(dialog = OrderDialog.CloseUnpaid(name, askPin = !session.staffSwitch.value.enabled)) }
     }
 
     /**
@@ -961,6 +963,23 @@ internal class MenuViewModel(
     suspend fun closeUnpaid(pin: String) {
         val insz = session.currentUser.value?.insz ?: error("No user")
         order.closeUnpaid(insz, pin)
+    }
+
+    /**
+     * The confirm button of the dialog without a PIN. True when the sale was closed; when the engine still wants the
+     * PIN the pad opens, any other refusal is shown as an error toast.
+     */
+    suspend fun confirmUnpaid(): Boolean {
+        val insz = session.currentUser.value?.insz ?: return false
+        val failure = attempt { order.closeUnpaid(insz, null) }.exceptionOrNull() ?: return true
+        if (KeptPin.isRequired(failure)) {
+            val name = session.currentUser.value?.name.orEmpty()
+            data.update { it.copy(dialog = OrderDialog.CloseUnpaid(name)) }
+        } else {
+            data.update { it.copy(dialog = OrderDialog.None) }
+            entry.toasts().show(describe(failure), ToastVariant.Error, ERROR_TTL_MS)
+        }
+        return false
     }
 
     /** The text of a refusal of [closeUnpaid], for the line of the PIN pad. */
@@ -1029,14 +1048,14 @@ internal class MenuViewModel(
 
     /**
      * `startApply` / `startRemove` of `CartSidebar.vue` (UX audit P8): the PIN pad opens, except when the engine said it
-     * keeps the manager's PIN for this order; then the command runs with no PIN. If the engine no longer does
+     * keeps the manager's PIN for this order or while one tap switches staff; then the command runs with no PIN. If the engine no longer does
      * (`pin_required`: locked, expired, another order in between) the pad opens after all; any other refusal is
      * shown as an error toast.
      */
     private fun startDiscount(action: DiscountAction) {
         val name = session.currentUser.value?.name.orEmpty()
         val pinStep = OrderDialog.DiscountPin(name, action)
-        if (!order.keepsManagerPin()) {
+        if (!order.keepsManagerPin() && !session.staffSwitch.value.enabled) {
             data.update { it.copy(dialog = pinStep) }
             return
         }
@@ -1050,7 +1069,7 @@ internal class MenuViewModel(
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
-                if ((e as? PosException.Coded)?.code == KeptPin.PIN_REQUIRED) {
+                if (KeptPin.isRequired(e)) {
                     order.forgetManagerPin()
                     data.update { it.copy(dialog = pinStep) }
                 } else {

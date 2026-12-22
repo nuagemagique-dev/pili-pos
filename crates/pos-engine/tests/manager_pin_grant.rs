@@ -482,7 +482,7 @@ async fn the_other_pin_actions_keep_asking_for_the_pin_every_time() {
     assert!(app.state.session_rules.pin_grants().covers(MANAGER, o, now));
 
     // "Client parti sans payer": the PIN or nothing, and the order stays open.
-    let unpaid = pos_engine::commands::unpaid::do_close_unpaid(&app.state, o, MANAGER, "")
+    let unpaid = pos_engine::commands::unpaid::do_close_unpaid(&app.state, o, MANAGER, Some(""))
         .await
         .unwrap();
     assert!(!unpaid.success);
@@ -495,7 +495,7 @@ async fn the_other_pin_actions_keep_asking_for_the_pin_every_time() {
         0,
         pos_fiscal::payment::PaymentMethod::Cash,
         MANAGER.into(),
-        String::new(),
+        Some(String::new()),
     )
     .await
     .unwrap();
