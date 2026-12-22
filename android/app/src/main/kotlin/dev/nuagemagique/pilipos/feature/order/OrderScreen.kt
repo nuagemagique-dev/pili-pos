@@ -235,6 +235,7 @@ internal fun OrderContent(
                     menu.language,
                     callbacks.onCategory,
                     showFavourites = menu.favourites.isNotEmpty(),
+                    narrow = menu.codePad.open,
                 )
                 ModeToolbar(
                     menu,

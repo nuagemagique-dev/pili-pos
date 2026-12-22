@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,10 @@ private const val TAB_COLUMNS = 9
 private val TabHeight = 60.dp
 private val StripeHeight = 5.dp
 private val FavouritesIconSize = 20.dp
+
+/** Room kept beside a name; a narrow tab (code pad open) gives nearly all of its width to the name. */
+private val TabPadding = 6.dp
+private val NarrowTabPadding = 2.dp
 
 /** Length of `#RRGGBB`. */
 private const val HEX_COLOR_LENGTH = 7
@@ -68,6 +74,7 @@ internal fun parseCategoryColor(hex: String?): Color? {
 /**
  * The category tabs (`CategoryTabs.vue`): two fixed rows of nine instead of scrolling tabs, so every category is one
  * tap away. The selected tab is filled with the selection colours; a stripe on top carries the category colour.
+ * A name takes two lines when one is too short, never "Menu p…"; [narrow] (the code pad is open) also makes it smaller.
  * [showFavourites] puts the "Favoris" tab (a star, the id [FAVOURITES_TAB]) first, before the categories (UX audit C12).
  * Test tags: `order_categories`, `category_<id>`, `tab_favourites`.
  */
@@ -79,6 +86,7 @@ internal fun CategoryTabs(
     onSelect: (Long) -> Unit,
     modifier: Modifier = Modifier,
     showFavourites: Boolean = false,
+    narrow: Boolean = false,
 ) {
     val d = PiliTheme.dimens
     val tabs: List<Category?> = (if (showFavourites) listOf(null) else emptyList()) + categories
@@ -94,9 +102,9 @@ internal fun CategoryTabs(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.spaceSm)) {
                 row.forEach { category ->
                     if (category == null) {
-                        FavouritesTab(selectedId == FAVOURITES_TAB, { onSelect(FAVOURITES_TAB) }, Modifier.weight(1f))
+                        FavouritesTab(selectedId == FAVOURITES_TAB, narrow, { onSelect(FAVOURITES_TAB) }, Modifier.weight(1f))
                     } else {
-                        CategoryTab(category, category.id == selectedId, language, { onSelect(category.id) }, Modifier.weight(1f))
+                        CategoryTab(category, category.id == selectedId, language, narrow, { onSelect(category.id) }, Modifier.weight(1f))
                     }
                 }
                 repeat(TAB_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
@@ -105,10 +113,27 @@ internal fun CategoryTabs(
     }
 }
 
+private fun tabPadding(narrow: Boolean) = if (narrow) NarrowTabPadding else TabPadding
+
+/** The text of a category name; a single long word ("Accompagnement") is cut with a hyphen, several words between them. */
+@Composable
+private fun nameStyle(
+    name: String,
+    narrow: Boolean,
+): TextStyle {
+    val t = PiliTheme.typography
+    return t.body.copy(
+        fontSize = if (narrow) t.sizeSm else t.sizeMd,
+        fontWeight = t.weightBold,
+        hyphens = if (name.trim().contains(' ')) Hyphens.None else Hyphens.Auto,
+    )
+}
+
 /** The "Favoris" tab: a star and the word, on the neutral stripe (no category colour). */
 @Composable
 private fun FavouritesTab(
     selected: Boolean,
+    narrow: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
@@ -129,14 +154,19 @@ private fun FavouritesTab(
     ) {
         Box(Modifier.fillMaxWidth().height(StripeHeight).background(c.border))
         Row(
-            modifier = Modifier.fillMaxWidth().align(Alignment.Center).padding(top = StripeHeight, start = 6.dp, end = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.Center)
+                    .padding(top = StripeHeight)
+                    .padding(horizontal = tabPadding(narrow)),
+            horizontalArrangement = Arrangement.spacedBy(tabPadding(narrow), Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Filled.Star, contentDescription = null, tint = foreground, modifier = Modifier.size(FavouritesIconSize))
             Text(
                 text = vueText("favourites_tab"),
-                style = t.body.copy(fontSize = t.sizeMd, fontWeight = t.weightBold),
+                style = t.body.copy(fontSize = if (narrow) t.sizeSm else t.sizeMd, fontWeight = t.weightBold),
                 color = foreground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -151,6 +181,7 @@ private fun CategoryTab(
     category: Category,
     selected: Boolean,
     language: AppLanguage,
+    narrow: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
@@ -172,14 +203,19 @@ private fun CategoryTab(
     ) {
         Box(Modifier.fillMaxWidth().height(StripeHeight).background(parseCategoryColor(category.color) ?: c.border))
         Column(
-            modifier = Modifier.fillMaxWidth().align(Alignment.Center).padding(top = StripeHeight, start = 6.dp, end = 6.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.Center)
+                    .padding(top = StripeHeight)
+                    .padding(horizontal = tabPadding(narrow)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = names.primary,
-                style = t.body.copy(fontSize = t.sizeMd, fontWeight = t.weightBold),
+                style = nameStyle(names.primary, narrow),
                 color = foreground,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
