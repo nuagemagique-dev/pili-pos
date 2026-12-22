@@ -44,6 +44,9 @@ import uniffi.pos_ffi.MenuItem
 /** Buttons per row (`repeat(5, ...)` in `MenuGrid.vue`), with or without the code pad docked below. */
 internal const val GRID_COLUMNS = 5
 
+/** Columns left beside the open code pad, so a button keeps about its width. */
+internal const val GRID_COLUMNS_WITH_PAD = 4
+
 private val ButtonMinHeight = 120.dp
 private val ColorBand = 4.dp
 private val PickRing = 3.dp
@@ -58,11 +61,12 @@ private data class ButtonLook(
 private const val NAME_LINES = 2
 
 /**
- * The product buttons (`MenuGrid.vue`): five columns, vertical scroll. [categoryColor] is the colour of the left
- * band of every button; [cartQuantities] gives the badge on the products already in the cart. When the category has
- * no product (and the products were read) the empty text is shown, [emptyText] when given (no product for a typed
- * code). [highlightId] rings the product OK of the code pad takes. [categoryColors] gives each product its own
- * category colour (the "Favoris" tab mixes categories); it beats [categoryColor]. Test tags: `menu_grid`, `menu_empty`.
+ * The product buttons (`MenuGrid.vue`): [columns] columns (five, four beside the code pad), vertical scroll.
+ * [categoryColor] is the colour of the left band of every button; [cartQuantities] gives the badge on the products
+ * already in the cart. When the category has no product (and the products were read) the empty text is shown,
+ * [emptyText] when given (no product for a typed code). [highlightId] rings the product OK of the code pad takes.
+ * [categoryColors] gives each product its own category colour (the "Favoris" tab mixes categories); it beats
+ * [categoryColor]. Test tags: `menu_grid`, `menu_empty`.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -78,11 +82,12 @@ internal fun MenuGrid(
     highlightId: Long? = null,
     emptyText: String? = null,
     categoryColors: Map<Long, Color?>? = null,
+    columns: Int = GRID_COLUMNS,
 ) {
     val d = PiliTheme.dimens
     Box(modifier.testTag("menu_grid")) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(GRID_COLUMNS),
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(d.spaceMd),
             horizontalArrangement = Arrangement.spacedBy(d.spaceSm),

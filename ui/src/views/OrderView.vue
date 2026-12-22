@@ -458,9 +458,11 @@ async function handlePriceConfirmed(priceCents: number) {
             :cart-quantities="cartQuantities"
             :highlight-id="codeResults ? (codePick?.id ?? null) : null"
             :empty-text="codeResults ? t('code_pad_no_result') : undefined"
+            :columns="codePadOpen ? 4 : 5"
             @add-item="handleGridTap"
           />
-          <!-- UX audit C6: the pad is a dock under the grid, which keeps its 5 columns. -->
+          <!-- A narrow keypad beside the grid, like the one of XudoX (owner request
+               2026-12-22; it replaces the dock of UX audit C6). -->
           <CodePad
             v-if="codePadOpen"
             v-model="codeText"
@@ -538,7 +540,6 @@ async function handlePriceConfirmed(priceCents: number) {
 /* The grid scrolls above the docked code pad. */
 .menu-body {
   display: flex;
-  flex-direction: column;
   flex: 1;
   min-height: 0;
 }

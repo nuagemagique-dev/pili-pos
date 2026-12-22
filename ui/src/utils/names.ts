@@ -40,13 +40,21 @@ export function useBilingualName() {
 }
 
 /** The category of a cart line's product in the UI language, the other
- * one when the catalog lacks it; null when the catalog names neither. */
+ * one when the catalog lacks it; null when the catalog names neither, or
+ * when the name shown already starts with it ("Sushi Saumon" in Sushi). */
 export function lineCategory(
-  line: { category_fr?: string | null; category_zh?: string | null },
+  line: {
+    category_fr?: string | null
+    category_zh?: string | null
+    name?: string
+    name_zh?: string | null
+  },
   language: string,
 ): string | null {
   const [first, second] =
     language === 'zh' ? [line.category_zh, line.category_fr] : [line.category_fr, line.category_zh]
   const name = (first ?? second)?.trim()
-  return name === undefined || name === '' ? null : name
+  if (name === undefined || name === '') return null
+  const shown = (language === 'zh' ? (line.name_zh ?? line.name) : line.name)?.trim() ?? ''
+  return shown.toLowerCase().startsWith(name.toLowerCase()) ? null : name
 }

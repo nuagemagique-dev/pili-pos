@@ -2,7 +2,6 @@ package dev.nuagemagique.pilipos.feature.order
 
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -172,18 +171,18 @@ class ToolbarDockTest {
     private fun withPad(text: String = "") = base.copy(menu = menu.copy(codePad = CodePadState(open = true, text = text, items = items)))
 
     @Test
-    fun theDockIs300dpUnderTheGridAndTheGridKeepsFiveColumns() {
+    fun thePadIsANarrowColumnBesideTheGridWhichKeepsFourColumns() {
         show(withPad())
 
-        compose.onNodeWithTag("code_pad").assertHeightIsEqualTo(300.dp)
-        val dock = bounds("code_pad")
+        val pad = bounds("code_pad")
         val grid = bounds("menu_grid")
-        assertTrue("under the grid", dock.top >= grid.bottom)
-        assertEquals("the whole width of the left area", grid.width.value, dock.width.value, 0.5f)
+        assertEquals("a restrained width", 360f, pad.width.value, 0.5f)
+        assertTrue("right of the grid", pad.left >= grid.right)
+        assertEquals("the grid keeps the whole height", pad.height.value, grid.height.value, 0.5f)
         val tops =
             items.mapNotNull { runCatching { bounds("menu_item_${it.id}") }.getOrNull() }
         val first = tops.first().top
-        assertEquals(5, tops.count { kotlin.math.abs((it.top - first).value) < 1f })
+        assertEquals(4, tops.count { kotlin.math.abs((it.top - first).value) < 1f })
     }
 
     @Test
@@ -195,26 +194,25 @@ class ToolbarDockTest {
     }
 
     @Test
-    fun fieldAndMessageOnTheLeftDigitsInTheMiddleOkOnTheRight() {
+    fun fieldThenDigitsWithOkOnTheirRightThenTheLetters() {
         show(withPad())
 
-        val dock = bounds("code_pad")
+        val pad = bounds("code_pad")
         val field = bounds("code_pad_display")
         val message = bounds("code_pad_message")
         val seven = bounds("code_key_7")
         val ok = bounds("code_key_ok")
         val letter = bounds("code_key_A")
         assertTrue(message.top >= field.bottom)
-        assertTrue(letter.top >= message.bottom)
-        assertTrue("digits right of the field", seven.left >= field.right)
-        assertTrue("OK right of the digits", ok.left >= bounds("code_key_9").right)
-        assertTrue("letters left of the digits", letter.right <= seven.left)
-        listOf(seven, letter, ok).forEach { assertTrue("touch height", it.height.value >= 48f) }
-        listOf("0", "9", "times", "back", "ok", "A").forEach { k ->
+        assertTrue("digits under the message", seven.top >= message.bottom)
+        assertTrue("OK right of the digits", ok.left >= bounds("code_key_3").right)
+        assertEquals("OK ends with the last digit row", bounds("code_key_0").bottom.value, ok.bottom.value, 0.5f)
+        assertTrue("letters under the digits", letter.top >= bounds("code_key_0").bottom)
+        listOf("0", "7", "9", "times", "back", "ok", "A").forEach { k ->
             val b = bounds("code_key_$k")
-            assertTrue("$k inside the dock", b.top >= dock.top && b.bottom <= dock.bottom)
+            assertTrue("$k touch size", b.height.value >= 60f && b.width.value >= 60f)
+            assertTrue("$k inside the pad", b.top >= pad.top && b.bottom <= pad.bottom && b.left >= pad.left && b.right <= pad.right)
         }
-        compose.onNodeWithTag("code_key_7").assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -230,17 +228,18 @@ class ToolbarDockTest {
         assertTrue(b['4']!!.top > b['7']!!.top && b['1']!!.top > b['4']!!.top)
         assertEquals(b['7']!!.left.value, b['4']!!.left.value, 0.5f)
         assertTrue(b['0']!!.top > b['1']!!.top)
-        assertEquals(b['2']!!.left.value, b['0']!!.left.value, 0.5f)
+        assertEquals("0 takes the whole row", b['1']!!.left.value, b['0']!!.left.value, 0.5f)
+        assertEquals(b['3']!!.right.value, b['0']!!.right.value, 0.5f)
     }
 
     @Test
-    fun aTypedCodeLeavesOneRowOfResultsAboveTheDock() {
+    fun aTypedCodeShowsItsResultsBesideThePad() {
         show(withPad(text = "a1"))
 
-        // A1, A10..A19 start with "A1": 11 products, three rows at most; the results sit above the dock.
+        // A1, A10..A19 start with "A1": 11 products, the results sit left of the pad.
         val dock = bounds("code_pad")
         compose.onAllNodesWithTag("menu_item_1").assertCountEquals(1)
         val first = bounds("menu_item_1")
-        assertTrue(first.bottom <= dock.top)
+        assertTrue(first.right <= dock.left)
     }
 }

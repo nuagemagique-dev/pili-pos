@@ -55,19 +55,21 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
-/** Height of the pad docked under the product grid (`.code-pad` of `CodePad.vue`, UX audit C6). */
-internal val CodePadHeight = 300.dp
-
-/** Width of the digit block and of the OK key in the dock (the columns of `.code-pad`). */
-private val DigitsWidth = 348.dp
-private val OkWidth = 132.dp
+/** Width of the pad, a narrow column between the product grid and the cart (`.code-pad` of `CodePad.vue`). */
+internal val CodePadWidth = 360.dp
 
 internal val CodeFieldHeight = 64.dp
-private val MessageHeight = 32.dp
-private val LetterHeight = 64.dp
-private const val LETTERS_PER_ROW = 10
-private val DockPadding = 12.dp
+private val MessageHeight = 44.dp
+private val KeyHeight = 64.dp
+
+/** Letters sit on the four columns of the key block, so digits and letters read as one keypad. */
+private const val LETTERS_PER_ROW = 4
+
+private val PadPadding = 12.dp
 private val DigitRows = listOf(listOf("7", "8", "9"), listOf("4", "5", "6"), listOf("1", "2", "3"))
+
+/** Share of the digit columns in the key block; the last quarter holds backspace, the quantity key and OK. */
+private const val DIGITS_WEIGHT = 3f
 
 /** What the pad can ask for. */
 internal data class CodePadActions(
@@ -78,11 +80,12 @@ internal data class CodePadActions(
 )
 
 /**
- * The pad of the order entry by menu code (`CodePad.vue`), docked under the product grid (UX audit C6): on the left the
- * field (the code, the quantity as a pill, a clear button), the line telling what OK will do and the letters the menu
- * codes use; in the middle the digits with the quantity key and backspace; on the right OK. The grid above it shows the
- * products whose code starts with the typed text. A physical keyboard types into it while it has the focus (taken when
- * it opens). Test tags: `code_pad`, `code_pad_display`, `code_pad_qty`, `code_pad_message`, `code_key_<digit|letter>`,
+ * The pad of the order entry by menu code (`CodePad.vue`), a narrow column beside the product grid, laid out like the
+ * keypad XudoX staff know: the field (the code, the quantity as a pill, a clear button), the line telling what OK will
+ * do, the digits with backspace, the quantity key and OK on their right, then the letters the menu codes use. Only the
+ * letters scroll when the screen is short: the digits and OK never leave it. The grid shows the products whose code
+ * starts with the typed text. A physical keyboard types into the pad while it has the focus (taken when it opens).
+ * Test tags: `code_pad`, `code_pad_display`, `code_pad_qty`, `code_pad_message`, `code_key_<digit|letter>`,
  * `code_key_times`, `code_key_clear`, `code_key_back`, `code_key_ok`.
  */
 @Composable
@@ -96,51 +99,68 @@ internal fun CodePad(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val tone = codeTone(pad.message)
-    Row(
+    Column(
         modifier =
             modifier
-                .fillMaxWidth()
-                .height(CodePadHeight)
+                .width(CodePadWidth)
+                .fillMaxHeight()
                 .background(c.bgPrimary)
-                .drawBehind { drawLine(c.border, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx()) }
+                .drawBehind { drawLine(c.border, Offset(0f, 0f), Offset(0f, size.height), strokeWidth = 1.dp.toPx()) }
                 .focusRequester(focus)
                 .focusable()
                 .onKeyEvent { hardwareKey(it, actions) }
-                .padding(horizontal = d.spaceMd, vertical = DockPadding)
+                .padding(PadPadding)
                 .testTag("code_pad"),
-        horizontalArrangement = Arrangement.spacedBy(d.spaceSm),
+        verticalArrangement = Arrangement.spacedBy(d.spaceSm),
     ) {
+        CodeField(pad.text, tone, actions.onClear)
+        CodeMessageLine(pad.message, tone)
+        KeyBlock(actions)
+        if (pad.noCodes) {
+            Text(
+                text = uiText(R.string.ui_order_code_none),
+                style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
+                color = c.accentWarning,
+                modifier = Modifier.testTag("code_pad_no_codes"),
+            )
+        }
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(d.spaceSm),
         ) {
-            CodeField(pad.text, tone, actions.onClear)
-            CodeMessageLine(pad.message, tone)
-            if (pad.noCodes) {
-                Text(
-                    text = uiText(R.string.ui_order_code_none),
-                    style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
-                    color = c.accentWarning,
-                    modifier = Modifier.testTag("code_pad_no_codes"),
-                )
-            }
             pad.letters.chunked(LETTERS_PER_ROW).forEach { row ->
                 KeyRow(Modifier.fillMaxWidth()) {
-                    row.forEach { l -> PadKey(l, "code_key_$l", height = LetterHeight, small = true) { actions.onKey(l) } }
+                    row.forEach { l -> PadKey(l, "code_key_$l", height = KeyHeight, small = true) { actions.onKey(l) } }
                     repeat(LETTERS_PER_ROW - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
         }
-        Column(Modifier.width(DigitsWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(d.spaceSm)) {
+    }
+}
+
+/** The digits on the left; backspace, the quantity key and a double-height OK on the right. */
+@Composable
+private fun KeyBlock(actions: CodePadActions) {
+    val c = PiliTheme.colors
+    val gap = PiliTheme.dimens.spaceSm
+    Row(
+        modifier = Modifier.fillMaxWidth().height(KeyHeight * 4 + gap * 3),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        Column(Modifier.weight(DIGITS_WEIGHT).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
             DigitRows.forEach { row -> KeyRow(Modifier.weight(1f)) { row.forEach { k -> CharKey(k, actions) } } }
-            KeyRow(Modifier.weight(1f)) {
-                PadKey("×", "code_key_times", sub = vueText("code_pad_quantity")) { actions.onKey(TIMES) }
-                CharKey("0", actions)
+            KeyRow(Modifier.weight(1f)) { CharKey("0", actions) }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            KeyRow(Modifier.height(KeyHeight)) {
                 PadKey("⌫", "code_key_back", c.textSecondary, description = vueText("code_pad_backspace")) { actions.onBackspace() }
             }
-        }
-        Row(Modifier.width(OkWidth).fillMaxHeight()) {
-            PadKey("OK", "code_key_ok", c.textOnAccent, fill = c.accentSuccess) { actions.onSubmit() }
+            KeyRow(Modifier.height(KeyHeight)) {
+                PadKey("×", "code_key_times", sub = vueText("code_pad_quantity")) { actions.onKey(TIMES) }
+            }
+            KeyRow(Modifier.weight(1f)) {
+                PadKey("OK", "code_key_ok", c.textOnAccent, fill = c.accentSuccess) { actions.onSubmit() }
+            }
         }
     }
 }
