@@ -168,7 +168,7 @@
     <string name="fav_note">点菜界面的第一个标签页，为空时自动隐藏。这些都不会进入税务数据。</string>
     <string name="fav_mode_top_sold">30天最畅销</string>
     <string name="fav_mode_selection">我的选择</string>
-    <string name="fav_top_sold_note">最近30天最畅销的18个商品，每小时及每次Z报表后更新。售罄的商品由下一个顶替。</string>
+    <string name="fav_top_sold_note">最近30天最畅销的18个商品，每天及每次Z报表后更新。商品位置固定；售罄的商品保留原位并标记。</string>
     <string name="fav_selection_note">在菜单编辑器中点击商品的星标即可加入。商品按加入顺序显示。</string>
     <string name="fav_empty">没有常用菜品。</string>
     <string name="fav_remove">移除</string>
