@@ -237,6 +237,22 @@ pub fn channel_key(order: &Order) -> String {
         .to_lowercase()
 }
 
+/// What the driver needs at the door: the customer's delivery notes
+/// and, unless they already carry it, the phone access code.
+pub fn delivery_instructions(notes: Option<&str>, access_code: Option<&str>) -> Option<String> {
+    let filled = |t: Option<&str>| {
+        t.map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+    };
+    match (filled(notes), filled(access_code)) {
+        (Some(n), Some(code)) if !n.contains(&code) => Some(format!("Code: {code}. {n}")),
+        (Some(n), _) => Some(n),
+        (None, Some(code)) => Some(format!("Code: {code}")),
+        (None, None) => None,
+    }
+}
+
 pub fn channel(conn: &Connection, key: &str) -> Result<Option<Channel>> {
     Ok(conn
         .query_row(

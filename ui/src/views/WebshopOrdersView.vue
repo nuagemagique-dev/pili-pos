@@ -8,7 +8,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { usePosStore } from '../stores/pos'
-import { useWebshopOrdersStore } from '../stores/webshopOrders'
+import { restaurantDelivers, useWebshopOrdersStore } from '../stores/webshopOrders'
 import { useOrderStore } from '../stores/order'
 import { useToastStore } from '../stores/toast'
 import { describeError } from '../utils/errorMessages'
@@ -111,7 +111,7 @@ const columns = computed(() => [
 ])
 
 // ── Waiting orders ───────────────────────────────────────────────
-// An order nobody answered for 5 minutes raises the alarm: platforms
+// An order nobody answered for 5 minutes (2 on a platform) raises the alarm: platforms
 // cancel orders left unanswered. The rule is shared with the banner of
 // every other screen (`utils/webshopLate.ts`).
 function waitingMinutes(order: WebshopOrderSummary): number | null {
@@ -227,12 +227,12 @@ function isOwnWebshop(order: WebshopOrderSummary): boolean {
 }
 
 /**
- * Full delivery address only on own-webshop delivery orders: the
+ * Full delivery address of a delivery order, when it has one: the
  * restaurant's driver decides from the distance whether to accept.
- * Aggregators deliver themselves, so their cards stay uncluttered.
+ * A platform only sends it for the orders the restaurant delivers itself.
  */
 function deliveryAddress(order: WebshopOrderSummary): string | null {
-  if (!isOwnWebshop(order) || order.service_type !== 'delivery') return null
+  if (order.service_type !== 'delivery') return null
   const street = [order.customer_address_1, order.customer_address_2]
     .filter(Boolean)
     .join(' ')
@@ -253,9 +253,9 @@ function itemName(item: WebshopOrderItem) {
 // ── Actions ──────────────────────────────────────────────────────
 //
 // Most channels collapse `awaiting_collection → completed` in one
-// button: an external driver or the customer takes the bag. Own-webshop
-// delivery is driven by the restaurant, so it gets an explicit
-// "En livraison" step between Prête and Terminer.
+// button: an external driver or the customer takes the bag. A delivery by
+// the restaurant's own driver gets an explicit "En livraison" step between
+// Prête and Terminer.
 interface CardAction {
   label: string
   run: () => Promise<void>
@@ -301,7 +301,7 @@ function nextAction(order: WebshopOrderSummary): CardAction | null {
     case 'in_preparation':
       return { label: t('webshop_action_ready'), run: () => store.markReady(id), cashier: false }
     case 'awaiting_collection':
-      if (isOwnWebshop(order) && order.service_type === 'delivery') {
+      if (restaurantDelivers(order)) {
         return {
           label: t('webshop_action_out_for_delivery'),
           run: () => store.markOutForDelivery(id),
@@ -398,10 +398,16 @@ function canReject(order: WebshopOrderSummary): boolean {
   return fiscalOf(order) === 'pending' && (s === 'new' || s === 'received')
 }
 
-/** Delaying the ready time only makes sense while the kitchen works on it. */
+/**
+ * Delaying the ready time only makes sense while the kitchen works on
+ * it and the customer can hear of it: a platform takes no new time once
+ * the order is accepted, except Deliveroo until the kitchen starts.
+ */
 function canDelay(order: WebshopOrderSummary): boolean {
   const s = statusOf(order)
-  return s === 'accepted' || s === 'in_preparation'
+  if (s !== 'accepted' && s !== 'in_preparation') return false
+  if (order.webshop?.channel_kind !== 'platform') return true
+  return s === 'accepted' && (order.source?.toLowerCase() ?? '').includes('deliveroo')
 }
 
 /** Reprints once the order is taken and not finished yet. */

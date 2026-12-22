@@ -776,3 +776,40 @@ async fn a_claimed_order_is_not_resolved_again_by_a_re_ingest() {
     );
     assert_eq!(w.events().len(), 0);
 }
+
+#[tokio::test]
+async fn the_driver_reads_the_time_and_the_door_instructions() {
+    let w = world().await;
+    let (id, _) = w
+        .order_of(
+            pos_hubrise_mock::builders::OrderBuilder::new("Deliveroo", "delivery")
+                .item("MAKI-SAUMON-12", "Maki saumon", 1000, 1)
+                .option("Sauce", "Soja sucrée", "SAUCE-SUCREE", 50)
+                .paid_by("DELIVEROO", "Deliveroo")
+                .field("expected_time", "2026-10-30T19:05:00+01:00")
+                .field("driver_pickup_url", "https://uber.example/track/abc")
+                .customer(serde_json::json!({
+                    "first_name": "Alex",
+                    "address_1": "Rue de Test 1",
+                    "address_2": "Boite 3",
+                    "delivery_notes": "Sonner fort",
+                    "phone_access_code": "4321",
+                }))
+                .build(),
+        )
+        .await;
+    do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+    pos_engine::commands::print::do_print_webshop_customer(&w.app.state, id)
+        .await
+        .unwrap();
+    let printed = w.printer.settle(1).await.join("\n");
+    assert!(printed.contains("Maki saumon"), "{printed}");
+    assert!(printed.contains("Soja sucr"), "{printed}");
+    assert!(!printed.contains("MAKI-SAUMON-12"), "{printed}");
+    assert!(printed.contains("19:05"), "{printed}");
+    assert!(printed.contains("Boite 3"), "{printed}");
+    assert!(printed.contains("Code: 4321. Sonner fort"), "{printed}");
+    assert!(printed.contains("Livreur"), "{printed}");
+}

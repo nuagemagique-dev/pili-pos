@@ -348,6 +348,19 @@ class WebshopOrdersStoreTest {
         }
 
     @Test
+    fun aPlatformDeliveryByTheRestaurantsDriverGetsFortyMinutes() =
+        runTest {
+            val o = order(8, source = "ubereats", service = "delivery").copy(customerAddress1 = "Rue Neuve 5")
+            val r = rig(listOf(o))
+            val request = slot<AcceptRequest>()
+            coEvery { r.f.engine.webshopAcceptOrder(capture(request)) } returns AcceptResult("signed_n", 1L, null, true)
+
+            r.store.acceptOrder(o)
+
+            assertEquals("2026-10-09T10:40:00Z", request.captured.confirmedTime)
+        }
+
+    @Test
     fun anAggregatorDeliveryKeepsThirtyMinutes() =
         runTest {
             val o = order(9, source = "ubereats", service = "delivery")

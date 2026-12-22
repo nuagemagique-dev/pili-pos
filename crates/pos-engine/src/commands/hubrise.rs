@@ -418,6 +418,24 @@ struct CustomerAddress {
     city: Option<String>,
 }
 
+/// The notes of the order, then what the driver needs at the door.
+fn notes_from_raw(value: &serde_json::Value) -> Option<String> {
+    let customer_notes = value
+        .get("customer_notes")
+        .and_then(|v| v.as_str())
+        .map(std::string::ToString::to_string);
+    let delivery = value.get("customer").and_then(|c| {
+        pos_hubrise::webshop::delivery_instructions(
+            c.get("delivery_notes").and_then(|v| v.as_str()),
+            c.get("phone_access_code").and_then(|v| v.as_str()),
+        )
+    });
+    match (customer_notes, delivery) {
+        (Some(notes), Some(door)) if !notes.contains(&door) => Some(format!("{notes} - {door}")),
+        (notes, door) => notes.or(door),
+    }
+}
+
 /// Best-effort extraction of items + customer fields + ready-at
 /// time from a stored `HubRise` Order JSON blob. Any parse error
 /// degrades to empty/None defaults so the card still renders.
@@ -481,10 +499,7 @@ fn summary_from_raw(
         }
     }
 
-    let customer_notes = value
-        .get("customer_notes")
-        .and_then(|v| v.as_str())
-        .map(std::string::ToString::to_string);
+    let customer_notes = notes_from_raw(&value);
     let customer_name = value.get("customer").and_then(|c| {
         let first = c.get("first_name").and_then(|v| v.as_str()).unwrap_or("");
         let last = c.get("last_name").and_then(|v| v.as_str()).unwrap_or("");
@@ -495,9 +510,11 @@ fn summary_from_raw(
             Some(joined)
         }
     });
-    let confirmed_time = value
-        .get("confirmed_time")
-        .and_then(|v| v.as_str())
+    // The time the platform or the customer asked for stands until the
+    // restaurant says otherwise: accepting must not move it.
+    let confirmed_time = ["confirmed_time", "expected_time"]
+        .iter()
+        .find_map(|key| value.get(*key).and_then(|v| v.as_str()))
         .map(std::string::ToString::to_string);
 
     let address = value

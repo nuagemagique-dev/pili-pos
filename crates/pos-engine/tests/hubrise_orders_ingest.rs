@@ -272,3 +272,64 @@ async fn a_menu_save_releases_an_order_waiting_for_a_product() {
     assert_eq!(board(&app)[0].webshop.clone().unwrap().resolution, "ok");
     assert_eq!(fiscal_events(&app), 0, "nothing is signed by itself");
 }
+
+/// The board row of `body` once fetched.
+async fn on_board(
+    body: serde_json::Value,
+) -> (cmd::WebshopOrderSummary, TestApp, tempfile::TempDir) {
+    let (app, db, mock) = started().await;
+    mock.inject_body(body);
+    poll_once(&poller(&app)).await.unwrap();
+    let order = board(&app).remove(0);
+    (order, app, db)
+}
+
+#[tokio::test]
+async fn the_time_the_platform_asked_for_stands_until_the_restaurant_answers() {
+    let order = |fields: &[(&str, &str)]| {
+        let mut b = OrderBuilder::new("Uber Eats", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .paid_by("UBER_EATS", "Uber Eats");
+        for (key, value) in fields {
+            b = b.field(key, *value);
+        }
+        b.build()
+    };
+    let (expected, _app, _db) =
+        on_board(order(&[("expected_time", "2026-10-30T19:00:00+01:00")])).await;
+    assert_eq!(
+        expected.confirmed_time.as_deref(),
+        Some("2026-10-30T19:00:00+01:00")
+    );
+    let (both, _app, _db) = on_board(order(&[
+        ("expected_time", "2026-10-30T19:00:00+01:00"),
+        ("confirmed_time", "2026-10-30T19:20:00+01:00"),
+    ]))
+    .await;
+    assert_eq!(
+        both.confirmed_time.as_deref(),
+        Some("2026-10-30T19:20:00+01:00")
+    );
+}
+
+#[tokio::test]
+async fn a_delivery_shows_the_door_instructions() {
+    let (order, _app, _db) = on_board(
+        OrderBuilder::new("Deliveroo", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .paid_by("DELIVEROO", "Deliveroo")
+            .field("customer_notes", "Sans wasabi")
+            .customer(serde_json::json!({
+                "first_name": "Alex",
+                "address_1": "Rue de Test 1",
+                "delivery_notes": "Phone access code: 4321. Deuxieme etage",
+                "phone_access_code": "4321",
+            }))
+            .build(),
+    )
+    .await;
+    assert_eq!(
+        order.customer_notes.as_deref(),
+        Some("Sans wasabi - Phone access code: 4321. Deuxieme etage")
+    );
+}

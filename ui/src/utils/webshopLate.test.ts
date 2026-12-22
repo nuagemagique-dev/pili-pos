@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import type { WebshopState } from '../api/ipc'
 import {
   LATE_AFTER_MINUTES,
+  PLATFORM_LATE_AFTER_MINUTES,
   LATE_CHIME_EVERY_MS,
   isLateOrder,
   lateChimeDue,
@@ -56,6 +57,12 @@ describe('waitingMinutes', () => {
 })
 
 describe('isLateOrder (O3)', () => {
+  it('is sooner on a platform', () => {
+    const waiting = (minutes: number) => order({ created_at: ago(minutes), fiscal: 'pending' })
+    expect(isLateOrder(waiting(PLATFORM_LATE_AFTER_MINUTES - 1), NOW)).toBe(false)
+    expect(isLateOrder(waiting(PLATFORM_LATE_AFTER_MINUTES), NOW)).toBe(true)
+  })
+
   it('is late from 5 minutes of waiting, not before', () => {
     expect(isLateOrder(order({ created_at: ago(LATE_AFTER_MINUTES - 1) }), NOW)).toBe(false)
     expect(isLateOrder(order({ created_at: ago(LATE_AFTER_MINUTES) }), NOW)).toBe(true)

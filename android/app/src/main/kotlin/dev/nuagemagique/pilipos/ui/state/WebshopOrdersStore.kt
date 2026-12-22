@@ -398,7 +398,7 @@ class WebshopOrdersStore
             const val FISCAL_REFUND_PENDING = "refund_pending"
             const val FISCAL_CANCEL_PENDING = "cancel_pending"
 
-            /** Preparation window in minutes: the restaurant's own webshop delivery gets its driver time. */
+            /** Preparation window in minutes: a delivery by the restaurant's own driver gets its driver time. */
             const val OWN_DELIVERY_PREP_MINUTES = 40L
             const val DEFAULT_PREP_MINUTES = 30L
 
@@ -409,11 +409,9 @@ class WebshopOrdersStore
                 return fiscal == FISCAL_PENDING && (order.hubriseStatus == "new" || order.hubriseStatus == "received")
             }
 
-            /** The own webshop delivers with its own driver, the aggregators handle their logistics. */
-            fun defaultPrepMinutes(order: WebshopOrderSummary): Long {
-                val ownWebshop = order.source.lowercase().contains("web")
-                return if (ownWebshop && order.serviceType == "delivery") OWN_DELIVERY_PREP_MINUTES else DEFAULT_PREP_MINUTES
-            }
+            /** The restaurant's own driver needs transit time; a platform's rider or a collection does not. */
+            fun defaultPrepMinutes(order: WebshopOrderSummary): Long =
+                if (restaurantDelivers(order)) OWN_DELIVERY_PREP_MINUTES else DEFAULT_PREP_MINUTES
 
             fun parseInstant(text: String): Instant? =
                 try {
@@ -424,3 +422,14 @@ class WebshopOrdersStore
                 }
         }
     }
+
+/**
+ * True when the restaurant's own driver takes [order]: every delivery of the own webshop, and a platform's when it
+ * carries an address, which platforms only send for the orders the restaurant delivers itself.
+ */
+internal fun restaurantDelivers(order: WebshopOrderSummary): Boolean {
+    if (order.serviceType != "delivery") return false
+    val ownWebshop = order.source.lowercase().contains("web")
+    val address = listOf(order.customerAddress1, order.customerAddress2, order.customerPostalCode, order.customerCity)
+    return ownWebshop || address.any { !it.isNullOrBlank() }
+}
