@@ -690,6 +690,7 @@ pub fn external_of(body: &Value) -> Value {
         json!({
             "name": (!name.is_empty()).then_some(name),
             "phone": text(&customer["phone"]),
+            "phone_access_code": text(&customer["phone_access_code"]),
             "address_1": text(&customer["address_1"]),
             "address_2": text(&customer["address_2"]),
             "postal_code": text(&customer["postal_code"]),
@@ -710,6 +711,7 @@ pub fn external_of(body: &Value) -> Value {
         "confirmed_time": text(&body["confirmed_time"]),
         "customer_notes": text(&body["customer_notes"]),
         "customer": customer,
+        "driver_pickup_url": text(&body["driver_pickup_url"]),
         "items": items,
         "discounts": discounts,
         "charges": charges,

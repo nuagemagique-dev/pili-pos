@@ -508,6 +508,82 @@ test.describe('Webshop Orders View - signing', () => {
     expect(await ipcCalls(page, 'webshop_handover_order')).toHaveLength(0)
   })
 
+  test('a prepaid order ready for collection is completed without a sale', async ({ page }) => {
+    await board(page, [
+      variant(5, { hubrise_status: 'awaiting_collection' }, { fiscal_state: 'signed_n' }),
+    ])
+    await page.locator('.column-ready .btn-primary').click()
+    expect(await ipcCalls(page, 'webshop_complete_order')).toEqual([{ orderId: 5 }])
+    expect(await ipcCalls(page, 'webshop_handover_order')).toHaveLength(0)
+  })
+
+  test('a manager refunds an order cancelled after its sale', async ({ page }) => {
+    await board(page, [
+      variant(6, { hubrise_status: 'cancelled' }, { fiscal_state: 'refund_pending' }),
+    ])
+    const card = page.locator('.column-new .card')
+    await expect(card.getByTestId('cancelled-banner')).toContainText('remboursement')
+    await card.locator('.btn-primary', { hasText: 'Rembourser' }).click()
+    const calls = await ipcCalls(page, 'webshop_refund_order')
+    expect(calls[0].req).toEqual({ order_id: 6, employee_insz: DEFAULT_USER.insz })
+    await expect(page.locator('.column-new .card')).toHaveCount(0)
+  })
+
+  test('a cashier sees the refund waiting for a manager', async ({ page }) => {
+    await board(
+      page,
+      [variant(7, { hubrise_status: 'cancelled' }, { fiscal_state: 'refund_pending' })],
+      'cashier',
+    )
+    const card = page.locator('.column-new .card')
+    await expect(card.getByTestId('cancelled-banner')).toContainText('Un manager doit se connecter')
+    await expect(card.locator('.btn-primary')).toHaveCount(0)
+  })
+
+  test('an unpaid order cancelled after its P is closed', async ({ page }) => {
+    await board(page, [
+      variant(
+        8,
+        { hubrise_status: 'cancelled', source: 'Website' },
+        {
+          payment_mode: 'unpaid',
+          payment_type: null,
+          fiscal_state: 'cancel_pending',
+          channel_kind: 'webshop',
+        },
+      ),
+    ])
+    const card = page.locator('.column-new .card')
+    await expect(card.getByTestId('cancelled-banner')).toContainText('0,00')
+    await card.locator('.btn-primary', { hasText: 'Clôturer' }).click()
+    expect(await ipcCalls(page, 'webshop_close_cancelled_order')).toEqual([{ orderId: 8 }])
+  })
+
+  test('a change after the sale is shown, the sale stands', async ({ page }) => {
+    await board(page, [
+      variant(
+        9,
+        { hubrise_status: 'in_preparation' },
+        { fiscal_state: 'signed_n', attention: [{ code: 'changed_after_signing' }] },
+      ),
+    ])
+    await expect(page.getByTestId('changed-banner')).toContainText('la vente signée reste valable')
+  })
+
+  test('an order unanswered for 5 minutes raises the alarm, a fresh one does not', async ({
+    page,
+  }) => {
+    const sqlite = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ')
+    await board(page, [
+      variant(10, { created_at: sqlite(new Date(Date.now() - 7 * 60_000)) }),
+      variant(11, { created_at: sqlite(new Date()) }),
+    ])
+    await expect(page.getByTestId('stale-alarm')).toContainText('1 commande(s) en ligne attendent')
+    await expect(page.locator('.key-time-alarm')).toHaveCount(1)
+    await page.locator('.column-new .card').first().locator('.btn-primary').click()
+    await expect(page.getByTestId('stale-alarm')).toHaveCount(0)
+  })
+
   test('a platform order raises the alarm after 2 minutes, the own webshop after 5', async ({
     page,
   }) => {
