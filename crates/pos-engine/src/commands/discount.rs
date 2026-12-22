@@ -297,7 +297,8 @@ async fn run(
     let register = {
         let db = state.db.lock().map_err(errors::internal)?;
         let order = check(&db, order_id)?;
-        let register = order.order_type == OrderType::DineIn
+        let register = (order.order_type == OrderType::DineIn
+            || super::takeaway::pickup_cost_center(&db, &order)?.is_some())
             && till_discounts::any_entry_sent(&db, order_id).map_err(errors::internal)?;
         // A card charged on the terminal bounds how low the total goes.
         let floor = eft::charged_floor(&db, order_id)?;
@@ -349,6 +350,7 @@ fn check(db: &Connection, order_id: i64) -> Result<Order, String> {
     if order.status != OrderStatus::Open {
         return Err(errors::ORDER_NOT_OPEN.into());
     }
+    super::bill_split::refuse_locked(db, order_id)?;
     let online: bool = db
         .query_row(
             "SELECT hubrise_order_id IS NOT NULL FROM orders WHERE id = ?1",

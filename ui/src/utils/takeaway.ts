@@ -40,3 +40,23 @@ export function phoneDisplay(digits: string): string {
 export function phoneValue(digits: string): string | null {
   return digits === '' ? null : phoneDisplay(digits)
 }
+
+/** A key of the numeric pad applied to the pickup time typed so far: at most `HHMM`. */
+export function timeKey(digits: string, key: string): string {
+  if (key === 'BACKSPACE') return digits.slice(0, -1)
+  if (key === 'CLEAR') return ''
+  if (!/^\d$/u.test(key) || digits.length >= 4) return digits
+  return digits + key
+}
+
+/** The pickup time as the dialog displays it while it is typed: "19:3_". */
+export function timeDisplay(digits: string): string {
+  const padded = digits.padEnd(4, '_')
+  return `${padded.slice(0, 2)}:${padded.slice(2)}`
+}
+
+/** The pickup time as the till stores it (`HH:MM`); null when it is not an hour of the day. */
+export function timeValue(digits: string): string | null {
+  if (!/^(?:[01]\d|2[0-3])[0-5]\d$/u.test(digits)) return null
+  return `${digits.slice(0, 2)}:${digits.slice(2)}`
+}

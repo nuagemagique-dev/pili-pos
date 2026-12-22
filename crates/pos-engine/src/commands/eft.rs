@@ -213,6 +213,7 @@ fn check_request(db: &Connection, order_id: i64, amount_cents: i64) -> Result<Op
     if order.status != OrderStatus::Open {
         return Err(errors::ORDER_NOT_OPEN.into());
     }
+    super::bill_split::refuse_with_draft(db, order_id)?;
     // What the order's other approved payments leave to pay.
     let approved: i64 = eft::usable_for_order(db, order_id)
         .map_err(errors::internal)?

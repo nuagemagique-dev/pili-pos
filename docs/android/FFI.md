@@ -53,6 +53,9 @@ EngineOptions(dataDir: String, configBundle: String, deviceId: String?, timers: 
 | `dataDir` | Absolute path of the app files directory: `pos.db`, `backups/`, `engine.lock`. A relative path is refused (`Internal`, "absolute"). |
 | `configBundle` | Absolute path of `pos.json` in the provisioning bundle. The configuration is always `ConfigSource::Bundle` (relative paths inside it resolve against the bundle directory); there is no `File` and no `DevelopmentDefaults` over the FFI, so no silent TEST identity. |
 | `deviceId` | The handset identifier (Sunmi serial); replaces `device_id` of `pos.json`. Trimmed, 1 to 600 characters. |
+| cancel_bill_split | bill_split::do_cancel_bill_split | blocking | posEngine.cancelBillSplit() |
+| get_open_bill_split | bill_split::do_get_open_bill_split | blocking | posEngine.getOpenBillSplit() |
+| start_bill_split | bill_split::do_start_bill_split | spawn | posEngine.startBillSplit() |
 | `timers` | `null`: `EngineTimers::default()` with `printer_status_read` at 2 s (PD37). Otherwise `EngineTimersMs { autoZMs, mailOutboxMs, printerStatusReadMs, idleLockMs, fdmPollMs }`; a value of 0 or less is refused. Tests use short ones. |
 
 Not passed by Kotlin, built in Rust: the software identity `pili-pos-android/<pos-ffi crate version>` (`posSwVersion()` returns it; `1.0.0-dev` during development), `HttpTls::RootsOnly` with the roots of `webpki-root-certs` 1.0.9, and `support_program = None` (the support commands answer "not available").
@@ -157,6 +160,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | check_mail_status | delivery::do_check_mail_status | spawn | posEngine.checkMailStatus() |
 | check_payment_terminal | eft::do_check_payment_terminal | spawn | posEngine.checkPaymentTerminal() |
 | check_printer | print::do_check_printer | spawn | posEngine.checkPrinter() |
+| check_slip_printers | slip_printers::do_check_slip_printers | spawn | posEngine.checkSlipPrinters() |
 | checkout | checkout::do_checkout_split | spawn | posEngine.checkout() |
 | clear_sold_out | sold_out::do_clear_sold_out | blocking | posEngine.clearSoldOut() |
 | clock_in_employee | social::do_clock_in_employee | spawn | posEngine.clockInEmployee() |
@@ -168,6 +172,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | create_order | order::do_create_order | blocking | posEngine.createOrder() |
 | create_user | auth::do_create_user | blocking | posEngine.createUser() |
 | deactivate_user | auth::do_deactivate_user | blocking | posEngine.deactivateUser() |
+| dismiss_failed_slip | slip_printers::do_dismiss_failed_slip | blocking | posEngine.dismissFailedSlip() |
 | eft_abort | eft::do_eft_abort | spawn | posEngine.eftAbort() |
 | eft_check | eft::do_eft_check | spawn | posEngine.eftCheck() |
 | eft_pay | eft::do_eft_pay | spawn | posEngine.eftPay() |
@@ -198,6 +203,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_quick_notes | quick_notes::do_get_quick_notes | blocking | posEngine.getQuickNotes() |
 | get_scale_status | scale::do_get_scale_status | spawn | posEngine.getScaleStatus() |
 | get_settings | settings::do_get_settings | blocking | posEngine.getSettings() |
+| get_slip_printers | slip_printers::do_get_slip_printers | blocking | posEngine.getSlipPrinters() |
 | get_table_plan | table_plan::do_get_table_plan | blocking | posEngine.getTablePlan() |
 | get_takeaway_numbering | takeaway::do_get_takeaway_numbering | blocking | posEngine.getTakeawayNumbering() |
 | get_takeaway_tag | takeaway::do_get_takeaway_tag | blocking | posEngine.getTakeawayTag() |
@@ -214,6 +220,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | list_cart_lines | order::do_list_cart_lines | blocking | posEngine.listCartLines() |
 | list_copyable_tickets | copy::do_list_copyable_tickets | blocking | posEngine.listCopyableTickets() |
 | list_eft_payments | eft::do_list_eft_payments | blocking | posEngine.listEftPayments() |
+| list_failed_slips | slip_printers::do_list_failed_slips | blocking | posEngine.listFailedSlips() |
 | list_favourites | favourites::do_list_favourites | blocking | posEngine.listFavourites() |
 | list_fiscal_events | copy::do_list_fiscal_events | blocking | posEngine.listFiscalEvents() |
 | list_gift_vouchers | gift_vouchers::do_list_gift_vouchers | blocking | posEngine.listGiftVouchers() |
@@ -262,6 +269,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | remote_support_status | support::do_remote_support_status | blocking | posEngine.remoteSupportStatus() |
 | remove_discount | discount::do_remove_discount | spawn | posEngine.removeDiscount() |
 | remove_order_line | order::do_remove_order_line | blocking | posEngine.removeOrderLine() |
+| reprint_failed_slip | slip_printers::do_reprint_failed_slip | spawn | posEngine.reprintFailedSlip() |
 | retry_peppol_delivery | invoice::do_retry_peppol_delivery | blocking | posEngine.retryPeppolDelivery() |
 | revoke_badge | badges::do_revoke_badge | blocking | posEngine.revokeBadge() |
 | sales_report | sales_report::do_sales_report | blocking | posEngine.salesReport() |
@@ -283,9 +291,11 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | set_owner_alerts | alerts::do_set_owner_alerts | blocking | posEngine.setOwnerAlerts() |
 | set_pin | auth::do_set_pin | blocking | posEngine.setPin() |
 | set_quick_notes | quick_notes::do_set_quick_notes | blocking | posEngine.setQuickNotes() |
+| set_slip_printers | slip_printers::do_set_slip_printers | blocking | posEngine.setSlipPrinters() |
 | set_sold_out | sold_out::do_set_sold_out | blocking | posEngine.setSoldOut() |
 | set_table_plan | table_plan::do_set_table_plan | blocking | posEngine.setTablePlan() |
 | set_takeaway_customer | takeaway::do_set_takeaway_customer | blocking | posEngine.setTakeawayCustomer() |
+| set_takeaway_pickup | takeaway::do_set_takeaway_pickup | blocking | posEngine.setTakeawayPickup() |
 | set_takeaway_numbering | takeaway::do_set_takeaway_numbering | blocking | posEngine.setTakeawayNumbering() |
 | set_training_mode | settings::do_set_training_mode | blocking | posEngine.setTrainingMode() |
 | sign_invoice_fiscal | invoice::do_sign_invoice_fiscal | spawn | posEngine.signInvoiceFiscal() |
@@ -306,7 +316,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 161/161.
+Parity: 171/171.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates

@@ -37,3 +37,19 @@ pub fn set_takeaway_customer(
 ) -> Result<TakeawayTag, String> {
     pos_engine::commands::takeaway::do_set_takeaway_customer(state.inner(), order_id, name, phone)
 }
+
+/// Make an open takeaway paid on collection, with its pickup time if known, or a direct sale again.
+#[tauri::command(async)]
+pub fn set_takeaway_pickup(
+    state: State<'_, Managed>,
+    order_id: i64,
+    pay_on_collection: bool,
+    pickup_time: Option<String>,
+) -> Result<TakeawayTag, String> {
+    pos_engine::commands::takeaway::do_set_takeaway_pickup(
+        state.inner(),
+        order_id,
+        pay_on_collection,
+        pickup_time,
+    )
+}

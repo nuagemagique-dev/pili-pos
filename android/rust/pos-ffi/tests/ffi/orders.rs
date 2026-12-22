@@ -473,6 +473,8 @@ async fn tables_and_takeaways_convert() {
         number: Some(61),
         label: Some("E-61".into()),
         customer_name: Some("Dupont".into()),
+        pay_on_collection: true,
+        pickup_time: Some("19:00".into()),
     };
     let record: ffi::TakeawayInfo = out_equal(&hand_built);
     assert_eq!(record.created_at, "2026-10-05 18:30:00");
@@ -540,6 +542,8 @@ fn a_record_refuses_a_field_the_engine_did_not_have() {
         number: None,
         label: None,
         customer_name: None,
+        pay_on_collection: false,
+        pickup_time: None,
     });
     value["extra"] = Value::Bool(true);
     assert!(serde_json::from_value::<ffi::TakeawayInfo>(value).is_err());
@@ -925,6 +929,18 @@ async fn the_commands_that_need_an_operator_answer_not_logged_in_and_change_noth
     );
     assert_eq!(
         code_of(e.transfer_table(1, 4).await.unwrap_err()),
+        "not_logged_in"
+    );
+    assert_eq!(
+        code_of(e.start_bill_split(1, vec![]).await.unwrap_err()),
+        "not_logged_in"
+    );
+    assert_eq!(
+        code_of(e.cancel_bill_split(1).await.unwrap_err()),
+        "not_logged_in"
+    );
+    assert_eq!(
+        code_of(e.get_open_bill_split(1).await.unwrap_err()),
         "not_logged_in"
     );
     let discount = ffi::DiscountInput {

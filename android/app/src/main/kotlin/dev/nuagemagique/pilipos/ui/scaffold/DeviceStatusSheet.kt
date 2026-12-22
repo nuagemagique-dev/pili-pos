@@ -1,5 +1,12 @@
 package dev.nuagemagique.pilipos.ui.scaffold
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -8,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -22,6 +30,7 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import kotlinx.coroutines.launch
+import uniffi.pos_ffi.FailedSlip
 import java.time.Instant
 
 // ── The status sheet (UX audit L2) ──────────────────────────────────
@@ -69,6 +78,7 @@ internal fun DeviceStatusSheet(
     busy: Boolean,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    extra: @Composable () -> Unit = {},
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
@@ -108,8 +118,68 @@ internal fun DeviceStatusSheet(
             color = c.textSecondary,
             modifier = Modifier.testTag("device_sheet_checked"),
         )
+        extra()
     }
 }
+
+/**
+ * The bar / kitchen slips that did not come out (`FailedSlips.vue`): the table, the printer and the time, with
+ * "Réimprimer" and "Retirer". [again] says that the last reprint failed too. Test tags: `failed_slip_<id>`,
+ * `failed_slip_<id>_reprint`, `failed_slip_<id>_dismiss`, `failed_slip_again`.
+ */
+@Composable
+internal fun FailedSlips(
+    slips: List<FailedSlip>,
+    busy: Boolean,
+    again: Boolean,
+    onReprint: (Long) -> Unit,
+    onDismiss: (Long) -> Unit,
+) {
+    val c = PiliTheme.colors
+    val t = PiliTheme.typography
+    if (slips.isEmpty()) return
+    Text(vueText("failed_slips_title"), style = t.body.copy(fontWeight = t.weightBold), color = c.textPrimary)
+    if (again) {
+        Text(vueText("failed_slip_again"), style = t.body, color = c.accentDanger, modifier = Modifier.testTag("failed_slip_again"))
+    }
+    Column(
+        Modifier.heightIn(max = SlipsMaxHeight).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm),
+    ) {
+        slips.forEach { slip ->
+            val where = listOf(slip.printerName, slip.time).filter { it.isNotEmpty() }.joinToString(" · ")
+            Row(
+                Modifier.fillMaxWidth().testTag("failed_slip_${slip.id}"),
+                horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        slip.label.ifEmpty { vueText("failed_slip_direct") },
+                        style = t.body.copy(fontWeight = t.weightBold),
+                        color = c.textPrimary,
+                    )
+                    Text(where, style = t.body.copy(fontSize = t.sizeSm), color = c.textSecondary)
+                }
+                PiliButton(
+                    text = vueText("failed_slip_reprint"),
+                    onClick = { onReprint(slip.id) },
+                    enabled = !busy,
+                    modifier = Modifier.testTag("failed_slip_${slip.id}_reprint"),
+                )
+                PiliButton(
+                    text = vueText("failed_slip_dismiss"),
+                    onClick = { onDismiss(slip.id) },
+                    variant = PiliButtonVariant.Secondary,
+                    enabled = !busy,
+                    modifier = Modifier.testTag("failed_slip_${slip.id}_dismiss"),
+                )
+            }
+        }
+    }
+}
+
+private val SlipsMaxHeight = 320.dp
 
 private val SheetMaxWidth = 560.dp
 
@@ -131,7 +201,20 @@ internal fun DeviceStatusSheetHost(
     val key = sheet.openKey ?: return
     var retrying by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var again by remember { mutableStateOf(false) }
+    val slips by lights.failedSlips.collectAsState()
     val device = deviceStatusOf(key, fdm, fdmCheckedAt, lights, hubriseVisible) ?: return
+    // One action at a time: every button of the sheet waits for the running one.
+    val run: (suspend () -> Unit) -> Unit = { action ->
+        scope.launch {
+            retrying = true
+            try {
+                action()
+            } finally {
+                retrying = false
+            }
+        }
+    }
     DeviceStatusSheet(
         device = device,
         busy = retrying || (key == "fdm" && fdm.checking),
@@ -139,17 +222,21 @@ internal fun DeviceStatusSheetHost(
             if (key == "fdm") {
                 onCheckFdm()
             } else {
-                scope.launch {
-                    retrying = true
-                    try {
-                        lights.retry(key)
-                    } finally {
-                        retrying = false
-                    }
-                }
+                run { lights.retry(key) }
             }
         },
         onClose = { sheet.openKey = null },
+        extra = {
+            if (key == "kitchen") {
+                FailedSlips(
+                    slips = slips,
+                    busy = retrying,
+                    again = again,
+                    onReprint = { id -> run { again = !lights.reprint(id) } },
+                    onDismiss = { id -> run { lights.dismiss(id) } },
+                )
+            }
+        },
     )
 }
 
@@ -168,7 +255,9 @@ private fun deviceStatusOf(
         "ticket" ->
             lights.ticket.collectAsState().value?.let { printerStatus(key, "check_ticket_printer", it, checkedAt[key]) }
         "kitchen" ->
-            lights.kitchen.collectAsState().value?.let { printerStatus(key, "check_kitchen_printer", it, checkedAt[key]) }
+            lights.kitchen.collectAsState().value?.let {
+                kitchenStatus(it, lights.printersDown.collectAsState().value, checkedAt[key])
+            }
         "terminal" ->
             lights.terminal.collectAsState().value?.let {
                 DeviceStatus(key, vueText("check_payment_terminal"), it.state, terminalDescription(it), checkedAt[key])
@@ -200,6 +289,23 @@ private fun printerStatus(
     state: LightState,
     checkedAt: Instant?,
 ): DeviceStatus = DeviceStatus(key, vueText(nameKey), state, plainReason(state, "status_reason_printer_err"), checkedAt)
+
+/** The kitchen printers: amber when slips wait to be printed again, red with the names of those that are down. */
+@Composable
+private fun kitchenStatus(
+    state: LightState,
+    down: List<String>,
+    checkedAt: Instant?,
+): DeviceStatus {
+    val reason =
+        when {
+            state == LightState.WARN -> vueText("status_reason_slips_waiting")
+            state == LightState.ERR && down.isNotEmpty() ->
+                vueText("status_reason_printers_down", "names" to down.joinToString(", "))
+            else -> plainReason(state, "status_reason_printer_err")
+        }
+    return DeviceStatus("kitchen", vueText("check_kitchen_printer"), state, reason, checkedAt)
+}
 
 @Composable
 private fun hubriseStatus(

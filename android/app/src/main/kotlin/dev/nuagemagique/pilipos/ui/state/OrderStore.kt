@@ -20,6 +20,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import uniffi.pos_ffi.AddOrderLineInput
+import uniffi.pos_ffi.BillSplit
+import uniffi.pos_ffi.BillUnits
 import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.CreateOrderInput
 import uniffi.pos_ffi.DiscountInput
@@ -312,6 +314,32 @@ class OrderStore
             }
 
         /**
+         * Makes the current takeaway paid on collection ("À emporter, payer au retrait"), with its pickup time
+         * (`HH:MM`, null when not known). The tag becomes the engine's answer.
+         *
+         * @return false when the engine refused (the refusal is on [failures])
+         */
+        suspend fun setTakeawayPickup(pickupTime: String?): Boolean =
+            reported {
+                val order = requireCurrent()
+                mutableTakeawayTag.value =
+                    gateway.call { engine -> engine.setTakeawayPickup(order.id, true, pickupTime) }
+            }
+
+        /**
+         * Closes a takeaway cancelled after the kitchen got it (`closeCancelledPickup` of `order.ts`): what is not
+         * registered yet goes out, then the engine signs its sale at 0,00 EUR. Throws what the engine refused.
+         */
+        suspend fun closeCancelledPickup() =
+            mutex.withLock {
+                val order = requireCurrent()
+                leaveUnlocked(LeaveReason.SEND_TO_KITCHEN)
+                val result = gateway.call { engine -> engine.checkout(order.id, emptyList(), null) }
+                if (!result.success) throw OrderRefusedException(result.error ?: "")
+                clearUnlocked()
+            }
+
+        /**
          * Sets (1 to 30) or clears (null) the covers of the current table order; the engine's answer becomes the
          * state (`setCovers` of `order.ts`, UX audit T5).
          *
@@ -533,6 +561,24 @@ class OrderStore
             warnIfSlipFailed(outcome)
             if (mutableCurrent.value?.id == orderId) refresh(orderId)
         }
+
+        /**
+         * Makes the bill of one person from [units] of the open table [orderId] (its own VAT ticket). The engine
+         * registers the unsent entries first; a slip that did not print is emitted on [slipFailures]; a refusal is
+         * thrown. The bill is an order of its own, loaded by its checkout.
+         */
+        suspend fun startBillSplit(
+            orderId: Long,
+            units: List<DishUnits>,
+        ): BillSplit =
+            mutex.withLock {
+                val split = gateway.call { engine -> engine.startBillSplit(orderId, units.map { BillUnits(it.lineId, it.count) }) }
+                warnIfSlipFailed(split.kitchenSlip)
+                split
+            }
+
+        /** Gives up the unpaid bill [billId]: its table is as before. A refusal (a card was charged) is thrown. */
+        suspend fun cancelBillSplit(billId: Long): Order = mutex.withLock { gateway.call { engine -> engine.cancelBillSplit(billId) } }
 
         /**
          * Moves the open dine-in order [orderId] to the free table [toTable] (event P, cost center change). The

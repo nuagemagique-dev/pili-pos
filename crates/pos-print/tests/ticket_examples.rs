@@ -274,15 +274,18 @@ fn example_bar_slip() {
                 name: "Dry Martini".to_string(),
                 note: None,
                 options: Vec::new(),
+                zh: pos_print::slip_text::ItemZh::default(),
             },
             BarItem {
                 quantity: 1,
                 name: "Burger du chef".to_string(),
                 note: None,
                 options: Vec::new(),
+                zh: pos_print::slip_text::ItemZh::default(),
             },
         ],
         lang: ReceiptLanguage::Fr,
+        language: pos_print::slip_text::SlipLanguage::default(),
         is_training: false,
     };
     let text = render_plain_text(&format_bar_ticket(
@@ -310,15 +313,18 @@ fn example_bar_slip_with_notes() {
                 name: "Dry Martini".to_string(),
                 note: None,
                 options: Vec::new(),
+                zh: pos_print::slip_text::ItemZh::default(),
             },
             BarItem {
                 quantity: 1,
                 name: "Burger du chef".to_string(),
                 note: Some("allergie arachide - sans oignons".to_string()),
                 options: Vec::new(),
+                zh: pos_print::slip_text::ItemZh::default(),
             },
         ],
         lang: ReceiptLanguage::Fr,
+        language: pos_print::slip_text::SlipLanguage::default(),
         is_training: false,
     };
     let text = render_plain_text(&format_bar_ticket(
@@ -344,6 +350,8 @@ fn example_note_slip() {
         product_name: "Burger du chef".to_string(),
         note: Some("bien cuit".to_string()),
         lang: ReceiptLanguage::Fr,
+        language: pos_print::slip_text::SlipLanguage::default(),
+        zh: pos_print::slip_text::ItemZh::default(),
         is_training: false,
     };
     let text = render_plain_text(&format_note_slip(

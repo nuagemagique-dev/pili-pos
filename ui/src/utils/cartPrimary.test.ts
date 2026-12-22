@@ -28,18 +28,26 @@ describe('sendableLineCount', () => {
 
 describe('kitchenIsPrimary', () => {
   it('is the primary while lines wait to be sent', () => {
-    expect(kitchenIsPrimary({ dineIn: true, canTakePayment: true, sendableLines: 2 })).toBe(true)
+    expect(kitchenIsPrimary({ kitchenFirst: true, canTakePayment: true, sendableLines: 2 })).toBe(
+      true,
+    )
   })
 
   it('gives the primary back to PAYER once everything is sent', () => {
-    expect(kitchenIsPrimary({ dineIn: true, canTakePayment: true, sendableLines: 0 })).toBe(false)
+    expect(kitchenIsPrimary({ kitchenFirst: true, canTakePayment: true, sendableLines: 0 })).toBe(
+      false,
+    )
   })
 
   it('is always the primary for a role that cannot pay', () => {
-    expect(kitchenIsPrimary({ dineIn: true, canTakePayment: false, sendableLines: 0 })).toBe(true)
+    expect(kitchenIsPrimary({ kitchenFirst: true, canTakePayment: false, sendableLines: 0 })).toBe(
+      true,
+    )
   })
 
   it('never applies to a takeaway', () => {
-    expect(kitchenIsPrimary({ dineIn: false, canTakePayment: false, sendableLines: 0 })).toBe(false)
+    expect(kitchenIsPrimary({ kitchenFirst: false, canTakePayment: false, sendableLines: 0 })).toBe(
+      false,
+    )
   })
 })

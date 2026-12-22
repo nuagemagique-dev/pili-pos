@@ -20,4 +20,9 @@
     <string name="ui_checkout_to_collect">To collect</string>
     <string name="ui_checkout_rounding">rounding {amount} €</string>
     <string name="ui_checkout_card_on_terminal">First have the customer pay on the card terminal.</string>
+    <string name="ui_checkout_bill_separate">Separate ticket for this part</string>
+    <string name="ui_checkout_bill_title">Separate bill for one person</string>
+    <string name="ui_checkout_bill_rest">Left on the table: {amount} €</string>
+    <string name="ui_checkout_bill_cancel">Cancel this bill</string>
+    <string name="ui_checkout_bill_next">Next bill</string>
 </resources>

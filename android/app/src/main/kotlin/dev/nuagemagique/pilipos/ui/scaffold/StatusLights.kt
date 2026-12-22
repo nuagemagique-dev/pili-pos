@@ -47,10 +47,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import timber.log.Timber
+import uniffi.pos_ffi.FailedSlip
 import uniffi.pos_ffi.FdmSeverity
 import uniffi.pos_ffi.OnlineOrdersStatus
 import uniffi.pos_ffi.PaymentTerminalStatus
 import uniffi.pos_ffi.ScaleStatus
+import uniffi.pos_ffi.SlipOutcome
 import java.time.Clock
 import java.time.Instant
 
@@ -159,6 +161,18 @@ internal interface LightProbe {
     /** False when a manager switched the kitchen printing off (`get_kitchen_printing`): the light is left out. */
     suspend fun kitchenPrinting(): Boolean = true
 
+    /** The printers of the settings list that do not answer, by name (`check_slip_printers`). */
+    suspend fun printersDown(): List<String> = emptyList()
+
+    /** The bar / kitchen slips that did not come out (`list_failed_slips`). */
+    suspend fun failedSlips(): List<FailedSlip> = emptyList()
+
+    /** Prints a failed slip again (`reprint_failed_slip`). */
+    suspend fun reprint(id: Long): SlipOutcome = SlipOutcome.NOTHING_TO_PRINT
+
+    /** Takes a failed slip off the list (`dismiss_failed_slip`). */
+    suspend fun dismiss(id: Long) = Unit
+
     /** The health of the online orders link (`online_orders_status`). */
     suspend fun hubrise(): OnlineOrdersStatus
 
@@ -184,6 +198,15 @@ internal class GatewayLightProbe(
     override suspend fun kitchenPrinter(): Boolean? = gateway.call { engine -> engine.checkKitchenPrinter() }
 
     override suspend fun kitchenPrinting(): Boolean = gateway.call { engine -> engine.getKitchenPrinting() }
+
+    override suspend fun printersDown(): List<String> =
+        gateway.call { engine -> engine.checkSlipPrinters().filterNot { it.connected }.map { it.name } }
+
+    override suspend fun failedSlips(): List<FailedSlip> = gateway.call { engine -> engine.listFailedSlips() }
+
+    override suspend fun reprint(id: Long): SlipOutcome = gateway.call { engine -> engine.reprintFailedSlip(id) }
+
+    override suspend fun dismiss(id: Long) = gateway.call { engine -> engine.dismissFailedSlip(id) }
 
     override suspend fun hubrise(): OnlineOrdersStatus = gateway.call { engine -> engine.onlineOrdersStatus() }
 
@@ -216,7 +239,10 @@ internal class DeviceLights(
 
     private val mutableTicket = MutableStateFlow<LightState?>(null)
     private val mutableKitchen = MutableStateFlow<LightState?>(null)
+    private var kitchenAnswer: LightState? = null
     private var kitchenPrintingOn = true
+    private val mutablePrintersDown = MutableStateFlow<List<String>>(emptyList())
+    private val mutableFailedSlips = MutableStateFlow<List<FailedSlip>>(emptyList())
     private val mutableHubrise = MutableStateFlow<LightState?>(null)
     private val mutableTerminal = MutableStateFlow<TerminalLight?>(null)
     private val mutableScale = MutableStateFlow<ScaleLight?>(null)
@@ -229,6 +255,12 @@ internal class DeviceLights(
 
     /** The kitchen printer; null (no light) when none is configured or the kitchen printing is switched off. */
     val kitchen: StateFlow<LightState?> = mutableKitchen.asStateFlow()
+
+    /** The printers of the settings list that do not answer, by name, for the reason of the kitchen light. */
+    val printersDown: StateFlow<List<String>> = mutablePrintersDown.asStateFlow()
+
+    /** The slips that did not come out, for the sheet of the kitchen light. */
+    val failedSlips: StateFlow<List<FailedSlip>> = mutableFailedSlips.asStateFlow()
 
     /** HubRise; null (no light) when it is not set up. */
     val hubrise: StateFlow<LightState?> = mutableHubrise.asStateFlow()
@@ -256,6 +288,9 @@ internal class DeviceLights(
                 mutableKitchen.value = null
             } else if (!kitchenPrintingOn) {
                 checkKitchen()
+            } else {
+                // A list in the engine's memory: a slip that just failed shows within two seconds.
+                readFailedSlips()
             }
             kitchenPrintingOn = on
             delay(KITCHEN_SWITCH_POLL_MS)
@@ -300,8 +335,31 @@ internal class DeviceLights(
 
     /** One check of the kitchen printer alone (`checkKitchen`). */
     suspend fun checkKitchen() {
-        mutableKitchen.value = printerLight(attempt { probe.kitchenPrinter() })
+        kitchenAnswer = printerLight(attempt { probe.kitchenPrinter() })
+        mutablePrintersDown.value =
+            if (kitchenAnswer == LightState.ERR) attempt { probe.printersDown() }.getOrDefault(emptyList()) else emptyList()
+        readFailedSlips()
         stamp("kitchen")
+    }
+
+    /** Amber while a slip waits to be printed again, even once the printer is back. */
+    private suspend fun readFailedSlips() {
+        attempt { probe.failedSlips() }.onSuccess { mutableFailedSlips.value = it }
+        val waiting = mutableFailedSlips.value.isNotEmpty()
+        mutableKitchen.value = if (waiting && kitchenAnswer != LightState.ERR) LightState.WARN else kitchenAnswer
+    }
+
+    /** "Réimprimer": false when the printer still does not answer. */
+    suspend fun reprint(id: Long): Boolean {
+        val outcome = attempt { probe.reprint(id) }.getOrDefault(SlipOutcome.FAILED)
+        readFailedSlips()
+        return outcome != SlipOutcome.FAILED
+    }
+
+    /** Takes a slip off the list. */
+    suspend fun dismiss(id: Long) {
+        attempt { probe.dismiss(id) }
+        readFailedSlips()
     }
 
     /** Green, red, no light without a printer; grey when the engine did not answer. */
@@ -355,7 +413,9 @@ internal class DeviceLights(
     /** The printers are not known any more (the engine went away). */
     fun clearPrinters() {
         mutableTicket.value = null
+        kitchenAnswer = null
         mutableKitchen.value = null
+        mutableFailedSlips.value = emptyList()
     }
 
     /** The terminal is not known any more (the engine went away). */

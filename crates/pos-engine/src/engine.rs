@@ -364,6 +364,12 @@ impl Engine {
             Ok(n) => tracing::info!(voided = n, "boot: voided empty open order(s)"),
             Err(e) => tracing::warn!(%e, "boot: empty open orders not voided"),
         }
+        // Split bills left without a payment: the table keeps its lines.
+        match pos_db::queries::bill_splits::void_drafts(&conn, None) {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(voided = n, "boot: gave up unpaid split bill(s)"),
+            Err(e) => tracing::warn!(%e, "boot: unpaid split bills not given up"),
+        }
         // Card payments whose answer was lost with a crash.
         match crate::commands::eft::recover_after_crash(&conn) {
             Ok(0) => {}
@@ -459,6 +465,7 @@ impl Engine {
                 scale: crate::commands::scale::ScaleSlot::default(),
                 badge_repeats: Mutex::default(),
                 originals_printing: Mutex::default(),
+                failed_slips: Mutex::default(),
                 owner_alerts: crate::alerts::AlertRuntime::default(),
                 #[cfg(feature = "eft-scripted")]
                 eft_terminal_override: None,
