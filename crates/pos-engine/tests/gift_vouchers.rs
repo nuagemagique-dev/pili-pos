@@ -487,7 +487,7 @@ async fn an_unpaid_close_cannot_issue_a_voucher() {
     do_set_pin(&app.state, MANAGER.into(), "4321".into(), None).unwrap();
     let order = new_order(&app);
     do_add_gift_voucher_line(&app.state, order, 2000).unwrap();
-    let r = do_close_unpaid(&app.state, order, MANAGER, "4321")
+    let r = do_close_unpaid(&app.state, order, MANAGER, Some("4321"))
         .await
         .unwrap();
     assert!(!r.success);

@@ -370,7 +370,8 @@ pub fn do_list_sale_payments(
 
 /// Correct the method of payment line `line_index` of sale
 /// `fiscal_event_id` to `method`, in the name of the logged-in manager
-/// `insz`, confirmed by `pin`.
+/// `insz`, confirmed by `pin` or, with none, by their identification of
+/// the day ([`access::trusted_operator`]).
 ///
 /// Refusals come back as `success: false` with their error code,
 /// nothing signed. A retry whose first answer came late returns
@@ -381,9 +382,9 @@ pub async fn do_correct_payment(
     line_index: i32,
     method: PaymentMethod,
     insz: String,
-    pin: String,
+    pin: Option<String>,
 ) -> Result<FinancialResult, String> {
-    let manager = match access::confirmed_operator(state, &insz, &pin, Access::Admin) {
+    let manager = match access::trusted_operator(state, &insz, pin.as_deref(), Access::Admin) {
         Ok(user) => user,
         Err(e) => return Ok(FinancialResult::failed(e)),
     };

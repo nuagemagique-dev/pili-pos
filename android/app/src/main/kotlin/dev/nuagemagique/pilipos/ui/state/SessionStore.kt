@@ -23,6 +23,7 @@ import uniffi.pos_ffi.PresenceFailed
 import uniffi.pos_ffi.PresenceRegistered
 import uniffi.pos_ffi.SessionLocked
 import uniffi.pos_ffi.SocialResult
+import uniffi.pos_ffi.StaffSwitch
 import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
 import java.util.concurrent.atomic.AtomicBoolean
@@ -118,6 +119,15 @@ class SessionStore
          */
         val sessionLost: SharedFlow<Unit> = mutableLost.asSharedFlow()
 
+        private val mutableStaffSwitch = MutableStateFlow(StaffSwitch(enabled = false, ready = emptyList()))
+
+        /**
+         * The option "one tap once clocked in" of this restaurant, off until the engine said otherwise, and the people
+         * whose name alone opens their session, as last read. While it is on, the screens try a manager's action without
+         * the PIN first: the engine decides, and answers `pin_required` when the PIN is still needed.
+         */
+        val staffSwitch: StateFlow<StaffSwitch> = mutableStaffSwitch.asStateFlow()
+
         private val mutableIdleWarning = MutableStateFlow<IdleWarning?>(null)
         private val mutableIdleLockedMin = MutableStateFlow<Int?>(null)
         private val warningSequence = AtomicLong(0)
@@ -148,7 +158,7 @@ class SessionStore
             // The engine went away (closed, device mismatch, fatal): nobody is logged in any more. UNDISPATCHED so the
             // collector is subscribed when the constructor returns; a first value of false clears nothing.
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                gateway.ready.collect { ready -> if (!ready) forget() }
+                gateway.ready.collect { ready -> if (ready) loadStaffSwitch() else forget() }
             }
         }
 
@@ -157,6 +167,29 @@ class SessionStore
             insz: String,
             pin: String?,
         ): User = remember(gateway.call { engine -> engine.login(insz, pin) })
+
+        /** Reads [staffSwitch] again; a failed read keeps what is known. */
+        @Suppress("TooGenericExceptionCaught")
+        suspend fun loadStaffSwitch() {
+            try {
+                mutableStaffSwitch.value = gateway.call { engine -> engine.getStaffSwitch() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.d(e, "Staff switch not read")
+            }
+        }
+
+        /** Turns the option on or off (managers only); a refusal propagates. */
+        suspend fun setStaffSwitch(enabled: Boolean) {
+            mutableStaffSwitch.value = gateway.call { engine -> engine.setStaffSwitch(enabled) }
+        }
+
+        /**
+         * One tap on the name of [insz]: the engine registers the order on screen in the name of the operator who
+         * leaves, then opens the session of [insz]. A refusal propagates and the session stays as it was.
+         */
+        suspend fun switchUser(insz: String): User = remember(gateway.call { engine -> engine.switchUser(insz) })
 
         /** First login with a PIN chosen now (a manager must have one). */
         suspend fun loginWithNewPin(

@@ -135,6 +135,8 @@ private fun headerActions(model: HeaderViewModel): HeaderActions =
         onOpenPin = model::openPin,
         onPickLanguage = model::pickLanguage,
         onEndShift = model::tapEndShift,
+        onSwitchTo = model::switchTo,
+        endShiftPin = EndShiftPinActions(onSubmit = model::submitEndShiftPin, onCancel = model::closeEndShiftPin),
         onMoveTable = model::openTablePicker,
         onPickTable = model::pickTable,
         onCloseTablePicker = model::closeTablePicker,
@@ -148,6 +150,7 @@ private fun headerActions(model: HeaderViewModel): HeaderActions =
                 describeError = model::describeError,
                 onDone = model::closePin,
                 onCancel = model::closePin,
+                onCurrentPin = model::submitCurrentPin,
             ),
     )
 
@@ -188,7 +191,8 @@ internal fun PosScaffoldContent(
                 if (header.area.isSales) FdmBlockingVeil(fdm, onCheckNow = onCheckFdm)
             }
         }
-        if (header.pinOpen) OwnPinDialog(header.userName, actions.pin)
+        if (header.pinOpen) OwnPinDialog(header, actions.pin)
+        if (header.endShiftPinOpen) EndShiftPinDialog(header.userName, actions)
         val picker = header.tablePicker
         val from = header.tableNumber
         if (picker != null && from != null) {
@@ -211,32 +215,59 @@ internal fun PosScaffoldContent(
     }
 }
 
-/** The own-PIN dialog (`PinDialog.vue` without `firstLogin`): the new PIN typed twice, saved by [HeaderPinActions.onSubmit]. */
+/**
+ * The own-PIN dialog (`PinDialog.vue` without `firstLogin`): the new PIN typed twice, saved by [HeaderPinActions.onSubmit].
+ * While one tap switches staff the current PIN confirms it ([HeaderPinActions.onCurrentPin]).
+ */
 @Composable
 private fun OwnPinDialog(
-    userName: String,
+    header: HeaderUiState,
     actions: HeaderPinActions,
 ) {
-    val texts =
-        PinPadTexts(
-            title = vueText("pin_enter"),
-            hint = userName,
-            enterPrompt = vueText("pin_enter"),
-            confirmPrompt = vueText("pin_confirm"),
-            mismatch = vueText("pin_mismatch"),
-            cancel = vueText("back"),
-            clearLabel = uiText(R.string.ui_common_numpad_clear),
-            backspaceLabel = uiText(R.string.ui_common_numpad_backspace),
-        )
+    val confirming = header.pinConfirming
     PinDialog(
-        mode = PinMode.Choose,
-        texts = texts,
-        onSubmit = actions.onSubmit,
+        mode = if (confirming) PinMode.Verify else PinMode.Choose,
+        texts = pinTexts(if (confirming) header.userName + "\n" + uiText(R.string.ui_staff_current_pin) else header.userName),
+        onSubmit = if (confirming) actions.onCurrentPin else actions.onSubmit,
         describeError = actions.describeError,
-        onDone = actions.onDone,
+        // The new PIN was only kept: the dialog goes on with the current one.
+        onDone = if (confirming || !header.pinNeedsCurrent) actions.onDone else ({}),
         onCancel = actions.onCancel,
     )
 }
+
+/** The PIN that ends the shift from the user menu. Test tag: `end_shift_pin_dialog`. */
+@Composable
+private fun EndShiftPinDialog(
+    userName: String,
+    actions: HeaderActions,
+) {
+    PinDialog(
+        mode = PinMode.Verify,
+        texts = pinTexts(userName + "\n" + vueText("end_shift_hint"), title = vueText("end_shift")),
+        onSubmit = actions.endShiftPin.onSubmit,
+        describeError = actions.pin.describeError,
+        onDone = {},
+        onCancel = actions.endShiftPin.onCancel,
+        modifier = Modifier.testTag("end_shift_pin_dialog"),
+    )
+}
+
+@Composable
+private fun pinTexts(
+    hint: String,
+    title: String = vueText("pin_enter"),
+): PinPadTexts =
+    PinPadTexts(
+        title = title,
+        hint = hint,
+        enterPrompt = vueText("pin_enter"),
+        confirmPrompt = vueText("pin_confirm"),
+        mismatch = vueText("pin_mismatch"),
+        cancel = vueText("back"),
+        clearLabel = uiText(R.string.ui_common_numpad_clear),
+        backspaceLabel = uiText(R.string.ui_common_numpad_backspace),
+    )
 
 /** The time of the header in Belgian time (`HH:mm`), refreshed every 10 s while the header is composed. */
 @Composable

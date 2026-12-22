@@ -155,6 +155,7 @@
 //! | `SlipPrinterStatus` | `pos_engine::commands::slip_printers::SlipPrinterStatus` | slip_printers | check_slip_printers |
 //! | `SlipPrinters` | `pos_engine::commands::slip_printers::SlipPrinters` | slip_printers | get_slip_printers, set_slip_printers |
 //! | `SlipRoute` | `pos_engine::commands::slip_printers::SlipRoute` | slip_printers | get_slip_printers, set_slip_printers |
+//! | `StaffSwitch` | `pos_engine::commands::staff_switch::StaffSwitch` | staff_switch | get_staff_switch, set_staff_switch |
 //! | `FinancialResult` | `pos_engine::commands::financial::FinancialResult` | reports | correct_payment, money_in_out, open_drawer_fiscal |
 //! | `MoneyDirection` | `pos_engine::commands::financial::MoneyDirection` | reports | money_in_out |
 //! | `OpenShift` | `pos_db::queries::shifts::OpenShift` | reports | list_open_shifts |
@@ -255,4 +256,5 @@ pub mod quick_notes;
 pub mod reports;
 pub mod scale;
 pub mod slip_printers;
+pub mod staff_switch;
 pub mod takeaway;

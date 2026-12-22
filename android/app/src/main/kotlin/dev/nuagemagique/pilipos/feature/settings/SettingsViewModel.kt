@@ -6,6 +6,7 @@ import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.nav.SettingsEntry
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.state.KeptPin
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,6 +131,11 @@ internal class SettingsViewModel(
         viewModelScope.launch {
             badges.presenceVersion.drop(1).collect { loadUsers() }
         }
+        viewModelScope.launch {
+            session.staffSwitch.collect { option ->
+                own.update { it.copy(badge = it.badge.copy(managersByBadge = option.enabled)) }
+            }
+        }
     }
 
     override fun onCleared() {
@@ -227,7 +233,8 @@ internal class SettingsViewModel(
     /**
      * The training switch: the first tap opens a confirmation dialog ("Activer le mode formation ?", UX review
      * 2026-12-18 section 8.1; it was a 5 s arm inside the switch), its confirm button calls this again and turns
-     * training off, or opens the manager's PIN dialog to turn it on. [cancelTraining] closes the dialog. The engine
+     * training off, or opens the manager's PIN dialog to turn it on (while one tap switches staff, only when the
+     * engine still wants the PIN). [cancelTraining] closes the dialog. The engine
      * refuses the switch while an order is open and checks the PIN; a refusal of the turn off is shown as a toast.
      */
     fun toggleTraining() {
@@ -237,12 +244,24 @@ internal class SettingsViewModel(
         }
         disarmTraining()
         if (!settings.trainingMode.value) {
-            own.update { it.copy(trainingPin = true) }
+            if (entry.session().staffSwitch.value.enabled) startTraining() else own.update { it.copy(trainingPin = true) }
             return
         }
         viewModelScope.launch {
             attempt { settings.setTrainingMode(false) }
                 .onFailure { entry.errors().show(it, language(), ttlMs = TRAINING_TOAST_MS) }
+        }
+    }
+
+    private fun startTraining() {
+        viewModelScope.launch {
+            attempt { settings.setTrainingMode(true) }.onFailure { failure ->
+                if (KeptPin.isRequired(failure)) {
+                    own.update { it.copy(trainingPin = true) }
+                } else {
+                    entry.errors().show(failure, language(), ttlMs = TRAINING_TOAST_MS)
+                }
+            }
         }
     }
 
@@ -398,7 +417,9 @@ internal class SettingsViewModel(
     /** The PIN button of the employee [user] (`openPin`): the own PIN or another employee's. */
     fun openPin(user: User) {
         val purpose = if (isSelf(user.insz)) PinPurpose.Own else PinPurpose.Other
-        own.update { it.copy(pin = SettingsPinFlow(purpose, user.insz, user.name)) }
+        // While one tap switches staff, the open session does not prove who taps: the own PIN is confirmed too.
+        val confirmed = purpose != PinPurpose.Own || session.staffSwitch.value.enabled
+        own.update { it.copy(pin = SettingsPinFlow(purpose, user.insz, user.name, confirmed = confirmed)) }
     }
 
     /** Closes the PIN dialogs without saving (`closePin`). */
@@ -408,12 +429,13 @@ internal class SettingsViewModel(
 
     /**
      * The PIN typed twice in the choose dialog. Your own PIN is saved at once (`set_pin`, no operator PIN) and
-     * confirmed by a toast; another employee's or a new manager's is kept and the manager's own PIN is asked next.
+     * confirmed by a toast, unless one tap switches staff ([SettingsPinFlow.confirmed]); another employee's or a new
+     * manager's is kept and the manager's own PIN is asked next.
      * A refusal is thrown for the dialog.
      */
     suspend fun submitChosenPin(pin: String) {
         val flow = own.value.pin ?: return
-        if (flow.purpose == PinPurpose.Own) {
+        if (!flow.confirmed) {
             entry.gateway().call { engine -> engine.setPin(flow.insz, pin, null) }
             entry.toasts().show(text("pin_changed"), ToastVariant.Success)
         } else {
@@ -434,6 +456,7 @@ internal class SettingsViewModel(
             own.update { it.copy(form = it.form.copy(name = "", insz = "")) }
         } else {
             entry.gateway().call { engine -> engine.setPin(flow.insz, chosen, operatorPin) }
+            if (flow.purpose == PinPurpose.Own) entry.toasts().show(text("pin_changed"), ToastVariant.Success)
         }
     }
 

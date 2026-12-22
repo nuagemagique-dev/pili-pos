@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Switching staff with one tap once clocked in (no Vue key: Android only). -->
+    <string name="ui_staff_title">Changer de personne d’un appui</string>
+    <string name="ui_staff_note">Le PIN ou le badge est demandé à l’arrivée et au départ. Entre les deux, on touche son nom en haut de l’écran, gérants compris, et les remises, les corrections et le mode formation ne demandent plus le PIN.</string>
+    <string name="ui_staff_note_pin">Changer un PIN ou lier un badge demande toujours le PIN. Le PIN est aussi redemandé une fois après un redémarrage du POS.</string>
+    <string name="ui_staff_off">Désactivé</string>
+    <string name="ui_staff_on">Activé</string>
+    <string name="ui_staff_badge_note">Le badge suffit aussi pour les Gérants.</string>
+    <string name="ui_staff_menu_title">Passer la main à</string>
+    <string name="ui_staff_current_pin">Confirmez avec votre PIN actuel</string>
+    <string name="ui_staff_login_end_shift">Terminer un service</string>
+    <string name="ui_staff_login_who_ends">Qui termine son service ?</string>
+    <string name="ui_staff_unpaid_message">La vente sera enregistrée sans paiement et son ticket imprimé.</string>
+    <string name="ui_staff_unpaid_action">Clôturer sans paiement</string>
+</resources>

@@ -165,6 +165,13 @@ pub const NOTE_TOO_LONG: &str = "note_too_long";
 /// the slip printer cannot print (a Chinese note would print "?").
 pub const NOTE_UNPRINTABLE: &str = "note_unprintable";
 
+// Switching staff with one tap (`commands::staff_switch`).
+/// The option is off: a login needs the PIN.
+pub const STAFF_SWITCH_OFF: &str = "staff_switch_off";
+/// A card payment is running, or taken and not settled by its sale: the
+/// one who took it finishes it.
+pub const STAFF_SWITCH_PAYMENT: &str = "staff_switch_payment";
+
 // Quick notes (the chips of the kitchen note dialog, local data).
 /// More quick notes than the list holds (`quick_notes_too_many|max=<n>`).
 pub const QUICK_NOTES_TOO_MANY: &str = "quick_notes_too_many";
@@ -531,6 +538,8 @@ pub const ALL: &[&str] = &[
     LINE_HAS_PRICE_CHANGES,
     NOTE_TOO_LONG,
     NOTE_UNPRINTABLE,
+    STAFF_SWITCH_OFF,
+    STAFF_SWITCH_PAYMENT,
     QUICK_NOTES_TOO_MANY,
     SLIP_PRINTERS_INVALID,
     FAVOURITES_INVALID,

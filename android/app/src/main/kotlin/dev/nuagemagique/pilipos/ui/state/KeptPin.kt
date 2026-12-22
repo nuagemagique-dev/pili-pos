@@ -1,5 +1,7 @@
 package dev.nuagemagique.pilipos.ui.state
 
+import uniffi.pos_ffi.PosException
+
 /**
  * The manager PIN kept for the discounts of one order (UX audit P8), `utils/pinGrant.ts` of the Vue UI.
  *
@@ -20,6 +22,14 @@ internal object KeptPin {
     const val PIN_REQUIRED = "pin_required"
 
     private const val MINUTE_MS = 60_000L
+
+    /** The engine wants the PIN after all: a refused call, or a sale command whose result carries the code. */
+    fun isRequired(error: Throwable): Boolean =
+        when (error) {
+            is PosException.Coded -> error.code == PIN_REQUIRED
+            is OrderRefusedException -> error.raw == PIN_REQUIRED
+            else -> false
+        }
 
     /** The hint after a discount command: none when the engine kept no grant. */
     fun hintAfter(

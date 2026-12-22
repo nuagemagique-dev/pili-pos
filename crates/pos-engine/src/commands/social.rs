@@ -10,6 +10,7 @@ use crate::commands::access::{self, Access};
 use crate::commands::auth;
 use crate::commands::errors;
 use crate::commands::signing::{self, ArchiveSpec, Begin, Kind, Op, PendingContext, Prepared};
+use crate::commands::staff_switch;
 use crate::events::EngineEvent;
 use crate::state::AppState;
 
@@ -29,8 +30,15 @@ pub async fn do_work_in(state: &AppState, employee_insz: String) -> Result<Socia
 
 /// Register employee clock-out (ONSS presence end).
 /// Sends event S (signWorkOut) to the FDM.
+///
+/// With the staff switch option on, a session may have been opened by a
+/// tap: a shift then ends with the PIN ([`do_end_shift`]) or the badge,
+/// and this answers `pin_required`.
 pub async fn do_work_out(state: &AppState, employee_insz: String) -> Result<SocialResult, String> {
     access::operator_named(state, &employee_insz, Access::Staff)?;
+    if staff_switch::enabled(state)? && auth::has_stored_pin(state, &employee_insz)? {
+        return Err(errors::PIN_REQUIRED.to_string());
+    }
     sign_work_event(state, employee_insz, WorkEvent::Out, None).await
 }
 

@@ -1672,11 +1672,11 @@ class ReportsViewModelTest {
             val f = fixture()
             val r = correctionRig(f)
 
-            r.model.askCorrectionPin()
+            r.model.confirmCorrection()
             assertFalse(r.state.correctionFlow!!.askPin)
 
             r.model.pickCorrectionMethod(PaymentMethod.CARD)
-            r.model.askCorrectionPin()
+            r.model.confirmCorrection()
             assertTrue(r.state.correctionFlow!!.askPin)
 
             r.model.cancelCorrectionPin()

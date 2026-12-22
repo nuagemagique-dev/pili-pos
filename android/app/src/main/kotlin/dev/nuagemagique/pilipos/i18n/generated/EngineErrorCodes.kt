@@ -27,6 +27,8 @@ object EngineErrorCodes {
             "line_has_price_changes",
             "note_too_long",
             "note_unprintable",
+            "staff_switch_off",
+            "staff_switch_payment",
             "quick_notes_too_many",
             "slip_printers_invalid",
             "favourites_invalid",

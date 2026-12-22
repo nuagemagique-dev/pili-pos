@@ -71,6 +71,8 @@
     <string name="err_note_too_long">Note too long: 60 characters at most.</string>
     <string name="err_favourites_invalid">This product is not in the menu.</string>
     <string name="err_favourites_too_many">Too many favourites: {max} at most.</string>
+    <string name="err_staff_switch_off">Switching staff with one tap is off in the settings.</string>
+    <string name="err_staff_switch_payment">A card payment is not finished: finish it before switching staff.</string>
     <string name="err_quick_notes_too_many">Too many quick notes: {max} at most.</string>
     <string name="err_slip_printers_invalid">Check the printers: each needs its own name and an address without spaces.</string>
     <string name="err_slip_not_printed">A kitchen slip did not print. Tap the Kitchen light to print it again.</string>

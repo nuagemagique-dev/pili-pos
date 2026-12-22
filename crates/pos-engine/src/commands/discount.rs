@@ -187,12 +187,15 @@ pub async fn do_remove_discount(
 enum PinSource {
     /// The manager typed the PIN for this command.
     Typed,
-    /// The PIN of an earlier discount of the order stood in for it.
+    /// No PIN was typed: the one of an earlier discount of the order, or
+    /// the manager's identification of the day (staff switch option),
+    /// stood in for it.
     Grant,
 }
 
 /// Who gives the discount and how it is confirmed: the typed PIN, or the
-/// grant of an earlier PIN on this order. The second answer says whether
+/// grant of an earlier PIN on this order, or the manager's identification
+/// of the day while the staff switch option is on. The second answer says whether
 /// the grant stood in. The logged-in operator is checked first, so a
 /// waiter gets `forbidden` and not `pin_required`.
 fn confirm(
@@ -210,6 +213,7 @@ fn confirm(
         .session_rules
         .pin_grants()
         .covers(insz, order_id, Instant::now())
+        || crate::commands::staff_switch::covers(state, insz)?
     {
         Ok((manager, PinSource::Grant))
     } else {

@@ -50,6 +50,7 @@ use crate::commands::access::{self, Access};
 use crate::commands::bar_slip::SlipOutcome;
 use crate::commands::errors;
 use crate::commands::pin_grant::PinGrants;
+use crate::commands::staff_switch::Identifications;
 use crate::events::EngineEvent;
 use crate::state::AppState;
 
@@ -147,6 +148,9 @@ pub struct SessionRules {
     /// The manager PIN kept for the discounts of one order
     /// ([`crate::commands::pin_grant`]).
     pin_grants: PinGrants,
+    /// Who identified themself with a PIN or a badge
+    /// ([`crate::commands::staff_switch`]).
+    identifications: Identifications,
 }
 
 impl Default for SessionRules {
@@ -160,6 +164,7 @@ impl Default for SessionRules {
             presence_tx,
             presence_rx: Mutex::new(Some(presence_rx)),
             pin_grants: PinGrants::default(),
+            identifications: Identifications::default(),
         }
     }
 }
@@ -168,6 +173,11 @@ impl SessionRules {
     /// The manager PIN kept for the discounts of one order.
     pub fn pin_grants(&self) -> &PinGrants {
         &self.pin_grants
+    }
+
+    /// Who identified themself with a PIN or a badge.
+    pub(crate) fn identifications(&self) -> &Identifications {
+        &self.identifications
     }
 
     /// The order the screen shows, if the shell told the engine.

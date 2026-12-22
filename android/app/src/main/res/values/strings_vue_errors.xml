@@ -71,6 +71,8 @@
     <string name="err_note_too_long">Note trop longue : 60 caractères au plus.</string>
     <string name="err_favourites_invalid">Ce produit n\'existe pas dans la carte.</string>
     <string name="err_favourites_too_many">Trop de favoris : {max} au plus.</string>
+    <string name="err_staff_switch_off">Le changement de personne d\'un appui est désactivé dans les réglages.</string>
+    <string name="err_staff_switch_payment">Un paiement par carte n\'est pas terminé : terminez-le avant de changer de personne.</string>
     <string name="err_quick_notes_too_many">Trop de notes rapides : {max} au plus.</string>
     <string name="err_slip_printers_invalid">Vérifiez les imprimantes : chacune a un nom différent et une adresse sans espace.</string>
     <string name="err_slip_not_printed">Un bon cuisine n’est pas sorti. Touchez le voyant Cuisine pour le réimprimer.</string>

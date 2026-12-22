@@ -53,6 +53,7 @@ pub(crate) mod slip_chinese;
 pub mod slip_printers;
 pub mod social;
 pub mod sold_out;
+pub mod staff_switch;
 pub mod support;
 pub mod table_plan;
 pub mod table_transfer;

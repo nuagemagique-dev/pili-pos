@@ -366,7 +366,7 @@ async fn the_payment_lines_of_a_real_sale_and_its_correction_convert() {
         0,
         pos_fiscal::payment::PaymentMethod::Card,
         INSZ.into(),
-        "4321".into(),
+        Some("4321".into()),
     )
     .await
     .unwrap();
@@ -550,7 +550,7 @@ async fn commands_that_need_an_operator_are_refused_without_a_session() {
             0,
             pos_ffi::records::common::PaymentMethod::Card,
             MANAGER_INSZ.into(),
-            MANAGER_PIN.into(),
+            Some(MANAGER_PIN.into()),
         )
         .await
         .unwrap();

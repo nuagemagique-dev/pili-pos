@@ -127,9 +127,13 @@ internal sealed interface OrderDialog {
         val canCloseUnpaid: Boolean,
     ) : OrderDialog
 
-    /** "Customer left without paying": a manager confirms with the PIN; [userName] is shown as the hint. */
+    /**
+     * "Customer left without paying": a manager confirms with the PIN; [userName] is shown as the hint. While one tap
+     * switches staff, [askPin] is false: the manager confirms with a button.
+     */
     data class CloseUnpaid(
         val userName: String,
+        val askPin: Boolean = true,
     ) : OrderDialog
 }
 

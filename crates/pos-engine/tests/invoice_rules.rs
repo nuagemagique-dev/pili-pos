@@ -374,9 +374,10 @@ async fn unpaid_sale(app: &TestApp, price_cents: i64) -> i64 {
     pos_engine::commands::auth::do_set_pin(&app.state, OPERATOR.into(), "4321".into(), None)
         .unwrap();
     let order = app.order_of(price_cents);
-    let r = pos_engine::commands::unpaid::do_close_unpaid(&app.state, order, OPERATOR, "4321")
-        .await
-        .unwrap();
+    let r =
+        pos_engine::commands::unpaid::do_close_unpaid(&app.state, order, OPERATOR, Some("4321"))
+            .await
+            .unwrap();
     assert!(r.success, "{:?}", r.error);
     r.fiscal_event_id.unwrap()
 }

@@ -233,7 +233,7 @@ L'enforcement vit à deux niveaux :
    | Encaissement | Gérant, Serveur | addition (P), vente (N), impression d'un original manquant, commandes en ligne : acceptation, refus, remise, encaissement et clôture |
    | Gestion | Gérant | remboursement, copie (C), mouvements de caisse et tiroir (F), rapports X/Z (R), mode formation, utilisateurs (création, désactivation, PIN des autres), pointage d'un autre employé (S), retrait d'un badge, réglages du lecteur de badges, remboursement d'une commande en ligne, interrupteur des commandes en ligne, export du catalogue et canaux, sauvegarde |
    | Plateforme Android | Gérant | export SPF, mise à jour de l'application, export nocturne (export SPF et mise à jour contrôlés par les écrans de l'application, `UpdatePreconditions` et `managerOnly` ; export nocturne contrôlé par le moteur lui-même, qui refuse un opérateur non administrateur) |
-   | Gestion avec PIN | Gérant, PIN de l'opérateur confirmé | remise ou article offert à la caisse (et son retrait), vente clôturée sans paiement, création d'un Gérant, PIN d'un autre employé, lien d'un badge à un employé |
+   | Gestion avec PIN | Gérant, PIN de l'opérateur confirmé (ou identification du service, avec l'option « Changer de personne d'un appui », pour les trois premières) | remise ou article offert à la caisse (et son retrait), vente clôturée sans paiement, création d'un Gérant, PIN d'un autre employé, lien d'un badge à un employé |
 
    Une commande refusée renvoie le code `not_logged_in` (aucune
    session) ou `forbidden` (rôle insuffisant) avant tout appel au FDM :
@@ -320,6 +320,23 @@ présence du personnel.
   l'interface de présenter ou non le pavé numérique de PIN.
 - L'identité système `00000000029` (robot, enregistrements
   automatiques) ne peut jamais ouvrir de session et n'a pas de tuile.
+- **Changer de personne d'un appui.** Option du restaurant, désactivée
+  par défaut (`commands::staff_switch`, réglée par un Gérant, chaque
+  changement journalisé en ajout seul dans `owner_settings_log`). Quand
+  elle est activée, l'identification par PIN ou badge faite à l'arrivée
+  vaut pour la suite du service : un appui sur son nom ouvre la session,
+  Gérant compris, et le Gérant ne retape pas son PIN pour une remise, un
+  article offert, une vente sans paiement, une correction de paiement ou
+  le mode formation. Cette identification est gardée en mémoire seulement
+  et tombe avec le départ, le changement de jour d'exploitation, le
+  redémarrage, un PIN fixé par un Gérant ou le retrait du badge. Terminer
+  un service, fixer un PIN, créer un Gérant et lier un badge demandent
+  toujours le PIN. L'opérateur reste identifié individuellement : chaque
+  événement porte l'INSZ de la session ouverte, la commande en cours est
+  enregistrée au nom de celui qui l'a prise avant l'ouverture de la
+  session suivante, et le changement est refusé pendant un paiement par
+  carte (AM du 29 avril 2024, art. 15 et 30). Les droits de chaque profil
+  ne changent pas.
 - **Connexion par badge.** Désactivée par défaut. Quand le Gérant l'a
   activée (réglage « Connexion par badge » du panneau « Lecteur de
   badges »), un Serveur ou un Apprenti peut ouvrir sa session avec son
@@ -330,7 +347,8 @@ présence du personnel.
   ouverte par la connexion habituelle (INSZ + PIN, verrouillage compris) ;
   aucune action réservée au Gérant (remboursement, copie, mouvements de
   caisse, rapports, Z, réglages, utilisateurs, badges) n'est donc possible
-  sans son PIN. Un employé « Présence seule » ne se connecte pas non plus :
+  sans son PIN, sauf avec l'option « Changer de personne d'un appui »,
+  où le badge du Gérant l'identifie comme son PIN. Un employé « Présence seule » ne se connecte pas non plus :
   son badge n'enregistre que sa présence. Un badge scanné n'est pas une
   activité de l'opérateur connecté (le verrouillage automatique n'est pas
   repoussé). Un employé peut refuser le badge : son PIN reste valable.
