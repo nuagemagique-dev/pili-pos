@@ -18,11 +18,10 @@ commit only, never the current tree. Before a submission, the owner decides the 
 
 ## Changes after the freeze
 
-Since 2026-12-17 every push that changes a frozen path must also change this file
-(`.github/workflows/android-freeze.yml` runs `scripts/android/check_freeze_record.sh` on the
-pushed range; its self-test is `scripts/android/test_check_freeze_record.sh`). Add one line per
-change here, newest last: date, commit subject, frozen paths touched. The changes between the
-tag and 2026-12-17 are not listed one by one: `git log android-v1.0.0-rc3..main --
+From 2026-12-17 to 2026-12-18 a CI job required every push that changed a frozen path to
+also change this file. The owner removed it on 2026-12-18: the POS certification has not
+started, so nothing is frozen yet. The lines below are the changes recorded while it ran;
+later changes are not listed. Every change since the tag: `git log android-v1.0.0-rc3..main --
 $(scripts/android/check_android_frozen.sh --list)` on the release machine gives them.
 
 - 2026-12-17: fixes of the static review, package pos-android (Android navigation, checkout,
@@ -31,6 +30,11 @@ $(scripts/android/check_android_frozen.sh --list)` on the release machine gives 
   refund_preview (`android/rust/pos-ffi`: three facade methods and their records, parity 164/164).
 - 2026-12-18: style(ffi): rustfmt the events.rs import list (`android/rust/pos-ffi/src/events.rs`,
   formatting only, no code change).
+- 2026-12-18: feat(android): fixes from the D3 PRO UX review (#74) (`android/app`: touch targets,
+  type scale, checkout, login and tickets screens, training confirmation, kitchen printing panel;
+  `android/rust/pos-ffi`: `get_kitchen_printing` / `set_kitchen_printing`, parity 166/166;
+  `crates/pos-engine`: owner setting `kitchen_printing`, refunds left out of `list_refundable_events`;
+  `crates/pos-db`: fiscal queries).
 
 ## Purpose
 
