@@ -121,6 +121,22 @@ pub fn format_bar_ticket(ticket: &BarTicket, paper: PaperWidth) -> Vec<u8> {
     p.build()
 }
 
+/// The heading put before a slip that is printed again: the first one may
+/// still come out of a printer that was out of paper. No cut, the slip
+/// follows.
+pub fn reprint_heading(lang: ReceiptLanguage, paper: PaperWidth) -> Vec<u8> {
+    let mut p = EscPosBuilder::for_paper(paper);
+    p.align(Alignment::Center);
+    p.style(TextStyle {
+        bold: true,
+        double_height: true,
+        ..Default::default()
+    });
+    p.textln(bar_labels(lang).reprint);
+    p.style_reset();
+    p.build()
+}
+
 /// The number of a takeaway, under the "direct sale" line: the number in the
 /// largest type the printer has, then the customer name in double height.
 fn takeaway_block(p: &mut EscPosBuilder, mark: &TakeawayMark) {

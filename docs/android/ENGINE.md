@@ -145,6 +145,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `check_mail_status` | `delivery` | `commands::delivery::do_check_mail_status` | async |
 | `check_payment_terminal` | `eft` | `commands::eft::do_check_payment_terminal` | async |
 | `check_printer` | `print` | `commands::print::do_check_printer` | async |
+| `check_slip_printers` | `slip_printers` | `commands::slip_printers::do_check_slip_printers` | async |
 | `checkout` | `checkout` | `commands::checkout::do_checkout_split` | async |
 | `clear_sold_out` | `sold_out` | `commands::sold_out::do_clear_sold_out` | sync |
 | `close_refused_sign_request` | `signing` | `commands::signing::do_close_refused_sign_request` | async |
@@ -156,6 +157,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `create_order` | `order` | `commands::order::do_create_order` | sync |
 | `create_user` | `auth` | `commands::auth::do_create_user` | sync |
 | `deactivate_user` | `auth` | `commands::auth::do_deactivate_user` | sync |
+| `dismiss_failed_slip` | `slip_printers` | `commands::slip_printers::do_dismiss_failed_slip` | sync |
 | `eft_abort` | `eft` | `commands::eft::do_eft_abort` | async |
 | `eft_check` | `eft` | `commands::eft::do_eft_check` | async |
 | `eft_pay` | `eft` | `commands::eft::do_eft_pay` | async |
@@ -185,6 +187,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `get_quick_notes` | `quick_notes` | `commands::quick_notes::do_get_quick_notes` | sync |
 | `get_scale_status` | `scale` | `commands::scale::do_get_scale_status` | async |
 | `get_settings` | `settings` | `commands::settings::do_get_settings` | sync |
+| `get_slip_printers` | `slip_printers` | `commands::slip_printers::do_get_slip_printers` | sync |
 | `get_table_plan` | `table_plan` | `commands::table_plan::do_get_table_plan` | sync |
 | `get_takeaway_numbering` | `takeaway` | `commands::takeaway::do_get_takeaway_numbering` | sync |
 | `get_takeaway_tag` | `takeaway` | `commands::takeaway::do_get_takeaway_tag` | sync |
@@ -201,6 +204,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `list_cart_lines` | `order` | `commands::order::do_list_cart_lines` | sync |
 | `list_copyable_tickets` | `copy` | `commands::copy::do_list_copyable_tickets` | sync |
 | `list_eft_payments` | `eft` | `commands::eft::do_list_eft_payments` | sync |
+| `list_failed_slips` | `slip_printers` | `commands::slip_printers::do_list_failed_slips` | sync |
 | `list_favourites` | `favourites` | `commands::favourites::do_list_favourites` | sync |
 | `list_fiscal_events` | `copy` | `commands::copy::do_list_fiscal_events` | sync |
 | `list_gift_vouchers` | `gift_vouchers` | `commands::gift_vouchers::do_list_gift_vouchers` | sync |
@@ -249,6 +253,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `remote_support_status` | `support` | `commands::support::do_remote_support_status` | sync |
 | `remove_discount` | `discount` | `commands::discount::do_remove_discount` | async |
 | `remove_order_line` | `order` | `commands::order::do_remove_order_line` | sync |
+| `reprint_failed_slip` | `slip_printers` | `commands::slip_printers::do_reprint_failed_slip` | async |
 | `retry_peppol_delivery` | `invoice` | `commands::invoice::do_retry_peppol_delivery` | sync |
 | `revoke_badge` | `badges` | `commands::badges::do_revoke_badge` | sync |
 | `sales_report` | `sales_report` | `commands::sales_report::do_sales_report` | sync |
@@ -269,6 +274,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `set_owner_alerts` | `alerts` | `commands::alerts::do_set_owner_alerts` | sync |
 | `set_pin` | `auth` | `commands::auth::do_set_pin` | sync |
 | `set_quick_notes` | `quick_notes` | `commands::quick_notes::do_set_quick_notes` | sync |
+| `set_slip_printers` | `slip_printers` | `commands::slip_printers::do_set_slip_printers` | sync |
 | `set_sold_out` | `sold_out` | `commands::sold_out::do_set_sold_out` | sync |
 | `set_table_plan` | `table_plan` | `commands::table_plan::do_set_table_plan` | sync |
 | `set_takeaway_customer` | `takeaway` | `commands::takeaway::do_set_takeaway_customer` | sync |

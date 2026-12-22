@@ -69,6 +69,8 @@
     <string name="err_favourites_invalid">Ce produit n\'existe pas dans la carte.</string>
     <string name="err_favourites_too_many">Trop de favoris : {max} au plus.</string>
     <string name="err_quick_notes_too_many">Trop de notes rapides : {max} au plus.</string>
+    <string name="err_slip_printers_invalid">Vérifiez les imprimantes : chacune a un nom différent et une adresse sans espace.</string>
+    <string name="err_slip_not_printed">Un bon cuisine n’est pas sorti. Touchez le voyant Cuisine pour le réimprimer.</string>
     <string name="err_note_unprintable">La note a un caractère que l\'imprimante de cuisine ne sait pas imprimer (lettres, chiffres et accents seulement).</string>
     <string name="err_line_has_price_changes">Cette ligne a une remise : retirez-la avant de changer la quantité.</string>
     <string name="err_payment_correction_not_a_sale">Seul un ticket de vente peut être corrigé.</string>

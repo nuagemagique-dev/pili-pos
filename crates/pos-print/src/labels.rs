@@ -325,6 +325,8 @@ pub(crate) struct BarLabels {
     pub(crate) transfer_title: &'static str,
     /// Title of the kitchen note change slip.
     pub(crate) note_title: &'static str,
+    /// Heading of a slip printed again.
+    pub(crate) reprint: &'static str,
     /// Label before a line's kitchen note on the note slip.
     pub(crate) note: &'static str,
     /// Printed when a kitchen note was removed.
@@ -342,6 +344,7 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             items_header: "Qte   Article",
             transfer_title: "TRANSFERT DE TABLE",
             note_title: "MODIFICATION",
+            reprint: "REIMPRESSION",
             note: "Note :",
             note_removed: "Note supprimee",
         },
@@ -354,6 +357,7 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             items_header: "Aantal Artikel",
             transfer_title: "TAFELVERPLAATSING",
             note_title: "WIJZIGING",
+            reprint: "HERDRUK",
             note: "Opmerking:",
             note_removed: "Opmerking verwijderd",
         },
@@ -366,6 +370,7 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             items_header: "Menge  Artikel",
             transfer_title: "TISCHWECHSEL",
             note_title: "AENDERUNG",
+            reprint: "NACHDRUCK",
             note: "Hinweis:",
             note_removed: "Hinweis geloescht",
         },

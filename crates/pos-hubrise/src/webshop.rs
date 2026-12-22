@@ -325,6 +325,12 @@ fn menu_item(conn: &Connection, key: &str, kind: &str) -> Result<Option<(i64, i6
         .optional()?)
 }
 
+/// The menu item an online order's product key names, `None` when the menu
+/// has no active product with it.
+pub fn product_id(conn: &Connection, sku_ref: &str) -> Result<Option<i64>> {
+    Ok(menu_item(conn, sku_ref, "product")?.map(|(id, _)| id))
+}
+
 /// Whether the product takes its line from the scale.
 fn sold_by_weight(conn: &Connection, menu_item_id: i64) -> Result<bool> {
     Ok(conn.query_row(

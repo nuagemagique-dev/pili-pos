@@ -12,6 +12,7 @@ import type {
 import * as ipc from '../api/ipc'
 import { useAuthStore } from './auth'
 import { useToastStore } from './toast'
+import { useFailedSlipsStore } from './failedSlips'
 import { useTablePlanStore } from './tablePlan'
 import { describeError } from '../utils/errorMessages'
 import { useI18n } from '../i18n'
@@ -25,6 +26,7 @@ import { hintAfter, triesWithoutPin, type PinGrantHint } from '../utils/pinGrant
 export function warnIfSlipFailed(outcome: SlipOutcome | null | undefined) {
   if (outcome === 'failed') {
     useToastStore().show(useI18n().t('kitchen_slip_failed'), 'warning', 8000)
+    void useFailedSlipsStore().refresh()
   }
 }
 

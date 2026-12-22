@@ -69,6 +69,8 @@
     <string name="err_favourites_invalid">菜单中没有这个商品。</string>
     <string name="err_favourites_too_many">常用菜品太多：最多{max}个。</string>
     <string name="err_quick_notes_too_many">快捷备注太多：最多{max}条。</string>
+    <string name="err_slip_printers_invalid">请检查打印机：每台需要不同的名称和不含空格的地址。</string>
+    <string name="err_slip_not_printed">有厨房小票未打印。点击“厨房”指示灯重新打印。</string>
     <string name="err_note_unprintable">备注含有厨房打印机无法打印的字符（仅限字母、数字和重音符号）。</string>
     <string name="err_line_has_price_changes">此行有折扣：请先取消再修改数量。</string>
     <string name="err_payment_correction_not_a_sale">只能更正销售小票。</string>

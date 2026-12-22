@@ -2820,6 +2820,18 @@
       "zh": "收银机正在登记另一操作：请稍后重试。",
       "area": "errors"
     },
+    "err_slip_not_printed": {
+      "fr": "Un bon cuisine n’est pas sorti. Touchez le voyant Cuisine pour le réimprimer.",
+      "en": "A kitchen slip did not print. Tap the Kitchen light to print it again.",
+      "zh": "有厨房小票未打印。点击“厨房”指示灯重新打印。",
+      "area": "errors"
+    },
+    "err_slip_printers_invalid": {
+      "fr": "Vérifiez les imprimantes : chacune a un nom différent et une adresse sans espace.",
+      "en": "Check the printers: each needs its own name and an address without spaces.",
+      "zh": "请检查打印机：每台需要不同的名称和不含空格的地址。",
+      "area": "errors"
+    },
     "err_support_running": {
       "fr": "Une session d'assistance est déjà en cours.",
       "en": "A support session is already running.",
@@ -2987,6 +2999,42 @@
       "en": "exact {exact} · rounded to 5 cts",
       "zh": "精确 {exact} · 5分进位",
       "area": "checkout"
+    },
+    "failed_slip_again": {
+      "fr": "L'imprimante ne répond toujours pas.",
+      "en": "The printer still does not answer.",
+      "zh": "打印机仍无响应。",
+      "area": "core"
+    },
+    "failed_slip_direct": {
+      "fr": "Vente directe",
+      "en": "Direct sale",
+      "zh": "直接销售",
+      "area": "core"
+    },
+    "failed_slip_dismiss": {
+      "fr": "Retirer",
+      "en": "Remove",
+      "zh": "移除",
+      "area": "core"
+    },
+    "failed_slip_printed": {
+      "fr": "Bon réimprimé.",
+      "en": "Slip printed.",
+      "zh": "小票已打印。",
+      "area": "core"
+    },
+    "failed_slip_reprint": {
+      "fr": "Réimprimer",
+      "en": "Print again",
+      "zh": "重新打印",
+      "area": "core"
+    },
+    "failed_slips_title": {
+      "fr": "Bons non imprimés",
+      "en": "Slips not printed",
+      "zh": "未打印的小票",
+      "area": "core"
     },
     "fav_count": {
       "fr": "{n} sur {max}",
@@ -3859,9 +3907,9 @@
       "area": "core"
     },
     "kitchen_slip_failed": {
-      "fr": "Bon de commande non imprimé : prévenez le bar ou la cuisine.",
-      "en": "Order slip not printed: tell the bar or kitchen.",
-      "zh": "点单小票未打印：请通知吧台或厨房。",
+      "fr": "Bon de commande non imprimé : touchez le voyant Cuisine pour le réimprimer.",
+      "en": "Order slip not printed: tap the Kitchen light to print it again.",
+      "zh": "点单小票未打印：点击“厨房”指示灯重新打印。",
       "area": "core"
     },
     "lang_short_en": {
@@ -6648,6 +6696,84 @@
       "zh": "已下班 · {name}",
       "area": "core"
     },
+    "slip_printers_add": {
+      "fr": "Ajouter une imprimante",
+      "en": "Add a printer",
+      "zh": "添加打印机",
+      "area": "settings"
+    },
+    "slip_printers_address": {
+      "fr": "Adresse IP de l'imprimante",
+      "en": "Printer IP address",
+      "zh": "打印机 IP 地址",
+      "area": "settings"
+    },
+    "slip_printers_default": {
+      "fr": "Reçoit aussi ce qui n'a pas d'imprimante choisie.",
+      "en": "Also gets what has no printer chosen.",
+      "zh": "未指定打印机的菜品也由它打印。",
+      "area": "settings"
+    },
+    "slip_printers_empty": {
+      "fr": "Aucune imprimante ajoutée : tous les bons sortent sur l'imprimante de l'installation.",
+      "en": "No printer added: every slip prints on the printer set at installation.",
+      "zh": "未添加打印机：所有小票都由安装时设置的打印机打印。",
+      "area": "settings"
+    },
+    "slip_printers_exceptions": {
+      "fr": "exceptions : {n}",
+      "en": "exceptions: {n}",
+      "zh": "例外：{n}",
+      "area": "settings"
+    },
+    "slip_printers_follow": {
+      "fr": "Comme la catégorie",
+      "en": "Same as the category",
+      "zh": "与分类相同",
+      "area": "settings"
+    },
+    "slip_printers_name": {
+      "fr": "Nom de l'imprimante",
+      "en": "Printer name",
+      "zh": "打印机名称",
+      "area": "settings"
+    },
+    "slip_printers_note": {
+      "fr": "Chaque imprimante reçoit un bon avec ses plats seulement. Le ticket du client ne change pas.",
+      "en": "Each printer gets a slip with its own dishes only. The customer ticket does not change.",
+      "zh": "每台打印机只打印属于它的菜品。顾客小票不变。",
+      "area": "settings"
+    },
+    "slip_printers_paper": {
+      "fr": "Largeur du papier",
+      "en": "Paper width",
+      "zh": "纸张宽度",
+      "area": "settings"
+    },
+    "slip_printers_remove": {
+      "fr": "Retirer l'imprimante",
+      "en": "Remove the printer",
+      "zh": "移除打印机",
+      "area": "settings"
+    },
+    "slip_printers_routes": {
+      "fr": "Où sort chaque catégorie ?",
+      "en": "Where does each category print?",
+      "zh": "每个分类在哪台打印？",
+      "area": "settings"
+    },
+    "slip_printers_saved": {
+      "fr": "Imprimantes enregistrées.",
+      "en": "Printers saved.",
+      "zh": "打印机已保存。",
+      "area": "settings"
+    },
+    "slip_printers_title": {
+      "fr": "Imprimantes bar et cuisine",
+      "en": "Bar and kitchen printers",
+      "zh": "吧台和厨房打印机",
+      "area": "settings"
+    },
     "soldout_available": {
       "fr": "Disponible",
       "en": "Available",
@@ -6826,6 +6952,18 @@
       "fr": "L'imprimante ne répond pas. Vérifiez qu'elle est allumée et sur le réseau.",
       "en": "The printer does not answer. Check that it is on and on the network.",
       "zh": "打印机没有响应。请检查是否已开机并连上网络。",
+      "area": "core"
+    },
+    "status_reason_printers_down": {
+      "fr": "Ne répond pas : {names}. Vérifiez le papier, le capot et le réseau.",
+      "en": "Not answering: {names}. Check the paper, the cover and the network.",
+      "zh": "无响应：{names}。请检查纸张、机盖和网络。",
+      "area": "core"
+    },
+    "status_reason_slips_waiting": {
+      "fr": "Des bons ne sont pas sortis. Réimprimez-les quand l'imprimante fonctionne.",
+      "en": "Some slips did not print. Print them again once the printer works.",
+      "zh": "有小票未打印。打印机恢复后请重新打印。",
       "area": "core"
     },
     "status_register": {
@@ -7725,6 +7863,7 @@
     "note_too_long",
     "note_unprintable",
     "quick_notes_too_many",
+    "slip_printers_invalid",
     "favourites_invalid",
     "favourites_too_many",
     "takeaway_number_invalid",
@@ -7898,6 +8037,7 @@
     "already_printed",
     "email_sent",
     "printer_not_configured",
+    "slip_not_printed",
     "print_failed",
     "sales_report_range_invalid",
     "support_unavailable",

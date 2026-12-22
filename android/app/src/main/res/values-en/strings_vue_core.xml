@@ -186,7 +186,15 @@
     <string name="cash_open_drawer">Open drawer</string>
     <string name="cash_declaration">Declare the drawer count</string>
     <string name="cash_declaration_hint">Amount counted in the drawer</string>
-    <string name="kitchen_slip_failed">Order slip not printed: tell the bar or kitchen.</string>
+    <string name="kitchen_slip_failed">Order slip not printed: tap the Kitchen light to print it again.</string>
+    <string name="failed_slips_title">Slips not printed</string>
+    <string name="failed_slip_direct">Direct sale</string>
+    <string name="failed_slip_reprint">Print again</string>
+    <string name="failed_slip_dismiss">Remove</string>
+    <string name="failed_slip_printed">Slip printed.</string>
+    <string name="failed_slip_again">The printer still does not answer.</string>
+    <string name="status_reason_slips_waiting">Some slips did not print. Print them again once the printer works.</string>
+    <string name="status_reason_printers_down">Not answering: {names}. Check the paper, the cover and the network.</string>
     <string name="cash_declared">Drawer count declared</string>
     <string name="cash_amount_placeholder">Amount (€)</string>
     <string name="cash_reason_placeholder">Reason</string>

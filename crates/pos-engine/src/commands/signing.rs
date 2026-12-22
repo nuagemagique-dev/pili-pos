@@ -1038,6 +1038,7 @@ pub(crate) async fn follow_up(
                         state,
                         config,
                         operator_insz,
+                        *order_id,
                         *from_table,
                         *to_table,
                     )

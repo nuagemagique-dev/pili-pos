@@ -423,6 +423,56 @@ export const settingsMessages: Messages = {
     en: 'Quick notes saved.',
     zh: '快捷备注已保存。',
   },
+  // Bar / kitchen printers panel
+  slip_printers_title: {
+    fr: 'Imprimantes bar et cuisine',
+    en: 'Bar and kitchen printers',
+    zh: '吧台和厨房打印机',
+  },
+  slip_printers_note: {
+    fr: 'Chaque imprimante reçoit un bon avec ses plats seulement. Le ticket du client ne change pas.',
+    en: 'Each printer gets a slip with its own dishes only. The customer ticket does not change.',
+    zh: '每台打印机只打印属于它的菜品。顾客小票不变。',
+  },
+  slip_printers_empty: {
+    fr: "Aucune imprimante ajoutée : tous les bons sortent sur l'imprimante de l'installation.",
+    en: 'No printer added: every slip prints on the printer set at installation.',
+    zh: '未添加打印机：所有小票都由安装时设置的打印机打印。',
+  },
+  slip_printers_add: { fr: 'Ajouter une imprimante', en: 'Add a printer', zh: '添加打印机' },
+  slip_printers_name: { fr: "Nom de l'imprimante", en: 'Printer name', zh: '打印机名称' },
+  slip_printers_address: {
+    fr: "Adresse IP de l'imprimante",
+    en: 'Printer IP address',
+    zh: '打印机 IP 地址',
+  },
+  slip_printers_paper: { fr: 'Largeur du papier', en: 'Paper width', zh: '纸张宽度' },
+  slip_printers_remove: { fr: "Retirer l'imprimante", en: 'Remove the printer', zh: '移除打印机' },
+  slip_printers_default: {
+    fr: "Reçoit aussi ce qui n'a pas d'imprimante choisie.",
+    en: 'Also gets what has no printer chosen.',
+    zh: '未指定打印机的菜品也由它打印。',
+  },
+  slip_printers_routes: {
+    fr: 'Où sort chaque catégorie ?',
+    en: 'Where does each category print?',
+    zh: '每个分类在哪台打印？',
+  },
+  slip_printers_exceptions: {
+    fr: 'exceptions : {n}',
+    en: 'exceptions: {n}',
+    zh: '例外：{n}',
+  },
+  slip_printers_follow: {
+    fr: 'Comme la catégorie',
+    en: 'Same as the category',
+    zh: '与分类相同',
+  },
+  slip_printers_saved: {
+    fr: 'Imprimantes enregistrées.',
+    en: 'Printers saved.',
+    zh: '打印机已保存。',
+  },
   // Owner alerts panel: Telegram messages to the owner's phone
   alerts_title: { fr: 'Alertes sur téléphone', en: 'Phone alerts', zh: '手机警报' },
   alerts_state_on: { fr: 'Actives', en: 'On', zh: '已开启' },

@@ -1763,6 +1763,68 @@ export function setQuickNotes(input: QuickNotes): Promise<QuickNotes> {
   return invoke('set_quick_notes', { input })
 }
 
+// ── Bar / kitchen printers (local data) ────────────────────────────
+
+export interface SlipPrinter {
+  id: number
+  name: string
+  /** `host` or `host:port`. */
+  address: string
+  paperMm: 80 | 58
+}
+
+/** A category or a product and the printer it goes to. */
+export interface SlipRoute {
+  id: number
+  printerId: number
+}
+
+/** Empty: the single printer of the installation. The first printer takes what no route names. */
+export interface SlipPrinters {
+  printers: SlipPrinter[]
+  categories: SlipRoute[]
+  /** Products that do not follow their category. */
+  products: SlipRoute[]
+}
+
+/** A bar / kitchen slip that did not come out. */
+export interface FailedSlip {
+  id: number
+  /** Empty with a single slip printer. */
+  printerName: string
+  /** The table or the takeaway number; empty for a direct sale. */
+  label: string
+  time: string
+}
+
+/** Any logged-in operator. */
+export function getSlipPrinters(): Promise<SlipPrinters> {
+  return invoke('get_slip_printers')
+}
+
+/** Managers only. */
+export function setSlipPrinters(input: SlipPrinters): Promise<SlipPrinters> {
+  return invoke('set_slip_printers', { input })
+}
+
+/** Whether each printer of the stored list answers. */
+export function checkSlipPrinters(): Promise<{ id: number; name: string; connected: boolean }[]> {
+  return invoke('check_slip_printers')
+}
+
+export function listFailedSlips(): Promise<FailedSlip[]> {
+  return invoke('list_failed_slips')
+}
+
+/** Prints under a "reprint" heading; `nothing_to_print` when someone else already did. */
+export function reprintFailedSlip(id: number): Promise<SlipOutcome> {
+  return invoke('reprint_failed_slip', { id })
+}
+
+export function dismissFailedSlip(id: number): Promise<void> {
+  return invoke('dismiss_failed_slip', { id })
+}
+
 // ── Favourites tab (UX audit C12, local data) ──────────────────────
 
 /** Where the "Favoris" tab takes its products from. */

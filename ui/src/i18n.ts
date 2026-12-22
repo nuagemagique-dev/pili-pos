@@ -575,6 +575,16 @@ const coreMessages: Messages = {
     en: 'Too many quick notes: {max} at most.',
     zh: '快捷备注太多：最多{max}条。',
   },
+  err_slip_printers_invalid: {
+    fr: 'Vérifiez les imprimantes : chacune a un nom différent et une adresse sans espace.',
+    en: 'Check the printers: each needs its own name and an address without spaces.',
+    zh: '请检查打印机：每台需要不同的名称和不含空格的地址。',
+  },
+  err_slip_not_printed: {
+    fr: 'Un bon cuisine n’est pas sorti. Touchez le voyant Cuisine pour le réimprimer.',
+    en: 'A kitchen slip did not print. Tap the Kitchen light to print it again.',
+    zh: '有厨房小票未打印。点击“厨房”指示灯重新打印。',
+  },
   err_note_unprintable: {
     fr: "La note a un caractère que l'imprimante de cuisine ne sait pas imprimer (lettres, chiffres et accents seulement).",
     en: 'The note has a character the kitchen printer cannot print (letters, digits and accents only).',
@@ -1265,9 +1275,29 @@ const coreMessages: Messages = {
     zh: '钱箱中清点的金额',
   },
   kitchen_slip_failed: {
-    fr: 'Bon de commande non imprimé : prévenez le bar ou la cuisine.',
-    en: 'Order slip not printed: tell the bar or kitchen.',
-    zh: '点单小票未打印：请通知吧台或厨房。',
+    fr: 'Bon de commande non imprimé : touchez le voyant Cuisine pour le réimprimer.',
+    en: 'Order slip not printed: tap the Kitchen light to print it again.',
+    zh: '点单小票未打印：点击“厨房”指示灯重新打印。',
+  },
+  failed_slips_title: { fr: 'Bons non imprimés', en: 'Slips not printed', zh: '未打印的小票' },
+  failed_slip_direct: { fr: 'Vente directe', en: 'Direct sale', zh: '直接销售' },
+  failed_slip_reprint: { fr: 'Réimprimer', en: 'Print again', zh: '重新打印' },
+  failed_slip_dismiss: { fr: 'Retirer', en: 'Remove', zh: '移除' },
+  failed_slip_printed: { fr: 'Bon réimprimé.', en: 'Slip printed.', zh: '小票已打印。' },
+  failed_slip_again: {
+    fr: "L'imprimante ne répond toujours pas.",
+    en: 'The printer still does not answer.',
+    zh: '打印机仍无响应。',
+  },
+  status_reason_slips_waiting: {
+    fr: "Des bons ne sont pas sortis. Réimprimez-les quand l'imprimante fonctionne.",
+    en: 'Some slips did not print. Print them again once the printer works.',
+    zh: '有小票未打印。打印机恢复后请重新打印。',
+  },
+  status_reason_printers_down: {
+    fr: 'Ne répond pas : {names}. Vérifiez le papier, le capot et le réseau.',
+    en: 'Not answering: {names}. Check the paper, the cover and the network.',
+    zh: '无响应：{names}。请检查纸张、机盖和网络。',
   },
   cash_declared: {
     fr: 'Contenu du tiroir déclaré',

@@ -41,6 +41,7 @@ const checkedText = computed(() =>
       </div>
       <p class="reason" data-testid="device-sheet-reason">{{ device.reason }}</p>
       <p class="checked" data-testid="device-sheet-checked">{{ checkedText }}</p>
+      <slot />
       <div class="actions">
         <button
           class="btn"

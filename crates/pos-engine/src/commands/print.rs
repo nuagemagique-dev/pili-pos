@@ -1,4 +1,7 @@
 #[cfg(feature = "hubrise")]
+use std::collections::BTreeMap;
+
+#[cfg(feature = "hubrise")]
 use pos_hubrise_types::{Order, ServiceType};
 #[cfg(feature = "hubrise")]
 use pos_print::customer_slip::{CustomerInfo, CustomerLine, CustomerSlip, format_customer_slip};
@@ -10,6 +13,10 @@ use pos_print::transport;
 #[cfg(feature = "hubrise")]
 use rusqlite::params;
 
+#[cfg(feature = "hubrise")]
+use crate::commands::bar_slip::SlipOutcome;
+#[cfg(feature = "hubrise")]
+use crate::commands::slip_printers::{Routing, Slip, Target};
 use crate::state::AppState;
 
 // There is deliberately no command to print a receipt or open the
@@ -40,10 +47,15 @@ pub async fn do_check_printer(state: &AppState) -> Result<bool, String> {
 /// Check if the bar / kitchen printer is reachable. `None` when the
 /// terminal has no separate kitchen printer (slips go to the ticket
 /// printer) or when the kitchen printing is switched off
-/// (`kitchen_printing`), so the header can leave its light out.
+/// (`kitchen_printing`), so the header can leave its light out. With a list
+/// of printers (`slip_printers`), true when they all answer.
 pub async fn do_check_kitchen_printer(state: &AppState) -> Result<Option<bool>, String> {
     if !super::kitchen_printing::enabled(state) {
         return Ok(None);
+    }
+    let listed = super::slip_printers::do_check_slip_printers(state).await?;
+    if !listed.is_empty() {
+        return Ok(Some(listed.iter().all(|p| p.connected)));
     }
     let address = state
         .config
@@ -148,7 +160,8 @@ pub async fn do_print_webshop_kitchen(state: &AppState, order_id: i64) -> Result
 }
 
 /// The kitchen ticket of an online order (also printed when it is
-/// accepted).
+/// accepted): one per printer of the list (`slip_printers`), each with its
+/// own products. A product the menu does not know goes to the first one.
 #[cfg(feature = "hubrise")]
 pub(crate) async fn print_webshop_kitchen_ticket(
     state: &AppState,
@@ -159,37 +172,62 @@ pub(crate) async fn print_webshop_kitchen_ticket(
         return Ok(());
     }
     let order = load_webshop_order(state, order_id)?;
-    let (address, paper) = printer_address(state)?;
+    let config = state.config.lock().map_err(|e| e.to_string())?.clone();
 
-    let items: Vec<KitchenItem> = order
-        .items
-        .iter()
-        .map(|it| KitchenItem {
-            quantity: it.quantity.parse::<i64>().unwrap_or(1),
-            product_name: it.product_name.clone(),
-            options: it.options.iter().map(|o| o.name.clone()).collect(),
-            notes: it.customer_notes.clone(),
+    let mut by_printer: BTreeMap<Target, Vec<KitchenItem>> = BTreeMap::new();
+    {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        let routing = Routing::load(&db, &config, config.printer_address.as_deref());
+        for it in &order.items {
+            let product = it
+                .sku_ref
+                .as_deref()
+                .and_then(|sku| pos_hubrise::webshop::product_id(&db, sku).ok().flatten());
+            let target = routing
+                .target(&db, product)
+                .ok_or(ERR_PRINTER_NOT_CONFIGURED)?;
+            by_printer.entry(target).or_default().push(KitchenItem {
+                quantity: it.quantity.parse::<i64>().unwrap_or(1),
+                product_name: it.product_name.clone(),
+                options: it.options.iter().map(|o| o.name.clone()).collect(),
+                notes: it.customer_notes.clone(),
+            });
+        }
+    }
+
+    let source = order.channel.clone().unwrap_or_else(|| "Web".to_string());
+    let label = format!("{source} {}", short_ref(&order));
+    let time = pos_fiscal::event::now_in_belgium()
+        .format("%H:%M")
+        .to_string();
+    let slips = by_printer
+        .into_iter()
+        .map(|(target, items)| {
+            let ticket = KitchenTicket {
+                source: source.clone(),
+                service_type: service_type_label(order.service_type),
+                short_ref: short_ref(&order),
+                ready_at: order
+                    .confirmed_time
+                    .as_deref()
+                    .or(order.expected_time.as_deref())
+                    .and_then(hhmm_from_rfc3339),
+                items,
+                order_notes: order.customer_notes.clone(),
+            };
+            Slip {
+                label: label.clone(),
+                time: time.clone(),
+                bytes: format_kitchen_ticket(&ticket, target.paper()),
+                note_lines: Vec::new(),
+                target,
+            }
         })
         .collect();
-
-    let ticket = KitchenTicket {
-        source: order.channel.clone().unwrap_or_else(|| "Web".to_string()),
-        service_type: service_type_label(order.service_type),
-        short_ref: short_ref(&order),
-        ready_at: order
-            .confirmed_time
-            .as_deref()
-            .or(order.expected_time.as_deref())
-            .and_then(hhmm_from_rfc3339),
-        items,
-        order_notes: order.customer_notes.clone(),
-    };
-
-    let bytes = format_kitchen_ticket(&ticket, paper);
-    transport::send_to_printer_with(&address, &bytes, state.timers.printer_status_read)
-        .await
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    match super::bar_slip::send_all(state, slips).await {
+        SlipOutcome::Failed => Err(crate::commands::errors::SLIP_NOT_PRINTED.to_string()),
+        _ => Ok(()),
+    }
 }
 
 /// Print a customer slip (items + total + customer, non-fiscal).

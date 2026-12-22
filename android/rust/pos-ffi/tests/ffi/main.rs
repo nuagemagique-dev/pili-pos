@@ -37,6 +37,7 @@ mod lifecycle;
 mod menu_admin;
 mod orders;
 mod quick_notes;
+mod slip_printers;
 mod reports;
 mod scale;
 mod support;

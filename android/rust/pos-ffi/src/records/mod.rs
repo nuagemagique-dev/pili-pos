@@ -147,6 +147,11 @@
 //! | `FavouritesMode` | `pos_engine::commands::favourites::FavouritesMode` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `FavouritesSettings` | `pos_engine::commands::favourites::FavouritesSettings` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `QuickNotes` | `pos_engine::commands::quick_notes::QuickNotes` | quick_notes | get_quick_notes, set_quick_notes |
+//! | `FailedSlip` | `pos_engine::commands::slip_printers::FailedSlip` | slip_printers | list_failed_slips |
+//! | `SlipPrinter` | `pos_engine::commands::slip_printers::SlipPrinter` | slip_printers | get_slip_printers, set_slip_printers |
+//! | `SlipPrinterStatus` | `pos_engine::commands::slip_printers::SlipPrinterStatus` | slip_printers | check_slip_printers |
+//! | `SlipPrinters` | `pos_engine::commands::slip_printers::SlipPrinters` | slip_printers | get_slip_printers, set_slip_printers |
+//! | `SlipRoute` | `pos_engine::commands::slip_printers::SlipRoute` | slip_printers | get_slip_printers, set_slip_printers |
 //! | `FinancialResult` | `pos_engine::commands::financial::FinancialResult` | reports | correct_payment, money_in_out, open_drawer_fiscal |
 //! | `MoneyDirection` | `pos_engine::commands::financial::MoneyDirection` | reports | money_in_out |
 //! | `OpenShift` | `pos_db::queries::shifts::OpenShift` | reports | list_open_shifts |
@@ -246,4 +251,5 @@ pub mod orders;
 pub mod quick_notes;
 pub mod reports;
 pub mod scale;
+pub mod slip_printers;
 pub mod takeaway;

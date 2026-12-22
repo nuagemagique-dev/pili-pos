@@ -160,6 +160,11 @@ pub const NOTE_UNPRINTABLE: &str = "note_unprintable";
 /// More quick notes than the list holds (`quick_notes_too_many|max=<n>`).
 pub const QUICK_NOTES_TOO_MANY: &str = "quick_notes_too_many";
 
+// Bar / kitchen printers (local data).
+/// The printer list is refused (`slip_printers_invalid`): too many printers, a
+/// blank, long or repeated name, or no usable address.
+pub const SLIP_PRINTERS_INVALID: &str = "slip_printers_invalid";
+
 // Favourites tab (local data).
 /// A favourite points to a product the menu does not know.
 pub const FAVOURITES_INVALID: &str = "favourites_invalid";
@@ -295,6 +300,10 @@ pub const EMAIL_INVALID: &str = "email_invalid";
 pub const ALREADY_PRINTED: &str = "already_printed";
 pub const EMAIL_SENT: &str = "email_sent";
 pub const PRINTER_NOT_CONFIGURED: &str = "printer_not_configured";
+
+/// A kitchen ticket did not come out of every printer it goes to; it waits in
+/// the list of failed slips.
+pub const SLIP_NOT_PRINTED: &str = "slip_not_printed";
 /// `detail`: the printer's error, for the technician.
 pub const PRINT_FAILED: &str = "print_failed";
 /// The sales report range is not a valid range of booking dates (V11-D20): bad date, end
@@ -506,6 +515,7 @@ pub const ALL: &[&str] = &[
     NOTE_TOO_LONG,
     NOTE_UNPRINTABLE,
     QUICK_NOTES_TOO_MANY,
+    SLIP_PRINTERS_INVALID,
     FAVOURITES_INVALID,
     FAVOURITES_TOO_MANY,
     TAKEAWAY_NUMBER_INVALID,
@@ -679,6 +689,7 @@ pub const ALL: &[&str] = &[
     ALREADY_PRINTED,
     EMAIL_SENT,
     PRINTER_NOT_CONFIGURED,
+    SLIP_NOT_PRINTED,
     PRINT_FAILED,
     SALES_REPORT_RANGE_INVALID,
     SUPPORT_UNAVAILABLE,

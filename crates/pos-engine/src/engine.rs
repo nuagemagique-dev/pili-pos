@@ -459,6 +459,7 @@ impl Engine {
                 scale: crate::commands::scale::ScaleSlot::default(),
                 badge_repeats: Mutex::default(),
                 originals_printing: Mutex::default(),
+                failed_slips: Mutex::default(),
                 owner_alerts: crate::alerts::AlertRuntime::default(),
                 #[cfg(feature = "eft-scripted")]
                 eft_terminal_override: None,

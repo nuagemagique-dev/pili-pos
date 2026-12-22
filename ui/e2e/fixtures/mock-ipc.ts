@@ -1054,6 +1054,14 @@ function defaultHandlers(): Record<string, Handler> {
     get_quick_notes: () => ({ notes: [...DEFAULT_QUICK_NOTES] }),
     set_quick_notes: live((args: any) => args.input),
 
+    // Bar / kitchen printers: none added, nothing waiting.
+    get_slip_printers: () => ({ printers: [], categories: [], products: [] }),
+    set_slip_printers: live((args: any) => args.input),
+    check_slip_printers: () => [],
+    list_failed_slips: () => [],
+    reprint_failed_slip: () => 'printed',
+    dismiss_failed_slip: () => null,
+
     // Favourites tab (UX audit C12): most sold, nothing sold yet, so the tab is hidden.
     get_favourites_settings: () => ({ mode: 'top_sold', selection: [] }),
     set_favourites_settings: live((args: any) => args.input),

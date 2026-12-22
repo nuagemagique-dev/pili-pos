@@ -186,7 +186,15 @@
     <string name="cash_open_drawer">打开钱箱</string>
     <string name="cash_declaration">申报钱箱现金</string>
     <string name="cash_declaration_hint">钱箱中清点的金额</string>
-    <string name="kitchen_slip_failed">点单小票未打印：请通知吧台或厨房。</string>
+    <string name="kitchen_slip_failed">点单小票未打印：点击“厨房”指示灯重新打印。</string>
+    <string name="failed_slips_title">未打印的小票</string>
+    <string name="failed_slip_direct">直接销售</string>
+    <string name="failed_slip_reprint">重新打印</string>
+    <string name="failed_slip_dismiss">移除</string>
+    <string name="failed_slip_printed">小票已打印。</string>
+    <string name="failed_slip_again">打印机仍无响应。</string>
+    <string name="status_reason_slips_waiting">有小票未打印。打印机恢复后请重新打印。</string>
+    <string name="status_reason_printers_down">无响应：{names}。请检查纸张、机盖和网络。</string>
     <string name="cash_declared">钱箱现金已申报</string>
     <string name="cash_amount_placeholder">金额 (€)</string>
     <string name="cash_reason_placeholder">原因</string>
