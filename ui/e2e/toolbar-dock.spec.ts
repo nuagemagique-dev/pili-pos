@@ -8,8 +8,8 @@ import {
   tapUserTile,
 } from './fixtures/mock-ipc'
 
-// UX audit C1 (one toolbar row between the category tabs and the grid) and C6 (the code pad docked
-// under the grid, which keeps its 5 columns).
+// UX audit C1 (one toolbar row between the category tabs and the grid) and the code pad, a narrow
+// column beside the grid like the keypad of XudoX (owner request 2026-12-22, replaces the dock of C6).
 
 const ITEMS = Array.from({ length: 30 }, (_, i) => ({
   ...DEFAULT_MENU_ITEM,
@@ -128,23 +128,19 @@ test.describe('Toolbar row (C1)', () => {
   })
 })
 
-test.describe('Docked code pad (C6)', () => {
-  test('the pad is a dock of about 300 px under the grid and the grid keeps 5 columns', async ({
+test.describe('Compact code pad', () => {
+  test('the pad is a 360 px column beside the grid, which keeps 4 columns and its height', async ({
     page,
   }) => {
     await orderScreen(page, 'admin')
     const before = await page.locator('.menu-grid').boundingBox()
     await page.getByTestId('code-pad-toggle').click()
     await expect(page.getByTestId('code-pad')).toBeVisible()
-    const dock = await box(page, 'code-pad')
+    const pad = await box(page, 'code-pad')
     const grid = await page.locator('.menu-grid').boundingBox()
-    expect(dock.height).toBeGreaterThanOrEqual(290)
-    expect(dock.height).toBeLessThanOrEqual(310)
-    // Under the grid, over the whole width of the left area.
-    expect(dock.y).toBeGreaterThanOrEqual(grid!.y + grid!.height - 1)
-    expect(dock.width).toBeCloseTo(grid!.width, 0)
-    expect(grid!.width).toBeCloseTo(before!.width, 0)
-    // Five product buttons on the first row, as without the pad.
+    expect(pad.width).toBeCloseTo(360, 0)
+    expect(pad.x).toBeGreaterThanOrEqual(grid!.x + grid!.width - 1)
+    expect(grid!.height).toBeCloseTo(before!.height, 0)
     const xs = await page.locator('.menu-grid > *').evaluateAll((els) => {
       const { top } = (els[0] as HTMLElement).getBoundingClientRect()
       return els
@@ -152,15 +148,10 @@ test.describe('Docked code pad (C6)', () => {
         .filter((r) => Math.abs(r.top - top) < 2)
         .map((r) => Math.round(r.left))
     })
-    expect(xs).toHaveLength(5)
-    // The grid scrolls above the dock.
-    const scrolls = await page
-      .locator('.menu-grid')
-      .evaluate((e) => e.scrollHeight > e.clientHeight)
-    expect(scrolls).toBe(true)
+    expect(xs).toHaveLength(4)
   })
 
-  test('field and message on the left, digits in the middle, OK on the right, all touch sized', async ({
+  test('field, digits with OK on their right, then the letters, all touch sized', async ({
     page,
   }) => {
     await orderScreen(page, 'admin')
@@ -168,19 +159,23 @@ test.describe('Docked code pad (C6)', () => {
     const field = await box(page, 'code-pad-display')
     const message = await box(page, 'code-pad-message')
     const seven = await box(page, 'code-key-7')
+    const three = await box(page, 'code-key-3')
+    const zero = await box(page, 'code-key-0')
     const letter = await box(page, 'code-key-A')
     const ok = await box(page, 'code-key-ok')
-    const dock = await box(page, 'code-pad')
+    const pad = await box(page, 'code-pad')
     expect(message.y).toBeGreaterThan(field.y)
-    expect(seven.x).toBeGreaterThan(field.x + field.width - 1)
-    expect(ok.x).toBeGreaterThan(seven.x + seven.width - 1)
-    expect(letter.x + letter.width).toBeLessThanOrEqual(seven.x + 1)
-    for (const b of [seven, letter, ok]) expect(b.height).toBeGreaterThanOrEqual(48)
-    // Every key stays inside the dock.
-    for (const k of ['0', '9', 'times', 'back', 'ok', 'A', 'B']) {
+    expect(seven.y).toBeGreaterThanOrEqual(message.y + message.height - 1)
+    expect(ok.x).toBeGreaterThan(three.x + three.width - 1)
+    expect(ok.y + ok.height).toBeCloseTo(zero.y + zero.height, 0)
+    expect(letter.y).toBeGreaterThanOrEqual(zero.y + zero.height - 1)
+    // Every key is big enough for a finger and stays inside the pad.
+    for (const k of ['0', '7', '9', 'times', 'back', 'ok', 'A', 'B']) {
       const b = await box(page, `code-key-${k}`)
-      expect(b.y).toBeGreaterThanOrEqual(dock.y - 1)
-      expect(b.y + b.height).toBeLessThanOrEqual(dock.y + dock.height + 1)
+      expect(b.height).toBeGreaterThanOrEqual(60)
+      expect(b.width).toBeGreaterThanOrEqual(60)
+      expect(b.y).toBeGreaterThanOrEqual(pad.y - 1)
+      expect(b.y + b.height).toBeLessThanOrEqual(pad.y + pad.height + 1)
     }
   })
 
@@ -191,10 +186,10 @@ test.describe('Docked code pad (C6)', () => {
     await expect(page.getByTestId('code-pad-message')).toContainText('Plat 1')
     const grid = await page.locator('.menu-grid').boundingBox()
     const dock = await box(page, 'code-pad')
-    // A1 and A10: one row of the grid, above the dock.
+    // A1 and A10: one row of the grid, left of the pad.
     await expect(page.locator('.menu-grid > *')).toHaveCount(2)
     const last = await page.locator('.menu-grid > *').last().boundingBox()
-    expect(last!.y + last!.height).toBeLessThanOrEqual(dock.y)
+    expect(last!.x + last!.width).toBeLessThanOrEqual(dock.x)
     expect(last!.y).toBeGreaterThanOrEqual(grid!.y)
     // The pad closes with its toggle and the grid takes the room back.
     await page.getByTestId('code-pad-toggle').click()

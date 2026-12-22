@@ -4,11 +4,11 @@ import { useI18n } from '../i18n'
 import { TIMES, typeKey, type CodePadTone } from '../utils/codeEntry'
 
 /**
- * The pad of the order entry by menu code, docked under the product grid
- * (UX audit C6): on the left the field (a quantity pill and the code, a clear
- * button), one line telling what OK will do or what went wrong and the
- * letters the menu codes use; in the middle the digits with the quantity key
- * and backspace; on the right OK. While a code is typed the order view
+ * The pad of the order entry by menu code, a narrow column beside the product
+ * grid, laid out like the keypad XudoX staff know: the field (a quantity pill
+ * and the code, a clear button), one line telling what OK will do or what went
+ * wrong, the digits with backspace, the quantity key and OK on their right,
+ * then the letters the menu codes use (only they scroll). While a code is typed the order view
  * filters the grid. A physical keyboard types into it too while `listening`.
  * The grammar and what OK does belong to the order view.
  */
@@ -121,17 +121,6 @@ const field = computed(() => {
       >
         {{ message }}
       </div>
-      <div v-if="letters.length > 0" class="letters">
-        <button
-          v-for="l in letters"
-          :key="l"
-          class="key letter"
-          :data-testid="`code-key-${l}`"
-          @click="press(l)"
-        >
-          {{ l }}
-        </button>
-      </div>
     </div>
     <div class="keys">
       <button
@@ -143,6 +132,15 @@ const field = computed(() => {
       >
         {{ d }}
       </button>
+      <button class="key zero" data-testid="code-key-0" @click="press('0')">0</button>
+      <button
+        class="key back"
+        :aria-label="t('code_pad_backspace')"
+        data-testid="code-key-back"
+        @click="backspace"
+      >
+        &#9003;
+      </button>
       <button
         class="key qty"
         :aria-label="t('code_pad_quantity')"
@@ -152,41 +150,42 @@ const field = computed(() => {
         <span class="qty-sign">×</span>
         <span class="qty-label">{{ t('code_pad_quantity') }}</span>
       </button>
-      <button class="key" data-testid="code-key-0" @click="press('0')">0</button>
+      <button class="ok" data-testid="code-key-ok" @click="submit">OK</button>
+    </div>
+    <div v-if="letters.length > 0" class="letters">
       <button
-        class="key back"
-        :aria-label="t('code_pad_backspace')"
-        data-testid="code-key-back"
-        @click="backspace"
+        v-for="l in letters"
+        :key="l"
+        class="key letter"
+        :data-testid="`code-key-${l}`"
+        @click="press(l)"
       >
-        &#9003;
+        {{ l }}
       </button>
     </div>
-    <button class="ok" data-testid="code-key-ok" @click="submit">OK</button>
   </div>
 </template>
 
 <style scoped>
-/* The dock: about 300 px under the grid, three columns (field, message and
-   letters | digits | OK). */
+/* A narrow column beside the grid: field, message, keys, then the letters,
+   which alone scroll when the screen is short. */
 .code-pad {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 348px 132px;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-sm);
-  height: 300px;
+  width: 360px;
   flex-shrink: 0;
-  padding: 12px 16px;
-  border-top: 1px solid var(--border);
+  min-height: 0;
+  padding: 12px;
+  border-left: 1px solid var(--border);
   background: var(--bg-primary);
 }
 
 .side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
+  gap: var(--space-sm);
+  flex-shrink: 0;
 }
 
 .field {
@@ -264,16 +263,36 @@ const field = computed(() => {
 
 .keys {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(4, 1fr);
-  gap: var(--space-xs);
-  min-height: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, 64px);
+  gap: var(--space-sm);
+  flex-shrink: 0;
+}
+/* The digits fill the first three columns, row by row. */
+.key.zero {
+  grid-column: 1 / span 3;
+  grid-row: 4;
+}
+.key.back {
+  grid-column: 4;
+  grid-row: 1;
+}
+.key.qty {
+  grid-column: 4;
+  grid-row: 2;
+}
+.ok {
+  grid-column: 4;
+  grid-row: 3 / span 2;
 }
 .letters {
-  flex-shrink: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
-  gap: var(--space-xs);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--space-sm);
 }
 
 .key {
