@@ -386,12 +386,13 @@ pub async fn do_reprint_failed_slip(state: &AppState, id: i64) -> Result<SlipOut
             None => return Ok(SlipOutcome::NothingToPrint),
         }
     };
-    if let Some(printer_id) = slip.target.printer_id {
-        let db = state.db.lock().map_err(errors::internal)?;
-        let printers = owner_settings::get::<SlipPrinters>(&db, KEY_SLIP_PRINTERS)?.printers;
-        if let Some(now) = printers.into_iter().find(|p| p.id == printer_id) {
-            slip.target.address = now.address;
-        }
+    // A list that cannot be read keeps the address the slip had.
+    if let Some(printer_id) = slip.target.printer_id
+        && let Ok(db) = state.db.lock()
+        && let Ok(list) = owner_settings::get::<SlipPrinters>(&db, KEY_SLIP_PRINTERS)
+        && let Some(now) = list.printers.into_iter().find(|p| p.id == printer_id)
+    {
+        slip.target.address = now.address;
     }
     Ok(bar_slip::resend(state, slip, id).await)
 }

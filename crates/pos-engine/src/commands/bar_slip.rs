@@ -340,8 +340,8 @@ pub(crate) async fn print_note_slip(
 
 /// Print the notice that the order of table `from_table` moved to
 /// `to_table`: no item, no amount, the kitchen only learns where the
-/// dishes go. It comes out of every printer that
-/// got something of the order (`order_id`).
+/// dishes go. It comes out of every printer that got something of the order
+/// (`order_id`).
 pub(crate) async fn print_transfer_slip(
     state: &AppState,
     config: &PosConfig,
@@ -416,31 +416,47 @@ fn order_targets(
     Ok(targets)
 }
 
-/// Send the slips, all at once: a printer that is down never holds up the
-/// others. A slip that did not come out joins the failed ones. `Failed` as
-/// soon as one of them did not print.
+/// Send the slips, all printers at once: one that is down never holds up the
+/// others. Slips of one address follow each other, a printer takes one
+/// connection at a time. A slip that did not come out joins the failed ones.
+/// `Failed` as soon as one of them did not print.
 pub(crate) async fn send_all(state: &AppState, slips: Vec<Slip>) -> SlipOutcome {
     if slips.is_empty() {
         return SlipOutcome::NothingToPrint;
     }
     let timeout = state.timers.printer_status_read;
-    let sends: Vec<_> = slips
+    let mut by_address: BTreeMap<String, Vec<Slip>> = BTreeMap::new();
+    for slip in slips {
+        by_address
+            .entry(slip.target.address.clone())
+            .or_default()
+            .push(slip);
+    }
+    let sends: Vec<_> = by_address
         .into_iter()
-        .map(|slip| {
-            let address = slip.target.address.clone();
-            let bytes = slip.bytes.clone();
-            let sent = tokio::spawn(async move { send(&address, &bytes, timeout).await });
-            (slip, sent)
+        .map(|(address, slips)| {
+            let jobs: Vec<Vec<u8>> = slips.iter().map(|s| s.bytes.clone()).collect();
+            let sent = tokio::spawn(async move {
+                let mut sent = Vec::with_capacity(jobs.len());
+                for bytes in jobs {
+                    sent.push(send(&address, &bytes, timeout).await);
+                }
+                sent
+            });
+            (slips, sent)
         })
         .collect();
     let mut outcome = SlipOutcome::Printed;
-    for (slip, sent) in sends {
-        if sent.await.unwrap_or(false) {
-            mark_notes_printed(state, &slip.note_lines);
-        } else {
-            outcome = SlipOutcome::Failed;
-            if let Ok(mut failed) = state.failed_slips.lock() {
-                failed.push(slip);
+    for (slips, sent) in sends {
+        let sent = sent.await.unwrap_or_default();
+        for (at, slip) in slips.into_iter().enumerate() {
+            if sent.get(at).copied().unwrap_or(false) {
+                mark_notes_printed(state, &slip.note_lines);
+            } else {
+                outcome = SlipOutcome::Failed;
+                if let Ok(mut failed) = state.failed_slips.lock() {
+                    failed.push(slip);
+                }
             }
         }
     }

@@ -231,6 +231,23 @@ async fn a_printer_down_does_not_stop_the_other_and_its_slip_prints_later() {
 }
 
 #[tokio::test]
+async fn two_names_on_one_printer_give_two_slips() {
+    let fdm = LossyFdm::start().await;
+    let app = app(&fdm).await;
+    let both = PrinterSink::start().await;
+    do_set_slip_printers(&app.state, list(&both.addr, &both.addr)).unwrap();
+    let (order, _) = table_order(&app, 4, &[1, 2]);
+    assert_eq!(
+        do_sign_table_order(&app.state, order).await.unwrap(),
+        SlipOutcome::Printed
+    );
+    let slips = both.settle_slips(2).await;
+    assert_eq!(slips.len(), 2);
+    assert_eq!(has(&slips[0], &ALL), [true, false, false, false]);
+    assert_eq!(has(&slips[1], &ALL), [false, true, false, false]);
+}
+
+#[tokio::test]
 async fn a_failed_slip_can_be_dismissed() {
     let fdm = LossyFdm::start().await;
     let app = app(&fdm).await;
