@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plat_kiosk_title">Exit kiosk mode</string>
+    <string name="plat_kiosk_explain">The kiosk is released and the till is no longer the device owner: Android, its settings and the other apps can be reached again. The till data is kept. To go back to kiosk mode, a technician must redo the provisioning.</string>
+    <string name="plat_kiosk_exit">Exit kiosk mode</string>
+    <string name="plat_kiosk_confirm_title">Exit kiosk mode?</string>
+    <string name="plat_kiosk_confirm_ok">Exit</string>
+    <string name="plat_kiosk_confirm_cancel">Cancel</string>
+    <string name="plat_kiosk_running">Leaving kiosk mode…</string>
+    <string name="plat_kiosk_done">Kiosk mode left. The Android Home button now opens the launcher and the settings.</string>
+    <string name="plat_kiosk_not_manager">Managers only.</string>
+    <string name="plat_kiosk_failed">Leaving kiosk mode failed: %1$s</string>
+</resources>

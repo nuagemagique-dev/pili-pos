@@ -4,4 +4,7 @@
     <string name="ui_login_brand">pili</string>
     <string name="ui_login_check_fdm">FDM</string>
     <string name="ui_login_insz">INSZ</string>
+    <string name="ui_login_start_shift">Prendre mon service</string>
+    <string name="ui_login_nobody_on_shift">Personne n’est en service.</string>
+    <string name="ui_login_all_on_shift">Tout le monde est en service.</string>
 </resources>

@@ -9,8 +9,6 @@ const ipcMock = vi.hoisted(() => ({
   updateOrderLineQuantity: vi.fn(),
   getOrder: vi.fn(),
   listCartLines: vi.fn(),
-  listHeldCourses: vi.fn(),
-  getCourseSettings: vi.fn(),
   setActiveOrder: vi.fn(),
   getQuickNotes: vi.fn(),
   transferTable: vi.fn(),
@@ -65,8 +63,6 @@ function cartLine(id: number, itemId: number, units: [quantity: number, unsent: 
     price_changes: [],
     kitchen_note: null,
     online: false,
-    course: 0,
-    kitchen_state: 'unsent',
   } as CartLine
 }
 
@@ -83,7 +79,6 @@ describe('order store: adds and the digit window units (C7, C9)', () => {
     setActivePinia(createPinia())
     vi.resetAllMocks()
     ipcMock.getOrder.mockResolvedValue(ORDER)
-    ipcMock.getCourseSettings.mockResolvedValue({ enabled: false, category_courses: [] })
     ipcMock.updateOrderLineQuantity.mockResolvedValue(undefined)
   })
 
@@ -99,7 +94,7 @@ describe('order store: adds and the digit window units (C7, C9)', () => {
     return order
   }
 
-  it('takes the lines the engine reads after a change, courses off', async () => {
+  it('takes the lines the engine reads after a change', async () => {
     const order = await started()
     // The engine merged the add into a discounted line the store did not know of.
     const fromEngine = { ...cartLine(9, 1, [3, 1]), discount_cents: -150 }
@@ -256,7 +251,6 @@ describe('order store: moving a table in one tap (C8)', () => {
     vi.stubGlobal('window', globalThis)
     setActivePinia(createPinia())
     vi.resetAllMocks()
-    ipcMock.getCourseSettings.mockResolvedValue({ enabled: false, category_courses: [] })
     ipcMock.listCartLines.mockResolvedValue([cartLine(7, 1, [1, 0])])
     ipcMock.transferTable.mockResolvedValue(MOVED)
   })
@@ -363,7 +357,6 @@ describe('order store: online collect and the parts kept (O2, P4)', () => {
     vi.stubGlobal('window', globalThis)
     setActivePinia(createPinia())
     vi.resetAllMocks()
-    ipcMock.getCourseSettings.mockResolvedValue({ enabled: false, category_courses: [] })
     ipcMock.listCartLines.mockResolvedValue([cartLine(7, 1, [1, 0])])
     ipcMock.setActiveOrder.mockResolvedValue(undefined)
     ipcMock.getOrder.mockResolvedValue(ONLINE)
@@ -440,7 +433,6 @@ describe('order store: covers and zones (T5, T1)', () => {
     vi.stubGlobal('window', globalThis)
     setActivePinia(createPinia())
     vi.resetAllMocks()
-    ipcMock.getCourseSettings.mockResolvedValue({ enabled: false, category_courses: [] })
     ipcMock.listCartLines.mockResolvedValue([cartLine(7, 1, [1, 0])])
     ipcMock.setActiveOrder.mockResolvedValue(undefined)
     ipcMock.getOrder.mockResolvedValue(ORDER)
@@ -531,8 +523,6 @@ describe('order store: the order shown is the engine active one', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined })
     setActivePinia(createPinia())
     vi.resetAllMocks()
-    ipcMock.getCourseSettings.mockResolvedValue({ enabled: false, category_courses: [] })
-    ipcMock.listHeldCourses.mockResolvedValue([])
   })
 
   afterEach(() => {

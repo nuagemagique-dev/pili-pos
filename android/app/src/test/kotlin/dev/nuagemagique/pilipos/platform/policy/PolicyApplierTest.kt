@@ -223,4 +223,26 @@ class PolicyApplierTest {
         val touched = fake.calls.filter { it.startsWith("setApplicationHidden(") }.map { it.substringAfter('(').substringBefore(',') }
         assertTrue(touched.none { it in PolicySet.NEVER_HIDDEN || it == pkg })
     }
+
+    @Test
+    fun revertUndoesTheSetAndKeepsTheTimeSettings() {
+        val (applier, fake) = rig()
+        val report = applier.revert()
+        assertEquals(
+            (PolicySet.RESTRICTIONS + PolicySet.DEBUGGING_FEATURES).map { "clearUserRestriction($it)" } +
+                listOf("setUninstallBlocked($pkg,false)") +
+                PolicySet.HIDDEN_PACKAGES.map { "setApplicationHidden($it,false)" } +
+                listOf("setKeyguardDisabled(false)", "setStatusBarDisabled(false)"),
+            fake.calls,
+        )
+        assertTrue(report.allOk)
+        assertFalse(fake.calls.any { it.startsWith("setAutoTime") || it.startsWith("setTimeZone") })
+    }
+
+    @Test
+    fun revertWithoutTheOwnerRoleCallsNothing() {
+        val (applier, fake) = rig(FakeDevicePolicies(owner = false))
+        assertTrue(applier.revert().notOwner)
+        assertTrue(fake.calls.isEmpty())
+    }
 }

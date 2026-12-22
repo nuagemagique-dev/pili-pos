@@ -119,8 +119,6 @@ pub fn do_add_order_line_with_modifiers(
         },
     )
     .map_err(|e| e.to_string())?;
-    // Kitchen data: the line takes its category's course.
-    super::courses::assign_new_line(&db, line.id, line.order_id, line.menu_item_id)?;
     Ok(line)
 }
 

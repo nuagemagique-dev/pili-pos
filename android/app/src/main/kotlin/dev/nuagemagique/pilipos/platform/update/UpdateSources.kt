@@ -23,8 +23,9 @@ class AppUpdateSources
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        private val tokens: RegistryTokenStore,
     ) : UpdateSources {
-        override fun ghcr(): UpdateSource = GhcrSource.forApp(context.filesDir, BuildConfig.DEBUG)
+        override fun ghcr(): UpdateSource = GhcrSource.forApp(context.filesDir, BuildConfig.DEBUG, registryToken = tokens::read)
 
         override fun usb(tree: Uri): UpdateSource = UsbSource(context, tree)
     }

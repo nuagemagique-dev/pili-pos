@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import dev.nuagemagique.pilipos.engine.EngineFixture
 import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
-import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import io.mockk.coEvery
@@ -561,7 +560,7 @@ class LoginActionsTest {
                 r.model.cancelPin()
                 r.model.toggleInsz()
                 r.typeInsz("12")
-                r.model.setLanguage(AppLanguage.EN)
+                r.model.togglePickList()
                 expectNoEvents()
             }
         }

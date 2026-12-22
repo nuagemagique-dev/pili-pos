@@ -159,6 +159,7 @@ fn expected_labels(lang: ReceiptLanguage) -> &'static [&'static str] {
             "Logiciel de caisse v.:",
             "Denomination legale :",
             "TOTAL :",
+            "Identifiant FDM : CBX01000042",
         ],
         ReceiptLanguage::Nl => &[
             "BTW: BE0499999960",
@@ -168,6 +169,7 @@ fn expected_labels(lang: ReceiptLanguage) -> &'static [&'static str] {
             "Kassasoftware v.:",
             "Juridische naam :",
             "TOTAAL :",
+            "FDM-identificatie : CBX01000042",
         ],
         ReceiptLanguage::De => &[
             "MwSt: BE0499999960",
@@ -177,6 +179,32 @@ fn expected_labels(lang: ReceiptLanguage) -> &'static [&'static str] {
             "Kassensoftware v.:",
             "Rechtlicher Name :",
             "GESAMT :",
+            "FDM-Kennung : CBX01000042",
+        ],
+    }
+}
+
+/// The control data labels: event type, event counter, total
+/// counter, short signature.
+fn control_labels(lang: ReceiptLanguage) -> [&'static str; 4] {
+    match lang {
+        ReceiptLanguage::Fr => [
+            "Type d'evenement :",
+            "Compteur d'evenement :",
+            "Compteur total :",
+            "Signature courte :",
+        ],
+        ReceiptLanguage::Nl => [
+            "Soort gebeurtenis :",
+            "Teller gebeurtenis :",
+            "Totaalteller :",
+            "Korte handtekening :",
+        ],
+        ReceiptLanguage::De => [
+            "Ereignisart :",
+            "Ereigniszaehler :",
+            "Gesamtzaehler :",
+            "Kurzsignatur :",
         ],
     }
 }
@@ -292,7 +320,6 @@ fn every_ticket_carries_its_type_label_and_identification() {
                 "12:34",
                 "000015",
                 "Societe Exemple SRL",
-                "fdmId: CBX01000042;",
                 "www.systemedecaisseenregistreuse.be",
             ] {
                 assert!(
@@ -300,9 +327,11 @@ fn every_ticket_carries_its_type_label_and_identification() {
                     "{kind:?}/{lang:?}: missing {row:?}\n{text}"
                 );
             }
+            let [event, counter, total, _] = control_labels(lang);
             for counters in [
-                format!("Event: {:?}; eventCounter: 15;", kind.label()),
-                "totalCounter: 59;".to_string(),
+                format!("{event} {:?}", kind.label()),
+                format!("{counter} 15"),
+                format!("{total} 59"),
             ] {
                 assert!(text.contains(&counters), "{kind:?}/{lang:?}: {counters:?}");
             }
@@ -328,7 +357,7 @@ fn only_a_real_sale_is_a_valid_vat_ticket() {
                 "{kind:?}/{lang:?}: QR on N only"
             );
             assert_eq!(
-                text.contains("shortSignature:"),
+                text.contains(control_labels(lang)[3]),
                 valid,
                 "{kind:?}/{lang:?}: signature on N only"
             );

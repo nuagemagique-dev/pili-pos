@@ -131,18 +131,9 @@ le même effet.
 5. Aucun message au FDM, aucun ticket TVA, aucune addition, aucune
    copie et aucun export ne contient la note.
 
-## 2 quinquies. Service en plusieurs temps (donnée locale de cuisine)
+## 2 quinquies. Service en plusieurs temps
 
-1. Un Gérant règle le temps de chaque catégorie (`commands::courses::do_set_course_settings`, journal des
-   réglages). Une ligne nouvelle prend le temps de sa catégorie (`order_line_courses`).
-2. À l'envoi (événement P, ou N d'une vente directe), le ticket de cuisine imprime les lignes du temps 0 et des
-   temps libérés, groupées sous un en-tête ; les autres sont retenues. Le temps vit dans `CartLine` et
-   `TableInfo`, **jamais** dans les lignes d'une demande signée, un nom de produit ou un département.
-3. « Envoyer la suite » (`do_send_next_course`) signe d'abord les lignes non enregistrées par le chemin habituel de la
-   commande de table (module fiscal absent : refus, rien n'est signé ni imprimé), libère le temps suivant
-   (`order_course_releases`) et imprime ses lignes ; une ligne n'est inscrite comme imprimée
-   (`kitchen_slip_entries`) que si le ticket est sorti.
-4. Aucun message au FDM, aucun ticket de T.V.A. ni export ne contient un temps.
+Fonction retirée en 1.0.3 (*SERVICES_CUISINE_FR.md*).
 
 ## 2 sexies. Vente au poids (pesée locale, puis événement habituel)
 
@@ -683,7 +674,6 @@ un ticket ne changent pas (AM du 29 avril 2024, art. 44).
 | Réglage d'une fonction du propriétaire | `owner_settings` (mise à jour), `owner_settings_log` (append) |
 | Alerte du propriétaire | `owner_alert_log` (append) |
 | Pesée | `scale_weighings` (append), `order_lines` et `order_entries` (insert) ; `scale_check_log` (append) à chaque étape du contrôle |
-| Temps d'une ligne, « Envoyer la suite » | `order_line_courses`, `order_course_releases` (insert), `kitchen_slip_entries` (append après impression) ; aucun `fiscal_events` propre au temps |
 | Saisie des allergènes d'un produit | `menu_item_allergens` ou `modifier_allergens`, `allergen_declarations`, `allergen_change_log` (append) ; `catalog_changes` (append) et `catalog_change_state` (insert `pending`), `catalog_field_clock` |
 | Modification de la carte (éditeur) | `categories`, `menu_items`, `modifier_groups`, `modifiers`, `translations` (insert/update), `menu_change_log` (append) ; `catalog_changes` (append), `catalog_change_state` (insert `pending`), `catalog_field_clock` |
 | Synchronisation de la carte (tâche de fond, §9 quinquies) | `catalog_change_state` (état final), `catalog_sync_cursor`, `catalog_known_keys`, `catalog_sent_exports` ; modification reçue : `catalog_changes` (append), la carte et `menu_change_log` (append) comme une modification de l'éditeur (allergènes : `allergen_change_log`) ; après un passage qui a écrit, `webshop_orders` (commandes « à vérifier » rapprochées à nouveau, jamais une commande signée) ; jamais `orders`, `order_lines` ni `fiscal_events` |

@@ -1,6 +1,6 @@
 //! The owner settings: typed access to the `owner_settings` store
 //! (migration 60, V12-D2), shared by the owner alerts and the v1.2
-//! features that follow (courses, gift vouchers).
+//! features that follow (gift vouchers).
 //!
 //! One JSON document per key. Each key has a Rust type with
 //! `serde(deny_unknown_fields)`; an absent key reads as the type's

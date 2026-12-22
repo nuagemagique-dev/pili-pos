@@ -294,7 +294,6 @@ pub async fn do_scale_start_weighing(
         },
     )
     .map_err(errors::internal)?;
-    super::courses::assign_new_line(&tx, line.id, line.order_id, line.menu_item_id)?;
     add_bowl_options(&tx, &line, &product, &options)?;
     tx.commit().map_err(errors::internal)?;
     Ok(line)
@@ -310,8 +309,7 @@ fn options_json(options: &[BowlOption]) -> Result<Option<String>, String> {
 }
 
 /// The paid options of the weighed `bowl`: each a line of its own, by the
-/// piece, at the bowl's VAT (FAQ Q201 b), linked to the bowl and in its
-/// course. A free one (a spice level) stays on the bowl only.
+/// piece, at the bowl's VAT (FAQ Q201 b), linked to the bowl. A free one (a spice level) stays on the bowl only.
 fn add_bowl_options(
     tx: &rusqlite::Connection,
     bowl: &OrderLine,
@@ -336,7 +334,6 @@ fn add_bowl_options(
         .map_err(errors::internal)?;
         pos_db::queries::bowls::link_option(tx, line.id, bowl.id, bowl.order_id)
             .map_err(errors::internal)?;
-        super::courses::assign_new_line(tx, line.id, bowl.order_id, bowl.menu_item_id)?;
     }
     Ok(())
 }

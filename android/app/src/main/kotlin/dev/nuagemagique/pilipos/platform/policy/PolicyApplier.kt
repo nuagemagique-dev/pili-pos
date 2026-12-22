@@ -103,6 +103,25 @@ class PolicyApplier internal constructor(
         return PolicyReport(listOf(lockTaskStep())).also { log(it) }
     }
 
+    /**
+     * Undoes [apply] before the device owner role is given up (the manager's "exit kiosk mode"): clears every
+     * restriction of the set and adb off, lifts the uninstall block, shows the hidden apps again and gives back
+     * the keyguard and the status bar. The time zone, the automatic time and the stay-awake setting are kept.
+     * Each call is isolated like in [apply].
+     */
+    fun revert(): PolicyReport {
+        if (!policies.isDeviceOwner()) return notOwner()
+        val steps = ArrayList<PolicyStep>()
+        for (key in PolicySet.RESTRICTIONS + PolicySet.DEBUGGING_FEATURES) {
+            steps += step("clear:$key") { policies.clearUserRestriction(key) }
+        }
+        steps += step("uninstall_unblock") { policies.setUninstallBlocked(packageName, false) }
+        for (pkg in PolicySet.HIDDEN_PACKAGES) steps += step("show:$pkg") { policies.setApplicationHidden(pkg, false) }
+        steps += step("keyguard_on") { policies.setKeyguardDisabled(false) }
+        steps += step("status_bar_on") { policies.setStatusBarDisabled(false) }
+        return PolicyReport(steps).also { log(it) }
+    }
+
     private fun lockTaskStep(): PolicyStep = step(LOCK_TASK_STEP) { policies.setLockTaskFeatures(PolicySet.LOCK_TASK_FEATURES_NONE) }
 
     private fun notOwner(): PolicyReport {

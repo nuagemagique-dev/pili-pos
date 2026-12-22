@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.nuagemagique.pilipos.R
-import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.NumPad
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
@@ -66,7 +64,7 @@ private val SubmitHeight = 80.dp
 /** The Vue key of the role of a user (`role_admin`, `role_cashier`, `role_waiter`). */
 private fun User.roleKey(): String = "role_" + role.name.lowercase()
 
-/** Right column: who are you (tiles or INSZ entry), the language choice, and the PIN panel beside them. */
+/** Right column: who are you (tiles or INSZ entry) and the PIN panel beside them. */
 @Composable
 internal fun LoginPeopleColumn(
     state: LoginUiState,
@@ -138,7 +136,7 @@ internal fun BadgeHint(
     )
 }
 
-/** The tiles, or the INSZ entry when the operator types by hand or no user is known. */
+/** The tiles of the people on shift (or of the others), or the INSZ entry when the operator types by hand or no user is known. */
 @Composable
 private fun PeopleBody(
     state: LoginUiState,
@@ -148,72 +146,57 @@ private fun PeopleBody(
     Box(modifier) {
         if (state.numpadMode) {
             InszEntry(state, callbacks.insz)
-        } else if (state.users.isNotEmpty()) {
+        } else if (state.shownUsers.isNotEmpty()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd),
                 verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd),
             ) {
-                items(state.users, key = { it.insz }) { user ->
+                items(state.shownUsers, key = { it.insz }) { user ->
                     UserTile(user, state, callbacks.onTile)
                 }
             }
+        } else if (state.users.isNotEmpty() && state.shiftsLoaded) {
+            Text(
+                text = uiText(if (state.pickList) R.string.ui_login_all_on_shift else R.string.ui_login_nobody_on_shift),
+                style = PiliTheme.typography.body.copy(fontSize = PiliTheme.typography.sizeLg),
+                color = PiliTheme.colors.textSecondary,
+                modifier = Modifier.testTag("login_nobody"),
+            )
         }
     }
 }
 
-/** Bottom row: the "other person" / back button, and the language choice. */
+/**
+ * Bottom row. Under the people on shift: the button that opens the list of the others (`login_pick`). Under that list:
+ * back to the people on shift, and the INSZ entry of someone who has no tile (`login_other`), itself with a way back.
+ */
 @Composable
 private fun PeopleFooter(
     state: LoginUiState,
     callbacks: LoginCallbacks,
 ) {
+    if (state.users.isEmpty()) return
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (state.users.isNotEmpty()) {
+        if (!state.numpadMode) {
+            PiliButton(
+                text = if (state.pickList) vueText("back") else uiText(R.string.ui_login_start_shift),
+                onClick = callbacks.onPickList,
+                variant = PiliButtonVariant.Secondary,
+                modifier = Modifier.height(ButtonHeight).testTag("login_pick"),
+            )
+        }
+        if (state.numpadMode || state.pickList) {
             PiliButton(
                 text = vueText(if (state.numpadMode) "back" else "other_person_insz"),
                 onClick = callbacks.insz.onToggle,
                 variant = PiliButtonVariant.Secondary,
                 modifier = Modifier.height(ButtonHeight).testTag("login_other"),
             )
-        } else {
-            Spacer(Modifier)
-        }
-        LanguageChoice(state.language, callbacks.onLanguage)
-    }
-}
-
-/** One button per language of the till; the chosen one is shown in Brume (a selection, never Volt). */
-@Composable
-private fun LanguageChoice(
-    current: AppLanguage,
-    onLanguage: (AppLanguage) -> Unit,
-) {
-    val colors = PiliTheme.colors
-    val typography = PiliTheme.typography
-    Row(horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
-        AppLanguage.entries.forEach { language ->
-            val chosen = language == current
-            Box(
-                modifier =
-                    Modifier
-                        .height(ButtonHeight)
-                        .background(if (chosen) colors.selectedBg else colors.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusMd))
-                        .clickable(role = Role.RadioButton) { onLanguage(language) }
-                        .padding(horizontal = PiliTheme.dimens.spaceLg)
-                        .testTag("login_language_${language.code}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = vueText("settings_lang_name_${language.code}"),
-                    style = typography.body.copy(fontSize = typography.sizePrice, fontWeight = typography.weightBold),
-                    color = if (chosen) colors.selectedFg else colors.textPrimary,
-                )
-            }
         }
     }
 }

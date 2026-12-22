@@ -184,7 +184,6 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_allergen_sheet | allergens::do_get_allergen_sheet | blocking | posEngine.getAllergenSheet() |
 | get_badge_settings | badges::do_get_badge_settings | blocking | posEngine.getBadgeSettings() |
 | get_categories | menu::do_get_categories | blocking | posEngine.getCategories() |
-| get_course_settings | courses::do_get_course_settings | blocking | posEngine.getCourseSettings() |
 | get_current_user | auth::do_get_current_user | blocking | posEngine.getCurrentUser() |
 | get_favourites_settings | favourites::do_get_favourites_settings | blocking | posEngine.getFavouritesSettings() |
 | get_gift_voucher_settings | gift_vouchers::do_get_gift_voucher_settings | blocking | posEngine.getGiftVoucherSettings() |
@@ -217,7 +216,6 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | list_favourites | favourites::do_list_favourites | blocking | posEngine.listFavourites() |
 | list_fiscal_events | copy::do_list_fiscal_events | blocking | posEngine.listFiscalEvents() |
 | list_gift_vouchers | gift_vouchers::do_list_gift_vouchers | blocking | posEngine.listGiftVouchers() |
-| list_held_courses | courses::do_list_held_courses | blocking | posEngine.listHeldCourses() |
 | list_invoiceable_sales | invoice::do_list_invoiceable_sales | blocking | posEngine.listInvoiceableSales() |
 | list_invoices | invoice::do_list_invoices | blocking | posEngine.listInvoices() |
 | list_menu_changes | menu_admin::do_list_menu_changes | blocking | posEngine.listMenuChanges() |
@@ -263,7 +261,6 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | remote_support_status | support::do_remote_support_status | blocking | posEngine.remoteSupportStatus() |
 | remove_discount | discount::do_remove_discount | spawn | posEngine.removeDiscount() |
 | remove_order_line | order::do_remove_order_line | blocking | posEngine.removeOrderLine() |
-| reprint_course_slip | courses::do_reprint_course_slip | spawn | posEngine.reprintCourseSlip() |
 | retry_peppol_delivery | invoice::do_retry_peppol_delivery | blocking | posEngine.retryPeppolDelivery() |
 | revoke_badge | badges::do_revoke_badge | blocking | posEngine.revokeBadge() |
 | sales_report | sales_report::do_sales_report | blocking | posEngine.salesReport() |
@@ -271,18 +268,15 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | scale_cancel_weighing | scale::do_scale_cancel_weighing | blocking | posEngine.scaleCancelWeighing() |
 | scale_start_weighing | scale::do_scale_start_weighing | spawn | posEngine.scaleStartWeighing() |
 | search_b2b_customers | invoice::do_search_b2b_customers | blocking | posEngine.searchB2bCustomers() |
-| send_next_course | courses::do_send_next_course | spawn | posEngine.sendNextCourse() |
 | send_test_alert | alerts::do_send_test_alert | spawn | posEngine.sendTestAlert() |
 | set_active_order | session::do_set_active_order | blocking | posEngine.setActiveOrder() |
 | set_allergens | allergens::do_set_allergens | blocking | posEngine.setAllergens() |
 | set_badge_settings | badges::do_set_badge_settings | blocking | posEngine.setBadgeSettings() |
-| set_course_settings | courses::do_set_course_settings | blocking | posEngine.setCourseSettings() |
 | set_favourite | favourites::do_set_favourite | blocking | posEngine.setFavourite() |
 | set_favourites_settings | favourites::do_set_favourites_settings | blocking | posEngine.setFavouritesSettings() |
 | set_gift_voucher_settings | gift_vouchers::do_set_gift_voucher_settings | blocking | posEngine.setGiftVoucherSettings() |
 | set_hubrise_enabled | integrations::do_set_hubrise_enabled | blocking | posEngine.setHubriseEnabled() |
 | set_kitchen_printing | kitchen_printing::do_set_kitchen_printing | blocking | posEngine.setKitchenPrinting() |
-| set_line_course | courses::do_set_line_course | blocking | posEngine.setLineCourse() |
 | set_line_note | order::do_set_line_note | spawn | posEngine.setLineNote() |
 | set_order_covers | covers::do_set_order_covers | blocking | posEngine.setOrderCovers() |
 | set_owner_alerts | alerts::do_set_owner_alerts | blocking | posEngine.setOwnerAlerts() |

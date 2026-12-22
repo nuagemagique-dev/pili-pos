@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plat_kiosk_title">Quitter le mode kiosque</string>
+    <string name="plat_kiosk_explain">Le mode kiosque est levé et la caisse n\'est plus propriétaire de l\'appareil (device owner) : Android, ses réglages et les autres applications redeviennent accessibles. Les données de la caisse sont conservées. Pour revenir en mode kiosque, un technicien doit refaire le provisionnement.</string>
+    <string name="plat_kiosk_exit">Quitter le mode kiosque</string>
+    <string name="plat_kiosk_confirm_title">Quitter le mode kiosque ?</string>
+    <string name="plat_kiosk_confirm_ok">Quitter</string>
+    <string name="plat_kiosk_confirm_cancel">Annuler</string>
+    <string name="plat_kiosk_running">Sortie du mode kiosque…</string>
+    <string name="plat_kiosk_done">Mode kiosque quitté. Le bouton Accueil d\'Android ouvre maintenant le lanceur et les réglages.</string>
+    <string name="plat_kiosk_not_manager">Réservé aux gérants.</string>
+    <string name="plat_kiosk_failed">La sortie du mode kiosque a échoué : %1$s</string>
+</resources>

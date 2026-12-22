@@ -67,6 +67,6 @@ internal class LauncherSuspender(
     companion object {
         /** SharedPreferences key (file 'kiosk') of the set of packages this app suspended. */
         const val KEY_SUSPENDED = "suspended"
-        private const val SETTINGS_PACKAGE = "com.android.settings"
+        const val SETTINGS_PACKAGE = "com.android.settings"
     }
 }

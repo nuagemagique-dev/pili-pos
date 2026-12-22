@@ -47,9 +47,11 @@ class ShellViewModelTest {
     }
 
     @Test
-    fun notDeviceOwnerShowsNeedsDeviceOwner() {
-        val fixture = ShellFixture(owner = false, initial = EngineState.Ready("1.0.0"))
-        assertEquals(ShellState.NeedsDeviceOwner, fixture.viewModel().state.value)
+    fun outOfTheKioskOnlyATillWithoutProvisioningNeedsTheDeviceOwner() {
+        val bare = ShellFixture(owner = false, initial = EngineState.Closed(ClosedReason.NotProvisioned))
+        assertEquals(ShellState.NeedsDeviceOwner, bare.viewModel().state.value)
+        val ready = ShellFixture(owner = false, initial = EngineState.Ready("1.0.0"))
+        assertEquals(ShellState.Ready("1.0.0"), ready.viewModel().state.value)
     }
 
     @Test

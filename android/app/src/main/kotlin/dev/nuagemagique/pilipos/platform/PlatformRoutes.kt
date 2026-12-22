@@ -9,6 +9,7 @@ import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.nav.FeatureEntry
 import dev.nuagemagique.pilipos.platform.about.AboutScreen
 import dev.nuagemagique.pilipos.platform.export.ExportScreen
+import dev.nuagemagique.pilipos.platform.kiosk.KioskExitScreen
 import dev.nuagemagique.pilipos.platform.update.UpdateScreen
 import javax.inject.Inject
 
@@ -22,16 +23,20 @@ object PlatformRoutes {
 
     /** The updater screen (manager only). */
     const val UPDATE = "platform/update"
+
+    /** The exit kiosk mode screen (manager only). */
+    const val KIOSK_EXIT = "platform/kiosk"
 }
 
 private const val LEGACY_PLACEHOLDER_TAG = "placeholder_platform"
 
-/** Navigation entry of the platform lane: the About, the SPF export and the update screens. */
+/** Navigation entry of the platform lane: the About, the SPF export, the update and the exit kiosk screens. */
 internal class PlatformEntry
     @Inject
     constructor() : FeatureEntry {
         override val area: String = "platform"
-        override val routes: List<String> = listOf(PlatformRoutes.ABOUT, PlatformRoutes.EXPORT, PlatformRoutes.UPDATE)
+        override val routes: List<String> =
+            listOf(PlatformRoutes.ABOUT, PlatformRoutes.EXPORT, PlatformRoutes.UPDATE, PlatformRoutes.KIOSK_EXIT)
 
         override fun register(
             builder: NavGraphBuilder,
@@ -44,5 +49,6 @@ internal class PlatformEntry
             }
             builder.composable(PlatformRoutes.EXPORT) { ExportScreen(onBack = navigator::back) }
             builder.composable(PlatformRoutes.UPDATE) { UpdateScreen(onBack = navigator::back) }
+            builder.composable(PlatformRoutes.KIOSK_EXIT) { KioskExitScreen(onBack = navigator::back) }
         }
     }

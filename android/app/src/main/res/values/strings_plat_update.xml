@@ -40,6 +40,19 @@
     <string name="plat_update_install_failed_title">La mise à jour n\'a pas été installée</string>
     <string name="plat_update_install_backup_failed">La sauvegarde de la base a échoué : la mise à jour est refusée, la caisse continue de fonctionner.</string>
     <string name="plat_update_install_engine_busy">Le moteur de la caisse n\'a pas pu s\'arrêter à temps : la mise à jour est refusée, la caisse continue de fonctionner.</string>
-    <string name="plat_update_install_silent_install_refused">Le système demande une confirmation à l\'écran, ce qui est impossible sur cette caisse : la mise à jour est refusée.</string>
+    <string name="plat_update_install_silent_install_refused">La caisse n\'est plus en mode kiosque : Android ne lui permet plus d\'installer une mise à jour toute seule. Remettez le mode kiosque, ou faites installer la version par un technicien.</string>
     <string name="plat_update_install_install_failed">L\'installation a échoué avant de commencer ou a été refusée par le système. La caisse continue de fonctionner.</string>
+    <string name="plat_update_settings">Réglages Android (5 min)</string>
+    <string name="plat_update_settings_failed">Impossible d’ouvrir les réglages Android</string>
+    <string name="plat_update_err_registry_denied">Le registre des mises à jour refuse l\'accès : enregistrez un jeton de lecture valable sur cette caisse.</string>
+    <string name="plat_update_clear">Tout vider et continuer</string>
+    <string name="plat_update_clear_title">Vider toutes les commandes ?</string>
+    <string name="plat_update_clear_message">Tous les articles des tables et des ventes à emporter encore ouvertes seront retirés, sans encaissement. Les corrections sont enregistrées dans la boîte noire. Cette action ne peut pas être annulée.</string>
+    <string name="plat_update_clear_failed">Une commande n\'a pas pu être vidée, par exemple parce qu\'une carte a déjà été débitée : terminez-la à la main.</string>
+    <string name="plat_update_cancel">Annuler</string>
+    <string name="plat_update_token_add">Enregistrer le jeton d\'accès</string>
+    <string name="plat_update_token_replace">Remplacer le jeton d\'accès</string>
+    <string name="plat_update_token_title">Jeton d\'accès aux mises à jour</string>
+    <string name="plat_update_token_hint">Jeton GitHub qui peut seulement lire les paquets. Il est chiffré sur cette caisse.</string>
+    <string name="plat_update_token_invalid">Ce texte n\'a pas la forme d\'un jeton.</string>
 </resources>

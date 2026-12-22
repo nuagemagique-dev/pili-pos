@@ -157,8 +157,7 @@ Langues d'affichage de l'interface (indépendantes du ticket) : `fr`, `en`, `zh`
 
 Documents non fiscaux des fonctions du propriétaire : le bon cadeau et son solde sont imprimés en français, néerlandais
 ou allemand (langue de l'établissement ; toute autre valeur retombe sur le français) ; la fiche d'allergènes en
-français, néerlandais, anglais ou allemand ; les bons de commande par temps (« Direct », « Entrées », « Plats »,
-« Desserts ») en français, néerlandais ou allemand. Les messages d'alerte du propriétaire (hors ticket) existent en
+français, néerlandais, anglais ou allemand. Les messages d'alerte du propriétaire (hors ticket) existent en
 français, en chinois et en anglais, selon la langue réglée par le Gérant. Le nom du moyen de paiement « Bon cadeau »
 suit la langue du ticket : « Bon cadeau », « Cadeaubon », « Geschenkgutschein ».
 

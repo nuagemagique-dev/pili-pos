@@ -15,16 +15,18 @@ class ShellStateTest {
     ) = mapShellState(owner, engine, progress)
 
     @Test
-    fun notDeviceOwnerWinsOverEveryEngineState() {
-        val states =
-            listOf(
-                EngineState.Closed(ClosedReason.NotProvisioned),
-                EngineState.Closed(ClosedReason.Initial),
-                EngineState.Opening,
-                EngineState.Ready("1.0.0"),
-                EngineState.Fatal("boom"),
-            )
-        states.forEach { assertEquals(ShellState.NeedsDeviceOwner, map(it, owner = false)) }
+    fun aTillThatWasNeverProvisionedNeedsTheDeviceOwner() {
+        assertEquals(ShellState.NeedsDeviceOwner, map(EngineState.Closed(ClosedReason.NotProvisioned), owner = false))
+        assertEquals(
+            ShellState.NeedsDeviceOwner,
+            map(EngineState.Closed(ClosedReason.Initial), owner = false, progress = ShellProgress(firstOpenDone = true)),
+        )
+    }
+
+    @Test
+    fun aProvisionedTillThatLeftTheKioskWorksOn() {
+        listOf(EngineState.Closed(ClosedReason.Initial), EngineState.Opening, EngineState.Ready("1.0.0"), EngineState.Fatal("boom"))
+            .forEach { assertEquals(map(it, owner = true), map(it, owner = false)) }
     }
 
     @Test

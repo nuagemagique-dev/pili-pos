@@ -570,12 +570,6 @@
       "zh": "四舍五入前",
       "area": "core"
     },
-    "by_nuage_magique": {
-      "fr": "par Nuage Magique",
-      "en": "by Nuage Magique",
-      "zh": "Nuage Magique 出品",
-      "area": "core"
-    },
     "card": {
       "fr": "CARTE",
       "en": "CARD",
@@ -792,18 +786,6 @@
       "zh": "折扣",
       "area": "checkout"
     },
-    "checkout_held_warning": {
-      "fr": "Suite non envoyée : {course}",
-      "en": "Next course not sent: {course}",
-      "zh": "尚未发出：{course}",
-      "area": "core"
-    },
-    "checkout_send_now": {
-      "fr": "Envoyer maintenant",
-      "en": "Send now",
-      "zh": "立即发出",
-      "area": "core"
-    },
     "checkout_subtotal": {
       "fr": "Sous-total",
       "en": "Subtotal",
@@ -995,114 +977,6 @@
       "en": "Ticket copy",
       "zh": "票据副本",
       "area": "core"
-    },
-    "course_0": {
-      "fr": "Direct",
-      "en": "Direct",
-      "zh": "即上",
-      "area": "core"
-    },
-    "course_1": {
-      "fr": "Entrées",
-      "en": "Starters",
-      "zh": "前菜",
-      "area": "core"
-    },
-    "course_2": {
-      "fr": "Plats",
-      "en": "Mains",
-      "zh": "主菜",
-      "area": "core"
-    },
-    "course_3": {
-      "fr": "Desserts",
-      "en": "Desserts",
-      "zh": "甜点",
-      "area": "core"
-    },
-    "course_cancel": {
-      "fr": "Annuler",
-      "en": "Cancel",
-      "zh": "取消",
-      "area": "core"
-    },
-    "course_chip_label": {
-      "fr": "Changer le temps : {course}",
-      "en": "Change course: {course}",
-      "zh": "更改出菜顺序：{course}",
-      "area": "core"
-    },
-    "course_held_tag": {
-      "fr": "En attente",
-      "en": "On hold",
-      "zh": "待出",
-      "area": "core"
-    },
-    "course_picker_title": {
-      "fr": "Temps du service",
-      "en": "Course",
-      "zh": "出菜顺序",
-      "area": "core"
-    },
-    "course_resent": {
-      "fr": "Bon de cuisine renvoyé",
-      "en": "Kitchen slip sent again",
-      "zh": "已重新发送厨房单",
-      "area": "core"
-    },
-    "course_sent": {
-      "fr": "Suite envoyée : {course}",
-      "en": "Next course sent: {course}",
-      "zh": "已发出：{course}",
-      "area": "core"
-    },
-    "courses_categories": {
-      "fr": "Temps de chaque catégorie",
-      "en": "Course of each category",
-      "zh": "各分类的出菜顺序",
-      "area": "settings"
-    },
-    "courses_no_categories": {
-      "fr": "Aucune catégorie",
-      "en": "No category",
-      "zh": "没有分类",
-      "area": "settings"
-    },
-    "courses_note": {
-      "fr": "Le bon de cuisine imprime le premier temps tout de suite et garde les suivants jusqu'à « Envoyer la suite ». Rien de cela n'entre dans les données fiscales.",
-      "en": "The kitchen slip prints the first course at once and holds the next ones until \"Send next course\". None of this enters the fiscal data.",
-      "zh": "厨房单立即打印第一道，其余等待“发出下一道”。这些都不会进入税务数据。",
-      "area": "settings"
-    },
-    "courses_save": {
-      "fr": "Enregistrer",
-      "en": "Save",
-      "zh": "保存",
-      "area": "settings"
-    },
-    "courses_saved": {
-      "fr": "Réglage enregistré",
-      "en": "Setting saved",
-      "zh": "已保存",
-      "area": "settings"
-    },
-    "courses_state_off": {
-      "fr": "Inactif",
-      "en": "Off",
-      "zh": "未开启",
-      "area": "settings"
-    },
-    "courses_state_on": {
-      "fr": "Actif",
-      "en": "On",
-      "zh": "已开启",
-      "area": "settings"
-    },
-    "courses_title": {
-      "fr": "Service en plusieurs temps",
-      "en": "Courses",
-      "zh": "分道出菜",
-      "area": "settings"
     },
     "covers_add": {
       "fr": "Couverts",
@@ -1950,24 +1824,6 @@
       "zh": "每张小票上打印的餐厅名称或地址不能为空。 详情：{detail}",
       "area": "errors"
     },
-    "err_course_already_sent": {
-      "fr": "Cette ligne est déjà partie en cuisine : son temps ne peut plus changer.",
-      "en": "This line already went to the kitchen: its course can no longer change.",
-      "zh": "该菜品已送厨房，无法再更改出菜顺序。",
-      "area": "errors"
-    },
-    "err_course_invalid": {
-      "fr": "Temps du service invalide.",
-      "en": "Invalid course.",
-      "zh": "出菜顺序无效。",
-      "area": "errors"
-    },
-    "err_courses_disabled": {
-      "fr": "Le service en plusieurs temps est désactivé (Réglages).",
-      "en": "Courses are switched off (Settings).",
-      "zh": "分道出菜已关闭（设置）。",
-      "area": "errors"
-    },
     "err_covers_invalid": {
       "fr": "Nombre de couverts impossible : un nombre de 1 à {max}.",
       "en": "Covers not accepted: a number from 1 to {max}.",
@@ -2209,9 +2065,9 @@
       "area": "errors"
     },
     "err_gift_voucher_line_no_kitchen": {
-      "fr": "Un bon cadeau ne part pas en cuisine : il n'a ni service ni note.",
-      "en": "A gift voucher never goes to the kitchen: it has no course and no note.",
-      "zh": "礼品券不会送到厨房：无法设置出菜顺序或备注。",
+      "fr": "Un bon cadeau ne part pas en cuisine : il n'a pas de note.",
+      "en": "A gift voucher never goes to the kitchen: it has no note.",
+      "zh": "礼品券不会送到厨房：无法设置备注。",
       "area": "errors"
     },
     "err_gift_voucher_lookup_throttled": {
@@ -2454,12 +2310,6 @@
       "zh": "需要姓名",
       "area": "errors"
     },
-    "err_no_course_held": {
-      "fr": "Aucune suite en attente.",
-      "en": "No course is waiting.",
-      "zh": "没有待出的菜。",
-      "area": "errors"
-    },
     "err_not_logged_in": {
       "fr": "Session fermée : reconnectez-vous.",
       "en": "Session closed: log in again.",
@@ -2488,12 +2338,6 @@
       "fr": "La note a un caractère que l'imprimante de cuisine ne sait pas imprimer (lettres, chiffres et accents seulement).",
       "en": "The note has a character the kitchen printer cannot print (letters, digits and accents only).",
       "zh": "备注含有厨房打印机无法打印的字符（仅限字母、数字和重音符号）。",
-      "area": "errors"
-    },
-    "err_nothing_printed": {
-      "fr": "Aucun bon n'a été imprimé pour ce temps.",
-      "en": "No slip was printed for this course.",
-      "zh": "此顺序没有已打印的单据。",
       "area": "errors"
     },
     "err_nothing_to_refund": {
@@ -4033,15 +3877,15 @@
       "area": "core"
     },
     "lang_short_zh": {
-      "fr": "中文",
-      "en": "中文",
-      "zh": "中文",
+      "fr": "ZH",
+      "en": "ZH",
+      "zh": "ZH",
       "area": "core"
     },
     "language": {
-      "fr": "Langue par défaut du terminal",
-      "en": "Terminal default language",
-      "zh": "终端默认语言",
+      "fr": "Langue de la page d’accueil",
+      "en": "Home page language",
+      "zh": "首页语言",
       "area": "core"
     },
     "language_desc": {
@@ -4228,18 +4072,6 @@
       "fr": "Aucune",
       "en": "None",
       "zh": "无",
-      "area": "settings"
-    },
-    "menu_ed_course": {
-      "fr": "Temps du service en cuisine",
-      "en": "Kitchen course",
-      "zh": "厨房出菜顺序",
-      "area": "settings"
-    },
-    "menu_ed_course_off": {
-      "fr": "Le service en plusieurs temps est désactivé : ce choix s'appliquera quand il sera activé.",
-      "en": "Courses are off: this choice applies once they are switched on.",
-      "zh": "分道出菜未开启：开启后此设置生效。",
       "area": "settings"
     },
     "menu_ed_edit": {
@@ -6342,12 +6174,6 @@
       "zh": "{n} 行",
       "area": "core"
     },
-    "send_next_course": {
-      "fr": "Envoyer la suite ({course})",
-      "en": "Send next course ({course})",
-      "zh": "发出下一道（{course}）",
-      "area": "core"
-    },
     "send_to_kitchen": {
       "fr": "Envoyer en cuisine",
       "en": "Send to kitchen",
@@ -6511,27 +6337,27 @@
       "area": "core"
     },
     "settings_lang_name_en": {
-      "fr": "English",
-      "en": "English",
-      "zh": "English",
+      "fr": "EN",
+      "en": "EN",
+      "zh": "EN",
       "area": "settings"
     },
     "settings_lang_name_fr": {
-      "fr": "Français",
-      "en": "Français",
-      "zh": "Français",
+      "fr": "FR",
+      "en": "FR",
+      "zh": "FR",
       "area": "settings"
     },
     "settings_lang_name_zh": {
-      "fr": "中文",
-      "en": "中文",
-      "zh": "中文",
+      "fr": "ZH",
+      "en": "ZH",
+      "zh": "ZH",
       "area": "settings"
     },
     "settings_language_note": {
-      "fr": "Écran de connexion et personnes sans choix propre.",
-      "en": "Login screen and anyone without their own choice.",
-      "zh": "登录界面及未自选语言的员工。",
+      "fr": "Chacun choisit ensuite sa langue dans le menu à son nom.",
+      "en": "Everyone then picks their own language in the menu under their name.",
+      "zh": "每位员工可在自己名字的菜单中选择语言。",
       "area": "settings"
     },
     "settings_name_placeholder": {
@@ -7110,12 +6936,6 @@
       "zh": "远程协助",
       "area": "core"
     },
-    "sw_version": {
-      "fr": "Version",
-      "en": "Version",
-      "zh": "版本",
-      "area": "core"
-    },
     "table": {
       "fr": "Table",
       "en": "Table",
@@ -7126,12 +6946,6 @@
       "fr": "{n} couv.",
       "en": "{n} cov.",
       "zh": "{n}位",
-      "area": "core"
-    },
-    "table_held_course": {
-      "fr": "Suite : {course}",
-      "en": "Next: {course}",
-      "zh": "待出：{course}",
       "area": "core"
     },
     "table_sheet_close": {
@@ -7960,11 +7774,6 @@
     "alerts_send_failed",
     "allergen_unknown",
     "allergen_target_not_found",
-    "course_already_sent",
-    "course_invalid",
-    "courses_disabled",
-    "no_course_held",
-    "nothing_printed",
     "gift_vouchers_disabled",
     "gift_voucher_settings_invalid",
     "gift_voucher_amount_invalid",

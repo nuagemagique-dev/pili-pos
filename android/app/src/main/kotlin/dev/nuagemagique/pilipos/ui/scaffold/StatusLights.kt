@@ -96,14 +96,14 @@ internal fun fdmLight(state: FdmUiState): LightState =
 
 /**
  * `onlineOrdersLight` of `StatusLights.vue`. Red: pili-api refuses the token, an update was refused (parked), or an
- * order could not be read. Amber: no pili-api set up, the last pull failed, online orders waiting over 5 minutes,
- * or updates waiting after a failed send.
+ * order could not be read. Amber: the last pull failed, online orders waiting over 5 minutes, or updates waiting after
+ * a failed send. Null (no light): no pili-api set up.
  */
-internal fun hubriseLight(status: OnlineOrdersStatus): LightState =
+internal fun hubriseLight(status: OnlineOrdersStatus): LightState? =
     when {
+        !status.configured -> null
         status.authError || status.outbox.parked > 0L || status.failedOrders > 0L -> LightState.ERR
-        !status.configured ||
-            status.sync.lastError != null ||
+        status.sync.lastError != null ||
             status.staleOrders > 0L ||
             (status.outbox.pending > 0L && status.outboxError != null) -> LightState.WARN
         else -> LightState.OK
@@ -150,8 +150,8 @@ internal interface LightProbe {
     /** True while the engine is ready: the only time the lights are polled. */
     val ready: StateFlow<Boolean>
 
-    /** True when the ticket printer answers (`check_printer`). */
-    suspend fun ticketPrinter(): Boolean
+    /** True or false when the ticket printer answers or not (`check_printer`), null when none is configured. */
+    suspend fun ticketPrinter(): Boolean?
 
     /** True or false when the kitchen printer answers or not, null when none is configured (`check_kitchen_printer`). */
     suspend fun kitchenPrinter(): Boolean?
@@ -169,13 +169,17 @@ internal interface LightProbe {
     suspend fun scale(): ScaleStatus
 }
 
+/** `check_printer` answers false without a printer too: null tells a till that has none from one that is down. */
+internal suspend fun ticketPrinterAnswer(gateway: EngineGateway): Boolean? =
+    gateway.call { engine -> if (engine.getSettings().printerAddress.isNullOrBlank()) null else engine.checkPrinter() }
+
 /** The [LightProbe] of the running app: every question is one engine command through the gateway. */
 internal class GatewayLightProbe(
     private val gateway: EngineGateway,
 ) : LightProbe {
     override val ready: StateFlow<Boolean> get() = gateway.ready
 
-    override suspend fun ticketPrinter(): Boolean = gateway.call { engine -> engine.checkPrinter() }
+    override suspend fun ticketPrinter(): Boolean? = ticketPrinterAnswer(gateway)
 
     override suspend fun kitchenPrinter(): Boolean? = gateway.call { engine -> engine.checkKitchenPrinter() }
 
@@ -193,7 +197,8 @@ internal class GatewayLightProbe(
  *
  * Nothing here runs by itself: the loops are suspend functions that [StatusLights] starts with a `LaunchedEffect`
  * only while it is on screen and the engine is ready, so there is no polling with the engine closed or on a
- * screen without a header. Every failure turns the light grey, never an exception.
+ * screen without a header. Every failure turns the light grey, never an exception. A device that is not configured
+ * on this till has no light (null). One instance serves every screen, so a light does not blink at each navigation.
  */
 @Suppress("TooManyFunctions") // Poll, check and clear for each of the lights.
 internal class DeviceLights(
@@ -209,27 +214,24 @@ internal class DeviceLights(
         mutableCheckedAt.update { it + (key to clock.instant()) }
     }
 
-    private val mutableTicket = MutableStateFlow(LightState.NONE)
-    private val mutableKitchen = MutableStateFlow(LightState.NONE)
-    private val mutableKitchenShown = MutableStateFlow(true)
-    private val mutableHubrise = MutableStateFlow(LightState.NONE)
+    private val mutableTicket = MutableStateFlow<LightState?>(null)
+    private val mutableKitchen = MutableStateFlow<LightState?>(null)
+    private var kitchenPrintingOn = true
+    private val mutableHubrise = MutableStateFlow<LightState?>(null)
     private val mutableTerminal = MutableStateFlow<TerminalLight?>(null)
     private val mutableScale = MutableStateFlow<ScaleLight?>(null)
 
     /** True while the engine is ready: the only time the lights are polled. */
     val ready: StateFlow<Boolean> get() = probe.ready
 
-    /** The ticket printer. */
-    val ticket: StateFlow<LightState> = mutableTicket.asStateFlow()
+    /** The ticket printer; null (no light) when none is configured. */
+    val ticket: StateFlow<LightState?> = mutableTicket.asStateFlow()
 
-    /** The kitchen printer; grey when none is configured. */
-    val kitchen: StateFlow<LightState> = mutableKitchen.asStateFlow()
+    /** The kitchen printer; null (no light) when none is configured or the kitchen printing is switched off. */
+    val kitchen: StateFlow<LightState?> = mutableKitchen.asStateFlow()
 
-    /** False while the kitchen printing is switched off: the header shows no kitchen light. */
-    val kitchenShown: StateFlow<Boolean> = mutableKitchenShown.asStateFlow()
-
-    /** HubRise. */
-    val hubrise: StateFlow<LightState> = mutableHubrise.asStateFlow()
+    /** HubRise; null (no light) when it is not set up. */
+    val hubrise: StateFlow<LightState?> = mutableHubrise.asStateFlow()
 
     /** The linked card terminal; null (no light) when none is configured or the engine did not answer. */
     val terminal: StateFlow<TerminalLight?> = mutableTerminal.asStateFlow()
@@ -249,7 +251,13 @@ internal class DeviceLights(
     suspend fun pollKitchenSwitch() {
         while (true) {
             // A failed read keeps the light: only a clear "off" hides it.
-            mutableKitchenShown.value = attempt { probe.kitchenPrinting() }.getOrDefault(true)
+            val on = attempt { probe.kitchenPrinting() }.getOrDefault(true)
+            if (!on) {
+                mutableKitchen.value = null
+            } else if (!kitchenPrintingOn) {
+                checkKitchen()
+            }
+            kitchenPrintingOn = on
             delay(KITCHEN_SWITCH_POLL_MS)
         }
     }
@@ -286,31 +294,22 @@ internal class DeviceLights(
 
     /** One check of the ticket printer alone (`checkTicket`). */
     suspend fun checkTicket() {
-        mutableTicket.value =
-            attempt { probe.ticketPrinter() }.fold(
-                onSuccess = { if (it) LightState.OK else LightState.ERR },
-                onFailure = { LightState.NONE },
-            )
+        mutableTicket.value = printerLight(attempt { probe.ticketPrinter() })
         stamp("ticket")
     }
 
     /** One check of the kitchen printer alone (`checkKitchen`). */
     suspend fun checkKitchen() {
-        // A failed read keeps the light: only a clear "off" hides it.
-        mutableKitchenShown.value = attempt { probe.kitchenPrinting() }.getOrDefault(true)
-        mutableKitchen.value =
-            attempt { probe.kitchenPrinter() }.fold(
-                onSuccess = { reachable ->
-                    when (reachable) {
-                        null -> LightState.NONE
-                        true -> LightState.OK
-                        false -> LightState.ERR
-                    }
-                },
-                onFailure = { LightState.NONE },
-            )
+        mutableKitchen.value = printerLight(attempt { probe.kitchenPrinter() })
         stamp("kitchen")
     }
+
+    /** Green, red, no light without a printer; grey when the engine did not answer. */
+    private fun printerLight(answer: Result<Boolean?>): LightState? =
+        answer.fold(
+            onSuccess = { reachable -> reachable?.let { if (it) LightState.OK else LightState.ERR } },
+            onFailure = { LightState.NONE },
+        )
 
     /** "Réessayer maintenant" of the status sheet: the check of the device [key] again, that one only. */
     suspend fun retry(key: String) {
@@ -355,8 +354,8 @@ internal class DeviceLights(
 
     /** The printers are not known any more (the engine went away). */
     fun clearPrinters() {
-        mutableTicket.value = LightState.NONE
-        mutableKitchen.value = LightState.NONE
+        mutableTicket.value = null
+        mutableKitchen.value = null
     }
 
     /** The terminal is not known any more (the engine went away). */
@@ -371,7 +370,7 @@ internal class DeviceLights(
 
     /** HubRise is not known any more (the engine went away or HubRise is hidden). */
     fun clearHubrise() {
-        mutableHubrise.value = LightState.NONE
+        mutableHubrise.value = null
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -387,8 +386,8 @@ internal class DeviceLights(
 }
 
 /**
- * The device lights of the header (`StatusLights.vue`, UX guide section 8.1): FDM, ticket printer, kitchen printer,
- * the linked card terminal (only when one is configured) and, while HubRise is visible, HubRise. The printers and the
+ * The device lights of the header (`StatusLights.vue`, UX guide section 8.1): the FDM, then the devices configured on
+ * this till: ticket printer, kitchen printer, linked card terminal, scale and, while HubRise is visible, HubRise. The printers and the
  * terminal are checked every 30 s and HubRise every 60 s, only while this is composed and the engine is ready. The
  * terminal is also checked when [eftPhase] changes (a payment starts or ends). The FDM dot pulses once (180 ms) when
  * the FDM degrades. Test tags: `status_light_<fdm|ticket|kitchen|terminal|scale|hubrise>` on a light and
@@ -424,7 +423,6 @@ internal fun StatusLights(
     }
     val ticket by lights.ticket.collectAsState()
     val kitchen by lights.kitchen.collectAsState()
-    val kitchenShown by lights.kitchenShown.collectAsState()
     val hubrise by lights.hubrise.collectAsState()
     val terminal by lights.terminal.collectAsState()
     val scale by lights.scale.collectAsState()
@@ -435,15 +433,15 @@ internal fun StatusLights(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatusLight("fdm", uiText(R.string.ui_common_light_fdm), fdmState, onOpenDevice, pulseOnDegrade = true)
-        StatusLight("ticket", vueText("status_printer"), ticket, onOpenDevice)
-        if (kitchenShown) StatusLight("kitchen", vueText("status_kitchen"), kitchen, onOpenDevice)
+        ticket?.let { StatusLight("ticket", vueText("status_printer"), it, onOpenDevice) }
+        kitchen?.let { StatusLight("kitchen", vueText("status_kitchen"), it, onOpenDevice) }
         terminal?.let {
             StatusLight("terminal", vueText("status_terminal"), it.state, onOpenDevice, description = terminalDescription(it))
         }
         scale?.let {
             StatusLight("scale", vueText("status_scale"), it.state, onOpenDevice, description = vueText(it.descriptionKey))
         }
-        if (hubriseVisible) StatusLight("hubrise", vueText("online_orders_title"), hubrise, onOpenDevice)
+        if (hubriseVisible) hubrise?.let { StatusLight("hubrise", vueText("online_orders_title"), it, onOpenDevice) }
     }
 }
 

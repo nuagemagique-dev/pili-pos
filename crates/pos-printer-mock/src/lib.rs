@@ -404,6 +404,44 @@ fn escape(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// A job's text as HTML: every `[QR: <data>]` line the renderer leaves
+/// for a printed QR code (GS ( k) is drawn as the QR code itself, the
+/// way the paper shows it, with its data in small type underneath.
+fn job_html(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let qr = trimmed
+            .strip_prefix("[QR: ")
+            .and_then(|rest| rest.strip_suffix(']'));
+        if let Some((data, svg)) = qr.and_then(|data| qr_svg(data).map(|svg| (data, svg))) {
+            let _ = writeln!(
+                out,
+                "<span class=\"qr\">{svg}<small>{}</small></span>",
+                escape(data)
+            );
+        } else {
+            out.push_str(&escape(line));
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn qr_svg(data: &str) -> Option<String> {
+    let code = qrcode::QrCode::with_error_correction_level(data, qrcode::EcLevel::M).ok()?;
+    let svg = code
+        .render::<qrcode::render::svg::Color<'_>>()
+        .min_dimensions(160, 160)
+        .quiet_zone(true)
+        .build();
+    // Drop the XML declaration: the SVG sits inline in the page.
+    Some(match svg.find("<svg") {
+        Some(at) => svg[at..].to_string(),
+        None => svg,
+    })
+}
+
 /// The jobs as printed, newest first, refreshed every 3 s.
 async fn page(State(printer): State<Arc<Printer>>) -> Html<String> {
     let control = printer.control();
@@ -412,7 +450,9 @@ async fn page(State(printer): State<Arc<Printer>>) -> Html<String> {
          <meta http-equiv=\"refresh\" content=\"3\"><title>Printer mock</title>\
          <style>body{{font-family:sans-serif;background:#eee;margin:16px}}\
          pre{{background:#fff;width:48ch;padding:12px;font-size:13px;overflow-x:auto}}\
-         .held{{opacity:.5}}</style></head><body>\
+         .held{{opacity:.5}}\
+         .qr{{display:flex;flex-direction:column;align-items:center}}\
+         .qr small{{font-size:10px;color:#666}}</style></head><body>\
          <h1>Printer mock</h1><p>States: <code>{}</code></p>",
         escape(&serde_json::to_string(&control).unwrap_or_default())
     );
@@ -433,7 +473,7 @@ async fn page(State(printer): State<Arc<Printer>>) -> Html<String> {
                 ", held (printer stopped)"
             },
             if job.printed { "" } else { "held" },
-            escape(&job.text),
+            job_html(&job.text),
         );
     }
     html.push_str("</body></html>");
@@ -447,6 +487,20 @@ mod tests {
     use axum::http::Request;
     use pos_print::transport::{TransportError, send_to_printer};
     use tower::ServiceExt;
+
+    #[test]
+    fn a_qr_line_is_drawn_as_a_qr_code() {
+        let html =
+            job_html("TOTAL 20,00\n      [QR: https://www.gs2.be/wq9t0WrQnHzh3Yk2L82]\n<end>");
+        assert!(html.contains("<svg"), "{html}");
+        assert!(!html.contains("[QR:"), "{html}");
+        assert!(
+            html.contains("https://www.gs2.be/wq9t0WrQnHzh3Yk2L82"),
+            "{html}"
+        );
+        assert!(html.contains("TOTAL 20,00"));
+        assert!(html.contains("&lt;end&gt;"));
+    }
 
     async fn printer(control: Control) -> (Arc<Printer>, String) {
         let printer = Printer::new(control, None);

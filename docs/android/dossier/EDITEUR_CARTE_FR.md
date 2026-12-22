@@ -16,8 +16,7 @@ ni une commande en cours (voir le §4).
    **« Carte »** de la liste des réglages.
 2. Trois colonnes : les catégories, les produits de la catégorie choisie, et le formulaire de
    l'élément choisi. Les éléments masqués sont grisés et portent la mention « Masqué ».
-3. **Catégorie** : noms par langue, couleur, ordre, visible ou masquée ; avec le service en plusieurs temps
-   actif, le **temps** de la catégorie (Direct, Entrées, Plats, Desserts).
+3. **Catégorie** : noms par langue, couleur, ordre, visible ou masquée.
 4. **Produit** : noms par langue, catégorie, prix (pavé numérique), code de TVA sur place et à
    emporter (A, B, C, D, X), code du menu, prix libre, envoi en cuisine, ordre, visible ou
    masqué. Un produit neuf doit d'abord être enregistré avant de recevoir des options.
@@ -27,8 +26,7 @@ ni une commande en cours (voir le §4).
    **Allergènes** (produit et option) : les 14 allergènes de l'annexe II du règlement (UE) n° 1169/2011, un toucher
    passant de « aucun » à « contient » puis à « peut contenir », et un interrupteur « déclaré » (une liste vide
    déclarée n'est pas une absence de déclaration). Le même bouton **Enregistrer** écrit l'élément, puis ses
-   allergènes (et le temps d'une catégorie) ; un élément neuf s'enregistre d'abord. Voir *ALLERGENES_FR.md* et
-   *SERVICES_CUISINE_FR.md*.
+   allergènes ; un élément neuf s'enregistre d'abord. Voir *ALLERGENES_FR.md*.
 7. **Enregistrer** applique la modification ; **Annuler** referme le formulaire. Le bouton
    **« Historique »** liste les modifications : nature, élément, auteur, date et champs changés.
 
@@ -47,7 +45,7 @@ anglais et chinois.
 | Aucune suppression | Un élément n'est jamais supprimé : il est masqué (`active = 0`). Les commandes et les ventes déjà enregistrées continuent de le référencer. |
 | Atomicité | Une modification écrit la ligne, ses traductions et la ligne du journal dans une seule transaction. Une modification qui ne change rien n'écrit rien. |
 | Lignes système | Les lignes dont l'identifiant externe commence par `pili:` (la catégorie et le produit système « Bon cadeau », *BONS_CADEAUX_FR.md*) n'apparaissent dans aucune liste de l'éditeur, ne peuvent être ni renommées, ni modifiées, ni activées, et la commande des allergènes les refuse comme inconnues. |
-| Allergènes et temps | La saisie locale des allergènes est réservée au gérant. Le temps d'une catégorie n'est écrit que si le service en plusieurs temps est actif. |
+| Allergènes | La saisie locale des allergènes est réservée au gérant. |
 | Options à la vente | Un produit propose le choix d'options dès qu'il possède au moins un groupe actif contenant au moins une option active (indicateur `has_modifiers`). |
 
 ## 3. Journal

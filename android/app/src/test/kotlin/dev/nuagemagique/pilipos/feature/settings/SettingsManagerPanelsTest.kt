@@ -9,8 +9,6 @@ import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsSection
 import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsUiState
 import dev.nuagemagique.pilipos.feature.settings.alerts.ownerAlerts
 import dev.nuagemagique.pilipos.feature.settings.alerts.toDraft
-import dev.nuagemagique.pilipos.feature.settings.courses.CoursesCallbacks
-import dev.nuagemagique.pilipos.feature.settings.courses.CoursesUiState
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesUiState
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherCallbacks
@@ -25,12 +23,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import uniffi.pos_ffi.Category
-import uniffi.pos_ffi.CourseSettings
 import uniffi.pos_ffi.GiftVoucherSettings
 
 /**
- * The alerts, courses, gift voucher and quick notes panels of the settings screen are drawn for a manager only, in the wide
+ * The alerts, gift voucher and quick notes panels of the settings screen are drawn for a manager only, in the wide
  * and in the narrow layout (`SettingsView.vue`: `v-if="auth.isManager"`).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -42,12 +38,6 @@ abstract class ManagerPanelsRules {
 
     private val alerts =
         ownerAlerts().let { OwnerAlertsUiState(manager = true, settings = it, draft = it.toDraft()) }
-    private val courses =
-        CoursesUiState(
-            manager = true,
-            categories = listOf(Category(id = 1, name = "Sushi", nameFr = null, nameZh = null, sortOrder = 1, color = null, active = true)),
-            stored = CourseSettings(enabled = false, categoryCourses = emptyList()),
-        )
     private val vouchers =
         GiftVoucherSettings(enabled = false, validityMonths = 12, maxAmountCents = 50_000L).let {
             GiftVoucherUiState(manager = true, stored = it, enabled = it.enabled, validity = "${it.validityMonths}")
@@ -82,10 +72,8 @@ abstract class ManagerPanelsRules {
                         state,
                         noop,
                         alertsSection = { OwnerAlertsSection(alerts, OwnerAlertsCallbacks()) },
-                        coursesSection = {
+                        managerPanels = {
                             ManagerPanels(
-                                courses,
-                                CoursesCallbacks({}, { _, _ -> }, {}),
                                 vouchers,
                                 GiftVoucherCallbacks({}, {}, {}, {}),
                                 quickNotes,
@@ -99,7 +87,7 @@ abstract class ManagerPanelsRules {
         compose.waitForIdle()
     }
 
-    private val panels = listOf("alerts_section", "courses_section", "gv_settings", "quick_notes_section")
+    private val panels = listOf("alerts_section", "gv_settings", "quick_notes_section")
 
     @Test
     fun aNonManagerGetsNoneOfThePanels() {
@@ -128,10 +116,9 @@ class SettingsManagerPanelsWideTest : ManagerPanelsRules() {
         showManager()
 
         compose.onNodeWithTag("settings_workers").assertIsDisplayed()
-        compose.onNodeWithTag("courses_section").assertIsDisplayed()
-        // The employees come first, the courses and vouchers under them in the same column.
-        assertTrue(top("settings_workers") < top("courses_section"))
-        assertTrue(top("courses_section") < top("gv_settings"))
+        compose.onNodeWithTag("gv_settings").assertIsDisplayed()
+        // The employees come first, the vouchers under them in the same column.
+        assertTrue(top("settings_workers") < top("gv_settings"))
         assertTrue(top("gv_settings") < top("quick_notes_section"))
     }
 }

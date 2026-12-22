@@ -15,7 +15,6 @@ import { describeError, errorCode } from '../utils/errorMessages'
 import { formatTimestamp, formatTime } from '../utils/datetime'
 import PinDialog from '../components/PinDialog.vue'
 import PiliLogo from '../components/PiliLogo.vue'
-import { LANGUAGE_CHOICES, type AppLanguage } from '../utils/userLanguage'
 import DeviceStatusSheet from '../components/DeviceStatusSheet.vue'
 import { translateFdmError } from '../utils/fdmMessages'
 import { stateWordKey, type DeviceStatus, type Light } from '../utils/deviceStatus'
@@ -413,15 +412,8 @@ const pinTitle = computed(() => {
   return pinOnShift.value ? t('login_action') : t('pin_code')
 })
 
-/** The language the selected tile follows: their own choice, else the terminal's. */
-function userLanguageOf(user: User): AppLanguage {
-  return pos.userLanguage(user.insz) ?? pos.terminalLanguage
-}
-
-/** Remember the language of the selected user on this terminal (applied when they log in). */
-function chooseUserLanguage(user: User, language: AppLanguage) {
-  pos.setUserLanguage(user.insz, language)
-}
+/** The version number alone: the engine names it "pili-pos/1.0.3". */
+const versionNumber = computed(() => pos.settings?.posSwVersion?.split('/').pop() ?? '')
 
 function toggleInsz() {
   showNumpad.value = !showNumpad.value
@@ -501,11 +493,8 @@ async function submitInsz() {
         </button>
         <div class="brand-footer">
           <span>{{ footerPlace }}</span>
-          <span>{{ t('by_nuage_magique') }}</span>
         </div>
-        <div v-if="pos.settings?.posSwVersion" class="sw-version">
-          {{ t('sw_version') }} {{ pos.settings.posSwVersion }}
-        </div>
+        <div v-if="versionNumber" class="sw-version">{{ versionNumber }}</div>
       </div>
     </section>
 
@@ -593,26 +582,6 @@ async function submitInsz() {
         <div class="pin-head">
           <span class="pin-title" data-testid="pin-title">{{ pinTitle }}</span>
           <span class="pin-user">{{ pinUser.name }}</span>
-        </div>
-        <!-- R5: the selected person picks the language their screens use after the login. -->
-        <div
-          class="user-lang"
-          role="group"
-          :aria-label="t('user_menu_language')"
-          data-testid="login-user-lang"
-        >
-          <button
-            v-for="language in LANGUAGE_CHOICES"
-            :key="language"
-            type="button"
-            class="lang-choice"
-            :class="{ active: userLanguageOf(pinUser) === language }"
-            :aria-pressed="userLanguageOf(pinUser) === language"
-            :data-testid="`login-lang-${language}`"
-            @click="chooseUserLanguage(pinUser, language)"
-          >
-            {{ t(`lang_short_${language}`) }}
-          </button>
         </div>
         <p v-if="pinError" class="error-msg shake">{{ pinError }}</p>
 
@@ -1097,26 +1066,6 @@ async function submitInsz() {
 .pin-actions .end-shift-btn {
   border: 1px solid var(--border);
   background: transparent;
-}
-
-/* R5: the language of the selected person, FR · 中文 · EN. */
-.user-lang {
-  display: flex;
-  gap: 8px;
-}
-.lang-choice {
-  min-width: 72px;
-  height: 48px;
-  padding: 0 16px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 17px;
-  font-weight: var(--font-weight-bold);
-}
-.lang-choice.active {
-  background: var(--selected-bg);
-  color: var(--selected-fg);
 }
 
 /* L1: log in or end the shift, two buttons the width of the pad. */

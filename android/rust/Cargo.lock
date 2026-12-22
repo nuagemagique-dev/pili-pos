@@ -2501,7 +2501,7 @@ dependencies = [
 
 [[package]]
 name = "pos-ffi"
-version = "1.0.0"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -2698,6 +2698,7 @@ dependencies = [
  "axum",
  "chrono",
  "pos-print",
+ "qrcode",
  "serde",
  "serde_json",
  "tokio",

@@ -68,7 +68,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
-import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.OrderType
 
 private val ControlSize = 56.dp
@@ -86,9 +85,9 @@ private val DetailInset = 32.dp
  * One cart line (`OrderLineItem.vue`), dense (UX audit C2): a 56 dp row with the kitchen mark (a check when the bar
  * and kitchen have the line, an amber dot while they do not), the quantity "2×" (or the voucher badge, the weight, the
  * "+" of a bowl's option), the menu code (small, secondary; bold when products are shown by code), the name, the chips
- * (options, kitchen note, course, first price change) and the amount. The actions show only under the [selected] line:
+ * (options, kitchen note, first price change) and the amount. The actions show only under the [selected] line:
  * the stepper (the minus stops at 1), "Note" (filled when the line has one), the manager's "Offrir" and
- * "Retirer la remise", the course picker with courses on, and "Supprimer". A tap on the row selects the line, a second
+ * "Retirer la remise", and "Supprimer". A tap on the row selects the line, a second
  * tap folds it ([onSelect]); a bowl's option has no controls of its own and is not selectable. [pending] marks a
  * dine-in line not sent to the bar or kitchen yet (amber mark on the left). The amount is the engine's (PD208): the
  * line total from `CartAmounts.lineAmount`, or the quantity and the unit price as text for a line the VAT split leaves
@@ -96,11 +95,11 @@ private val DetailInset = 32.dp
  *
  * The detail of the selected line adds what the row truncates: the category (`_sub`), the price per kilo
  * (`_per_kilo`), the options (`_notes`), the whole kitchen note (`_kitchen_note_full`) and each public price change
- * (`_change_<n>`). A gift voucher line shows a badge instead of the stepper (`_voucher`) and has no note, no offer and
- * no course; a weighing shows its weight (`_weight`) and cannot change quantity: to change it the line is removed and
+ * (`_change_<n>`). A gift voucher line shows a badge instead of the stepper (`_voucher`) and has no note and
+ * no offer; a weighing shows its weight (`_weight`) and cannot change quantity: to change it the line is removed and
  * the product weighed again. Test tags: `cart_line_<id>`, `_row`, `_state`, `_lead`, `_code`, `_name`,
- * `_kitchen_note`, `_course_tag`, `_change_chip`, `_amount`, `_flash` (present for 200 ms after an add reached the
- * line) and, in the detail, `_detail`, `_minus`, `_qty`, `_plus`, `_note`, `_offer`, `_remove_discount`, `_course`,
+ * `_kitchen_note`, `_change_chip`, `_amount`, `_flash` (present for 200 ms after an add reached the
+ * line) and, in the detail, `_detail`, `_minus`, `_qty`, `_plus`, `_note`, `_offer`, `_remove_discount`,
  * `_remove`.
  */
 @Suppress("LongMethod") // One row of the cart and its detail: lead, names, chips, amount and the actions.
@@ -212,8 +211,6 @@ private fun RowTitle(
     val t = PiliTheme.typography
     val line = row.line
     val id = line.id
-    val voucher = line.departmentId == GIFT_VOUCHER_DEPARTMENT
-    val bowlOption = line.bowlLineId != null
     val names = bilingualName(line, state.language, state.labelMode)
     val code = line.code?.trim().orEmpty()
     val name = if (names.isCode) names.secondary.orEmpty() else names.primary
@@ -247,7 +244,7 @@ private fun RowTitle(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(NAME_WEIGHT, fill = false).testTag("cart_line_${id}_name"),
         )
-        RowChips(row, state, voucher, bowlOption, open)
+        RowChips(row, open)
     }
 }
 
@@ -311,13 +308,10 @@ private fun RowLead(row: CartRow) {
     }
 }
 
-/** The chips of the row, inline and truncated: the options, the kitchen note, the course and the first price change. */
+/** The chips of the row, inline and truncated: the options, the kitchen note and the first price change. */
 @Composable
 private fun RowScope.RowChips(
     row: CartRow,
-    state: OrderCartState,
-    voucher: Boolean,
-    bowlOption: Boolean,
     open: Boolean,
 ) {
     val line = row.line
@@ -334,18 +328,6 @@ private fun RowScope.RowChips(
             italic = true,
         )
     }
-    if (state.coursesEnabled && !voucher && !bowlOption) {
-        val held = line.kitchenState == "held"
-        val label = vueText("course_${line.course}") + if (held) " · " + vueText("course_held_tag") else ""
-        RowChip(
-            label,
-            if (held) c.accentWarning else c.textPrimary,
-            open,
-            "cart_line_${id}_course_tag",
-            bold = true,
-            faded = line.kitchenState == "printed",
-        )
-    }
     line.priceChanges.firstOrNull()?.let { RowChip(it.name, c.accentWarning, open, "cart_line_${id}_change_chip", bold = true) }
 }
 
@@ -358,7 +340,6 @@ private fun RowScope.RowChip(
     tag: String,
     italic: Boolean = false,
     bold: Boolean = false,
-    faded: Boolean = false,
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
@@ -376,7 +357,6 @@ private fun RowScope.RowChip(
         modifier =
             Modifier
                 .weight(1f, fill = false)
-                .alpha(if (faded) CHIP_LOCKED_ALPHA else 1f)
                 .background(if (open) c.bgPrimary else c.bgSurface, RoundedCornerShape(ChipRadius))
                 .padding(horizontal = 10.dp, vertical = 2.dp)
                 .testTag(tag),
@@ -402,7 +382,7 @@ private fun LineDetail(
         verticalArrangement = Arrangement.spacedBy(d.spaceSm),
     ) {
         DetailInfo(row, state)
-        LineActions(row, state, actions)
+        LineActions(row, actions)
     }
 }
 
@@ -467,7 +447,6 @@ private fun DetailInfo(
 @Composable
 private fun LineActions(
     row: CartRow,
-    state: OrderCartState,
     actions: OrderCartActions,
 ) {
     val d = PiliTheme.dimens
@@ -507,59 +486,11 @@ private fun LineActions(
                 modifier = Modifier.testTag("cart_line_${id}_remove_discount"),
             )
         }
-        if (state.coursesEnabled && !voucher) CourseButton(line, actions)
         // "Supprimer" stands apart at the right end, never next to "Offrir" (UX review 2026-12-18 section 6.2).
         Spacer(Modifier.weight(1f).widthIn(min = d.spaceLg))
         RemoveButton(id, actions)
     }
 }
-
-/**
- * The course picker of the selected line (the `course-chip` button of `OrderLineItem.vue`): a tap opens the picker;
- * once a slip carried the line the button is locked, and a line held for "Envoyer la suite" says so. Test tag:
- * `cart_line_<id>_course`.
- */
-@Composable
-private fun CourseButton(
-    line: CartLine,
-    actions: OrderCartActions,
-) {
-    val c = PiliTheme.colors
-    val d = PiliTheme.dimens
-    val t = PiliTheme.typography
-    val printed = line.kitchenState == "printed"
-    val held = line.kitchenState == "held"
-    val label = vueText("course_${line.course}")
-    val description = vueText("course_chip_label", "course" to label)
-    Row(
-        modifier =
-            Modifier
-                .defaultMinSize(minHeight = ControlSize)
-                .alpha(if (printed) CHIP_LOCKED_ALPHA else 1f)
-                .background(c.bgPrimary, RoundedCornerShape(d.radiusMd))
-                .clickable(enabled = !printed, role = Role.Button) { actions.onCourse(line.id) }
-                .padding(horizontal = d.spaceMd)
-                .semantics { contentDescription = description }
-                .testTag("cart_line_${line.id}_course"),
-        horizontalArrangement = Arrangement.spacedBy(d.spaceSm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = t.figure.copy(fontSize = t.sizeMd, fontWeight = t.weightBold),
-            color = if (held) c.accentWarning else c.textPrimary,
-        )
-        if (held) {
-            Text(
-                text = vueText("course_held_tag").uppercase(),
-                style = t.figure.copy(fontSize = t.sizeSm),
-                color = c.accentWarning,
-            )
-        }
-    }
-}
-
-private const val CHIP_LOCKED_ALPHA = 0.55f
 
 /** "Supprimer": the destructive action, last and in red (`cart_line_<id>_remove`). */
 @Composable

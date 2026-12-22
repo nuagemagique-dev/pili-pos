@@ -49,30 +49,28 @@ class ServiceEngineRestarter
 
 /**
  * Tells [UpdateInstaller] that the system answered: the receiver completes it, so that the installer stops
- * holding the `update` operation (the watchdog keeps away while the install runs). The installer never
- * decides anything from it.
+ * holding the `update` operation (the watchdog keeps away while the install runs) and, after a refusal, the screen
+ * says so instead of waiting for a restart that never comes.
  */
 @Singleton
 class InstallSignal
     @Inject
     constructor() {
         @Volatile
-        private var pending = CompletableDeferred<Unit>()
+        private var pending = CompletableDeferred<InstallRefusal?>()
 
         /** Arms the signal for a new install. */
         fun begin() {
             pending = CompletableDeferred()
         }
 
-        /** The system answered. */
-        fun complete() {
-            pending.complete(Unit)
+        /** The system answered; [refusal] when the install did not go through. */
+        fun complete(refusal: InstallRefusal? = null) {
+            pending.complete(refusal)
         }
 
-        /** Waits for [complete], at most [millis]. */
-        suspend fun await(millis: Long) {
-            if (millis > 0) withTimeoutOrNull(millis) { pending.await() }
-        }
+        /** Waits for [complete], at most [millis]; the refusal it was given, or null. */
+        suspend fun await(millis: Long): InstallRefusal? = if (millis > 0) withTimeoutOrNull(millis) { pending.await() } else null
     }
 
 /** What [UpdateInstaller.install] did. */
@@ -258,8 +256,7 @@ class UpdateInstaller internal constructor(
         } finally {
             session?.let { withContext(NonCancellable) { closeQuietly(it) } }
         }
-        signal.await(holdMillis)
-        return InstallOutcome.Committed
+        return signal.await(holdMillis)?.let { InstallOutcome.Refused(it) } ?: InstallOutcome.Committed
     }
 
     private fun open(apk: File): InstallSession {

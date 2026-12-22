@@ -51,17 +51,14 @@ checks, end of shift); the screen only calls it through the shared stores and th
   store returned false), an engine that is not running, or a command that failed gives "not configured"
   (`check_not_configured`, PD244): an unanswered FDM is never shown as ok. A command that failed also raises the
   store's error toast, as in Vue; an engine that is not running does not.
-- **Software version (art. 47).** The version of `PosSettings.posSwVersion` is shown under the checks
-  (`login_version`), as in Vue.
-- **Language choice.** The screen is in the terminal language (Settings, "Langue par défaut du terminal"). Three
-  buttons (Francais, English, Chinese) in the footer choose that terminal language through
-  `PosSettingsStore.setLanguage`; Vue has no such footer control (its terminal language lives in Settings), the till
-  needs one before the first login, so it is kept here.
-- **Language per user (UX audit R5).** When a tile is selected, a "FR / 中文 / EN" choice (tags
-  `login_user_lang_<code>`; Vue `login-user-lang`) sets that person's language
-  (`LoginViewModel.setPanelUserLanguage`, `PosSettingsStore.setUserLanguage`, kept per INSZ on the terminal in the
-  preferences / localStorage). It is applied at login (`UserLanguageBinder`; Vue `pos.applyUser`) and the header user
-  menu offers the same choice. Tickets and signed texts do not follow it.
+- **Software version (art. 47).** The version number alone (`1.0.3`), read from `PosSettings.posSwVersion`, is shown
+  under the checks (`login_version`), as in Vue.
+- **No language choice.** The screen is in the terminal language (Settings, "Langue par défaut du terminal", French by
+  default). Each user's own language (UX audit R5) is chosen in the header user menu and applied at login
+  (`UserLanguageBinder`; Vue `pos.applyUser`). Tickets and signed texts do not follow it.
+- **People on shift first (Android, 2026-12-22).** The tiles are the people on shift. A button under them
+  (`login_pick`, `LoginViewModel.togglePickList`) opens the list of the others, to start a shift; a tap there opens the
+  same PIN panel.
 - **Login and end of shift (UX audit L1).** An operator on shift sees two buttons once selected, "Se connecter" and
   "Terminer le service" (tags `login_mode_login`, `login_end_shift`; Vue `shift-choice`), instead of the small toggle;
   the pad title says which one runs (`pinTitleKey`). The badge hint and the S event (M141) are unchanged.

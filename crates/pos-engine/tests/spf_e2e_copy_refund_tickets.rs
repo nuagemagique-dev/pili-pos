@@ -109,7 +109,7 @@ fn printed(ticket: &FiscalTicket) -> String {
 /// How the ticket prints an event's counters (SPF example tickets).
 fn counters(r: &pos_fiscal::response::FdmReference) -> String {
     format!(
-        "Event: {:?}; eventCounter: {};\ntotalCounter: {};",
+        "Type d'evenement : {:?}\nCompteur d'evenement : {}\nCompteur total : {}",
         r.event_label, r.event_counter, r.total_counter
     )
 }
@@ -175,7 +175,7 @@ async fn vi_copy_the_printed_copy_of_a_sale_is_a_vat_ticket_marked_copie() {
         "Informations FDM d'origine :",
         "Copie etablie le",
         &counters(&sold),
-        &format!("fdmId: {};", sold.fdm_id),
+        &format!("Identifiant FDM : {}", sold.fdm_id),
     ] {
         assert!(
             text.contains(expected),
@@ -246,7 +246,7 @@ async fn vi_refund_m111_the_refund_ticket_shows_the_sale_it_reverses() {
     for expected in [
         "Informations FDM d'origine :",
         &counters(&sold),
-        &format!("fdmId: {};", sold.fdm_id),
+        &format!("Identifiant FDM : {}", sold.fdm_id),
     ] {
         assert!(
             text.contains(expected),

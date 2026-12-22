@@ -55,7 +55,8 @@ object KeypadSymbols {
     val ZoneNames: List<String> = listOf("é", "è", "ê", "à", "\u00B7", ",", ":")
 }
 
-private val LetterRows: List<String> = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+/** The letters of a Belgian AZERTY keyboard. */
+private val LetterRows: List<String> = listOf("azertyuiop", "qsdfghjklm", "wxcvbn")
 private const val DIGITS = "1234567890"
 
 private val KeypadMaxWidth = 820.dp

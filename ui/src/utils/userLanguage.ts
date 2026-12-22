@@ -7,8 +7,8 @@
 
 export type AppLanguage = 'fr' | 'en' | 'zh'
 
-/** The languages in the order of the selector: "FR · 中文 · EN". */
-export const LANGUAGE_CHOICES: readonly AppLanguage[] = ['fr', 'zh', 'en']
+/** The languages in the order of the selector: "FR · EN · ZH". */
+export const LANGUAGE_CHOICES: readonly AppLanguage[] = ['fr', 'en', 'zh']
 
 export function isAppLanguage(value: unknown): value is AppLanguage {
   return value === 'fr' || value === 'en' || value === 'zh'

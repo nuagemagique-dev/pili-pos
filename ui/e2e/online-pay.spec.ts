@@ -97,8 +97,6 @@ const ONLINE_LINE = {
   price_changes: [],
   kitchen_note: null,
   online: true,
-  course: 0,
-  kitchen_state: 'printed',
 }
 
 /** The board over a small in-page backend, as in webshop-orders.spec.ts, plus the order the checkout reads. */

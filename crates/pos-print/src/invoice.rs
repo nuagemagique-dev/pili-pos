@@ -15,7 +15,7 @@ use pos_fiscal::ticket::{ReceiptLanguage, invalid_disclaimer};
 use serde::{Deserialize, Serialize};
 
 use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle, wrap};
-use crate::labels::labels;
+use crate::labels::{Labels, labels};
 
 /// The customer as printed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,14 +196,14 @@ fn date_only(iso: &str) -> String {
     }
 }
 
-fn control_data(p: &mut EscPosBuilder, c: &InvoiceControl) {
-    p.textln_wrapped(&format!("fdmId: {};", c.fdm_id));
-    p.textln_wrapped(&format!("fdmDateTime: {};", c.fdm_date_time));
-    p.textln_wrapped(&format!(
-        "Event: {}; eventCounter: {};",
-        c.event_label, c.event_counter
-    ));
-    p.textln_wrapped(&format!("totalCounter: {};", c.total_counter));
+/// The invoice's FDM control data, labelled like the VAT ticket's
+/// (`receipt::control_data`, AM of 29 April 2024 art. 20 o).
+fn control_data(p: &mut EscPosBuilder, l: &Labels, c: &InvoiceControl) {
+    p.textln_wrapped(&format!("{} {}", l.fdm_id, c.fdm_id));
+    p.textln_wrapped(&format!("{} {}", l.fdm_date_time, c.fdm_date_time));
+    p.textln_wrapped(&format!("{} {}", l.event_label, c.event_label));
+    p.textln_wrapped(&format!("{} {}", l.event_counter, c.event_counter));
+    p.textln_wrapped(&format!("{} {}", l.total_counter, c.total_counter));
 }
 
 fn section_title(p: &mut EscPosBuilder, title: &str) {
@@ -364,7 +364,7 @@ pub fn format_invoice(inv: &InvoicePrint, paper: PaperWidth) -> Vec<u8> {
             font_b: true,
             ..Default::default()
         });
-        control_data(&mut p, c);
+        control_data(&mut p, l, c);
         p.style_reset();
     }
 
@@ -375,7 +375,7 @@ pub fn format_invoice(inv: &InvoicePrint, paper: PaperWidth) -> Vec<u8> {
             font_b: true,
             ..Default::default()
         });
-        control_data(&mut p, &copy.control);
+        control_data(&mut p, l, &copy.control);
         p.style_reset();
         let (date, time) = date_and_time(&copy.made_at);
         p.textln_wrapped(&format!("{} {date} {time}", l.copy_made_at));
@@ -528,8 +528,9 @@ mod tests {
             "EUR 35,40",
             "Deja paye",
             "21,00%",
-            "fdmId: MCK00000001;",
-            "Event: I; eventCounter: 3;",
+            "Identifiant FDM : MCK00000001",
+            "Type d'evenement : I",
+            "Compteur d'evenement : 3",
             "CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE",
         ] {
             assert!(text.contains(needle), "{needle}\n{text}");
@@ -565,12 +566,13 @@ mod tests {
         let text = render_plain_text(&format_invoice(&inv, PaperWidth::Mm80));
         assert!(text.contains("COPIE"));
         assert!(text.contains("Copie etablie le 18.10.2026 09:05"));
-        assert!(text.contains("Event: C; eventCounter: 2;"));
+        assert!(text.contains("Type d'evenement : C"));
+        assert!(text.contains("Compteur d'evenement : 2"));
         // The C counters sit under the copy's own label, never under the
         // "original" one, and the I counters stay under the main block.
         let copy_at = text.find("Informations FDM de la copie :").unwrap();
-        let c_at = text.find("Event: C; eventCounter: 2;").unwrap();
-        let i_at = text.find("Event: I; eventCounter: 3;").unwrap();
+        let c_at = text.find("Type d'evenement : C").unwrap();
+        let i_at = text.find("Type d'evenement : I").unwrap();
         assert!(i_at < copy_at && copy_at < c_at);
         assert!(!text.contains("Informations FDM d'origine"));
         // Everything the original shows is still there.
@@ -578,7 +580,7 @@ mod tests {
             "Facture nr. 20260001",
             "Acme SA",
             "MCK00000001-N7/19",
-            "Event: I; eventCounter: 3;",
+            "Type d'evenement : I",
         ] {
             assert!(original.contains(line) && text.contains(line), "{line}");
         }

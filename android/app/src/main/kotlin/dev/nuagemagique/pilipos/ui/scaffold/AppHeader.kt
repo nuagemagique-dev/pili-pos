@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // One small composable per part of the header.
+
 package dev.nuagemagique.pilipos.ui.scaffold
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -111,7 +113,7 @@ internal fun AppHeader(
         horizontalArrangement = Arrangement.spacedBy(d.spaceMd + d.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PiliMark(Modifier.testTag("header_logo"))
+        LogoButton(actions.onTables)
         HeaderDivider()
         lights()
         HeaderDivider()
@@ -149,6 +151,23 @@ internal fun AppHeader(
         )
         Box(Modifier.weight(1f))
         Navigation(state, actions)
+    }
+}
+
+/** The mark at the far left goes to the tables, as the Tables button does. Test tag: `header_logo`. */
+@Composable
+private fun LogoButton(onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier =
+            Modifier
+                .size(ControlHeight)
+                .tapScale(source)
+                .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+                .testTag("header_logo"),
+        contentAlignment = Alignment.Center,
+    ) {
+        PiliMark()
     }
 }
 

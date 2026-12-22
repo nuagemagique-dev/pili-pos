@@ -16,6 +16,7 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Base64
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive as ensureContextActive
@@ -45,9 +46,11 @@ internal object UpdateUrls {
 }
 
 /**
- * The declared release read from an OCI artifact of the public registry, anonymously (PD211).
+ * The declared release read from an OCI artifact of the registry (PD211), with the read-only token of the till
+ * ([RegistryTokenStore]) when it has one, anonymously otherwise.
  *
- * Order: a pull token from `{base}/token`, the manifest of [tag] from `{base}/v2/{repository}/manifests/{tag}`,
+ * Order: a pull token from `{base}/token` (the till's token as HTTP Basic password), the manifest
+ * of [tag] from `{base}/v2/{repository}/manifests/{tag}`,
  * then the blobs `{base}/v2/{repository}/blobs/{digest}`. The layers are found by their
  * `org.opencontainers.image.title` annotation: `declared.json`, `declared.json.minisig` and the asset. Every
  * blob is checked against its `sha256:` digest while it streams.
@@ -56,6 +59,7 @@ internal object UpdateUrls {
  * `Authorization` header goes only to the origin of the base URL, never to the target of a redirect. Clear
  * text is refused unless [allowCleartext] (debug builds) and the host is `127.0.0.1` or `localhost`.
  */
+@Suppress("LongParameterList", "TooManyFunctions") // Every parameter has a default; one small function per registry step.
 class GhcrSource(
     baseUrl: String = DEFAULT_BASE_URL,
     private val repository: String = DEFAULT_REPOSITORY,
@@ -63,6 +67,7 @@ class GhcrSource(
     allowCleartext: Boolean = false,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     timeouts: HttpTimeouts = HttpTimeouts(),
+    private val registryToken: () -> String? = { null },
 ) : UpdateSource {
     private val base: String = baseUrl.trim().trimEnd('/')
     private val http = HttpGet(base, allowCleartext, timeouts)
@@ -147,17 +152,21 @@ class GhcrSource(
 
     private suspend fun loadToken(ctx: CoroutineContext): String {
         val url = "$base/token?scope=repository:$repository:pull&service=ghcr.io"
-        val body = withContext(ioDispatcher) { http.bytes(url, null, null, SMALL_BYTES, ctx) }
+        val body = withContext(ioDispatcher) { http.bytes(url, null, registryToken()?.let(::basic), SMALL_BYTES, ctx) }
         val json = parseJson(body, "the token answer")
         val value = json.optString("token").ifEmpty { json.optString("access_token") }
         refuseUnless(value.isNotEmpty(), UpdateRefusalCode.NETWORK) { "the token answer holds no token" }
         return value
     }
 
+    /** The registry takes any user name with a token; the token is the password. */
+    private fun basic(token: String): String =
+        "Basic " + Base64.getEncoder().encodeToString("$TOKEN_USER:$token".toByteArray(Charsets.UTF_8))
+
     private suspend fun loadManifest(ctx: CoroutineContext): List<Layer> {
         val bearer = bearer(ctx)
         val url = "$base/v2/$repository/manifests/$tag"
-        val body = withContext(ioDispatcher) { http.bytes(url, MANIFEST_TYPE, bearer, MANIFEST_BYTES, ctx) }
+        val body = withContext(ioDispatcher) { http.bytes(url, MANIFEST_TYPE, "Bearer $bearer", MANIFEST_BYTES, ctx) }
         val array =
             parseJson(body, "the manifest").optJSONArray("layers")
                 ?: refuse(UpdateRefusalCode.BAD_DESCRIPTOR, "the manifest has no layers")
@@ -193,7 +202,7 @@ class GhcrSource(
         val supported = layer.digest.startsWith(DIGEST_PREFIX) && SHA256_HEX.matches(expected)
         refuseUnless(supported, UpdateRefusalCode.BAD_DESCRIPTOR) { "${layer.title}: unsupported digest" }
         val sha = MessageDigest.getInstance("SHA-256")
-        http.stream("$base/v2/$repository/blobs/${layer.digest}", null, bearer) { input ->
+        http.stream("$base/v2/$repository/blobs/${layer.digest}", null, "Bearer $bearer") { input ->
             val buffer = ByteArray(BUFFER_SIZE)
             var total = 0L
             var read = input.read(buffer)
@@ -213,10 +222,10 @@ class GhcrSource(
     }
 
     companion object {
-        /** The public registry. */
+        /** The registry. */
         const val DEFAULT_BASE_URL = "https://ghcr.io"
 
-        /** The public package shared with the Linux `:declared` tag. */
+        /** The package shared with the Linux `:declared` tag. */
         const val DEFAULT_REPOSITORY = "nuagemagique-dev/pili-pos"
 
         /** The tag of the Android declaration. */
@@ -225,6 +234,7 @@ class GhcrSource(
         /** Debug-only override of the base URL, relative to `filesDir`. */
         const val OVERRIDE_PATH = "platform/registry.json"
 
+        private const val TOKEN_USER = "pili-pos"
         private const val MANIFEST_TYPE = "application/vnd.oci.image.manifest.v1+json"
         private const val TITLE_ANNOTATION = "org.opencontainers.image.title"
         private const val DIGEST_PREFIX = "sha256:"
@@ -254,16 +264,23 @@ class GhcrSource(
             }
         }
 
-        /** The source of this build: the public registry, or in a debug build the override of [filesDir]. */
+        /**
+         * The source of this build: the registry with the token [registryToken] gives, or in a debug build the
+         * override of [filesDir], which never gets the token.
+         */
         fun forApp(
             filesDir: File,
             debug: Boolean,
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        ): GhcrSource =
-            GhcrSource(
-                baseUrl = if (debug) overrideBaseUrl(filesDir) ?: DEFAULT_BASE_URL else DEFAULT_BASE_URL,
+            registryToken: () -> String? = { null },
+        ): GhcrSource {
+            val override = if (debug) overrideBaseUrl(filesDir) else null
+            return GhcrSource(
+                baseUrl = override ?: DEFAULT_BASE_URL,
                 allowCleartext = debug,
                 ioDispatcher = ioDispatcher,
+                registryToken = if (override == null) registryToken else ({ null }),
             )
+        }
     }
 }

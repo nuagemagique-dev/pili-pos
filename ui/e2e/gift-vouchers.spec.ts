@@ -143,8 +143,6 @@ test.describe('Selling a gift voucher', () => {
           name_fr: null,
           name_zh: null,
           unsent_quantity: 0,
-          course: 0,
-          kitchen_state: 'printed',
         }
         w.__sold = true
         return w.__line
@@ -164,17 +162,14 @@ test.describe('Selling a gift voucher', () => {
     await expect(page.locator('.qty-btn')).toHaveCount(0)
   })
 
-  test('a voucher line has its badge and no course chip when courses are on', async ({ page }) => {
+  test('a voucher line has its badge, a dish line has none', async ({ page }) => {
     await toOrder(page, {
-      get_course_settings: () => ({ enabled: true, category_courses: [] }),
       list_cart_lines: () => [
         {
           ...VOUCHER_LINE,
           name_fr: null,
           name_zh: null,
           unsent_quantity: 0,
-          course: 0,
-          kitchen_state: 'printed',
         },
         {
           ...DEFAULT_ORDER_LINE,
@@ -182,15 +177,10 @@ test.describe('Selling a gift voucher', () => {
           name_fr: null,
           name_zh: null,
           unsent_quantity: 0,
-          course: 0,
-          kitchen_state: 'printed',
         },
       ],
     })
-    await expect(page.getByTestId('voucher-badge')).toBeVisible()
-    await expect(page.getByTestId('course-chip-5')).toHaveCount(0)
-    // A dish line keeps its chip.
-    await expect(page.getByTestId('course-chip-6')).toBeVisible()
+    await expect(page.getByTestId('voucher-badge')).toHaveCount(1)
   })
 
   test('an engine refusal is shown', async ({ page }) => {

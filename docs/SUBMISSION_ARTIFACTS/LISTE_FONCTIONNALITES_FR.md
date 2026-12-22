@@ -283,12 +283,9 @@ non fiscale, sans prix, pour un produit ou toute la carte. Listes importées du 
 gérant dans l'éditeur de carte ; une absence de déclaration s'affiche « information non disponible », jamais
 « aucun allergène ». Aucun allergène n'entre dans une demande signée. Voir *ALLERGENES_FR.md*.
 
-### 2.9 Service en plusieurs temps (cuisine, non fiscal)
+### 2.9 Service en plusieurs temps (retiré)
 
-Fonction éteinte par défaut, réglée par un gérant : chaque catégorie a un temps (Direct, Entrées, Plats, Desserts),
-le premier ticket de cuisine imprime le Direct et les entrées, « Envoyer la suite » imprime ensuite les plats puis
-les desserts. Le temps d'une ligne n'entre dans aucune demande signée, aucun nom de produit ni aucun ticket de
-T.V.A. ; éteinte, les tickets sont identiques octet pour octet. Voir *SERVICES_CUISINE_FR.md*.
+Fonction retirée en 1.0.3. Voir *SERVICES_CUISINE_FR.md*.
 
 ### 2.10 Bons cadeaux à usage multiple (fiscal)
 

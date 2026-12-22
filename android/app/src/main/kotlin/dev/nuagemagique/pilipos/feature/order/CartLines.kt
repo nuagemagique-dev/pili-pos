@@ -26,8 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.nuagemagique.pilipos.ui.components.PiliButton
-import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
@@ -35,13 +33,11 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 private const val NO_CHOICE: Long = Long.MIN_VALUE
 
 private val PendingDot = 10.dp
-private val ActionHeight = 64.dp
 private val EmptyHeight = 120.dp
 
 /**
  * The lines of the cart column. A dine-in line not yet sent goes last under an amber label; a takeaway's lines all go
- * out with the sale. With courses on the lines are grouped by course, lowest first, under a header (a takeaway groups
- * too) and the amber label gives way to the groups. Test tags: `cart_pending_label`, `cart_course_<n>`, `cart_empty`.
+ * out with the sale. Test tags: `cart_pending_label`, `cart_empty`.
  */
 @Composable
 internal fun CartLines(
@@ -70,17 +66,10 @@ internal fun CartLines(
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = d.spaceMd),
     ) {
-        if (state.coursesEnabled) {
-            state.rows.groupBy { it.line.course }.toSortedMap().forEach { (course, rows) ->
-                CourseHeader(course)
-                rows.forEach { item(it, dineIn && it.line.unsentQuantity > 0) }
-            }
-        } else {
-            sent.forEach { item(it, false) }
-            if (pending.isNotEmpty()) {
-                PendingLabel()
-                pending.forEach { item(it, true) }
-            }
+        sent.forEach { item(it, false) }
+        if (pending.isNotEmpty()) {
+            PendingLabel()
+            pending.forEach { item(it, true) }
         }
         if (state.rows.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(EmptyHeight), contentAlignment = Alignment.Center) {
@@ -137,39 +126,6 @@ private fun PendingLabel() {
             text = vueText("not_sent_to_kitchen").uppercase(),
             style = t.figure.copy(fontSize = t.sizeSm, fontWeight = t.weightBold),
             color = c.accentWarning,
-        )
-    }
-}
-
-/** The header of a course group of the cart (`course-label` of `CartSidebar.vue`). */
-@Composable
-private fun CourseHeader(course: Int) {
-    val t = PiliTheme.typography
-    Text(
-        text = vueText("course_$course").uppercase(),
-        style = t.figure.copy(fontSize = t.sizeMd, fontWeight = t.weightBold),
-        color = PiliTheme.colors.textSecondary,
-        modifier = Modifier.padding(top = PiliTheme.dimens.spaceMd, bottom = PiliTheme.dimens.spaceXs).testTag("cart_course_$course"),
-    )
-}
-
-/** "Envoyer la suite (Plats)": signs what is unsent, releases the next held course and prints it. */
-@Composable
-internal fun NextCourseButton(
-    course: Int,
-    sending: Boolean,
-    actions: OrderCartActions,
-) {
-    val t = PiliTheme.typography
-    PiliButton(
-        onClick = actions.onSendNext,
-        variant = PiliButtonVariant.Secondary,
-        enabled = !sending,
-        modifier = Modifier.fillMaxWidth().height(ActionHeight).testTag("cart_send_next"),
-    ) {
-        Text(
-            vueText("send_next_course", "course" to vueText("course_$course")),
-            style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightBold),
         )
     }
 }

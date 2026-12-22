@@ -29,7 +29,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -39,8 +38,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.pos_ffi.AllergenEntry
 import uniffi.pos_ffi.AllergenNames
-import uniffi.pos_ffi.CategoryCourse
-import uniffi.pos_ffi.CourseSettings
 import uniffi.pos_ffi.MenuSaved
 import uniffi.pos_ffi.SetAllergensInput
 
@@ -52,9 +49,8 @@ internal val allergenLegend: List<AllergenEntry> =
     ).mapIndexed { i, code -> AllergenEntry(code, i + 1, AllergenNames(code, code, code, code)) }
 
 /**
- * Where lane 4 meets the menu editor (`menu-editor.spec.ts`, "kitchen course and allergens"): the course of a category
- * written with `set_course_settings`, the allergen list of a product or an option with `set_allergens`, both by
- * Enregistrer and only when they changed.
+ * Where lane 4 meets the menu editor (`menu-editor.spec.ts`, "allergens"): the allergen list
+ * of a product or an option written with `set_allergens`, by Enregistrer and only when it changed.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -69,7 +65,6 @@ class MenuEditorKitchenTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val catalog = I18nTestSupport.catalog()
-    private val courses = CourseSettings(true, listOf(CategoryCourse(1L, 1), CategoryCourse(7L, 3)))
 
     @After
     fun tearDown() {
@@ -84,11 +79,10 @@ class MenuEditorKitchenTest {
         val engine get() = env.f.engine
     }
 
-    private suspend fun TestScope.start(settings: CourseSettings? = courses): Rig {
+    private suspend fun TestScope.start(): Rig {
         val f = settingsFixture(tmp.root)
         coEvery { f.engine.menuAdminGet() } returns adminMenu(allergens = listOf(makiAllergens))
         coEvery { f.engine.listAllergens() } returns allergenLegend
-        if (settings != null) coEvery { f.engine.getCourseSettings() } returns settings
         val env = settingsEnv(f, context)
         openEngine(env)
         with(env) { loginAs(admin) }
@@ -97,62 +91,6 @@ class MenuEditorKitchenTest {
         model.load()
         return Rig(env, model)
     }
-
-    // ── Course of a category ──────────────────────────────────────
-
-    @Test
-    fun aCategoryOpensOnItsCourseAndANewOneIsWrittenWithTheOthersKept() =
-        runTest {
-            val r = start()
-            val sent = slot<CourseSettings>()
-            coEvery { r.engine.menuSaveCategory(any()) } returns MenuSaved(1L, adminMenu(allergens = listOf(makiAllergens)))
-            coEvery { r.engine.setCourseSettings(capture(sent)) } answers { sent.captured }
-
-            r.model.selectCategory(1L)
-            assertEquals(1, r.state.courseDraft)
-            r.model.setCourse(2)
-            r.model.save()
-            runCurrent()
-
-            assertTrue(sent.captured.enabled)
-            assertEquals(listOf(CategoryCourse(7L, 3), CategoryCourse(1L, 2)), sent.captured.categoryCourses)
-            assertEquals(2, r.state.courseDraft)
-            assertEquals(2, r.state.courseOf(1L))
-        }
-
-    @Test
-    fun directTakesTheCategoryOutAndAnUnchangedCourseWritesNothing() =
-        runTest {
-            val r = start()
-            val sent = slot<CourseSettings>()
-            coEvery { r.engine.menuSaveCategory(any()) } returns MenuSaved(1L, adminMenu())
-            coEvery { r.engine.setCourseSettings(capture(sent)) } answers { sent.captured }
-
-            r.model.selectCategory(1L)
-            r.model.save()
-            runCurrent()
-            coVerify(exactly = 0) { r.engine.setCourseSettings(any()) }
-
-            r.model.setCourse(0)
-            r.model.save()
-            runCurrent()
-            assertEquals(listOf(CategoryCourse(7L, 3)), sent.captured.categoryCourses)
-        }
-
-    @Test
-    fun withoutACourseSettingThePickerIsHiddenAndNothingIsWritten() =
-        runTest {
-            val r = start(settings = null)
-            coEvery { r.engine.menuSaveCategory(any()) } returns MenuSaved(1L, adminMenu())
-
-            r.model.selectCategory(1L)
-            r.model.setCourse(3)
-            r.model.save()
-            runCurrent()
-
-            assertNull(r.state.courseSettings)
-            coVerify(exactly = 0) { r.engine.setCourseSettings(any()) }
-        }
 
     // ── Allergens of a product or an option ───────────────────────
 
@@ -264,7 +202,6 @@ class MenuEditorKitchenTest {
                     MenuEditorContent(
                         state,
                         MenuEditorCallbacks(
-                            onCourse = { calls += "course:$it" },
                             onAllergen = { calls += "allergen:$it" },
                             onAllergensDeclared = { calls += "declared" },
                         ),
@@ -282,17 +219,7 @@ class MenuEditorKitchenTest {
             menu = adminMenu(allergens = listOf(makiAllergens)),
             selectedCategoryId = 1L,
             legend = allergenLegend,
-            courseSettings = courses,
         )
-
-    @Test
-    fun theCategoryFormShowsTheCoursePickerAndTheOffNote() {
-        show(base.withForm(formOf(sushiCategory)).copy(courseSettings = courses.copy(enabled = false)))
-
-        compose.onNodeWithTag("menu_ed_course_2").performScrollTo().performClick()
-        compose.onNodeWithTag("menu_ed_course_off").performScrollTo().assertIsDisplayed()
-        assertEquals(listOf("course:2"), calls)
-    }
 
     @Test
     fun theProductFormShowsItsAllergensAndTheTapsCallBack() {

@@ -176,16 +176,11 @@
     <string name="err_takeaway_customer_not_takeaway">Un nom et un téléphone se mettent sur un À emporter de la caisse (ni une table, ni une commande en ligne).</string>
     <string name="err_allergen_unknown">Allergène inconnu : {code}.</string>
     <string name="err_allergen_target_not_found">Produit ou option introuvable ({id}).</string>
-    <string name="err_course_already_sent">Cette ligne est déjà partie en cuisine : son temps ne peut plus changer.</string>
-    <string name="err_course_invalid">Temps du service invalide.</string>
-    <string name="err_courses_disabled">Le service en plusieurs temps est désactivé (Réglages).</string>
-    <string name="err_no_course_held">Aucune suite en attente.</string>
-    <string name="err_nothing_printed">Aucun bon n\'a été imprimé pour ce temps.</string>
     <string name="err_gift_vouchers_disabled">Les bons cadeaux sont désactivés (Réglages).</string>
     <string name="err_gift_voucher_settings_invalid">Réglage des bons cadeaux invalide ({field}).</string>
     <string name="err_gift_voucher_amount_invalid">Un bon cadeau vaut au moins 1,00 EUR et au plus {max} EUR.</string>
     <string name="err_gift_voucher_line_fixed">La quantité d\'un bon cadeau ne change pas : ajoutez un autre bon ou supprimez la ligne.</string>
-    <string name="err_gift_voucher_line_no_kitchen">Un bon cadeau ne part pas en cuisine : il n\'a ni service ni note.</string>
+    <string name="err_gift_voucher_line_no_kitchen">Un bon cadeau ne part pas en cuisine : il n\'a pas de note.</string>
     <string name="err_gift_voucher_not_found">Aucun bon cadeau avec ce code.</string>
     <string name="err_gift_voucher_code_invalid">Code invalide : 12 chiffres attendus, vérifiez la saisie.</string>
     <string name="err_gift_voucher_lookup_throttled">Trop d\'essais. Réessayez dans {seconds} secondes.</string>
