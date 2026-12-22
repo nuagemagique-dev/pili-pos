@@ -27,7 +27,8 @@ internal fun noteText(typed: String): String = typed.filterNot { it.isISOControl
  *
  * Above the keys the quick notes of the installation are chips (C11, `keypad-chip` of `TextKeypad.vue`): a tap appends
  * the chip to the note, comma separated; a chip already in the note, or one that would pass 60 characters, is faded and
- * does nothing.
+ * does nothing. A usual note shows in the language of the operator; what is written, and printed for the kitchen, is the
+ * note of the list ([quickNoteLabel]).
  *
  * Test tags: `note_dialog`, `note_text` (the typed text), `note_placeholder`, `note_counter`, `note_hint`,
  * `note_chip_<index>`, `note_key_<char>`, `note_space`, `note_backspace`, `note_clear`, `note_confirm`, `note_cancel`.
@@ -50,6 +51,7 @@ internal fun NoteDialog(
                 initial = noteText(initial),
                 maxLen = NOTE_MAX,
                 chips = chips,
+                chipLabel = { quickNoteLabel(it) },
                 chipAppend = { note, chip -> appendQuickNote(note, chip) },
                 symbols = NoteSymbols,
                 space = true,

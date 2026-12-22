@@ -1771,6 +1771,11 @@ const coreMessages: Messages = {
     en: 'This product is sold by weight: it goes through the scale.',
     zh: '此商品按重量销售：必须通过电子秤称重。',
   },
+  err_line_options_fixed: {
+    fr: 'Les options de cette ligne ne changent pas ici : supprimez-la et ajoutez-la à nouveau.',
+    en: 'The options of this line cannot change here: remove it and add it again.',
+    zh: '此行的选项不能在此修改：请删除后重新添加。',
+  },
   err_line_weighed_fixed: {
     fr: "Le poids d'une pesée ne change pas : supprimez la ligne et pesez à nouveau.",
     en: 'A weighing cannot change: remove the line and weigh again.',

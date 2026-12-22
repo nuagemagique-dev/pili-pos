@@ -26,3 +26,12 @@ pub fn add_order_line_with_modifiers(
 ) -> Result<OrderLine, String> {
     pos_engine::commands::modifiers::do_add_order_line_with_modifiers(state.inner(), &input)
 }
+
+#[tauri::command(async)]
+pub fn change_line_modifiers(
+    state: State<'_, Managed>,
+    line_id: i64,
+    modifier_ids: Vec<i64>,
+) -> Result<OrderLine, String> {
+    pos_engine::commands::modifiers::do_change_line_modifiers(state.inner(), line_id, &modifier_ids)
+}

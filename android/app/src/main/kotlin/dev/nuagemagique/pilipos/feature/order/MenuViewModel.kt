@@ -73,6 +73,7 @@ private fun cartRow(
         canOffer = manager && !orderDiscounted && line.priceChanges.isEmpty() && line.departmentId != GIFT_VOUCHER_DEPARTMENT,
         canRemoveDiscount = manager && line.priceChanges.any { it.scope == SCOPE_LINE },
         canNote = canNote && line.departmentId != GIFT_VOUCHER_DEPARTMENT,
+        canEditOptions = canNote && canEditOptions(line),
     )
 
 /**
@@ -110,7 +111,7 @@ private fun menuState(
         codePad = d.codePad,
     )
 
-/** Nothing read yet; the code pad keeps this device's choice (open or closed). */
+/** Nothing read yet; the code pad keeps the choice of this user (open or closed). */
 private fun freshData(settings: PosSettingsStore) = Data(codePad = CodePadState(open = settings.codePadOpen.value))
 
 /** The code pad's view of the order screen's model ([CodePadHost]): the pad lives in [Data.codePad]. */
@@ -239,6 +240,10 @@ internal class MenuViewModel(
             MenuCodePadHost(data, { look.value.canPay }, ::isRouteOrderCurrent, ::addItem, { id, delta -> order.addUnits(id, delta) }),
             clock,
         )
+    private val lineEdits =
+        LineEdits(entry, viewModelScope, { id -> id == routeOrderId && isRouteOrderCurrent() }) { open ->
+            data.update { it.copy(dialog = open) }
+        }
     private val reload = MutableStateFlow(0)
     private val menuLock = Mutex()
     private var itemsJob: Job? = null
@@ -296,6 +301,8 @@ internal class MenuViewModel(
             }
         }
         viewModelScope.launch { active.collect { on -> if (on) loadGiftVoucherSetting() } }
+        // The pad is each user's own: it follows who logs in.
+        viewModelScope.launch { settings.codePadOpen.collect { open -> codePad.follow(open) } }
         // The value held when this screen starts is an old add: only the adds seen from now on flash their line.
         viewModelScope.launch { order.lastAdd.drop(1).collect { add -> data.update { it.copy(lastAdd = add) } } }
         viewModelScope.launch { order.heldParts.collect { held -> data.update { it.copy(heldParts = held) } } }
@@ -418,7 +425,11 @@ internal class MenuViewModel(
                     )
                 }
             }
-            active.collectLatest { on -> if (on) opened() }
+            try {
+                active.collectLatest { on -> if (on) opened() }
+            } finally {
+                lineEdits.forget()
+            }
         }
 
     /**
@@ -699,6 +710,7 @@ internal class MenuViewModel(
         data.update { it.copy(dialog = OrderDialog.None) }
         when {
             !isRouteOrderCurrent() -> Unit
+            dialog.changes != null -> lineEdits.changeOptions(item, dialog.changes, modifierIds)
             // A bowl: weighed with its picks, the engine writes its options with it.
             dialog.forWeight -> weighing.start(item, modifierIds)
             else ->
@@ -823,12 +835,13 @@ internal class MenuViewModel(
         }
     }
 
-    /** The delete control of a line. */
-
+    /** The delete control of a line: it goes at once, a toast offers "Annuler" for 5 s ([LineEdits]). */
     fun removeLine(lineId: Long) {
-        if (!isRouteOrderCurrent()) return
-        viewModelScope.launch { order.removeLine(lineId) }
+        if (isRouteOrderCurrent()) lineEdits.remove(lineId)
     }
+
+    /** "Modifier" on a line with options ([LineEdits]). */
+    fun askOptions(lineId: Long) = lineEdits.askOptions(lineId)
 
     /**
      * Sends what was ordered to the bar and kitchen without leaving the table (`sendToKitchen`, event P as when
@@ -1114,7 +1127,7 @@ private fun ProductLabel.toMode(): ProductLabelMode = if (this == ProductLabel.C
 
 /** Runs [block]; the answer or the failure it threw (cancellation is rethrown). */
 @Suppress("TooGenericExceptionCaught")
-private suspend fun <T> attempt(block: suspend () -> T): Result<T> =
+internal suspend fun <T> attempt(block: suspend () -> T): Result<T> =
     try {
         Result.success(block())
     } catch (e: CancellationException) {

@@ -4,4 +4,24 @@
     <string name="ui_order_empty">Aucune commande ouverte. Choisissez une table ou une vente à emporter depuis l\'écran Tables.</string>
     <!-- Code pad on a menu without codes (UX review 2026-12-18 section 3.2). -->
     <string name="ui_order_code_none">Aucun code dans le menu · ajoutez-les dans l’éditeur de menu (Config, Carte)</string>
+    <!-- UX study 2026-12-22: search by name, options picked several times, "Modifier", undo of a removal. -->
+    <string name="ui_order_code_by_name">Chercher par nom</string>
+    <string name="ui_order_code_by_code">Retour aux codes</string>
+    <string name="ui_order_name_placeholder">Nom du plat</string>
+    <string name="ui_order_name_hint">Tapez le début d\'un mot du nom</string>
+    <string name="ui_order_name_none">Aucun plat avec ce nom</string>
+    <string name="ui_order_modifier_less">Retirer un « {name} »</string>
+    <string name="ui_order_line_edit">Modifier</string>
+    <string name="ui_order_line_removed">{name} supprimé</string>
+    <string name="ui_order_line_removed_sent">{name} supprimé · déjà envoyé en cuisine</string>
+    <!-- The usual quick notes in the language of the operator (the kitchen gets the note itself). -->
+    <string name="ui_order_quick_no_wasabi">Sans wasabi</string>
+    <string name="ui_order_quick_no_sesame">Sans sésame</string>
+    <string name="ui_order_quick_no_sauce">Sans sauce</string>
+    <string name="ui_order_quick_sauce_aside">Sauce à part</string>
+    <string name="ui_order_quick_well_done">Bien cuit</string>
+    <string name="ui_order_quick_spicy">Épicé</string>
+    <string name="ui_order_quick_not_spicy">Pas épicé</string>
+    <string name="ui_order_quick_no_onion">Sans oignon</string>
+    <string name="ui_order_quick_takeaway">À emporter</string>
 </resources>

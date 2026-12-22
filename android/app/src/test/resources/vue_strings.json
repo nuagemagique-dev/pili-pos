@@ -2250,6 +2250,12 @@
       "zh": "该行已不存在。",
       "area": "errors"
     },
+    "err_line_options_fixed": {
+      "fr": "Les options de cette ligne ne changent pas ici : supprimez-la et ajoutez-la à nouveau.",
+      "en": "The options of this line cannot change here: remove it and add it again.",
+      "zh": "此行的选项不能在此修改：请删除后重新添加。",
+      "area": "errors"
+    },
     "err_line_weighed_fixed": {
       "fr": "Le poids d'une pesée ne change pas : supprimez la ligne et pesez à nouveau.",
       "en": "A weighing cannot change: remove the line and weigh again.",
@@ -7780,6 +7786,7 @@
     "gift_voucher_line_fixed",
     "line_needs_scale",
     "line_weighed_fixed",
+    "line_options_fixed",
     "refund_weighed_line_whole",
     "scale_not_configured",
     "scale_not_sold_by_weight",

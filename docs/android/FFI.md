@@ -139,7 +139,7 @@ Free functions, all `suspend`:
 
 ## 11. Command parity
 
-The parity script (`scripts/android/check_command_parity.py`) checks that each of the 108 cert commands has its wrapper, its engine function and a method of the same name on `PosEngine`, with the same parameter names. The table below is generated; `scripts/android/p2_gate.sh --exit` compares it byte for byte with `python3 scripts/android/check_command_parity.py --markdown`. Regenerate it, never edit it by hand.
+The parity script (`scripts/android/check_command_parity.py`) checks that each of the 161 cert commands has its wrapper, its engine function and a method of the same name on `PosEngine`, with the same parameter names. The table below is generated; `scripts/android/p2_gate.sh --exit` compares it byte for byte with `python3 scripts/android/check_command_parity.py --markdown`. Regenerate it, never edit it by hand.
 
 <!-- parity:begin -->
 | Command | Engine function | Call | FFI method (Kotlin) |
@@ -151,6 +151,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | backup_database | report::do_backup_database | blocking | posEngine.backupDatabase() |
 | badge_tap | badges::do_badge_tap | spawn | posEngine.badgeTap() |
 | catalog_sync_status | menu_sync::do_catalog_sync_status | blocking | posEngine.catalogSyncStatus() |
+| change_line_modifiers | modifiers::do_change_line_modifiers | blocking | posEngine.changeLineModifiers() |
 | check_fdm_status | checkout::do_check_fdm_status | spawn | posEngine.checkFdmStatus() |
 | check_kitchen_printer | print::do_check_kitchen_printer | spawn | posEngine.checkKitchenPrinter() |
 | check_mail_status | delivery::do_check_mail_status | spawn | posEngine.checkMailStatus() |
@@ -305,7 +306,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 166/166.
+Parity: 161/161.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates

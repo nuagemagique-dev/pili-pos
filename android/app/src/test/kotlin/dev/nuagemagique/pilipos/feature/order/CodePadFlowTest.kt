@@ -169,6 +169,76 @@ class CodePadFlowTest {
             assertFalse(r.settings.codePadOpen.value)
         }
 
+    @Test
+    fun eachUserFindsThePadAsTheyLeftIt() =
+        runTest {
+            val r = ready()
+
+            r.settings.applyUser("one")
+            runCurrent()
+            r.model.codePad.toggle()
+            assertFalse(r.state.menu.codePad.open)
+
+            // Somebody without a choice of their own gets what this device kept before.
+            r.settings.applyUser("two")
+            runCurrent()
+            assertTrue(r.state.menu.codePad.open)
+
+            r.settings.applyUser("one")
+            runCurrent()
+            assertFalse(r.state.menu.codePad.open)
+        }
+
+    // ── Search by name (UX study 2026-12-22) ──────────────────────
+
+    @Test
+    fun aNameFindsAProductWithTheQuantityOnThePad() =
+        runTest {
+            val r = ready()
+            val input = slot<AddOrderLineInput>()
+            coEvery { r.f.engine.addOrderLine(capture(input)) } returns orderLine(30)
+
+            r.type("2*")
+            r.model.codePad.toggleName()
+            assertEquals(CodeMessage.NameHint, r.state.menu.codePad.message)
+            r.type("MAKI")
+            assertEquals(CodeMessage.Results(2), r.state.menu.codePad.message)
+            r.type(" TH")
+            assertEquals(makiThon, r.state.menu.codePad.pick)
+            assertEquals(CodeMessage.Match(2, makiThon), r.state.menu.codePad.message)
+            r.model.codePad.submit()
+            runCurrent()
+
+            assertEquals(30L, input.captured.menuItemId)
+            assertEquals(2, input.captured.quantity)
+            // The pad takes codes again.
+            assertEquals(null, r.state.menu.codePad.name)
+        }
+
+    @Test
+    fun severalNamesAddNothingOnOkAndATapPicksOne() =
+        runTest {
+            val r = ready()
+            val input = slot<AddOrderLineInput>()
+            coEvery { r.f.engine.addOrderLine(capture(input)) } returns orderLine(10)
+
+            r.type("A1")
+            r.model.codePad.toggleName()
+            assertEquals("", r.state.menu.codePad.text)
+            r.type("ZZ")
+            assertEquals(CodeMessage.NoName, r.state.menu.codePad.message)
+            r.model.codePad.clear()
+            r.type("MAK")
+            r.model.codePad.submit()
+            runCurrent()
+            coVerify(exactly = 0) { r.f.engine.addOrderLine(any()) }
+
+            r.model.tapItem(maki)
+            runCurrent()
+            assertEquals(10L, input.captured.menuItemId)
+            assertEquals(1, input.captured.quantity)
+        }
+
     // ── Digit after an add = quantity (C7) ────────────────────────
 
     private val maki1 = cartLine(99, 10, "Maki saumon", quantity = 1, unsent = 1)
@@ -237,6 +307,24 @@ class CodePadFlowTest {
             runCurrent()
 
             assertEquals("3", r.state.menu.codePad.text)
+            coVerify(exactly = 0) { r.f.engine.updateOrderLineQuantity(any(), any()) }
+        }
+
+    @Test
+    fun aDigitIsTheNextCodeWhenACodeOfTheMenuStartsWithADigit() =
+        runTest {
+            val r = windowed()
+            coEvery { r.f.engine.getMenuItems(null, any()) } returns listOf(maki, menuItem(50, 2, "Cola", 300, code = "105"))
+            r.model.codePad.toggle()
+            r.model.codePad.toggle()
+            runCurrent()
+            r.model.tapItem(maki)
+            runCurrent()
+
+            r.model.codePad.type("1")
+            runCurrent()
+
+            assertEquals("1", r.state.menu.codePad.text)
             coVerify(exactly = 0) { r.f.engine.updateOrderLineQuantity(any(), any()) }
         }
 

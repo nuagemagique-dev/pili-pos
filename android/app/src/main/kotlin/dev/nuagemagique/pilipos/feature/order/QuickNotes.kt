@@ -1,9 +1,31 @@
 package dev.nuagemagique.pilipos.feature.order
 
+import androidx.compose.runtime.Composable
+import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.ui.text.uiText
+
 /** The most chips the list holds (`QUICK_NOTES_MAX` of `utils/quickNotes.ts`, `MAX_QUICK_NOTES` of the engine). */
 internal const val QUICK_NOTES_MAX: Int = 24
 
 private const val SEPARATOR = ", "
+
+/** The usual notes a new installation comes with (`DEFAULT_QUICK_NOTES` of the engine), lower case. */
+private val UsualNotes: Map<String, Int> =
+    mapOf(
+        "sans wasabi" to R.string.ui_order_quick_no_wasabi,
+        "sans sésame" to R.string.ui_order_quick_no_sesame,
+        "sans sauce" to R.string.ui_order_quick_no_sauce,
+        "sauce à part" to R.string.ui_order_quick_sauce_aside,
+        "bien cuit" to R.string.ui_order_quick_well_done,
+        "épicé" to R.string.ui_order_quick_spicy,
+        "pas épicé" to R.string.ui_order_quick_not_spicy,
+        "sans oignon" to R.string.ui_order_quick_no_onion,
+        "à emporter" to R.string.ui_order_quick_takeaway,
+    )
+
+/** How the chip of [note] reads: a usual note in the language of the operator, one a manager wrote as it is. */
+@Composable
+internal fun quickNoteLabel(note: String): String = UsualNotes[note.trim().lowercase()]?.let { uiText(it) } ?: note
 
 /** The parts of a note, trimmed, empty ones dropped ("sans wasabi, bien cuit"). */
 private fun noteParts(note: String): List<String> = note.split(',').map { it.trim() }.filter { it.isNotEmpty() }

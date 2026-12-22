@@ -29,6 +29,11 @@ internal sealed interface CodeMessage {
 
     data object NoResult : CodeMessage
 
+    /** The name search is open and empty. */
+    data object NameHint : CodeMessage
+
+    data object NoName : CodeMessage
+
     data object Invalid : CodeMessage
 
     data class Unknown(
@@ -79,6 +84,19 @@ private fun previewAdd(
         else -> CodeMessage.Results(count)
     }
 }
+
+/** What the name search finds, before OK: [quantity] of the only product found. */
+private fun previewName(
+    name: String,
+    found: List<MenuItem>,
+    quantity: Int,
+): CodeMessage =
+    when {
+        name.isEmpty() -> CodeMessage.NameHint
+        found.isEmpty() -> CodeMessage.NoName
+        found.size == 1 -> CodeMessage.Match(quantity, found.single())
+        else -> CodeMessage.Results(found.size)
+    }
 
 /** What OK (or a tap with a quantity on the pad) does. */
 internal sealed interface CodeAction {
@@ -147,6 +165,8 @@ internal fun decideTap(
 internal data class CodePadState(
     val open: Boolean = false,
     val text: String = "",
+    /** The name being searched (the "Chercher par nom" key); null while the pad takes codes. */
+    val name: String? = null,
     val items: List<MenuItem> = emptyList(),
     /** What the last OK did or refused, shown until the next key. */
     val outcome: CodeMessage? = null,
@@ -158,16 +178,27 @@ internal data class CodePadState(
 
     /** True once the menu is loaded and no product has a code: the pad can find nothing (UX review 2026-12-18 section 3.2). */
     val noCodes: Boolean get() = items.isNotEmpty() && items.none { !it.code.isNullOrBlank() }
-    val message: CodeMessage get() = outcome ?: previewCode(text, items)
+    val message: CodeMessage
+        get() = outcome ?: name?.let { previewName(it, results.orEmpty(), quantity) } ?: previewCode(text, items)
+
+    /** The quantity the pad gives the next product: "3 ×", else one. */
+    val quantity: Int get() = (parseCodeEntry(text) as? CodeEntry.Multiplier)?.quantity ?: 1
 
     /** The code being typed while the pad is open, else null (the grid shows the category). */
     private val code: String? get() = if (open) parseCodeEntry(text).typedCode() else null
 
-    /** While a code is typed, the products whose code starts with it (all categories); null shows the category. */
-    val results: List<MenuItem>? get() = code?.let { searchByCode(items, it) }
+    /** While a code or a name is typed, the products it finds (all categories); null shows the category. */
+    val results: List<MenuItem>?
+        get() =
+            when {
+                name == null -> code?.let { searchByCode(items, it) }
+                open && name.isNotEmpty() -> searchByName(items, name)
+                else -> null
+            }
 
     /** The product OK would take, ringed in the results. */
-    val pick: MenuItem? get() = code?.let { (pickByCode(items, it) as? CodeMatch.Found)?.item }
+    val pick: MenuItem?
+        get() = if (name != null) results?.singleOrNull() else code?.let { (pickByCode(items, it) as? CodeMatch.Found)?.item }
 }
 
 /** What the code pad needs from the order screen's model. */
@@ -200,7 +231,7 @@ internal interface CodePadHost {
  * The code pad of the order screen (`CodePad.vue` and its part of `OrderView.vue`): the typed text that filters the
  * grid, OK, the quantity applied to a tap in the grid, and every product of the menu read for the lookups
  * (`get_menu_items` without a category) when the pad opens, with the menu, and again at each OK (the sold-out flags
- * may have changed). Whether the pad is open is this device's choice
+ * may have changed). Whether the pad is open is remembered on this device for each user
  * ([PosSettingsStore.codePadOpen][dev.nuagemagique.pilipos.ui.state.PosSettingsStore.codePadOpen]).
  */
 @Suppress("TooManyFunctions")
@@ -214,24 +245,44 @@ internal class CodePadFlow(
     // The extra units go one after the other: each reads the line as the one before left it.
     private val digitLock = Mutex()
 
-    /** The "Saisie code" button: opens or closes the pad and remembers it on this device. */
+    /** The "Saisie code" button: opens or closes the pad and remembers it for this user. */
     fun toggle() {
         val open = !host.pad.open
         entry.settings().setCodePadOpen(open)
+        follow(open)
+    }
+
+    /** The pad as this user left it: at the toggle, and when somebody else logs in. */
+    fun follow(open: Boolean) {
+        if (host.pad.open == open) return
         host.updatePad { CodePadState(open = open, items = it.items) }
         if (open) scope.launch { load(entry.settings().language.value) }
     }
 
     /** A key of the pad (a digit, a letter or [TIMES]): first offered to the digit window of the last add. */
     fun type(key: String) {
-        if (!takeDigit(key)) setText(typeKey(host.pad.text, key))
+        val name = host.pad.name
+        when {
+            name != null -> setName(typeNameKey(name, key))
+            !takeDigit(key) -> setText(typeKey(host.pad.text, key))
+        }
     }
 
-    /** The backspace key. */
-    fun backspace() = setText(host.pad.text.dropLast(1))
+    /** The backspace key; in an empty name search it takes the quantity back. */
+    fun backspace() {
+        val name = host.pad.name
+        if (name.isNullOrEmpty()) setText(host.pad.text.dropLast(1)) else setName(name.dropLast(1))
+    }
 
     /** The clear button of the field. */
-    fun clear() = setText("")
+    fun clear() = if (host.pad.name.isNullOrEmpty()) setText("") else setName("")
+
+    /** "Chercher par nom" and back: a quantity already typed ("3 ×") stays, a code does not. */
+    fun toggleName() {
+        val pad = host.pad
+        if (parseCodeEntry(pad.text) !is CodeEntry.Multiplier) setText("")
+        setName(if (pad.name == null) "" else null)
+    }
 
     /** A plain product was added to [lineId]: for 3 s a digit on the empty field sets how many this add gives. */
     fun openWindow(
@@ -243,8 +294,9 @@ internal class CodePadFlow(
     /** Another product is being added, or a non-digit key came: a digit starts a code again. */
     fun closeWindow() = host.updatePad { if (it.window == null) it else it.copy(window = null, windowItem = null) }
 
-    /** A category tab leaves the results of a typed code. */
+    /** A category tab leaves the results of a typed code or name. */
     fun leaveResults() {
+        if (host.pad.name != null) setName(null)
         if (parseCodeEntry(host.pad.text).typedCode() != null) clear()
     }
 
@@ -253,15 +305,33 @@ internal class CodePadFlow(
         closeWindow()
         if (!host.orderIsCurrent()) return
         scope.launch {
+            if (host.pad.name != null) {
+                submitName()
+                return@launch
+            }
             val text = host.pad.text
             if (parseCodeEntry(text) is CodeEntry.Add) load(entry.settings().language.value)
             run(decideCode(text, host.pad.items, host.modeTakesTap()))
         }
     }
 
-    /** A tap on [item] in the grid: true when the quantity on the pad took it. */
+    /** OK on the name search: the only product found; several (or none) add nothing. */
+    private suspend fun submitName() {
+        if (host.pad.name.isNullOrEmpty()) return
+        load(entry.settings().language.value)
+        val pad = host.pad
+        pad.pick?.let { run(addThroughPad(it, pad.quantity, host.modeTakesTap())) }
+    }
+
+    /** A tap on [item] in the grid: true when the pad took it, with its quantity or as a result of the name search. */
     fun tap(item: MenuItem): Boolean {
-        val action = if (host.pad.open) decideTap(host.pad.text, item, host.modeTakesTap()) else null
+        val pad = host.pad
+        val action =
+            when {
+                !pad.open -> null
+                !pad.name.isNullOrEmpty() -> addThroughPad(item, pad.quantity, host.modeTakesTap())
+                else -> decideTap(pad.text, item, host.modeTakesTap())
+            }
         action?.let { run(it) }
         return action != null
     }
@@ -282,12 +352,15 @@ internal class CodePadFlow(
 
     private fun setText(text: String) = host.updatePad { it.copy(text = text, outcome = null, window = null, windowItem = null) }
 
+    private fun setName(name: String?) = host.updatePad { it.copy(name = name, outcome = null, window = null, windowItem = null) }
+
     /** A digit inside the open window sets the add's quantity (extra units of the same line); false for any other key. */
     private fun takeDigit(key: String): Boolean {
         val pad = host.pad
         val open = pad.window
         val item = pad.windowItem
-        val step = if (pad.text.isEmpty() && host.orderIsCurrent()) stepDigitWindow(open, key, clock()) else DigitStep.Pass
+        val free = pad.text.isEmpty() && host.orderIsCurrent() && !digitsStartCodes(pad.items)
+        val step = if (free) stepDigitWindow(open, key, clock()) else DigitStep.Pass
         if (step !is DigitStep.Set || open == null || item == null) return false
         host.updatePad { it.copy(window = step.window) }
         val delta = step.window.quantity - open.quantity
@@ -309,6 +382,7 @@ internal class CodePadFlow(
             is CodeAction.Refuse -> host.updatePad { it.copy(outcome = action.message) }
             is CodeAction.Add -> {
                 val direct = !host.modeTakesTap() && action.item.addsDirectly()
+                setName(null)
                 setText("")
                 host.add(action.item, action.quantity)
                 if (direct) host.updatePad { it.copy(outcome = CodeMessage.Added(action.quantity, action.item)) }

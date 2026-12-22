@@ -10034,6 +10034,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun backupDatabase (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun badgeTap (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun catalogSyncStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun changeLineModifiers (JLjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkFdmStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkKitchenPrinter (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkMailStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10210,6 +10211,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun backupDatabase (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun badgeTap (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun catalogSyncStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun changeLineModifiers (JLjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkFdmStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkKitchenPrinter (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkMailStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
