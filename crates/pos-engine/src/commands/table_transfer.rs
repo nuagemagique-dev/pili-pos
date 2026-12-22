@@ -141,6 +141,7 @@ fn check(state: &AppState, order_id: i64, to_table: i32) -> Result<i32, String> 
     if order.status != OrderStatus::Open {
         return Err(errors::ORDER_NOT_OPEN.into());
     }
+    super::bill_split::refuse_locked(&db, order_id)?;
     let online: bool = db
         .query_row(
             "SELECT hubrise_order_id IS NOT NULL FROM orders WHERE id = ?1",

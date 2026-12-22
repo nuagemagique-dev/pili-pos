@@ -16,6 +16,10 @@ pub struct Tag {
     pub number: i64,
     pub customer_name: Option<String>,
     pub customer_phone: Option<String>,
+    /// The order goes to the kitchen before it is paid.
+    pub pay_on_collection: bool,
+    /// When the customer comes (`HH:MM`), if known.
+    pub pickup_time: Option<String>,
 }
 
 fn tag_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Tag> {
@@ -25,6 +29,8 @@ fn tag_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Tag> {
         number: r.get(2)?,
         customer_name: r.get(3)?,
         customer_phone: r.get(4)?,
+        pay_on_collection: r.get(5)?,
+        pickup_time: r.get(6)?,
     })
 }
 
@@ -32,7 +38,8 @@ fn tag_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Tag> {
 /// an online order, a takeaway opened before the numbering existed).
 pub fn tag(conn: &Connection, order_id: i64) -> Result<Option<Tag>, rusqlite::Error> {
     conn.query_row(
-        "SELECT order_id, day, number, customer_name, customer_phone
+        "SELECT order_id, day, number, customer_name, customer_phone,
+                pay_on_collection, pickup_time
          FROM takeaway_tags WHERE order_id = ?1",
         params![order_id],
         tag_row,
@@ -83,6 +90,29 @@ pub fn set_contact(
         "UPDATE takeaway_tags SET customer_name = ?2, customer_phone = ?3, contact_cleared_at = NULL
          WHERE order_id = ?1",
         params![order_id, name, phone],
+    )?;
+    Ok(changed == 1)
+}
+
+/// Make a tagged takeaway paid on collection (with its pickup time, if
+/// known) or a plain direct sale again. Returns whether the order has a tag.
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the one flag of the tag, stored as it is"
+)]
+pub fn set_pickup(
+    conn: &Connection,
+    order_id: i64,
+    pay_on_collection: bool,
+    pickup_time: Option<&str>,
+) -> Result<bool, rusqlite::Error> {
+    let changed = conn.execute(
+        "UPDATE takeaway_tags SET pay_on_collection = ?2, pickup_time = ?3 WHERE order_id = ?1",
+        params![
+            order_id,
+            pay_on_collection,
+            pickup_time.filter(|_| pay_on_collection)
+        ],
     )?;
     Ok(changed == 1)
 }

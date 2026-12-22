@@ -33,12 +33,17 @@ internal class CheckoutEntry
                             type = NavType.BoolType
                             defaultValue = false
                         },
+                        navArgument(CheckoutRoutes.ARG_DISHES) {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        },
                     ),
             ) { entry ->
                 val orderId = entry.arguments?.getLong(CheckoutRoutes.ARG_ORDER_ID) ?: -1L
                 val online = entry.arguments?.getBoolean(CheckoutRoutes.ARG_ONLINE) ?: false
                 val card = entry.arguments?.getBoolean(CheckoutRoutes.ARG_CARD) ?: false
-                CheckoutRoute(navigator, orderId, online, card)
+                val dishes = entry.arguments?.getBoolean(CheckoutRoutes.ARG_DISHES) ?: false
+                CheckoutRoute(navigator, orderId, online, card, dishes)
             }
         }
     }

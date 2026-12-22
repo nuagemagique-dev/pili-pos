@@ -505,6 +505,21 @@ const coreMessages: Messages = {
     en: 'This line no longer exists.',
     zh: '该行已不存在。',
   },
+  err_bill_split_invalid: {
+    fr: 'Choisissez au moins un plat et laissez-en au moins un sur la table. Pour tout payer, encaissez la table.',
+    en: 'Pick at least one dish and leave at least one on the table. To pay everything, check out the table.',
+    zh: '请至少选择一道菜，并至少在桌上保留一道。如需全部付款，请直接结账整桌。',
+  },
+  err_bill_split_open: {
+    fr: "Une addition séparée de cette table attend son paiement. Ouvrez l'encaissement de la table pour la terminer.",
+    en: 'A separate bill of this table is waiting for its payment. Open the checkout of the table to finish it.',
+    zh: '这张桌子有一张单独账单等待付款。请打开该桌的结账页面完成付款。',
+  },
+  err_bill_split_not_a_table: {
+    fr: "Seule l'addition d'une table peut être partagée en plusieurs tickets.",
+    en: 'Only the bill of a table can be split into several tickets.',
+    zh: '只有堂食桌的账单可以分成多张小票。',
+  },
   err_table_transfer_same_table: {
     fr: 'La commande est déjà à cette table.',
     en: 'The order is already at this table.',
@@ -574,6 +589,16 @@ const coreMessages: Messages = {
     fr: 'Trop de notes rapides : {max} au plus.',
     en: 'Too many quick notes: {max} at most.',
     zh: '快捷备注太多：最多{max}条。',
+  },
+  err_slip_printers_invalid: {
+    fr: 'Vérifiez les imprimantes : chacune a un nom différent et une adresse sans espace.',
+    en: 'Check the printers: each needs its own name and an address without spaces.',
+    zh: '请检查打印机：每台需要不同的名称和不含空格的地址。',
+  },
+  err_slip_not_printed: {
+    fr: 'Un bon cuisine n’est pas sorti. Touchez le voyant Cuisine pour le réimprimer.',
+    en: 'A kitchen slip did not print. Tap the Kitchen light to print it again.',
+    zh: '有厨房小票未打印。点击“厨房”指示灯重新打印。',
   },
   err_note_unprintable: {
     fr: "La note a un caractère que l'imprimante de cuisine ne sait pas imprimer (lettres, chiffres et accents seulement).",
@@ -1099,6 +1124,47 @@ const coreMessages: Messages = {
     en: 'Customer phone (optional)',
     zh: '顾客电话（可选）',
   },
+  // The takeaway the customer pays when collecting it, sent to the kitchen before.
+  pickup_button: { fr: 'Payer au retrait', en: 'Pay on collection', zh: '取餐时付款' },
+  pickup_title: {
+    fr: 'À emporter, payer au retrait',
+    en: 'Takeaway, pay on collection',
+    zh: '外带，取餐时付款',
+  },
+  pickup_time_hint: {
+    fr: 'Heure du retrait (facultatif). La commande part en cuisine.',
+    en: 'Collection time (optional). The order goes to the kitchen.',
+    zh: '取餐时间（可选）。订单将送往厨房。',
+  },
+  pickup_no_time: { fr: 'Sans heure', en: 'No time', zh: '不填时间' },
+  pickup_at: { fr: 'Retrait {time}', en: 'Collection {time}', zh: '{time} 取餐' },
+  pickup_add_time: { fr: 'Heure du retrait', en: 'Collection time', zh: '取餐时间' },
+  pickup_list: { fr: 'À retirer', en: 'To collect', zh: '待取餐' },
+  pickup_close_cancelled: {
+    fr: 'Clôturer la commande annulée',
+    en: 'Close the cancelled order',
+    zh: '关闭已取消的订单',
+  },
+  pickup_closed: {
+    fr: 'Commande annulée clôturée',
+    en: 'Cancelled order closed',
+    zh: '已取消的订单已关闭',
+  },
+  err_takeaway_pickup_disabled: {
+    fr: "« Payer au retrait » n'est pas activé sur cette caisse.",
+    en: '"Pay on collection" is not switched on for this till.',
+    zh: '本收银机未启用“取餐时付款”。',
+  },
+  err_takeaway_pickup_time_invalid: {
+    fr: 'Heure impossible : de 00:00 à 23:59.',
+    en: 'Time not accepted: from 00:00 to 23:59.',
+    zh: '时间无效：请输入00:00到23:59。',
+  },
+  err_takeaway_pickup_registered: {
+    fr: 'Cette commande est déjà partie en cuisine : elle reste à payer au retrait.',
+    en: 'This order already went to the kitchen: it stays paid on collection.',
+    zh: '该订单已送厨房，仍为取餐时付款。',
+  },
   takeaway_phone_none: { fr: 'Pas de numéro', en: 'No number', zh: '无号码' },
   takeaway_phone_skip: { fr: 'Passer', en: 'Skip', zh: '跳过' },
   err_takeaway_number_invalid: {
@@ -1265,9 +1331,29 @@ const coreMessages: Messages = {
     zh: '钱箱中清点的金额',
   },
   kitchen_slip_failed: {
-    fr: 'Bon de commande non imprimé : prévenez le bar ou la cuisine.',
-    en: 'Order slip not printed: tell the bar or kitchen.',
-    zh: '点单小票未打印：请通知吧台或厨房。',
+    fr: 'Bon de commande non imprimé : touchez le voyant Cuisine pour le réimprimer.',
+    en: 'Order slip not printed: tap the Kitchen light to print it again.',
+    zh: '点单小票未打印：点击“厨房”指示灯重新打印。',
+  },
+  failed_slips_title: { fr: 'Bons non imprimés', en: 'Slips not printed', zh: '未打印的小票' },
+  failed_slip_direct: { fr: 'Vente directe', en: 'Direct sale', zh: '直接销售' },
+  failed_slip_reprint: { fr: 'Réimprimer', en: 'Print again', zh: '重新打印' },
+  failed_slip_dismiss: { fr: 'Retirer', en: 'Remove', zh: '移除' },
+  failed_slip_printed: { fr: 'Bon réimprimé.', en: 'Slip printed.', zh: '小票已打印。' },
+  failed_slip_again: {
+    fr: "L'imprimante ne répond toujours pas.",
+    en: 'The printer still does not answer.',
+    zh: '打印机仍无响应。',
+  },
+  status_reason_slips_waiting: {
+    fr: "Des bons ne sont pas sortis. Réimprimez-les quand l'imprimante fonctionne.",
+    en: 'Some slips did not print. Print them again once the printer works.',
+    zh: '有小票未打印。打印机恢复后请重新打印。',
+  },
+  status_reason_printers_down: {
+    fr: 'Ne répond pas : {names}. Vérifiez le papier, le capot et le réseau.',
+    en: 'Not answering: {names}. Check the paper, the cover and the network.',
+    zh: '无响应：{names}。请检查纸张、机盖和网络。',
   },
   cash_declared: {
     fr: 'Contenu du tiroir déclaré',

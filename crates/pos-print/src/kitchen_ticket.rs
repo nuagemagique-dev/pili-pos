@@ -5,7 +5,8 @@
 //! Built on top of the same `EscPosBuilder` used by `receipt.rs` so
 //! the binary command pipeline stays uniform.
 
-use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle};
+use crate::escpos::{Alignment, PaperWidth, TextStyle};
+use crate::slip_text::{self, ItemZh, SlipLanguage, pair};
 
 /// Owned, formatter-friendly view of a `HubRise` order line. The
 /// caller (the Tauri command layer) parses the raw `HubRise` JSON and
@@ -19,6 +20,9 @@ pub struct KitchenItem {
     pub options: Vec<String>,
     /// Per-item customer comment, if any.
     pub notes: Option<String>,
+    /// The product and its options in Chinese; the customer's comment
+    /// prints as typed.
+    pub zh: ItemZh,
 }
 
 #[derive(Debug, Clone)]
@@ -36,12 +40,15 @@ pub struct KitchenTicket {
     /// Order-level note from the customer (delivery instructions,
     /// allergies, …).
     pub order_notes: Option<String>,
+    /// The language of the printer.
+    pub language: SlipLanguage,
 }
 
 /// Build the ESC/POS byte stream for a kitchen ticket. The output
 /// is ready to send to a `TcpPrinter`.
 pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u8> {
-    let mut p = EscPosBuilder::for_paper(paper);
+    let mut p = slip_text::builder(ticket.language, paper);
+    let l = |fr: &str, zh: &str| pair(ticket.language, fr, Some(zh), " ");
 
     // ── Header ────────────────────────────────────────────────────
     p.align(Alignment::Center);
@@ -51,7 +58,7 @@ pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u
         double_width: true,
         ..Default::default()
     });
-    p.textln("CUISINE");
+    p.textln(&l("CUISINE", "厨房"));
     p.style_reset();
     p.separator('=');
 
@@ -68,7 +75,7 @@ pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u
             bold: true,
             ..Default::default()
         });
-        p.textln_wrapped(&format!("Pret a: {ready}"));
+        p.textln_wrapped(&format!("{} {ready}", l("Pret a:", "取餐时间")));
         p.style_reset();
     }
 
@@ -78,17 +85,27 @@ pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u
     p.align(Alignment::Left);
     for item in &ticket.items {
         // Main line: " 2x  Maki saumon x8"
-        let line = format!(" {}x {}", item.quantity, item.product_name);
-        p.style(TextStyle {
-            bold: true,
-            ..Default::default()
-        });
-        p.textln(&line);
-        p.style_reset();
+        if ticket.language == SlipLanguage::Ticket {
+            p.style(TextStyle {
+                bold: true,
+                ..Default::default()
+            });
+            p.textln(&format!(" {}x {}", item.quantity, item.product_name));
+            p.style_reset();
+        } else {
+            slip_text::product(
+                &mut p,
+                ticket.language,
+                &format!("{} x ", item.quantity),
+                &item.product_name,
+                item.zh.name.as_deref(),
+            );
+        }
 
         // Options indented with a chevron
-        for opt in &item.options {
-            p.textln(&format!("    > {opt}"));
+        for (i, opt) in item.options.iter().enumerate() {
+            let zh = item.zh.options.get(i).and_then(Option::as_deref);
+            p.textln(&format!("    > {}", pair(ticket.language, opt, zh, " / ")));
         }
 
         // Per-item customer note in quotes
@@ -131,15 +148,18 @@ mod tests {
                     product_name: "Maki saumon x8".to_string(),
                     options: vec!["Sauce soja sucree".to_string()],
                     notes: Some("sans gingembre".to_string()),
+                    zh: ItemZh::default(),
                 },
                 KitchenItem {
                     quantity: 1,
                     product_name: "California Roll x8".to_string(),
                     options: vec![],
                     notes: None,
+                    zh: ItemZh::default(),
                 },
             ],
             order_notes: Some("Sonner a l'etage".to_string()),
+            language: SlipLanguage::default(),
         }
     }
 
@@ -208,6 +228,7 @@ mod tests {
             product_name: "寿司盛り合わせ".to_string(),
             options: vec!["わさび抜き".to_string()],
             notes: None,
+            zh: ItemZh::default(),
         });
         let text =
             crate::render::render_plain_text(&format_kitchen_ticket(&ticket, PaperWidth::Mm80));

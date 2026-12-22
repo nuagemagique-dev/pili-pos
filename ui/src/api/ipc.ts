@@ -361,6 +361,8 @@ export interface PosSettings {
   paymentTerminal?: string
   /** pos.json has a `scale` section: products sold by weight can be sold. */
   scaleConfigured?: boolean
+  /** A takeaway may go to the kitchen before it is paid ("payer au retrait"). */
+  takeawayPayOnCollection?: boolean
 }
 
 export function getSettings(): Promise<PosSettings> {
@@ -410,6 +412,10 @@ export interface TakeawayInfo {
   label: string | null
   /** The customer name, when the operator entered one. */
   customerName: string | null
+  /** Sent to the kitchen, paid when the customer collects it. */
+  payOnCollection: boolean
+  /** When the customer comes (`HH:MM`), if known. */
+  pickupTime: string | null
 }
 
 export function listOpenTakeaways(): Promise<TakeawayInfo[]> {
@@ -1763,6 +1769,72 @@ export function setQuickNotes(input: QuickNotes): Promise<QuickNotes> {
   return invoke('set_quick_notes', { input })
 }
 
+// ── Bar / kitchen printers (local data) ────────────────────────────
+
+/** What a printer's slips are written in: the ticket language, Chinese, or both. */
+export type SlipLanguage = 'ticket' | 'chinese' | 'both'
+
+export interface SlipPrinter {
+  id: number
+  name: string
+  /** `host` or `host:port`. */
+  address: string
+  paperMm: 80 | 58
+  language: SlipLanguage
+}
+
+/** A category or a product and the printer it goes to. */
+export interface SlipRoute {
+  id: number
+  printerId: number
+}
+
+/** Empty: the single printer of the installation. The first printer takes what no route names. */
+export interface SlipPrinters {
+  printers: SlipPrinter[]
+  categories: SlipRoute[]
+  /** Products that do not follow their category. */
+  products: SlipRoute[]
+}
+
+/** A bar / kitchen slip that did not come out. */
+export interface FailedSlip {
+  id: number
+  /** Empty with a single slip printer. */
+  printerName: string
+  /** The table or the takeaway number; empty for a direct sale. */
+  label: string
+  time: string
+}
+
+/** Any logged-in operator. */
+export function getSlipPrinters(): Promise<SlipPrinters> {
+  return invoke('get_slip_printers')
+}
+
+/** Managers only. */
+export function setSlipPrinters(input: SlipPrinters): Promise<SlipPrinters> {
+  return invoke('set_slip_printers', { input })
+}
+
+/** Whether each printer of the stored list answers. */
+export function checkSlipPrinters(): Promise<{ id: number; name: string; connected: boolean }[]> {
+  return invoke('check_slip_printers')
+}
+
+export function listFailedSlips(): Promise<FailedSlip[]> {
+  return invoke('list_failed_slips')
+}
+
+/** Prints under a "reprint" heading; `nothing_to_print` when someone else already did. */
+export function reprintFailedSlip(id: number): Promise<SlipOutcome> {
+  return invoke('reprint_failed_slip', { id })
+}
+
+export function dismissFailedSlip(id: number): Promise<void> {
+  return invoke('dismiss_failed_slip', { id })
+}
+
 // ── Favourites tab (UX audit C12, local data) ──────────────────────
 
 /** Where the "Favoris" tab takes its products from. */
@@ -1806,6 +1878,10 @@ export interface TakeawayTag {
   label: string
   customerName: string | null
   customerPhone: string | null
+  /** The order goes to the kitchen before it is paid ("payer au retrait"). */
+  payOnCollection: boolean
+  /** When the customer comes (`HH:MM`), if the operator typed it. */
+  pickupTime: string | null
 }
 
 /** The first takeaway number of each day (1 to 999, 61 by default). */
@@ -1835,6 +1911,15 @@ export function setTakeawayCustomer(
   phone: string | null,
 ): Promise<TakeawayTag> {
   return invoke('set_takeaway_customer', { orderId, name, phone })
+}
+
+/** Make an open takeaway paid on collection, with its pickup time if known, or a direct sale again. */
+export function setTakeawayPickup(
+  orderId: number,
+  payOnCollection: boolean,
+  pickupTime: string | null,
+): Promise<TakeawayTag> {
+  return invoke('set_takeaway_pickup', { orderId, payOnCollection, pickupTime })
 }
 
 // ── Multi-purpose gift vouchers ─────────────────────────────

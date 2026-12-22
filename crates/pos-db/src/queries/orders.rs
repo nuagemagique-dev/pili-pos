@@ -281,6 +281,9 @@ fn order_entries(
     let entries: Vec<OrderLine> = stmt
         .query_map(params![order_id], map_order_line)?
         .collect::<Result<_, _>>()?;
+    if !entries.is_empty() && unsent == Unsent::Any {
+        return less_other_bills(conn, order_id, entries);
+    }
     if entries.is_empty() && unsent == Unsent::Any {
         let journalled: i64 = conn.query_row(
             "SELECT COUNT(*) FROM order_entries WHERE order_id = ?1",
@@ -294,7 +297,27 @@ fn order_entries(
     Ok(entries)
 }
 
-/// The entries fiscal event `event_id` transmitted.
+/// The journal of a table less the units other bills already sold: each bill
+/// of a split table is its own sale (Advanced Set `UC4103bis`), so the last one
+/// sends only what is left. An entry sold whole is left out.
+fn less_other_bills(
+    conn: &Connection,
+    order_id: i64,
+    entries: Vec<OrderLine>,
+) -> Result<Vec<OrderLine>, rusqlite::Error> {
+    let sold = super::bill_splits::sold_units(conn, order_id)?;
+    Ok(entries
+        .into_iter()
+        .map(|mut e| {
+            e.quantity -= sold.get(&e.id).copied().unwrap_or(0);
+            e
+        })
+        .filter(|e| e.quantity != 0)
+        .collect())
+}
+
+/// The entries fiscal event `event_id` transmitted. The copies a split bill
+/// holds of them are left out: they were sent once, for the table.
 pub fn get_entries_sent_in(
     conn: &Connection,
     event_id: i64,
@@ -303,7 +326,9 @@ pub fn get_entries_sent_in(
         "SELECT id, order_id, menu_item_id, quantity, unit_price_cents, vat_code, name,
                 NULL, created_at, department_id, department_name,
                 weight_grams, weighed_amount_cents
-         FROM order_entries WHERE sent_event_id = ?1 ORDER BY id",
+         FROM order_entries WHERE sent_event_id = ?1
+           AND order_id NOT IN (SELECT child_order_id FROM bill_splits)
+         ORDER BY id",
     )?;
     stmt.query_map(params![event_id], map_order_line)?.collect()
 }
@@ -324,7 +349,7 @@ pub fn mark_order_entries_sent(
     Ok(())
 }
 
-fn insert_entry(
+pub(super) fn insert_entry(
     conn: &Connection,
     line_id: i64,
     quantity: i32,
@@ -626,7 +651,8 @@ pub fn entry_notes(
 }
 
 /// Lines of closed or voided orders are part of a signed record and
-/// can no longer change.
+/// can no longer change. Neither can those of a table while one of its
+/// split bills waits for its payment, nor the bill's own.
 fn ensure_open(conn: &Connection, order_id: i64) -> Result<(), rusqlite::Error> {
     let status: String = conn.query_row(
         "SELECT status FROM orders WHERE id = ?1",
@@ -637,6 +663,11 @@ fn ensure_open(conn: &Connection, order_id: i64) -> Result<(), rusqlite::Error> 
         return Err(rusqlite::Error::SqliteFailure(
             rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT),
             Some(format!("order {order_id} is {status}")),
+        ));
+    }
+    if super::bill_splits::is_locked(conn, order_id)? {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "bill_split_open".into(),
         ));
     }
     Ok(())
@@ -692,15 +723,19 @@ pub fn void_all_empty(conn: &Connection) -> Result<usize, rusqlite::Error> {
 /// owes its event P (review P24): leaving the order signs it first, but a crash
 /// before that left it to the start-up sweep, which voided it and lost the
 /// entries. A takeaway is a direct sale (FAQ Q205): its entries are only ever
-/// signed in the sale's N, so an emptied takeaway is still voided.
+/// signed in the sale's N, so an emptied takeaway is still voided. One paid on
+/// collection is registered like a table, and kept like one.
 const NEVER_HELD_ANYTHING: &str =
     "NOT EXISTS (SELECT 1 FROM order_lines WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM fiscal_events WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM payments WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM eft_payments WHERE order_id = orders.id)
-           AND (orders.order_type <> 'dine_in' OR NOT EXISTS (
-               SELECT 1 FROM order_entries
-               WHERE order_id = orders.id AND sent_event_id IS NULL))";
+           AND ((orders.order_type <> 'dine_in' AND NOT EXISTS (
+                     SELECT 1 FROM takeaway_tags
+                     WHERE order_id = orders.id AND pay_on_collection = 1))
+                OR NOT EXISTS (
+                     SELECT 1 FROM order_entries
+                     WHERE order_id = orders.id AND sent_event_id IS NULL))";
 
 fn void_empty(conn: &Connection, order_id: Option<i64>) -> Result<usize, rusqlite::Error> {
     // One unit: the tag never goes without the order being voided.
@@ -788,7 +823,10 @@ const ORDER_TOTAL_SQL: &str =
     "SELECT COALESCE(SUM(COALESCE(weighed_amount_cents, unit_price_cents) * quantity), 0)
      FROM order_lines WHERE order_id = ?1";
 
-fn recalculate_order_totals(conn: &Connection, order_id: i64) -> Result<(), rusqlite::Error> {
+pub(super) fn recalculate_order_totals(
+    conn: &Connection,
+    order_id: i64,
+) -> Result<(), rusqlite::Error> {
     let total: i64 = conn.query_row(ORDER_TOTAL_SQL, params![order_id], |row| row.get(0))?;
     // The total is after the order's discounts.
     #[cfg(feature = "hubrise")]

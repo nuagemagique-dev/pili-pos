@@ -39,5 +39,6 @@ mod orders;
 mod quick_notes;
 mod reports;
 mod scale;
+mod slip_printers;
 mod support;
 mod takeaway;

@@ -10,17 +10,23 @@
 //! changed after its line went to the kitchen prints on its own note
 //! slip. The note is local: it never reaches a fiscal message.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
 use serde::Serialize;
 
-use pos_core::config::PosConfig;
+use pos_core::config::{PosConfig, SlipLanguage};
 use pos_core::order::OrderLine;
 use pos_fiscal::event::now_in_belgium;
 use pos_fiscal::ticket::ReceiptLanguage;
 use pos_print::bar_ticket::{
     BarItem, BarTicket, NoteSlip, TakeawayMark, TransferSlip, format_bar_ticket, format_note_slip,
-    format_transfer_slip,
+    format_transfer_slip, reprint_heading,
 };
+use pos_print::slip_text::ItemZh;
 
+use crate::commands::slip_chinese;
+use crate::commands::slip_printers::{self, Routing, Slip, Target};
 use crate::state::AppState;
 
 /// What became of the slip.
@@ -58,8 +64,12 @@ pub(crate) struct SlipItem {
     /// The order line the item stands for, when known: a weighed bowl's
     /// options and option lines are found by it ([`fold_bowls`]).
     pub line_id: Option<i64>,
+    /// The product, which decides the printer.
+    pub menu_item_id: i64,
     /// Printed under the item: the options picked with a weighed bowl.
     pub options: Vec<String>,
+    /// The same in Chinese, for a printer that prints it.
+    pub zh: ItemZh,
 }
 
 /// A weighed bowl prints as one block: the options picked with it under
@@ -158,7 +168,9 @@ pub(crate) async fn print_bar_slip(
                     note,
                     note_line,
                     line_id: notes.get(&e.id).map(|(line_id, _)| *line_id),
+                    menu_item_id: e.menu_item_id,
                     options: Vec::new(),
+                    zh: ItemZh::default(),
                 }
             })
             .collect();
@@ -198,39 +210,72 @@ async fn print_items(
         mark_notes_printed(state, &noted_lines);
         return SlipOutcome::NothingToPrint;
     }
-    let Some(addr) = slip_printer(config) else {
-        return SlipOutcome::NoPrinter;
-    };
-
-    let ticket = BarTicket {
-        date_time: now_in_belgium().format("%d/%m/%Y %H:%M:%S").to_string(),
-        operator: super::operator_name(state, operator_insz),
-        table,
-        table_zone: table.and_then(|n| super::table_plan::zone_of(state, n)),
-        takeaway: takeaway_mark(state, table, order),
-        items: items
-            .iter()
-            .map(|i| BarItem {
-                quantity: i.quantity,
-                name: i.name.clone(),
-                note: i.note.clone(),
-                options: i.options.clone(),
-            })
-            .collect(),
-        lang: ReceiptLanguage::from_code(&config.language),
-        is_training: config.training_mode,
-    };
-    let outcome = send(
-        state,
-        addr,
-        &format_bar_ticket(&ticket, config.paper_for(addr)),
-    )
-    .await;
-    if outcome == SlipOutcome::Printed {
-        let noted_lines: Vec<i64> = items.iter().filter_map(|i| i.note_line).collect();
-        mark_notes_printed(state, &noted_lines);
+    let mut by_printer: BTreeMap<Target, Vec<SlipItem>> = BTreeMap::new();
+    {
+        let Ok(db) = state.db.lock() else {
+            return SlipOutcome::Failed;
+        };
+        let routing = Routing::load(&db, config, slip_printer(config));
+        for mut item in items {
+            let Some(target) = routing.target(&db, Some(item.menu_item_id)) else {
+                return SlipOutcome::NoPrinter;
+            };
+            if target.language != SlipLanguage::Ticket {
+                item.zh =
+                    slip_chinese::item(&db, item.menu_item_id, item.line_id, item.note.as_deref());
+            }
+            by_printer.entry(target).or_default().push(item);
+        }
     }
-    outcome
+
+    let zone = table.and_then(|n| super::table_plan::zone_of(state, n));
+    let takeaway = takeaway_mark(state, table, order);
+    let operator = super::operator_name(state, operator_insz);
+    let now = now_in_belgium();
+    let slips = by_printer
+        .into_iter()
+        .map(|(target, items)| {
+            let ticket = BarTicket {
+                date_time: now.format("%d/%m/%Y %H:%M:%S").to_string(),
+                operator: operator.clone(),
+                table,
+                table_zone: zone.clone(),
+                takeaway: takeaway.clone(),
+                items: items
+                    .iter()
+                    .map(|i| BarItem {
+                        quantity: i.quantity,
+                        name: i.name.clone(),
+                        note: i.note.clone(),
+                        options: i.options.clone(),
+                        zh: i.zh.clone(),
+                    })
+                    .collect(),
+                language: target.language,
+                lang: ReceiptLanguage::from_code(&config.language),
+                is_training: config.training_mode,
+            };
+            Slip {
+                label: slip_label(table, zone.as_deref(), takeaway.as_ref()),
+                time: now.format("%H:%M").to_string(),
+                bytes: format_bar_ticket(&ticket, target.paper()),
+                note_lines: items.iter().filter_map(|i| i.note_line).collect(),
+                target,
+            }
+        })
+        .collect();
+    send_all(state, slips).await
+}
+
+/// What the staff looks for in the list of failed slips: "A-19", "E-61".
+/// Empty for a direct sale without a number.
+fn slip_label(table: Option<i32>, zone: Option<&str>, takeaway: Option<&TakeawayMark>) -> String {
+    match (table, zone, takeaway) {
+        (Some(n), Some(zone), _) => format!("{zone}-{n}"),
+        (Some(n), None, _) => n.to_string(),
+        (None, _, Some(mark)) => mark.label.clone(),
+        (None, _, None) => String::new(),
+    }
 }
 
 /// The number and the customer of a numbered takeaway, for its slip; `None`
@@ -271,14 +316,24 @@ pub(crate) async fn print_note_slip(
         mark_notes_printed(state, &[line_id]);
         return SlipOutcome::NothingToPrint;
     }
-    let Some(addr) = slip_printer(config) else {
+    let (order, target, zh) = {
+        let Ok(db) = state.db.lock() else {
+            return SlipOutcome::Failed;
+        };
+        let line = pos_db::queries::orders::note_target(&db, line_id).ok();
+        let target = Routing::load(&db, config, slip_printer(config))
+            .target(&db, line.as_ref().map(|t| t.menu_item_id));
+        let zh = match (&target, &line) {
+            (Some(target), Some(line)) if target.language != SlipLanguage::Ticket => {
+                slip_chinese::item(&db, line.menu_item_id, Some(line_id), note)
+            }
+            _ => ItemZh::default(),
+        };
+        (line.map(|t| t.order_id), target, zh)
+    };
+    let Some(target) = target else {
         return SlipOutcome::NoPrinter;
     };
-    let order = state.db.lock().ok().and_then(|db| {
-        pos_db::queries::orders::note_target(&db, line_id)
-            .ok()
-            .map(|t| t.order_id)
-    });
     let slip = NoteSlip {
         date_time: now_in_belgium().format("%d/%m/%Y %H:%M:%S").to_string(),
         operator: super::operator_name(state, operator_insz),
@@ -287,67 +342,184 @@ pub(crate) async fn print_note_slip(
         takeaway: takeaway_mark(state, table, order),
         product_name: product_name.to_string(),
         note: note.map(str::to_string),
+        zh,
+        language: target.language,
         lang: ReceiptLanguage::from_code(&config.language),
         is_training: config.training_mode,
     };
-    let outcome = send(
-        state,
-        addr,
-        &format_note_slip(&slip, config.paper_for(addr)),
-    )
-    .await;
-    if outcome == SlipOutcome::Printed {
-        mark_notes_printed(state, &[line_id]);
-    }
-    outcome
+    let slip = Slip {
+        label: slip_label(table, slip.table_zone.as_deref(), slip.takeaway.as_ref()),
+        time: now_in_belgium().format("%H:%M").to_string(),
+        bytes: format_note_slip(&slip, target.paper()),
+        note_lines: vec![line_id],
+        target,
+    };
+    send_all(state, vec![slip]).await
 }
 
 /// Print the notice that the order of table `from_table` moved to
 /// `to_table`: no item, no amount, the kitchen only learns where the
-/// dishes go.
+/// dishes go. It comes out of every printer that got something of the order
+/// (`order_id`).
 pub(crate) async fn print_transfer_slip(
     state: &AppState,
     config: &PosConfig,
     operator_insz: &str,
+    order_id: i64,
     from_table: i32,
     to_table: i32,
 ) -> SlipOutcome {
     if !super::kitchen_printing::enabled(state) {
         return SlipOutcome::NothingToPrint;
     }
-    let Some(addr) = slip_printer(config) else {
-        return SlipOutcome::NoPrinter;
+    let targets = {
+        let Ok(db) = state.db.lock() else {
+            return SlipOutcome::Failed;
+        };
+        let routing = Routing::load(&db, config, slip_printer(config));
+        if routing.targets().is_empty() {
+            return SlipOutcome::NoPrinter;
+        }
+        if routing.is_listed() {
+            order_targets(&db, &routing, order_id).unwrap_or_else(|err| {
+                tracing::warn!(%err, order_id, "printers of the moved order unreadable");
+                routing.targets().iter().cloned().collect()
+            })
+        } else {
+            routing.targets().iter().cloned().collect()
+        }
     };
-    let slip = TransferSlip {
-        date_time: now_in_belgium().format("%d/%m/%Y %H:%M:%S").to_string(),
+    if targets.is_empty() {
+        return SlipOutcome::NothingToPrint;
+    }
+    let now = now_in_belgium();
+    let mut slip = TransferSlip {
+        date_time: now.format("%d/%m/%Y %H:%M:%S").to_string(),
         operator: super::operator_name(state, operator_insz),
         from_table,
         to_table,
         from_zone: super::table_plan::zone_of(state, from_table),
         to_zone: super::table_plan::zone_of(state, to_table),
+        language: SlipLanguage::Ticket,
         lang: ReceiptLanguage::from_code(&config.language),
         is_training: config.training_mode,
     };
-    send(
-        state,
-        addr,
-        &format_transfer_slip(&slip, config.paper_for(addr)),
-    )
-    .await
+    let slips = targets
+        .into_iter()
+        .map(|target| Slip {
+            label: slip_label(Some(to_table), slip.to_zone.as_deref(), None),
+            time: now.format("%H:%M").to_string(),
+            bytes: {
+                slip.language = target.language;
+                format_transfer_slip(&slip, target.paper())
+            },
+            note_lines: Vec::new(),
+            target,
+        })
+        .collect();
+    send_all(state, slips).await
 }
 
-async fn send(state: &AppState, addr: &str, bytes: &[u8]) -> SlipOutcome {
-    match pos_print::transport::send_to_printer_with(addr, bytes, state.timers.printer_status_read)
-        .await
+/// The printers of the kitchen products of an order.
+fn order_targets(
+    db: &rusqlite::Connection,
+    routing: &Routing,
+    order_id: i64,
+) -> rusqlite::Result<BTreeSet<Target>> {
+    let mut products = db.prepare(
+        "SELECT DISTINCT l.menu_item_id FROM order_lines l
+         JOIN menu_items m ON m.id = l.menu_item_id
+         WHERE l.order_id = ?1 AND m.kitchen_printer = 1",
+    )?;
+    let products = products.query_map([order_id], |r| r.get::<_, i64>(0))?;
+    let mut targets = BTreeSet::new();
+    for product in products {
+        targets.extend(routing.target(db, Some(product?)));
+    }
+    Ok(targets)
+}
+
+/// Send the slips, all printers at once: one that is down never holds up the
+/// others. Slips of one address follow each other, a printer takes one
+/// connection at a time. A slip that did not come out joins the failed ones.
+/// `Failed` as soon as one of them did not print.
+pub(crate) async fn send_all(state: &AppState, slips: Vec<Slip>) -> SlipOutcome {
+    if slips.is_empty() {
+        return SlipOutcome::NothingToPrint;
+    }
+    let timeout = state.timers.printer_status_read;
+    let mut by_address: BTreeMap<String, Vec<Slip>> = BTreeMap::new();
+    for slip in slips {
+        by_address
+            .entry(slip.target.address.clone())
+            .or_default()
+            .push(slip);
+    }
+    let sends: Vec<_> = by_address
+        .into_iter()
+        .map(|(address, slips)| {
+            let jobs: Vec<Vec<u8>> = slips.iter().map(|s| s.bytes.clone()).collect();
+            let sent = tokio::spawn(async move {
+                let mut sent = Vec::with_capacity(jobs.len());
+                for bytes in jobs {
+                    sent.push(send(&address, &bytes, timeout).await);
+                }
+                sent
+            });
+            (slips, sent)
+        })
+        .collect();
+    let mut outcome = SlipOutcome::Printed;
+    for (slips, sent) in sends {
+        let sent = sent.await.unwrap_or_default();
+        for (at, slip) in slips.into_iter().enumerate() {
+            if sent.get(at).copied().unwrap_or(false) {
+                mark_notes_printed(state, &slip.note_lines);
+            } else {
+                outcome = SlipOutcome::Failed;
+                if let Ok(mut failed) = state.failed_slips.lock() {
+                    failed.push(slip);
+                }
+            }
+        }
+    }
+    outcome
+}
+
+/// Print a failed slip again, headed as a reprint; back on the list as `id`
+/// when it fails again.
+pub(crate) async fn resend(state: &AppState, slip: Slip, id: i64) -> SlipOutcome {
+    let lang = state.config.lock().map_or(ReceiptLanguage::Fr, |c| {
+        ReceiptLanguage::from_code(&c.language)
+    });
+    let mut bytes = reprint_heading(lang, slip.target.language, slip.target.paper());
+    bytes.extend_from_slice(&slip.bytes);
+    if send(
+        &slip.target.address,
+        &bytes,
+        state.timers.printer_status_read,
+    )
+    .await
     {
-        Ok(status) if status.ready() => SlipOutcome::Printed,
+        mark_notes_printed(state, &slip.note_lines);
+        SlipOutcome::Printed
+    } else {
+        slip_printers::put_back(state, id, slip);
+        SlipOutcome::Failed
+    }
+}
+
+/// Whether the printer took the job and says it is ready.
+async fn send(addr: &str, bytes: &[u8], timeout: Duration) -> bool {
+    match pos_print::transport::send_to_printer_with(addr, bytes, timeout).await {
+        Ok(status) if status.ready() => true,
         Ok(status) => {
             tracing::warn!(?status.warnings, addr, "bar slip printer not ready");
-            SlipOutcome::Failed
+            false
         }
         Err(err) => {
             tracing::warn!(%err, addr, "bar slip not printed");
-            SlipOutcome::Failed
+            false
         }
     }
 }

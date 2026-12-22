@@ -17,4 +17,5 @@ pub mod orders;
 pub mod quick_notes;
 pub mod reports;
 pub mod scale;
+pub mod slip_printers;
 pub mod takeaway;

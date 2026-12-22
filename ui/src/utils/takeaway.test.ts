@@ -5,6 +5,9 @@ import {
   phoneValue,
   TAKEAWAY_PHONE_MAX_DIGITS,
   takeawayTitle,
+  timeDisplay,
+  timeKey,
+  timeValue,
 } from './takeaway'
 
 const tag = (customerName: string | null) => ({ label: 'E-61', customerName })
@@ -52,5 +55,25 @@ describe('the phone on the numeric pad', () => {
     // 24 characters at most: 15 digits become 4 + 5 groups of 2 + 1, with spaces.
     const full = '1'.repeat(TAKEAWAY_PHONE_MAX_DIGITS)
     expect((phoneValue(full) ?? '').length).toBeLessThanOrEqual(24)
+  })
+})
+
+describe('the pickup time', () => {
+  it('is typed as four digits', () => {
+    expect(['1', '9', '3', '0'].reduce(timeKey, '')).toBe('1930')
+    expect(timeKey('1930', '1')).toBe('1930')
+    expect(timeKey('1930', 'BACKSPACE')).toBe('193')
+    expect(timeKey('1930', 'CLEAR')).toBe('')
+    expect(timeKey('19', '00')).toBe('19')
+  })
+  it('shows what is left to type', () => {
+    expect(timeDisplay('')).toBe('__:__')
+    expect(timeDisplay('193')).toBe('19:3_')
+    expect(timeDisplay('1930')).toBe('19:30')
+  })
+  it('is an hour of the day or nothing', () => {
+    expect(timeValue('1930')).toBe('19:30')
+    expect(timeValue('0005')).toBe('00:05')
+    for (const bad of ['', '19', '2400', '1960']) expect(timeValue(bad)).toBeNull()
   })
 })

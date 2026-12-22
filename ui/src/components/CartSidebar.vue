@@ -21,7 +21,8 @@ import CartMoreMenu from './CartMoreMenu.vue'
 import { kitchenIsPrimary, sendableLineCount } from '../utils/cartPrimary'
 import type { DiscountInput, DiscountResult } from '../types'
 import { minutesKept } from '../utils/pinGrant'
-import * as ipc from '../api/ipc'
+import PickupDialog from './PickupDialog.vue'
+import { usePosStore } from '../stores/pos'
 import { GIFT_VOUCHER_DEPARTMENT } from '../stores/giftVouchers'
 
 const router = useRouter()
@@ -38,13 +39,60 @@ const { t } = useI18n()
 
 const isDineIn = computed(() => order.currentOrder?.order_type === 'dine_in')
 
-// Dine-in lines not yet sent to the bar / kitchen go last, under an
-// amber label; a takeaway's lines all go out with the sale.
+// "À emporter, payer au retrait": the kitchen gets the order before the payment, like a table's.
+// The button shows on an ordinary takeaway of an installation that has it (off by default).
+const pos = usePosStore()
+const pickupOpen = ref(false)
+const canSetPickup = computed(
+  () =>
+    pos.settings?.takeawayPayOnCollection === true &&
+    order.currentOrder?.order_type === 'takeaway' &&
+    order.currentOrder.status === 'open' &&
+    order.takeawayTag !== null &&
+    order.onlineCollect === null &&
+    !order.payOnCollection,
+)
+const pickupText = computed(() => {
+  const time = order.takeawayTag?.pickupTime
+  return time ? t('pickup_at', { time }) : t('pickup_add_time')
+})
+
+/** The time is chosen: the order is paid on collection, and what is not sent goes to the kitchen. */
+async function onPickup(time: string | null) {
+  pickupOpen.value = false
+  const first = !order.payOnCollection
+  if ((await order.setTakeawayPickup(time)) && first) await sendToKitchen()
+}
+
+// Cancelled after the kitchen got it: the empty order still ends in a sale of 0,00 EUR.
+const canCloseCancelled = computed(
+  () => order.payOnCollection && order.lines.length === 0 && auth.canTakePayment,
+)
+const closing = ref(false)
+
+async function closeCancelled() {
+  if (closing.value) return
+  closing.value = true
+  try {
+    await order.leave('send_to_kitchen')
+    await order.closeCancelledPickup()
+    toast.show(t('pickup_closed'), 'success')
+    await router.push({ name: 'tables' })
+  } catch (e) {
+    toast.show(describeError(e), 'error', 6000)
+  } finally {
+    closing.value = false
+  }
+}
+
+// The lines of a table (or of a takeaway paid on collection) not yet sent to the
+// bar / kitchen go last, under an amber label; another takeaway's lines all go out
+// with the sale.
 const sentLines = computed(() =>
-  isDineIn.value ? order.lines.filter((l) => (l.unsent_quantity ?? 0) <= 0) : order.lines,
+  order.kitchenFirst ? order.lines.filter((l) => (l.unsent_quantity ?? 0) <= 0) : order.lines,
 )
 const pendingLines = computed(() =>
-  isDineIn.value ? order.lines.filter((l) => (l.unsent_quantity ?? 0) > 0) : [],
+  order.kitchenFirst ? order.lines.filter((l) => (l.unsent_quantity ?? 0) > 0) : [],
 )
 
 // "19:05 · 37 min": when the order was opened, and for how long.
@@ -173,10 +221,10 @@ async function sendToKitchen() {
 // outlined button that still shows the total. Once everything is sent
 // PAYER is the primary again; a role that cannot pay always has the
 // kitchen button as its primary.
-const sendableLines = computed(() => sendableLineCount(order.lines, isDineIn.value))
+const sendableLines = computed(() => sendableLineCount(order.lines, order.kitchenFirst))
 const kitchenPrimary = computed(() =>
   kitchenIsPrimary({
-    dineIn: isDineIn.value,
+    kitchenFirst: order.kitchenFirst,
     canTakePayment: auth.canTakePayment,
     sendableLines: sendableLines.value,
   }),
@@ -184,7 +232,7 @@ const kitchenPrimary = computed(() =>
 // The secondary row (kitchen or PAYER, and "Addition") is empty for a role
 // that cannot pay while the kitchen button is the primary.
 const showActionRow = computed(
-  () => isDineIn.value && !(kitchenPrimary.value && !auth.canTakePayment),
+  () => order.kitchenFirst && !(kitchenPrimary.value && !auth.canTakePayment),
 )
 const sendPill = computed(() =>
   sendableLines.value === 1
@@ -394,6 +442,15 @@ async function onUnpaidClosed() {
         {{ coversText }}
       </button>
       <button
+        v-if="order.payOnCollection && order.currentOrder?.status === 'open'"
+        class="covers-btn"
+        :class="{ set: order.takeawayTag?.pickupTime }"
+        data-testid="cart-pickup-time"
+        @click="pickupOpen = true"
+      >
+        {{ pickupText }}
+      </button>
+      <button
         v-if="hasMore"
         class="more-btn"
         data-testid="cart-more-open"
@@ -419,7 +476,7 @@ async function onUnpaidClosed() {
         :key="line.id"
         :line="line"
         :flash="flashFor(line.id)"
-        :show-state="isDineIn"
+        :show-state="order.kitchenFirst"
         :selected="selectedLineId === line.id"
         :can-offer="canOfferLine(line.id)"
         :can-remove-discount="canRemoveLineDiscount(line.id)"
@@ -492,7 +549,7 @@ async function onUnpaidClosed() {
           <span v-if="order.unsentCount > 0" class="kitchen-count">{{ order.unsentCount }}</span>
         </button>
         <button
-          v-if="auth.canTakePayment"
+          v-if="auth.canTakePayment && isDineIn"
           class="pre-bill-btn"
           :disabled="!canPreBill || preBilling"
           @click="printPreBill"
@@ -501,9 +558,29 @@ async function onUnpaidClosed() {
         </button>
       </div>
 
+      <div v-if="canSetPickup" class="cart-actions">
+        <button
+          class="pre-bill-btn"
+          data-testid="pickup-btn"
+          :disabled="order.lines.length === 0 || sending"
+          @click="pickupOpen = true"
+        >
+          {{ t('pickup_button') }}
+        </button>
+      </div>
+
       <!-- UX guide §2.3: the main action, always bottom right. -->
       <button
-        v-if="kitchenPrimary"
+        v-if="canCloseCancelled"
+        class="checkout-btn"
+        data-testid="pickup-close"
+        :disabled="closing"
+        @click="closeCancelled"
+      >
+        <span>{{ t('pickup_close_cancelled') }}</span>
+      </button>
+      <button
+        v-else-if="kitchenPrimary"
         class="kitchen-btn primary"
         data-testid="send-primary"
         :disabled="order.unsentCount === 0 || sending"
@@ -536,6 +613,13 @@ async function onUnpaidClosed() {
       @discount-remove="fromMore(() => startRemove(null))"
       @unpaid="fromMore(() => (confirmUnpaid = true))"
       @cancel="moreOpen = false"
+    />
+
+    <PickupDialog
+      v-if="pickupOpen"
+      :initial="order.takeawayTag?.pickupTime"
+      @confirm="onPickup"
+      @cancel="pickupOpen = false"
     />
 
     <TableMover v-if="picking" @close="picking = false" />

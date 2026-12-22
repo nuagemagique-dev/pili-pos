@@ -81,6 +81,8 @@ internal data class CheckoutCallbacks(
     val onDishToggle: (Long) -> Unit = {},
     /** The minus (-1) and plus (+1) of a dish of several units. */
     val onDishStep: (Long, Int) -> Unit = { _, _ -> },
+    /** "Ticket séparé pour cette part": the units checked get a bill and a VAT ticket of their own. */
+    val onSeparateBill: () -> Unit = {},
     val onKey: (NumPadKey) -> Unit = {},
     val onExact: () -> Unit = {},
     val onQuick: (Long) -> Unit = {},
@@ -117,16 +119,19 @@ internal fun CheckoutRoute(
     orderId: Long,
     online: Boolean = false,
     startOnCard: Boolean = false,
+    startOnDishes: Boolean = false,
 ) {
     val entry = rememberEntryPoint<CheckoutEntryPoint>()
     val model =
-        viewModel(key = "checkout_${orderId}_$online") { CheckoutViewModel(entry, orderId, online, startOnCard) }
+        viewModel(key = "checkout_${orderId}_$online") { CheckoutViewModel(entry, orderId, online, startOnCard, startOnDishes) }
     val state by model.state.collectAsState()
     val picker = rememberTicketMediumPickerState()
     LaunchedEffect(model) {
         model.effects.collect {
             when (it) {
                 is CheckoutEffect.BackToOrder -> navigator.navigate(OrderRoutes.order(it.orderId))
+                is CheckoutEffect.OpenBill -> navigator.navigate(CheckoutRoutes.checkout(it.orderId))
+                is CheckoutEffect.NextBill -> navigator.navigate(CheckoutRoutes.checkoutDishes(it.tableOrderId))
                 CheckoutEffect.NewOrder -> navigator.navigate(TablesRoutes.TABLES)
                 CheckoutEffect.BackToBoard, CheckoutEffect.BoardAfterSale -> navigator.navigate(WebshopRoutes.WEBSHOP)
             }
@@ -165,6 +170,7 @@ private fun callbacksOf(model: CheckoutViewModel) =
         onSplitDishes = model::selectDishes,
         onDishToggle = model::toggleDish,
         onDishStep = model::stepDish,
+        onSeparateBill = model::startSeparateBill,
         onKey = model::pressKey,
         onExact = model::setExact,
         onQuick = model::setQuickAmount,
@@ -312,7 +318,7 @@ private fun DoneStep(
                 )
             }
             PiliButton(
-                text = vueText("finish"),
+                text = if (state.bill != null) uiText(R.string.ui_checkout_bill_next) else vueText("finish"),
                 onClick = callbacks.onFinish,
                 variant = if (done.takeaway) PiliButtonVariant.Secondary else PiliButtonVariant.Primary,
                 modifier = Modifier.fillMaxWidth().height(DoneButtonHeight).testTag("checkout_finish"),
