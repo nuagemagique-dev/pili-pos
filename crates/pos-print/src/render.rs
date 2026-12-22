@@ -45,6 +45,7 @@ pub fn render_plain_text_for(bytes: &[u8], paper: PaperWidth) -> String {
     let mut line = String::new();
     let mut align = Align::Left;
     let mut double_width = false;
+    let mut utf8 = false;
 
     let flush = |line: &mut String, out: &mut String, align: Align, double_width: bool| {
         // A double-width glyph occupies two columns.
@@ -53,11 +54,11 @@ pub fn render_plain_text_for(bytes: &[u8], paper: PaperWidth) -> String {
         let padded = match align {
             Align::Left => content.to_string(),
             Align::Center => {
-                let pad = effective_width.saturating_sub(content.chars().count()) / 2;
+                let pad = effective_width.saturating_sub(columns(content)) / 2;
                 format!("{}{}", " ".repeat(pad), content)
             }
             Align::Right => {
-                let pad = effective_width.saturating_sub(content.chars().count());
+                let pad = effective_width.saturating_sub(columns(content));
                 format!("{}{}", " ".repeat(pad), content)
             }
         };
@@ -95,8 +96,29 @@ pub fn render_plain_text_for(bytes: &[u8], paper: PaperWidth) -> String {
                     }
                     Some(b'p') => i += 5, // drawer kick
                     // ESC @ (init) and every command this renderer does not draw.
-                    _ => i += 2,
+                    other => {
+                        utf8 &= other != Some(&b'@');
+                        i += 2;
+                    }
                 }
+            }
+            0x1C if bytes.get(i + 1..i + 3) == Some(b"(C") => {
+                // FS ( C pL pH fn ...: function 48 selects UTF-8 (m = 2, 50).
+                let at = |n: usize| bytes.get(i + n).copied().unwrap_or(0);
+                if at(5) == 48 {
+                    utf8 = matches!(at(6), 2 | 50);
+                }
+                i += 5 + usize::from(at(3)) + (usize::from(at(4)) << 8);
+            }
+            b if utf8 && !b.is_ascii() => {
+                let len = match b {
+                    0xF0.. => 4,
+                    0xE0.. => 3,
+                    _ => 2,
+                };
+                let end = (i + len).min(bytes.len());
+                line.push_str(&String::from_utf8_lossy(&bytes[i..end]));
+                i = end;
             }
             0x1D => {
                 // GS commands
@@ -150,6 +172,13 @@ pub fn render_plain_text_for(bytes: &[u8], paper: PaperWidth) -> String {
         flush(&mut line, &mut out, align, double_width);
     }
     out
+}
+
+/// The columns `text` takes, two per Chinese character.
+fn columns(text: &str) -> usize {
+    text.chars()
+        .map(|ch| if crate::escpos::is_wide(ch) { 2 } else { 1 })
+        .sum()
 }
 
 /// Draw the barcode placeholder of the `GS k m n d1...dn` (function B,

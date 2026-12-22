@@ -102,6 +102,9 @@ internal class SlipPrintersViewModel(
     fun togglePaper(id: Long) =
         edit { list -> list.edited(id) { it.copy(paperMm = if (it.paperMm == PAPER_WIDE) PAPER_NARROW else PAPER_WIDE) } }
 
+    /** Both languages, Chinese, the ticket language. */
+    fun nextLanguage(id: Long) = edit { list -> list.edited(id) { it.copy(language = it.language.next()) } }
+
     fun remove(id: Long) = edit { it.withoutPrinter(id) }
 
     /** Opens or closes the products of a category; they are read the first time. */

@@ -26,13 +26,14 @@ import dev.nuagemagique.pilipos.ui.components.TextKeypad
 import dev.nuagemagique.pilipos.ui.components.TextKeypadSpec
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
+import uniffi.pos_ffi.SlipLanguage
 import uniffi.pos_ffi.SlipPrinter
 
 /**
  * The bar / kitchen printers panel of the settings screen (`SlipPrintersSettings.vue`): the printers, then, with two
  * or more, the printer of each category and the exceptions per product. Nothing here reaches the signed data. Test
  * tags: `slip_printers_section`, `slip_printers_error`, `slip_printers_empty`, `slip_printer_<id>_name`, `_address`,
- * `_paper`, `_remove`, `_state`, `slip_category_<id>_open`, `slip_category_<id>_to_<printer>`,
+ * `_paper`, `_language`, `_remove`, `_state`, `slip_category_<id>_open`, `slip_category_<id>_to_<printer>`,
  * `slip_product_<id>_follow`, `slip_product_<id>_to_<printer>`, `slip_printers_add`, `slip_printers_save`,
  * `slip_printers_saved`, and the keypad `slip_printer_entry`.
  */
@@ -81,6 +82,13 @@ private fun PrinterRow(
     val tag = "slip_printer_${printer.id}"
     val paper = vueText("slip_printers_paper")
     val remove = vueText("slip_printers_remove")
+    val languageLabel = vueText("slip_printers_language")
+    val language =
+        when (printer.language) {
+            SlipLanguage.BOTH -> vueText("slip_language_both")
+            SlipLanguage.CHINESE -> vueText("slip_language_chinese")
+            SlipLanguage.TICKET -> vueText("slip_language_ticket")
+        }
     Column(verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceXs)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
             ActionButton(printer.name, { callbacks.onEditName(printer.id) }, Modifier.testTag("${tag}_name"))
@@ -89,6 +97,11 @@ private fun PrinterRow(
                 "${printer.paperMm} mm",
                 { callbacks.onPaper(printer.id) },
                 Modifier.testTag("${tag}_paper").semantics { contentDescription = "$paper ${printer.paperMm} mm" },
+            )
+            ActionButton(
+                language,
+                { callbacks.onLanguage(printer.id) },
+                Modifier.testTag("${tag}_language").semantics { contentDescription = "$languageLabel $language" },
             )
             ActionButton(
                 "✕",

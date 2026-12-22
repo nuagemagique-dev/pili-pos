@@ -2,6 +2,15 @@
 //! state of each printer and the slips that did not come out. Mirror the engine types (PD56): same
 //! field names, same serde form, `deny_unknown_fields`.
 
+/// `pos_core::config::SlipLanguage`: what a printer's slips are written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum SlipLanguage {
+    Ticket,
+    Chinese,
+    Both,
+}
+
 /// `pos_engine::commands::slip_printers::SlipPrinter`: one bar / kitchen printer.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13,6 +22,7 @@ pub struct SlipPrinter {
     pub address: String,
     /// 80 or 58.
     pub paper_mm: i32,
+    pub language: SlipLanguage,
 }
 
 /// `pos_engine::commands::slip_printers::SlipRoute`: a category or a product and its printer.

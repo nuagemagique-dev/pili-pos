@@ -10,6 +10,7 @@ import { describeError } from '../utils/errorMessages'
 import {
   addPrinter,
   categoryPrinter,
+  nextLanguage,
   PRINTER_ADDRESS_MAX,
   PRINTER_NAME_MAX,
   printerAddressOk,
@@ -190,6 +191,14 @@ async function save() {
             @click="edit(printer.id, { paperMm: printer.paperMm === 80 ? 58 : 80 })"
           >
             {{ printer.paperMm }} mm
+          </button>
+          <button
+            class="field language"
+            :aria-label="`${t('slip_printers_language')} : ${t(`slip_language_${printer.language}`)}`"
+            data-testid="slip-printer-language"
+            @click="edit(printer.id, { language: nextLanguage(printer.language) })"
+          >
+            {{ t(`slip_language_${printer.language}`) }}
           </button>
           <button
             class="field remove"
@@ -384,6 +393,10 @@ async function save() {
 }
 .fields .field.paper {
   flex: 0 0 76px;
+  text-align: center;
+}
+.fields .field.language {
+  flex: 0 0 170px;
   text-align: center;
 }
 .fields .field.remove {

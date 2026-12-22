@@ -15,8 +15,8 @@ import {
 const CASHIER = { ...DEFAULT_USER, insz: '84022899837', name: 'Elisa Serveuse', role: 'cashier' }
 const TWO = {
   printers: [
-    { id: 1, name: 'Bar', address: '10.0.0.1', paperMm: 80 },
-    { id: 2, name: 'Sushi', address: '10.0.0.2', paperMm: 80 },
+    { id: 1, name: 'Bar', address: '10.0.0.1', paperMm: 80, language: 'ticket' },
+    { id: 2, name: 'Sushi', address: '10.0.0.2', paperMm: 80, language: 'both' },
   ],
   categories: [],
   products: [],
@@ -68,7 +68,7 @@ test.describe('The printers panel of Settings', () => {
     await page.getByTestId('slip-printers-save').click()
     const [call] = await ipcCalls(page, 'set_slip_printers')
     expect(call.input).toEqual({
-      printers: [{ id: 1, name: 'bar', address: '10.0.0.1', paperMm: 80 }],
+      printers: [{ id: 1, name: 'bar', address: '10.0.0.1', paperMm: 80, language: 'both' }],
       categories: [],
       products: [],
     })
@@ -90,6 +90,18 @@ test.describe('The printers panel of Settings', () => {
     const [call] = await ipcCalls(page, 'set_slip_printers')
     expect(call.input.categories).toEqual([{ id: DEFAULT_CATEGORY.id, printerId: 2 }])
     expect(call.input.products).toEqual([{ id: DEFAULT_MENU_ITEM.id, printerId: 1 }])
+  })
+
+  test('a tap on the language goes to the next one', async ({ page }) => {
+    await toSettings(page, { get_slip_printers: () => TWO })
+    const language = page.getByTestId('slip-printer-2').getByTestId('slip-printer-language')
+    await expect(language).toHaveText('Chinois + ticket')
+    await language.click()
+    await expect(language).toHaveText('Chinois')
+    await page.getByTestId('slip-printers-save').click()
+    const [call] = await ipcCalls(page, 'set_slip_printers')
+    const languages = call.input.printers.map((p: { language: string }) => p.language)
+    expect(languages).toEqual(['ticket', 'chinese'])
   })
 
   test('removing a printer drops its routes', async ({ page }) => {

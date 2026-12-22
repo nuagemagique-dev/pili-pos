@@ -6696,6 +6696,24 @@
       "zh": "已下班 · {name}",
       "area": "core"
     },
+    "slip_language_both": {
+      "fr": "Chinois + ticket",
+      "en": "Chinese + ticket",
+      "zh": "中文 + 小票语言",
+      "area": "settings"
+    },
+    "slip_language_chinese": {
+      "fr": "Chinois",
+      "en": "Chinese",
+      "zh": "中文",
+      "area": "settings"
+    },
+    "slip_language_ticket": {
+      "fr": "Langue du ticket",
+      "en": "Ticket language",
+      "zh": "小票语言",
+      "area": "settings"
+    },
     "slip_printers_add": {
       "fr": "Ajouter une imprimante",
       "en": "Add a printer",
@@ -6730,6 +6748,12 @@
       "fr": "Comme la catégorie",
       "en": "Same as the category",
       "zh": "与分类相同",
+      "area": "settings"
+    },
+    "slip_printers_language": {
+      "fr": "Langue des bons",
+      "en": "Slip language",
+      "zh": "单据语言",
       "area": "settings"
     },
     "slip_printers_name": {

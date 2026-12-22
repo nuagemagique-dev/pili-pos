@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use pos_core::config::PosConfig;
+use pos_core::config::{PosConfig, SlipLanguage};
 use pos_core::order::OrderLine;
 use pos_fiscal::event::now_in_belgium;
 use pos_fiscal::ticket::ReceiptLanguage;
@@ -23,7 +23,9 @@ use pos_print::bar_ticket::{
     BarItem, BarTicket, NoteSlip, TakeawayMark, TransferSlip, format_bar_ticket, format_note_slip,
     format_transfer_slip, reprint_heading,
 };
+use pos_print::slip_text::ItemZh;
 
+use crate::commands::slip_chinese;
 use crate::commands::slip_printers::{self, Routing, Slip, Target};
 use crate::state::AppState;
 
@@ -66,6 +68,8 @@ pub(crate) struct SlipItem {
     pub menu_item_id: i64,
     /// Printed under the item: the options picked with a weighed bowl.
     pub options: Vec<String>,
+    /// The same in Chinese, for a printer that prints it.
+    pub zh: ItemZh,
 }
 
 /// A weighed bowl prints as one block: the options picked with it under
@@ -166,6 +170,7 @@ pub(crate) async fn print_bar_slip(
                     line_id: notes.get(&e.id).map(|(line_id, _)| *line_id),
                     menu_item_id: e.menu_item_id,
                     options: Vec::new(),
+                    zh: ItemZh::default(),
                 }
             })
             .collect();
@@ -211,10 +216,14 @@ async fn print_items(
             return SlipOutcome::Failed;
         };
         let routing = Routing::load(&db, config, slip_printer(config));
-        for item in items {
+        for mut item in items {
             let Some(target) = routing.target(&db, Some(item.menu_item_id)) else {
                 return SlipOutcome::NoPrinter;
             };
+            if target.language != SlipLanguage::Ticket {
+                item.zh =
+                    slip_chinese::item(&db, item.menu_item_id, item.line_id, item.note.as_deref());
+            }
             by_printer.entry(target).or_default().push(item);
         }
     }
@@ -239,8 +248,10 @@ async fn print_items(
                         name: i.name.clone(),
                         note: i.note.clone(),
                         options: i.options.clone(),
+                        zh: i.zh.clone(),
                     })
                     .collect(),
+                language: target.language,
                 lang: ReceiptLanguage::from_code(&config.language),
                 is_training: config.training_mode,
             };
@@ -305,14 +316,20 @@ pub(crate) async fn print_note_slip(
         mark_notes_printed(state, &[line_id]);
         return SlipOutcome::NothingToPrint;
     }
-    let (order, target) = {
+    let (order, target, zh) = {
         let Ok(db) = state.db.lock() else {
             return SlipOutcome::Failed;
         };
         let line = pos_db::queries::orders::note_target(&db, line_id).ok();
         let target = Routing::load(&db, config, slip_printer(config))
             .target(&db, line.as_ref().map(|t| t.menu_item_id));
-        (line.map(|t| t.order_id), target)
+        let zh = match (&target, &line) {
+            (Some(target), Some(line)) if target.language != SlipLanguage::Ticket => {
+                slip_chinese::item(&db, line.menu_item_id, Some(line_id), note)
+            }
+            _ => ItemZh::default(),
+        };
+        (line.map(|t| t.order_id), target, zh)
     };
     let Some(target) = target else {
         return SlipOutcome::NoPrinter;
@@ -325,6 +342,8 @@ pub(crate) async fn print_note_slip(
         takeaway: takeaway_mark(state, table, order),
         product_name: product_name.to_string(),
         note: note.map(str::to_string),
+        zh,
+        language: target.language,
         lang: ReceiptLanguage::from_code(&config.language),
         is_training: config.training_mode,
     };
@@ -374,13 +393,14 @@ pub(crate) async fn print_transfer_slip(
         return SlipOutcome::NothingToPrint;
     }
     let now = now_in_belgium();
-    let slip = TransferSlip {
+    let mut slip = TransferSlip {
         date_time: now.format("%d/%m/%Y %H:%M:%S").to_string(),
         operator: super::operator_name(state, operator_insz),
         from_table,
         to_table,
         from_zone: super::table_plan::zone_of(state, from_table),
         to_zone: super::table_plan::zone_of(state, to_table),
+        language: SlipLanguage::Ticket,
         lang: ReceiptLanguage::from_code(&config.language),
         is_training: config.training_mode,
     };
@@ -389,7 +409,10 @@ pub(crate) async fn print_transfer_slip(
         .map(|target| Slip {
             label: slip_label(Some(to_table), slip.to_zone.as_deref(), None),
             time: now.format("%H:%M").to_string(),
-            bytes: format_transfer_slip(&slip, target.paper()),
+            bytes: {
+                slip.language = target.language;
+                format_transfer_slip(&slip, target.paper())
+            },
             note_lines: Vec::new(),
             target,
         })
@@ -469,7 +492,7 @@ pub(crate) async fn resend(state: &AppState, slip: Slip, id: i64) -> SlipOutcome
     let lang = state.config.lock().map_or(ReceiptLanguage::Fr, |c| {
         ReceiptLanguage::from_code(&c.language)
     });
-    let mut bytes = reprint_heading(lang, slip.target.paper());
+    let mut bytes = reprint_heading(lang, slip.target.language, slip.target.paper());
     bytes.extend_from_slice(&slip.bytes);
     if send(
         &slip.target.address,

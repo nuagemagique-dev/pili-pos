@@ -333,6 +333,21 @@ pub(crate) struct BarLabels {
     pub(crate) note_removed: &'static str,
 }
 
+/// The Chinese words of a slip, for a kitchen that reads Chinese.
+pub(crate) const BAR_LABELS_ZH: BarLabels = BarLabels {
+    title: "点菜单",
+    date: "日期",
+    operator: "服务员",
+    table: "桌号",
+    direct_sale: "直接销售",
+    items_header: "数量 菜品",
+    transfer_title: "换桌",
+    note_title: "修改",
+    reprint: "重印",
+    note: "备注:",
+    note_removed: "备注已删除",
+};
+
 pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
     match lang {
         ReceiptLanguage::Fr => &BarLabels {

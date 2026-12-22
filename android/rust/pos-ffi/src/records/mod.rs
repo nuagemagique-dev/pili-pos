@@ -148,6 +148,7 @@
 //! | `FavouritesSettings` | `pos_engine::commands::favourites::FavouritesSettings` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `QuickNotes` | `pos_engine::commands::quick_notes::QuickNotes` | quick_notes | get_quick_notes, set_quick_notes |
 //! | `FailedSlip` | `pos_engine::commands::slip_printers::FailedSlip` | slip_printers | list_failed_slips |
+//! | `SlipLanguage` | `pos_core::config::SlipLanguage` | slip_printers | get_slip_printers, set_slip_printers |
 //! | `SlipPrinter` | `pos_engine::commands::slip_printers::SlipPrinter` | slip_printers | get_slip_printers, set_slip_printers |
 //! | `SlipPrinterStatus` | `pos_engine::commands::slip_printers::SlipPrinterStatus` | slip_printers | check_slip_printers |
 //! | `SlipPrinters` | `pos_engine::commands::slip_printers::SlipPrinters` | slip_printers | get_slip_printers, set_slip_printers |

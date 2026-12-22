@@ -357,6 +357,22 @@ fn option_price(conn: &Connection, menu_item_id: i64, option_ref: &str) -> Resul
         .optional()?)
 }
 
+/// The active option of `menu_item_id` an online order names `option_ref`.
+pub fn option_id(conn: &Connection, menu_item_id: i64, option_ref: &str) -> Result<Option<i64>> {
+    let suffix = format!("|{option_ref}");
+    Ok(conn
+        .query_row(
+            "SELECT m.id FROM modifiers m
+             JOIN modifier_groups g ON g.id = m.group_id
+             WHERE g.menu_item_id = ?1 AND g.active = 1 AND m.active = 1
+               AND substr(m.external_id, -length(?2)) = ?2
+             LIMIT 1",
+            params![menu_item_id, suffix],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
 fn cents(money: &str, at: &str, attention: &mut Vec<Attention>) -> i64 {
     parse_cents(money).unwrap_or_else(|_| {
         attention.push(Attention::BadPrice { at: at.to_owned() });

@@ -191,6 +191,10 @@
     <string name="slip_printers_name">Printer name</string>
     <string name="slip_printers_address">Printer IP address</string>
     <string name="slip_printers_paper">Paper width</string>
+    <string name="slip_printers_language">Slip language</string>
+    <string name="slip_language_both">Chinese + ticket</string>
+    <string name="slip_language_chinese">Chinese</string>
+    <string name="slip_language_ticket">Ticket language</string>
     <string name="slip_printers_remove">Remove the printer</string>
     <string name="slip_printers_default">Also gets what has no printer chosen.</string>
     <string name="slip_printers_routes">Where does each category print?</string>

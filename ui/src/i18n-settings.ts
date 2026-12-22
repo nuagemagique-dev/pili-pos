@@ -447,6 +447,10 @@ export const settingsMessages: Messages = {
     zh: '打印机 IP 地址',
   },
   slip_printers_paper: { fr: 'Largeur du papier', en: 'Paper width', zh: '纸张宽度' },
+  slip_printers_language: { fr: 'Langue des bons', en: 'Slip language', zh: '单据语言' },
+  slip_language_both: { fr: 'Chinois + ticket', en: 'Chinese + ticket', zh: '中文 + 小票语言' },
+  slip_language_chinese: { fr: 'Chinois', en: 'Chinese', zh: '中文' },
+  slip_language_ticket: { fr: 'Langue du ticket', en: 'Ticket language', zh: '小票语言' },
   slip_printers_remove: { fr: "Retirer l'imprimante", en: 'Remove the printer', zh: '移除打印机' },
   slip_printers_default: {
     fr: "Reçoit aussi ce qui n'a pas d'imprimante choisie.",

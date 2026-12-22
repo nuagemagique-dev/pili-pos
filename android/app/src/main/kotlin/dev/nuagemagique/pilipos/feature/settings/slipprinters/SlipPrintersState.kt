@@ -24,6 +24,7 @@ internal data class SlipPrintersCallbacks(
     val onEditName: (id: Long) -> Unit = {},
     val onEditAddress: (id: Long) -> Unit = {},
     val onPaper: (id: Long) -> Unit = {},
+    val onLanguage: (id: Long) -> Unit = {},
     val onRemove: (id: Long) -> Unit = {},
     val onEntryConfirm: (text: String) -> Unit = {},
     val onEntryCancel: () -> Unit = {},

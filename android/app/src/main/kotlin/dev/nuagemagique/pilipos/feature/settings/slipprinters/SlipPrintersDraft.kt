@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.feature.settings.slipprinters
 
+import uniffi.pos_ffi.SlipLanguage
 import uniffi.pos_ffi.SlipPrinter
 import uniffi.pos_ffi.SlipPrinters
 import uniffi.pos_ffi.SlipRoute
@@ -30,13 +31,21 @@ internal fun SlipPrinters.nameOk(
 /** `host` or `host:port`, no space. */
 internal fun printerAddressOk(address: String): Boolean = Address.matches(address.trim())
 
-/** A new printer at the end, 80 mm paper. */
+/** The next language of the slips, in the order a tap goes through them. */
+internal fun SlipLanguage.next(): SlipLanguage =
+    when (this) {
+        SlipLanguage.BOTH -> SlipLanguage.CHINESE
+        SlipLanguage.CHINESE -> SlipLanguage.TICKET
+        SlipLanguage.TICKET -> SlipLanguage.BOTH
+    }
+
+/** A new printer at the end, 80 mm paper, slips in both languages. */
 internal fun SlipPrinters.withPrinter(
     name: String,
     address: String,
 ): SlipPrinters {
     val id = (printers.maxOfOrNull { it.id } ?: 0L) + 1
-    return copy(printers = printers + SlipPrinter(id, name.trim(), address.trim(), PAPER_WIDE))
+    return copy(printers = printers + SlipPrinter(id, name.trim(), address.trim(), PAPER_WIDE, SlipLanguage.BOTH))
 }
 
 /** Without the printer and the routes to it: its products go to the first printer again. */

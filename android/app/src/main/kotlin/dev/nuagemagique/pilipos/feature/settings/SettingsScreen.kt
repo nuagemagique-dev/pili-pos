@@ -267,6 +267,7 @@ private fun slipPrintersCallbacksOf(model: SlipPrintersViewModel) =
         onEditName = model::editName,
         onEditAddress = model::editAddress,
         onPaper = model::togglePaper,
+        onLanguage = model::nextLanguage,
         onRemove = model::remove,
         onEntryConfirm = model::confirmEntry,
         onEntryCancel = model::cancelEntry,

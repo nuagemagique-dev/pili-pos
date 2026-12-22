@@ -1,6 +1,6 @@
 // The bar / kitchen printers of Settings: the pure rules of the draft. The engine checks the list
 // again (`slip_printers_invalid`). Same rules as `SlipPrintersDraft.kt` on Android.
-import type { SlipPrinters, SlipRoute } from '../api/ipc'
+import type { SlipLanguage, SlipPrinter, SlipPrinters, SlipRoute } from '../api/ipc'
 
 export const SLIP_PRINTERS_MAX = 8
 export const PRINTER_NAME_MAX = 24
@@ -18,10 +18,23 @@ export function printerAddressOk(address: string): boolean {
   return /^[^\s:]+(?::\d{1,5})?$/u.test(address.trim())
 }
 
-/** A new printer at the end, 80 mm paper. Ids are never reused within a draft. */
+/** The languages of the slips, in the order a tap goes through them. */
+export const SLIP_LANGUAGES: SlipLanguage[] = ['both', 'chinese', 'ticket']
+
+export function nextLanguage(language: SlipLanguage): SlipLanguage {
+  return SLIP_LANGUAGES[(SLIP_LANGUAGES.indexOf(language) + 1) % SLIP_LANGUAGES.length]
+}
+
+/** A new printer at the end, 80 mm paper, slips in both languages. Ids are never reused within a draft. */
 export function addPrinter(list: SlipPrinters, name: string, address: string): SlipPrinters {
   const id = Math.max(0, ...list.printers.map((p) => p.id)) + 1
-  const printer = { id, name: name.trim(), address: address.trim(), paperMm: 80 as const }
+  const printer: SlipPrinter = {
+    id,
+    name: name.trim(),
+    address: address.trim(),
+    paperMm: 80,
+    language: 'both',
+  }
   return { ...list, printers: [...list.printers, printer] }
 }
 

@@ -191,6 +191,10 @@
     <string name="slip_printers_name">Nom de l\'imprimante</string>
     <string name="slip_printers_address">Adresse IP de l\'imprimante</string>
     <string name="slip_printers_paper">Largeur du papier</string>
+    <string name="slip_printers_language">Langue des bons</string>
+    <string name="slip_language_both">Chinois + ticket</string>
+    <string name="slip_language_chinese">Chinois</string>
+    <string name="slip_language_ticket">Langue du ticket</string>
     <string name="slip_printers_remove">Retirer l\'imprimante</string>
     <string name="slip_printers_default">Reçoit aussi ce qui n\'a pas d\'imprimante choisie.</string>
     <string name="slip_printers_routes">Où sort chaque catégorie ?</string>

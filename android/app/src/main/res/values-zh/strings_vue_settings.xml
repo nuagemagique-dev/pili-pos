@@ -191,6 +191,10 @@
     <string name="slip_printers_name">打印机名称</string>
     <string name="slip_printers_address">打印机 IP 地址</string>
     <string name="slip_printers_paper">纸张宽度</string>
+    <string name="slip_printers_language">单据语言</string>
+    <string name="slip_language_both">中文 + 小票语言</string>
+    <string name="slip_language_chinese">中文</string>
+    <string name="slip_language_ticket">小票语言</string>
     <string name="slip_printers_remove">移除打印机</string>
     <string name="slip_printers_default">未指定打印机的菜品也由它打印。</string>
     <string name="slip_printers_routes">每个分类在哪台打印？</string>

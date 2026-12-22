@@ -2,6 +2,8 @@
 use std::collections::BTreeMap;
 
 #[cfg(feature = "hubrise")]
+use pos_core::config::SlipLanguage;
+#[cfg(feature = "hubrise")]
 use pos_hubrise_types::{Order, ServiceType};
 #[cfg(feature = "hubrise")]
 use pos_print::customer_slip::{CustomerInfo, CustomerLine, CustomerSlip, format_customer_slip};
@@ -9,12 +11,16 @@ use pos_print::customer_slip::{CustomerInfo, CustomerLine, CustomerSlip, format_
 use pos_print::escpos::PaperWidth;
 #[cfg(feature = "hubrise")]
 use pos_print::kitchen_ticket::{KitchenItem, KitchenTicket, format_kitchen_ticket};
+#[cfg(feature = "hubrise")]
+use pos_print::slip_text::ItemZh;
 use pos_print::transport;
 #[cfg(feature = "hubrise")]
 use rusqlite::params;
 
 #[cfg(feature = "hubrise")]
 use crate::commands::bar_slip::SlipOutcome;
+#[cfg(feature = "hubrise")]
+use crate::commands::slip_chinese;
 #[cfg(feature = "hubrise")]
 use crate::commands::slip_printers::{Routing, Slip, Target};
 use crate::state::AppState;
@@ -186,11 +192,18 @@ pub(crate) async fn print_webshop_kitchen_ticket(
             let target = routing
                 .target(&db, product)
                 .ok_or(ERR_PRINTER_NOT_CONFIGURED)?;
+            let zh = if target.language == SlipLanguage::Ticket {
+                ItemZh::default()
+            } else {
+                let keys: Vec<_> = it.options.iter().map(|o| o.ref_.clone()).collect();
+                slip_chinese::online_item(&db, product, &keys)
+            };
             by_printer.entry(target).or_default().push(KitchenItem {
                 quantity: it.quantity.parse::<i64>().unwrap_or(1),
                 product_name: it.product_name.clone(),
                 options: it.options.iter().map(|o| o.name.clone()).collect(),
                 notes: it.customer_notes.clone(),
+                zh,
             });
         }
     }
@@ -214,6 +227,7 @@ pub(crate) async fn print_webshop_kitchen_ticket(
                     .and_then(hhmm_from_rfc3339),
                 items,
                 order_notes: order.customer_notes.clone(),
+                language: target.language,
             };
             Slip {
                 label: label.clone(),

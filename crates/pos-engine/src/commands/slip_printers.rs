@@ -2,7 +2,8 @@
 //!
 //! A list kept in the owner settings store (key `slip_printers`, every change
 //! logged in the append-only `owner_settings_log`): each printer has a name
-//! ("Bar", "Sushi"), an address and a paper roll. A category goes to one
+//! ("Bar", "Sushi"), an address, a paper roll and the language of its slips
+//! (`slip_chinese`). A category goes to one
 //! printer, a product may name another one; what names none goes to the first
 //! printer of the list. A round is cut into one slip per printer, each with
 //! its own products only.
@@ -17,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use pos_core::config::{PaperWidth, PosConfig};
+use pos_core::config::{PaperWidth, PosConfig, SlipLanguage};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +52,9 @@ pub struct SlipPrinter {
     /// 80 or 58.
     #[serde(default)]
     pub paper_mm: PaperWidth,
+    /// What its slips are written in.
+    #[serde(default)]
+    pub language: SlipLanguage,
 }
 
 /// What goes to a printer: a category or a product.
@@ -123,6 +127,7 @@ fn clean(input: SlipPrinters) -> Result<SlipPrinters, String> {
             name,
             address,
             paper_mm: printer.paper_mm,
+            language: printer.language,
         });
     }
     let routes = |routes: Vec<SlipRoute>| {
@@ -152,6 +157,7 @@ pub(crate) struct Target {
     pub name: String,
     pub address: String,
     paper_mm: u16,
+    pub language: SlipLanguage,
 }
 
 impl Target {
@@ -166,6 +172,7 @@ impl Target {
             name: String::new(),
             address: address.to_string(),
             paper_mm: config.paper_for(address).into(),
+            language: SlipLanguage::Ticket,
         }
     }
 }
@@ -220,6 +227,7 @@ impl Routing {
                     name: p.name,
                     address: p.address,
                     paper_mm: p.paper_mm.into(),
+                    language: p.language,
                 })
                 .collect(),
         }
@@ -423,6 +431,7 @@ mod tests {
             name: name.into(),
             address: format!("10.0.0.{id}"),
             paper_mm: PaperWidth::Mm80,
+            language: SlipLanguage::Both,
         }
     }
 
@@ -439,6 +448,7 @@ mod tests {
         .unwrap();
         assert_eq!(stored.printers[0].name, "Bar");
         assert_eq!(stored.printers[0].address, "10.0.0.1:9100");
+        assert_eq!(stored.printers[0].language, SlipLanguage::Both);
         assert_eq!(stored.categories, vec![route(5, 1)]);
         assert_eq!(stored.products, vec![route(70, 2)]);
     }

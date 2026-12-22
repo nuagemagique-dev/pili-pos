@@ -1069,6 +1069,10 @@ internal object VueStringIds {
         this["slip_printers_name"] = R.string.slip_printers_name
         this["slip_printers_address"] = R.string.slip_printers_address
         this["slip_printers_paper"] = R.string.slip_printers_paper
+        this["slip_printers_language"] = R.string.slip_printers_language
+        this["slip_language_both"] = R.string.slip_language_both
+        this["slip_language_chinese"] = R.string.slip_language_chinese
+        this["slip_language_ticket"] = R.string.slip_language_ticket
         this["slip_printers_remove"] = R.string.slip_printers_remove
         this["slip_printers_default"] = R.string.slip_printers_default
         this["slip_printers_routes"] = R.string.slip_printers_routes
@@ -1274,13 +1278,13 @@ internal object VueStringIds {
         this["webshop_cancelled_refund"] = R.string.webshop_cancelled_refund
         this["webshop_cancelled_close"] = R.string.webshop_cancelled_close
         this["webshop_manager_needed"] = R.string.webshop_manager_needed
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["webshop_status_refunded"] = R.string.webshop_status_refunded
         this["webshop_changed_after_signing"] = R.string.webshop_changed_after_signing
         this["webshop_attention_unknown_channel"] = R.string.webshop_attention_unknown_channel
         this["webshop_attention_missing_service_type"] = R.string.webshop_attention_missing_service_type
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["webshop_attention_no_items"] = R.string.webshop_attention_no_items
         this["webshop_attention_item_without_ref"] = R.string.webshop_attention_item_without_ref
         this["webshop_attention_unknown_product"] = R.string.webshop_attention_unknown_product

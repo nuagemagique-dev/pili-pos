@@ -3,6 +3,7 @@ import type { SlipPrinters } from '../api/ipc'
 import {
   addPrinter,
   categoryPrinter,
+  nextLanguage,
   printerAddressOk,
   printerNameOk,
   removePrinter,
@@ -12,8 +13,8 @@ import {
 
 const list: SlipPrinters = {
   printers: [
-    { id: 1, name: 'Bar', address: '10.0.0.1', paperMm: 80 },
-    { id: 2, name: 'Sushi', address: '10.0.0.2', paperMm: 58 },
+    { id: 1, name: 'Bar', address: '10.0.0.1', paperMm: 80, language: 'ticket' },
+    { id: 2, name: 'Sushi', address: '10.0.0.2', paperMm: 58, language: 'both' },
   ],
   categories: [{ id: 5, printerId: 2 }],
   products: [{ id: 70, printerId: 2 }],
@@ -42,7 +43,14 @@ describe('the slip printers draft', () => {
       name: 'Chaud',
       address: '10.0.0.3',
       paperMm: 80,
+      language: 'both',
     })
+  })
+
+  it('goes through the three languages', () => {
+    expect(nextLanguage('both')).toBe('chinese')
+    expect(nextLanguage('chinese')).toBe('ticket')
+    expect(nextLanguage('ticket')).toBe('both')
   })
 
   it('removes a printer with its routes', () => {

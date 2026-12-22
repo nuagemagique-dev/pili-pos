@@ -1765,12 +1765,16 @@ export function setQuickNotes(input: QuickNotes): Promise<QuickNotes> {
 
 // ── Bar / kitchen printers (local data) ────────────────────────────
 
+/** What a printer's slips are written in: the ticket language, Chinese, or both. */
+export type SlipLanguage = 'ticket' | 'chinese' | 'both'
+
 export interface SlipPrinter {
   id: number
   name: string
   /** `host` or `host:port`. */
   address: string
   paperMm: 80 | 58
+  language: SlipLanguage
 }
 
 /** A category or a product and the printer it goes to. */

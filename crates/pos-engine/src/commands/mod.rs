@@ -48,6 +48,7 @@ pub mod scale;
 pub mod session;
 pub mod settings;
 pub mod signing;
+pub(crate) mod slip_chinese;
 pub mod slip_printers;
 pub mod social;
 pub mod sold_out;

@@ -626,6 +626,20 @@ impl From<PaperWidth> for u16 {
     }
 }
 
+/// The language of the bar / kitchen slips of one printer. The customer's
+/// ticket and everything the FDM signs never depend on it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlipLanguage {
+    /// The language of the tickets (French, Dutch or German).
+    #[default]
+    Ticket,
+    /// Chinese; a product without a Chinese name keeps its ticket name.
+    Chinese,
+    /// Chinese in large type, the ticket language under it.
+    Both,
+}
+
 /// How the POS reaches pili-api, from `pos.json` as `pili_api`: the
 /// per-installation base URL and the file holding its bearer token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

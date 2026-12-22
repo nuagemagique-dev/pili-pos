@@ -12,7 +12,7 @@ use pos_engine_testkit as common;
 
 use common::*;
 
-use pos_core::config::PaperWidth;
+use pos_core::config::{PaperWidth, SlipLanguage};
 use pos_core::order::OrderType;
 use pos_core::user::UserRole;
 use pos_engine::commands::bar_slip::SlipOutcome;
@@ -66,6 +66,7 @@ fn list(bar: &str, sushi: &str) -> SlipPrinters {
         name: name.into(),
         address: address.into(),
         paper_mm: PaperWidth::Mm80,
+        language: SlipLanguage::Ticket,
     };
     SlipPrinters {
         printers: vec![printer(1, "Bar", bar), printer(2, "Sushi", sushi)],
@@ -285,6 +286,55 @@ async fn a_note_goes_to_the_product_s_printer_and_a_move_to_those_of_the_order()
     do_transfer_table(&app.state, order, 7).await.unwrap();
     assert_eq!(sushi.settle_slips(3).await.len(), 3);
     assert!(bar.bar_slips().is_empty());
+}
+
+#[tokio::test]
+async fn a_printer_set_to_chinese_prints_the_menu_s_chinese_names() {
+    let fdm = LossyFdm::start().await;
+    let app = app(&fdm).await;
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO translations (entity_type, entity_id, field, lang, value) VALUES
+                ('menu_item', 1, 'name', 'zh', '清酒'),
+                ('menu_item', 2, 'name', 'zh', '三文鱼卷');",
+        )
+        .unwrap();
+    let (bar, sushi) = tokio::join!(PrinterSink::start(), PrinterSink::start());
+    let mut printers = list(&bar.addr, &sushi.addr);
+    printers.printers[1].language = SlipLanguage::Both;
+    printers.products.clear();
+    do_set_slip_printers(&app.state, printers).unwrap();
+
+    // Edamame has no Chinese name; the note is a quick note.
+    let (order, lines) = table_order(&app, 4, &[1, 2, 3]);
+    do_set_line_note(&app.state, lines[1], Some("Sans wasabi".into()))
+        .await
+        .unwrap();
+    do_sign_table_order(&app.state, order).await.unwrap();
+    let at_sushi = sushi.settle_slips(1).await;
+    for expected in [
+        "1 x 三文鱼卷",
+        "Maki saumon",
+        "不要芥末 / Sans wasabi",
+        "1 x Edamame",
+        "点菜单 BON DE COMMANDE",
+    ] {
+        assert!(
+            at_sushi[0].contains(expected),
+            "{expected} missing:\n{}",
+            at_sushi[0]
+        );
+    }
+    assert!(!at_sushi[0].contains('?'), "{}", at_sushi[0]);
+    // The bar keeps the ticket language, and so does the signed order.
+    let at_bar = bar.settle_slips(1).await;
+    assert!(at_bar[0].contains("1 x Sake") && !at_bar[0].contains("清酒"));
+    for event in app.fiscal_events() {
+        assert!(!event.event_data_json.contains("三文鱼"));
+    }
 }
 
 #[tokio::test]
