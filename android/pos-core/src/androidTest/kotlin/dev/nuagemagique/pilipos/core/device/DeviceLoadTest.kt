@@ -30,7 +30,7 @@ class DeviceLoadTest {
     fun posSwVersionIsTheAndroidBuild() =
         runBlocking(ioDispatcher) {
             uniffiEnsureInitialized()
-            assertEquals("pili-pos-android/1.0.4", withContext(ioDispatcher) { posSwVersion() })
+            assertEquals("pili-pos-android/1.0.5", withContext(ioDispatcher) { posSwVersion() })
         }
 
     @Test
