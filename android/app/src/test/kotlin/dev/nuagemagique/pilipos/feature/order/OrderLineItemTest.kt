@@ -254,6 +254,15 @@ class OrderLineItemTest {
     }
 
     @Test
+    fun aNameThatAlreadyStartsWithItsCategoryDoesNotRepeatIt() {
+        val line = cartLine(1, 10, "Sushi Saumon", code = "A1").copy(categoryFr = "Sushi", categoryZh = "寿司")
+        show(CartRow(line, LineAmount.Total(210)))
+
+        compose.onNodeWithTag("cart_line_1_name").assertTextEquals("Sushi Saumon")
+        compose.onAllNodesWithTag("cart_line_1_sub").assertCountEquals(0)
+    }
+
+    @Test
     fun aLineWithoutCategoryOrCodeHasNoLineUnderTheName() {
         show(row(1))
 

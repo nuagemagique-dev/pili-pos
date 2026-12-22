@@ -77,11 +77,15 @@ fun bilingualCategoryName(
     language: AppLanguage,
 ): BilingualName = bilingualName(name, nameFr, nameZh, null, language, ProductLabelMode.NAME)
 
-/** The category of the line's product in the UI language, the other one when the catalog lacks it. */
+/**
+ * The category of the line's product in the UI language, the other one when the catalog lacks it; null when the name
+ * shown already starts with it ("Sushi Saumon" in Sushi).
+ */
 fun lineCategory(
     line: CartLine,
     language: AppLanguage,
 ): String? {
     val (first, second) = if (language == AppLanguage.ZH) line.categoryZh to line.categoryFr else line.categoryFr to line.categoryZh
-    return (first ?: second)?.trim()?.ifEmpty { null }
+    val shown = bilingualName(line, language, ProductLabelMode.NAME).primary.trim()
+    return (first ?: second)?.trim()?.ifEmpty { null }?.takeUnless { shown.startsWith(it, ignoreCase = true) }
 }

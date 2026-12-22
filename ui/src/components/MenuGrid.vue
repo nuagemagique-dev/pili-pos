@@ -12,6 +12,7 @@ const {
   cartQuantities = undefined,
   highlightId = null,
   emptyText = undefined,
+  columns = 5,
 } = defineProps<{
   items: MenuItem[]
   categoryColor?: string | null
@@ -23,6 +24,8 @@ const {
   highlightId?: number | null
   /** Text of an empty grid (the code pad found nothing); "Aucun article" by default. */
   emptyText?: string
+  /** Columns of the grid: 5, or 4 beside the code pad. */
+  columns?: number
 }>()
 
 const emit = defineEmits<{
@@ -34,7 +37,7 @@ const emit = defineEmits<{
   <!-- 5 columns (buttons ~230 × 120 px, above the §4.1 minimum of
        140 × 100; deliberate deviation from §3's 4 columns), vertical
        scroll with touch inertia. -->
-  <div class="menu-grid scroll-touch">
+  <div class="menu-grid scroll-touch" :style="{ '--grid-columns': columns }">
     <MenuItemButton
       v-for="item in items"
       :key="item.id"
@@ -53,7 +56,7 @@ const emit = defineEmits<{
 <style scoped>
 .menu-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--grid-columns, 5), minmax(0, 1fr));
   gap: 8px;
   padding: 16px;
   overflow-y: auto;

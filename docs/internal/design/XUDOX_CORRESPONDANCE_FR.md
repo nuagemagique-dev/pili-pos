@@ -13,7 +13,7 @@ Légende : **OK** existe dans Pili, **Partiel** existe sous une autre forme, **M
 
 | Xudox | Ce que ça fait | Pili | Statut |
 | --- | --- | --- | --- |
-| KeyB (clavier "Please input", touches 0-9, A-Z, OK) | taper le numéro du plat au lieu de chercher dans les catégories | pavé "Saisie code" ancré sous la grille (300 px, la grille garde ses 5 colonnes) ; la grille se filtre pendant la frappe, `A12` puis OK ou toucher le plat | OK |
+| KeyB (clavier "Please input", touches 0-9, A-Z, OK) | taper le numéro du plat au lieu de chercher dans les catégories | pavé "Saisie code", colonne étroite de 360 px à droite de la grille (4 colonnes de plats) ; la grille se filtre pendant la frappe, `A12` puis OK ou toucher le plat | OK |
 | Touche `(*)乘` du clavier, boutons 1 à 8 en bas | multiplier le plat | touche "× Qté" : `3 × A12` ou `A12 × 3` ; `3 ×` puis toucher un plat dans la grille | OK |
 | Touche `(-)减`, bouton `-1` | retirer une portion d'un plat déjà sur la note | bouton − sur la ligne de la note (pas de retrait par code : une seule façon de retirer) | OK |
 | Taper le plat puis un chiffre (le chiffre est la quantité) | | juste après l'ajout, pendant 3 s, un chiffre fixe la quantité de cet ajout (2 chiffres jusqu'à 99) ; ne s'applique pas aux produits pesés, à options ou à prix libre (audit C7) | OK |

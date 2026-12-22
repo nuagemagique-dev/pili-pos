@@ -188,7 +188,7 @@ internal fun OrderRoute(
 
 /**
  * The order screen, stateless: the Z reminder, the category tabs, the toolbar row and the product grid (with the code pad
- * docked under it) on the left and the cart column on the right, laid out for 1920 x 1080 dp. Without a user or without
+ * beside it) on the left and the cart column on the right, laid out for 1920 x 1080 dp. Without a user or without
  * an order it shows an empty state instead. Test tags: `order_z_warning`, `order_empty` and those of [CategoryTabs],
  * [ModeToolbar], [MenuGrid], [CodePad] and [OrderCartColumn].
  */
@@ -233,20 +233,24 @@ internal fun OrderContent(
                 // A code that finds nothing is said once, under the field near the finger; the grid keeps the
                 // category instead of an empty "no dish" page (UX review 2026-12-18 section 3.1).
                 val results = menu.codePad.results?.takeIf { it.isNotEmpty() }
-                MenuGrid(
-                    items = results ?: menu.items,
-                    categoryColor = if (results != null) null else parseCategoryColor(color),
-                    cartQuantities = menu.cartQuantities,
-                    language = menu.language,
-                    labelMode = menu.labelMode,
-                    loaded = menu.loaded,
-                    onAdd = callbacks.onItem,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    highlightId = menu.codePad.pick?.id,
-                    categoryColors = if (results == null) tileColors else null,
-                )
-                // UX audit C6: the pad is a dock under the grid, which keeps its 5 columns.
-                if (menu.codePad.open) CodePad(menu.codePad, callbacks.codePad)
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    MenuGrid(
+                        items = results ?: menu.items,
+                        categoryColor = if (results != null) null else parseCategoryColor(color),
+                        cartQuantities = menu.cartQuantities,
+                        language = menu.language,
+                        labelMode = menu.labelMode,
+                        loaded = menu.loaded,
+                        onAdd = callbacks.onItem,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        highlightId = menu.codePad.pick?.id,
+                        categoryColors = if (results == null) tileColors else null,
+                        columns = if (menu.codePad.open) GRID_COLUMNS_WITH_PAD else GRID_COLUMNS,
+                    )
+                    // A narrow keypad beside the grid, like the one of XudoX (owner request 2026-12-22; it replaces
+                    // the dock of UX audit C6): the hand stays in one place and the grid gets the whole height.
+                    if (menu.codePad.open) CodePad(menu.codePad, callbacks.codePad)
+                }
             }
             OrderCartColumn(state.cart, cartActions, Modifier.width(PiliTheme.dimens.cartWidth).fillMaxHeight())
         }

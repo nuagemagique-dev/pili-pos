@@ -422,7 +422,7 @@ pub(crate) mod tests {
             "restaurant_est_no": "2123456789",
             "restaurant_legal_name": "Societe Exemple SRL",
             "pos_id": "CPOS0031234567",
-            "pos_sw_version": "pili-pos-android/1.0.3",
+            "pos_sw_version": "pili-pos-android/1.0.4",
             "terminal_id": "POS1",
             "device_id": "aa:bb:cc:dd:ee:ff",
             "operator": "Marie",
