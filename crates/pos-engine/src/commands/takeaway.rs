@@ -269,6 +269,10 @@ fn clean_pickup_time(time: Option<String>) -> Result<Option<String>, String> {
 /// (`takeaway_pay_on_collection`), and going back is refused once an event
 /// of the order is signed: the sale must then carry the same cost center.
 /// The time of an order already registered can still change.
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "one flag of the screen, passed as it is"
+)]
 pub fn do_set_takeaway_pickup(
     state: &AppState,
     order_id: i64,

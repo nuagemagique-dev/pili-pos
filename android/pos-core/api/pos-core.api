@@ -910,6 +910,50 @@ public final class uniffi/pos_ffi/BadgeSettingsView {
 public final class uniffi/pos_ffi/BadgeSettingsView$Companion {
 }
 
+public final class uniffi/pos_ffi/BillSplit {
+	public static final field Companion Luniffi/pos_ffi/BillSplit$Companion;
+	public fun <init> (Luniffi/pos_ffi/Order;JJLuniffi/pos_ffi/SlipOutcome;)V
+	public final fun component1 ()Luniffi/pos_ffi/Order;
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()Luniffi/pos_ffi/SlipOutcome;
+	public final fun copy (Luniffi/pos_ffi/Order;JJLuniffi/pos_ffi/SlipOutcome;)Luniffi/pos_ffi/BillSplit;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/BillSplit;Luniffi/pos_ffi/Order;JJLuniffi/pos_ffi/SlipOutcome;ILjava/lang/Object;)Luniffi/pos_ffi/BillSplit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKitchenSlip ()Luniffi/pos_ffi/SlipOutcome;
+	public final fun getOrder ()Luniffi/pos_ffi/Order;
+	public final fun getRemainingCents ()J
+	public final fun getTableOrderId ()J
+	public fun hashCode ()I
+	public final fun setKitchenSlip (Luniffi/pos_ffi/SlipOutcome;)V
+	public final fun setOrder (Luniffi/pos_ffi/Order;)V
+	public final fun setRemainingCents (J)V
+	public final fun setTableOrderId (J)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/BillSplit$Companion {
+}
+
+public final class uniffi/pos_ffi/BillUnits {
+	public static final field Companion Luniffi/pos_ffi/BillUnits$Companion;
+	public fun <init> (JI)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun copy (JI)Luniffi/pos_ffi/BillUnits;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/BillUnits;JIILjava/lang/Object;)Luniffi/pos_ffi/BillUnits;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLineId ()J
+	public final fun getQuantity ()I
+	public fun hashCode ()I
+	public final fun setLineId (J)V
+	public final fun setQuantity (I)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/BillUnits$Companion {
+}
+
 public final class uniffi/pos_ffi/BundleCheck {
 	public static final field Companion Luniffi/pos_ffi/BundleCheck$Companion;
 	public fun <init> (ZLjava/util/List;Ljava/lang/String;Ljava/lang/String;)V
@@ -2713,6 +2757,26 @@ public final class uniffi/pos_ffi/FfiConverterOptionalTypeAdminProduct : uniffi/
 	public fun write (Luniffi/pos_ffi/AdminProduct;Ljava/nio/ByteBuffer;)V
 }
 
+public final class uniffi/pos_ffi/FfiConverterOptionalTypeBillSplit : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterOptionalTypeBillSplit;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/BillSplit;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/BillSplit;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/BillSplit;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/BillSplit;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/BillSplit;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/BillSplit;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/BillSplit;Ljava/nio/ByteBuffer;)V
+}
+
 public final class uniffi/pos_ffi/FfiConverterOptionalTypeCheckoutResult : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterOptionalTypeCheckoutResult;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
@@ -3429,6 +3493,26 @@ public final class uniffi/pos_ffi/FfiConverterSequenceTypeAttention : uniffi/pos
 
 public final class uniffi/pos_ffi/FfiConverterSequenceTypeBadgeLogEntry : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterSequenceTypeBadgeLogEntry;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Ljava/util/List;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/util/List;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/util/List;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Ljava/util/List;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Ljava/util/List;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Ljava/util/List;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Ljava/util/List;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterSequenceTypeBillUnits : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterSequenceTypeBillUnits;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
 	public fun allocationSize-I7RO_PI (Ljava/util/List;)J
 	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
@@ -5344,6 +5428,46 @@ public final class uniffi/pos_ffi/FfiConverterTypeBadgeSettingsView : uniffi/pos
 	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/BadgeSettingsView;
 	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
 	public fun write (Luniffi/pos_ffi/BadgeSettingsView;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterTypeBillSplit : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeBillSplit;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/BillSplit;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/BillSplit;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/BillSplit;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/BillSplit;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/BillSplit;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/BillSplit;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/BillSplit;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterTypeBillUnits : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeBillUnits;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/BillUnits;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/BillUnits;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/BillUnits;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/BillUnits;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/BillUnits;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/BillUnits;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/BillUnits;Ljava/nio/ByteBuffer;)V
 }
 
 public final class uniffi/pos_ffi/FfiConverterTypeBundleCheck : uniffi/pos_ffi/FfiConverterRustBuffer {
@@ -10258,6 +10382,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun applyDiscount (JLuniffi/pos_ffi/DiscountInput;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun backupDatabase (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun badgeTap (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun cancelBillSplit (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun catalogSyncStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkFdmStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkKitchenPrinter (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10306,6 +10431,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun getItemModifiers (JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getKitchenPrinting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMenuItems (Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getOpenBillSplit (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOrderCovers (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOwnerAlerts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10412,6 +10538,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun signInvoiceFiscal (Ljava/util/List;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun signPreBill (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun signTableOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun startBillSplit (JLjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun startRemoteSupport (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stopRemoteSupport (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun syncCatalogNow (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10441,6 +10568,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun applyDiscount (JLuniffi/pos_ffi/DiscountInput;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun backupDatabase (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun badgeTap (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun cancelBillSplit (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun catalogSyncStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkFdmStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun checkKitchenPrinter (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10485,6 +10613,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun getItemModifiers (JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getKitchenPrinting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getMenuItems (Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getOpenBillSplit (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOrderCovers (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOwnerAlerts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10590,6 +10719,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun signInvoiceFiscal (Ljava/util/List;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun signPreBill (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun signTableOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun startBillSplit (JLjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun startRemoteSupport (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stopRemoteSupport (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun syncCatalogNow (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

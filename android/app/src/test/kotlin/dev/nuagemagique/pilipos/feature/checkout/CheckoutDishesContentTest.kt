@@ -43,6 +43,7 @@ class CheckoutDishesContentTest {
             onSplitOtherCancel = { calls += "otherCancel" },
             onSplitDishes = { calls += "dishes" },
             onDishToggle = { calls += "toggle:$it" },
+            onSeparateBill = { calls += "separate" },
             onDishStep = { id, delta -> calls += "step:$id:$delta" },
         )
 
@@ -133,6 +134,34 @@ class CheckoutDishesContentTest {
 
         compose.onNodeWithTag("checkout_split_dishes").assertIsNotEnabled()
         compose.onNodeWithTag("checkout_split_other").assertIsNotEnabled()
+    }
+
+    // ── A separate bill ───────────────────────────────────────────
+
+    @Test
+    fun theSeparateTicketIsOfferedOnceADishIsCheckedAndOneStays() {
+        show(dishes.copy(pick = mapOf(2L to 1)))
+
+        compose.onNodeWithTag("checkout_bill_separate").performClick()
+        assertEquals(listOf("separate"), calls)
+        compose.onNodeWithTag("checkout_bill_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun noSeparateTicketWithoutAPickNorWhenEverythingIsPicked() {
+        show(dishes)
+
+        compose.onNodeWithTag("checkout_bill_separate").assertDoesNotExist()
+        val every = dishes.copy(pick = mapOf(1L to 3, 2L to 1))
+        assertEquals(false, every.separateAllowed)
+    }
+
+    @Test
+    fun aSeparateBillSaysWhatStaysOnTheTable() {
+        show(base.copy(bill = SeparateBill(tableOrderId = 3L, remainingCents = 9_500L)))
+
+        text("checkout_bill_rest").assertTextEquals("Reste sur la table : 95,00 €")
+        compose.onNodeWithTag("checkout_back").assertTextEquals("Annuler cette addition")
     }
 
     // ── The dish list ─────────────────────────────────────────────

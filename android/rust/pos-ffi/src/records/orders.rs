@@ -409,6 +409,28 @@ pub struct TableTransferResult {
     pub transfer_slip: SlipOutcome,
 }
 
+/// `pos_engine::commands::bill_split::BillUnits`: units of a line of a table for one person's bill.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BillUnits {
+    pub line_id: i64,
+    pub quantity: i32,
+}
+
+/// `pos_engine::commands::bill_split::BillSplit`: the bill of one person of a table.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BillSplit {
+    /// The bill: check it out like any order.
+    pub order: Order,
+    /// The table's order it was taken from.
+    pub table_order_id: i64,
+    /// What the table still owes once this bill is paid.
+    pub remaining_cents: i64,
+    /// The bar / kitchen slip of the lines registered on the way.
+    pub kitchen_slip: SlipOutcome,
+}
+
 /// `pos_engine::commands::tables::TakeawayInfo`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

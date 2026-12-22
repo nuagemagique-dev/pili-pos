@@ -123,6 +123,9 @@ fn fixture(name: &str) -> Fixture {
         .manage(engine)
         .invoke_handler(tauri::generate_handler![
             ipc::tables::transfer_table,
+            ipc::bill_split::start_bill_split,
+            ipc::bill_split::cancel_bill_split,
+            ipc::bill_split::get_open_bill_split,
             ipc::financial::correct_payment,
             ipc::financial::list_sale_payments,
             ipc::refund::refund_preview,
@@ -224,6 +227,30 @@ fn transfer_table_takes_orderid_and_totable() {
         )
         .unwrap_err();
     assert!(wrong.to_string().contains("orderId"), "{wrong}");
+}
+
+#[test]
+fn a_split_bill_takes_the_units_in_camel_case() {
+    let f = fixture("bill-split");
+    let (order, line) = order_with_a_line(&f, 4);
+
+    // The unit reached the engine: a line that is not on the table is refused.
+    assert_eq!(
+        refusal(f.call(
+            "start_bill_split",
+            json!({ "orderId": order, "units": [{ "lineId": line + 1000, "quantity": 1 }] })
+        )),
+        "bill_split_invalid"
+    );
+    assert_eq!(
+        f.call("get_open_bill_split", json!({ "orderId": order }))
+            .unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        refusal(f.call("cancel_bill_split", json!({ "orderId": order }))),
+        "order_not_open"
+    );
 }
 
 #[test]

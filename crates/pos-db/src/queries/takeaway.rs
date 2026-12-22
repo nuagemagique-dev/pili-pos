@@ -96,6 +96,10 @@ pub fn set_contact(
 
 /// Make a tagged takeaway paid on collection (with its pickup time, if
 /// known) or a plain direct sale again. Returns whether the order has a tag.
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the one flag of the tag, stored as it is"
+)]
 pub fn set_pickup(
     conn: &Connection,
     order_id: i64,

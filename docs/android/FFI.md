@@ -53,6 +53,9 @@ EngineOptions(dataDir: String, configBundle: String, deviceId: String?, timers: 
 | `dataDir` | Absolute path of the app files directory: `pos.db`, `backups/`, `engine.lock`. A relative path is refused (`Internal`, "absolute"). |
 | `configBundle` | Absolute path of `pos.json` in the provisioning bundle. The configuration is always `ConfigSource::Bundle` (relative paths inside it resolve against the bundle directory); there is no `File` and no `DevelopmentDefaults` over the FFI, so no silent TEST identity. |
 | `deviceId` | The handset identifier (Sunmi serial); replaces `device_id` of `pos.json`. Trimmed, 1 to 600 characters. |
+| cancel_bill_split | bill_split::do_cancel_bill_split | blocking | posEngine.cancelBillSplit() |
+| get_open_bill_split | bill_split::do_get_open_bill_split | blocking | posEngine.getOpenBillSplit() |
+| start_bill_split | bill_split::do_start_bill_split | spawn | posEngine.startBillSplit() |
 | `timers` | `null`: `EngineTimers::default()` with `printer_status_read` at 2 s (PD37). Otherwise `EngineTimersMs { autoZMs, mailOutboxMs, printerStatusReadMs, idleLockMs, fdmPollMs }`; a value of 0 or less is refused. Tests use short ones. |
 
 Not passed by Kotlin, built in Rust: the software identity `pili-pos-android/<pos-ffi crate version>` (`posSwVersion()` returns it; `1.0.0-dev` during development), `HttpTls::RootsOnly` with the roots of `webpki-root-certs` 1.0.9, and `support_program = None` (the support commands answer "not available").
@@ -312,7 +315,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 166/166.
+Parity: 170/170.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates

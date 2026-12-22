@@ -1680,6 +1680,24 @@
       "zh": "未知工牌",
       "area": "errors"
     },
+    "err_bill_split_invalid": {
+      "fr": "Choisissez au moins un plat et laissez-en au moins un sur la table. Pour tout payer, encaissez la table.",
+      "en": "Pick at least one dish and leave at least one on the table. To pay everything, check out the table.",
+      "zh": "请至少选择一道菜，并至少在桌上保留一道。如需全部付款，请直接结账整桌。",
+      "area": "errors"
+    },
+    "err_bill_split_not_a_table": {
+      "fr": "Seule l'addition d'une table peut être partagée en plusieurs tickets.",
+      "en": "Only the bill of a table can be split into several tickets.",
+      "zh": "只有堂食桌的账单可以分成多张小票。",
+      "area": "errors"
+    },
+    "err_bill_split_open": {
+      "fr": "Une addition séparée de cette table attend son paiement. Ouvrez l'encaissement de la table pour la terminer.",
+      "en": "A separate bill of this table is waiting for its payment. Open the checkout of the table to finish it.",
+      "zh": "这张桌子有一张单独账单等待付款。请打开该桌的结账页面完成付款。",
+      "area": "errors"
+    },
     "err_bowl_option_fixed": {
       "fr": "Ce supplément suit son bol : supprimez le bol pour le changer.",
       "en": "This extra goes with its bowl: remove the bowl to change it.",
@@ -7971,6 +7989,9 @@
     "takeaway_pickup_registered",
     "covers_invalid",
     "config_tables",
+    "bill_split_invalid",
+    "bill_split_open",
+    "bill_split_not_a_table",
     "table_transfer_same_table",
     "table_transfer_target_busy",
     "table_transfer_target_invalid",

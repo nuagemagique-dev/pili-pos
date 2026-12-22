@@ -20,6 +20,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import uniffi.pos_ffi.AddOrderLineInput
+import uniffi.pos_ffi.BillSplit
+import uniffi.pos_ffi.BillUnits
 import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.CreateOrderInput
 import uniffi.pos_ffi.DiscountInput
@@ -559,6 +561,24 @@ class OrderStore
             warnIfSlipFailed(outcome)
             if (mutableCurrent.value?.id == orderId) refresh(orderId)
         }
+
+        /**
+         * Makes the bill of one person from [units] of the open table [orderId] (its own VAT ticket). The engine
+         * registers the unsent entries first; a slip that did not print is emitted on [slipFailures]; a refusal is
+         * thrown. The bill is an order of its own, loaded by its checkout.
+         */
+        suspend fun startBillSplit(
+            orderId: Long,
+            units: List<DishUnits>,
+        ): BillSplit =
+            mutex.withLock {
+                val split = gateway.call { engine -> engine.startBillSplit(orderId, units.map { BillUnits(it.lineId, it.count) }) }
+                warnIfSlipFailed(split.kitchenSlip)
+                split
+            }
+
+        /** Gives up the unpaid bill [billId]: its table is as before. A refusal (a card was charged) is thrown. */
+        suspend fun cancelBillSplit(billId: Long): Order = mutex.withLock { gateway.call { engine -> engine.cancelBillSplit(billId) } }
 
         /**
          * Moves the open dine-in order [orderId] to the free table [toTable] (event P, cost center change). The

@@ -155,6 +155,12 @@ internal data class CheckoutDone(
                 voucherPrints.isNotEmpty()
 }
 
+/** The order being paid is the separate bill of one person: the table it comes from, and what stays on it. */
+internal data class SeparateBill(
+    val tableOrderId: Long,
+    val remainingCents: Long,
+)
+
 /** What the checkout screen shows. */
 @Suppress("LongParameterList")
 internal data class CheckoutUiState(
@@ -213,6 +219,10 @@ internal data class CheckoutUiState(
     val voucher: VoucherDialogState? = null,
     /** An unpaid online order is collected here (UX audit O2): its sale is the handover, back goes to the board. */
     val online: Boolean = false,
+    /** Set when this order is the separate bill of one person of a table; null for every other order. */
+    val bill: SeparateBill? = null,
+    /** A separate bill is being made or given up: nothing can be validated meanwhile. */
+    val billBusy: Boolean = false,
 ) {
     /** The methods offered now: no gift voucher while the setting is off, only cash and card when the sale sells one. */
     val methods: List<PaymentMethod>
@@ -271,6 +281,29 @@ internal data class CheckoutUiState(
     val dishBlocked: Boolean
         get() = dishMode && !amounts.allPaid && (pickedTotal == 0 || (amounts.dueCents == 0L && !amounts.everythingPicked))
 
+    /** The units checked, as the engine takes them for a separate bill: the options of a bowl follow it by themselves. */
+    val separateUnits: List<DishUnits>
+        get() = summary.lines.filter { it.bowlLineId == null && (pick[it.id] ?: 0) > 0 }.map { DishUnits(it.id, pick.getValue(it.id)) }
+
+    /**
+     * The units checked can get a VAT ticket of their own: a table, by dishes, before any part was taken, with at least
+     * one unit left on the table (the last bill is the ordinary checkout).
+     */
+    val separateAllowed: Boolean
+        get() =
+            canTakePayment &&
+                step == CheckoutStep.PAY &&
+                dishMode &&
+                taken.isEmpty() &&
+                !eftBlocked &&
+                !billBusy &&
+                bill == null &&
+                !online &&
+                orderType == OrderType.DINE_IN &&
+                tableNumber != null &&
+                separateUnits.isNotEmpty() &&
+                summary.lines.any { it.bowlLineId == null && it.quantity > (pick[it.id] ?: 0) }
+
     /** The index of the part being taken. */
     val partIndex: Int get() = taken.size
 
@@ -299,6 +332,7 @@ internal data class CheckoutUiState(
                 hasOrder &&
                 step == CheckoutStep.PAY &&
                 !eftBlocked &&
+                !billBusy &&
                 !dishBlocked &&
                 (amounts.allPaid || if (method == PaymentMethod.CASH) canPayCash else entryCents > 0L && !exactTooHigh)
 
@@ -331,6 +365,16 @@ internal sealed interface CheckoutEffect {
 
     /** The sale of an online order is done: back to the online orders board. */
     data object BoardAfterSale : CheckoutEffect
+
+    /** On to the separate bill [orderId] of one person of the table. */
+    data class OpenBill(
+        val orderId: Long,
+    ) : CheckoutEffect
+
+    /** A separate bill was paid or given up: back to the checkout of its table, by dishes, for the next person. */
+    data class NextBill(
+        val tableOrderId: Long,
+    ) : CheckoutEffect
 
     /** The sale is done: on to the tables, for the next customer. */
     data object NewOrder : CheckoutEffect

@@ -20,4 +20,9 @@
     <string name="ui_checkout_to_collect">应收</string>
     <string name="ui_checkout_rounding">抹零 {amount} €</string>
     <string name="ui_checkout_card_on_terminal">请先让顾客在刷卡机上付款。</string>
+    <string name="ui_checkout_bill_separate">这部分单独开票</string>
+    <string name="ui_checkout_bill_title">一人单独账单</string>
+    <string name="ui_checkout_bill_rest">桌上剩余：{amount} €</string>
+    <string name="ui_checkout_bill_cancel">取消此账单</string>
+    <string name="ui_checkout_bill_next">下一张账单</string>
 </resources>

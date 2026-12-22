@@ -12,6 +12,7 @@ pub mod alerts;
 pub mod allergens;
 pub mod auth;
 pub mod badges;
+pub mod bill_split;
 pub mod checkout;
 pub mod copy;
 pub mod delivery;

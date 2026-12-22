@@ -38,6 +38,10 @@ use serde_json::{Value, json};
 const MANAGER: &str = "12345678958";
 const WAITER: &str = "85010100115";
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the one switch under test"
+)]
 async fn app(enabled: bool) -> (TestApp, LossyFdm) {
     let fdm = LossyFdm::start().await;
     let app = TestApp::new().await;
@@ -190,7 +194,7 @@ async fn it_is_registered_like_a_table_and_every_event_has_the_same_cost_center(
     let printer = PrinterSink::start().await;
     app.set_printer(&printer.addr);
     let order = takeaway(&app);
-    let sake = add(&app, order, 1);
+    let sake_line = add(&app, order, 1);
     do_set_takeaway_customer(
         &app.state,
         order,
@@ -216,7 +220,7 @@ async fn it_is_registered_like_a_table_and_every_event_has_the_same_cost_center(
 
     // The customer calls again: one more product, the first one removed.
     add(&app, order, 2);
-    do_remove_order_line(&app.state, sake).unwrap();
+    do_remove_order_line(&app.state, sake_line).unwrap();
     leave(&app, order).await.unwrap();
     // Nothing changed: nothing more is signed.
     leave(&app, order).await.unwrap();

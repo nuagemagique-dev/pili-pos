@@ -1,5 +1,5 @@
 //! The split bill: one VAT ticket per person, the table stays open with the
-//! rest (SPF Advanced Set UC4103bis, with whole units). The signed requests,
+//! rest (SPF Advanced Set `UC4103bis`, with whole units). The signed requests,
 //! what leaves the table and when, the discounts to the cent, the answers
 //! that come late, a card already charged, the refund and the Z.
 
@@ -25,13 +25,16 @@ use pos_engine::commands::discount::{
 };
 use pos_engine::commands::eft::do_eft_pay;
 use pos_engine::commands::errors;
+use pos_engine::commands::invoice::{
+    B2bCustomerInput, do_list_invoices, do_save_b2b_customer, do_sign_invoice_fiscal,
+};
 use pos_engine::commands::order::{
     AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order, do_get_order,
     do_list_order_lines, do_remove_order_line, do_update_order_line_quantity,
 };
 use pos_engine::commands::refund::{RefundItem, do_refund_checkout};
 use pos_engine::commands::report::do_generate_z_report;
-use pos_engine::commands::session::do_set_active_order;
+use pos_engine::commands::session::{LeaveReason, do_leave_order, do_set_active_order};
 use pos_engine::commands::table_transfer::do_transfer_table;
 use pos_engine::commands::tables::{
     do_list_configured_tables, do_sign_pre_bill, do_sign_table_order,
@@ -41,7 +44,7 @@ use pos_fiscal::payment::PaymentPart;
 const OPERATOR: &str = "12345678958";
 const PIN: &str = "4321";
 
-/// The dishes of UC4103bis: 1 Carpaccio 20,00 B, 2 Burger 28,00 B, 3 Dame
+/// The dishes of `UC4103bis`: 1 Carpaccio 20,00 B, 2 Burger 28,00 B, 3 Dame
 /// Blanche 9,00 B, 4 Dry martini 12,00 A, 5 Bourgogne 35,00 A.
 async fn app_with(fdm: &LossyFdm) -> TestApp {
     let app = TestApp::new().await;
@@ -150,7 +153,11 @@ fn sold(request: &Value) -> Vec<(String, f64, f64)> {
         .collect()
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "a small test amount")]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::as_conversions,
+    reason = "a small test amount"
+)]
 fn cents(amount: &Value) -> i64 {
     (amount.as_f64().unwrap() * 100.0).round() as i64
 }
@@ -431,7 +438,11 @@ async fn while_a_bill_waits_the_table_is_fixed_and_giving_it_up_changes_nothing(
     let burger = add(&app, o, 2, 2);
     let bill = split(&app, o, &[(burger, 1)]).await.unwrap().order.id;
     assert_eq!(
-        do_get_open_bill_split(&app.state, o).unwrap().unwrap().id,
+        do_get_open_bill_split(&app.state, o)
+            .unwrap()
+            .unwrap()
+            .order
+            .id,
         bill
     );
     let open = errors::BILL_SPLIT_OPEN;
@@ -520,7 +531,11 @@ async fn a_charged_card_keeps_the_bill_until_its_sale() {
     );
     do_set_active_order(&app.state, Some(o)).unwrap();
     assert_eq!(
-        do_get_open_bill_split(&app.state, o).unwrap().unwrap().id,
+        do_get_open_bill_split(&app.state, o)
+            .unwrap()
+            .unwrap()
+            .order
+            .id,
         bill
     );
     let paid = do_checkout_split(
@@ -575,4 +590,68 @@ async fn one_bill_is_refunded_and_the_z_counts_every_ticket_once() {
         sales.iter().map(total).collect::<Vec<_>>(),
         [2800, 2800, -2800]
     );
+}
+
+#[tokio::test]
+async fn one_bill_is_invoiced_for_its_own_amount_only() {
+    let fdm = LossyFdm::start().await;
+    let app = app_with(&fdm).await;
+    let o = table(&app, 4);
+    let burger = add(&app, o, 2, 2);
+    add(&app, o, 4, 1);
+    let bill = split(&app, o, &[(burger, 1)]).await.unwrap().order.id;
+    let sale = pay(&app, bill, CheckoutPaymentMethod::Card).await;
+    pay(&app, o, CheckoutPaymentMethod::Card).await;
+
+    let customer = do_save_b2b_customer(
+        &app.state,
+        B2bCustomerInput {
+            id: None,
+            vat_number: "FR40303265045".into(),
+            name: "Client".into(),
+            street: "Rue 1".into(),
+            postal_code: "75001".into(),
+            city: "Paris".into(),
+            country_code: "FR".into(),
+        },
+    )
+    .unwrap();
+    do_sign_invoice_fiscal(&app.state, vec![sale], customer.id, OPERATOR.into())
+        .await
+        .unwrap();
+    let invoices = do_list_invoices(&app.state, None).unwrap();
+    assert_eq!(invoices.len(), 1);
+    assert_eq!(invoices[0].total_cents, 2800);
+    assert_eq!(invoices[0].sale_event_ids, [sale]);
+}
+
+#[tokio::test]
+async fn the_bill_is_found_by_its_own_id_and_leaving_it_signs_nothing() {
+    let fdm = LossyFdm::start().await;
+    let app = app_with(&fdm).await;
+    let o = table(&app, 4);
+    let burger = add(&app, o, 2, 2);
+    let bill = split(&app, o, &[(burger, 1)]).await.unwrap().order.id;
+    for id in [o, bill] {
+        let open = do_get_open_bill_split(&app.state, id).unwrap().unwrap();
+        assert_eq!(
+            (open.order.id, open.table_order_id, open.remaining_cents),
+            (bill, o, 2800)
+        );
+    }
+    // The till is locked, or the operator goes to the tables: no event.
+    let before = archive(&app).len();
+    do_set_active_order(&app.state, Some(bill)).unwrap();
+    let slip = do_leave_order(&app.state, bill, LeaveReason::Navigate)
+        .await
+        .unwrap();
+    assert_eq!(slip, SlipOutcome::NothingToPrint);
+    assert_eq!(archive(&app).len(), before);
+    // The table plan still shows the table, not the bill.
+    let shown = do_list_configured_tables(&app.state)
+        .unwrap()
+        .into_iter()
+        .find(|t| t.table_number == 4)
+        .unwrap();
+    assert_eq!((shown.order_id, shown.total_cents), (Some(o), 5600));
 }

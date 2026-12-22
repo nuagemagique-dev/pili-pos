@@ -294,7 +294,7 @@ fn order_entries(
 }
 
 /// The journal of a table less the units other bills already sold: each bill
-/// of a split table is its own sale (Advanced Set UC4103bis), so the last one
+/// of a split table is its own sale (Advanced Set `UC4103bis`), so the last one
 /// sends only what is left. An entry sold whole is left out.
 fn less_other_bills(
     conn: &Connection,

@@ -22,8 +22,9 @@ use pos_engine::commands::order::{
 };
 use pos_engine::commands::print::do_check_kitchen_printer;
 use pos_engine::commands::slip_printers::{
-    SlipPrinter, SlipPrinters, SlipRoute, do_check_slip_printers, do_dismiss_failed_slip,
-    do_get_slip_printers, do_list_failed_slips, do_reprint_failed_slip, do_set_slip_printers,
+    FailedSlip, SlipPrinter, SlipPrinterStatus, SlipPrinters, SlipRoute, do_check_slip_printers,
+    do_dismiss_failed_slip, do_get_slip_printers, do_list_failed_slips, do_reprint_failed_slip,
+    do_set_slip_printers,
 };
 use pos_engine::commands::table_transfer::do_transfer_table;
 use pos_engine::commands::tables::do_sign_table_order;
@@ -147,8 +148,11 @@ async fn each_printer_gets_only_its_products() {
     // The product's own route wins; no route goes to the first printer.
     assert_eq!(has(&at_bar[0], &ALL), [true, false, true, true]);
     assert_eq!(has(&at_sushi[0], &ALL), [false, true, false, false]);
-    assert!(ticket.bar_slips().is_empty());
-    assert!(do_list_failed_slips(&app.state).unwrap().is_empty());
+    assert_eq!(ticket.bar_slips(), Vec::<String>::new());
+    assert_eq!(
+        do_list_failed_slips(&app.state).unwrap(),
+        Vec::<FailedSlip>::new()
+    );
     // One signed order, whatever the number of slips.
     let signed = app
         .fiscal_events()
@@ -172,7 +176,10 @@ async fn an_empty_list_keeps_the_single_printer() {
     let slips = ticket.settle_slips(1).await;
     assert_eq!(slips.len(), 1);
     assert_eq!(has(&slips[0], &ALL), [true, true, false, false]);
-    assert!(do_check_slip_printers(&app.state).await.unwrap().is_empty());
+    assert_eq!(
+        do_check_slip_printers(&app.state).await.unwrap(),
+        Vec::<SlipPrinterStatus>::new()
+    );
 }
 
 #[tokio::test]
@@ -223,7 +230,10 @@ async fn a_printer_down_does_not_stop_the_other_and_its_slip_prints_later() {
     assert_eq!(slips.len(), 1);
     assert!(slips[0].contains("REIMPRESSION"));
     assert_eq!(has(&slips[0], &ALL), [false, true, false, false]);
-    assert!(do_list_failed_slips(&app.state).unwrap().is_empty());
+    assert_eq!(
+        do_list_failed_slips(&app.state).unwrap(),
+        Vec::<FailedSlip>::new()
+    );
     // A second tap prints nothing.
     assert_eq!(
         do_reprint_failed_slip(&app.state, failed[0].id).await,
@@ -262,7 +272,10 @@ async fn a_failed_slip_can_be_dismissed() {
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0].printer_name, "");
     do_dismiss_failed_slip(&app.state, failed[0].id).unwrap();
-    assert!(do_list_failed_slips(&app.state).unwrap().is_empty());
+    assert_eq!(
+        do_list_failed_slips(&app.state).unwrap(),
+        Vec::<FailedSlip>::new()
+    );
 }
 
 #[tokio::test]
@@ -285,7 +298,7 @@ async fn a_note_goes_to_the_product_s_printer_and_a_move_to_those_of_the_order()
 
     do_transfer_table(&app.state, order, 7).await.unwrap();
     assert_eq!(sushi.settle_slips(3).await.len(), 3);
-    assert!(bar.bar_slips().is_empty());
+    assert_eq!(bar.bar_slips(), Vec::<String>::new());
 }
 
 #[tokio::test]

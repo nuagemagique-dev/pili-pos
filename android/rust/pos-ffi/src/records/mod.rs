@@ -107,6 +107,8 @@
 //! | `TablePlanChange` | `pos_db::queries::table_plan::PlanChange` | orders | get_table_plan, set_table_plan |
 //! | `TableZone` | `pos_engine::commands::table_plan::TableZone` | orders | get_table_plan, set_table_plan |
 //! | `TableTransferResult` | `pos_engine::commands::table_transfer::TableTransferResult` | orders | transfer_table |
+//! | `BillUnits` | `pos_engine::commands::bill_split::BillUnits` | orders | start_bill_split |
+//! | `BillSplit` | `pos_engine::commands::bill_split::BillSplit` | orders | start_bill_split, get_open_bill_split |
 //! | `TakeawayInfo` | `pos_engine::commands::tables::TakeawayInfo` | orders | list_open_takeaways |
 //! | `CopyResult` | `pos_engine::commands::copy::CopyResult` | checkout | copy_ticket |
 //! | `CopyableTicket` | `pos_db::queries::fiscal::CopyableTicket` | checkout | list_copyable_tickets |

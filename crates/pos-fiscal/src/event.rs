@@ -195,7 +195,7 @@ pub fn build_pickup_cost_center(order: &Order, label: &str) -> CostCenterInput {
 
 /// The cost center of one bill of a split table: the table itself, under the
 /// reference of the order its lines were registered with (`table_order_id`),
-/// as the table's other bills (Advanced Set UC4103bis).
+/// as the table's other bills (Advanced Set `UC4103bis`).
 pub fn build_split_cost_center(table_number: i32, table_order_id: i64) -> CostCenterInput {
     build_table_cost_center(table_number, &format!("O{table_order_id}"))
 }

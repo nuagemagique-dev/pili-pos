@@ -327,6 +327,9 @@ fn main() {
         ipc::tables::sign_table_order,
         ipc::tables::sign_pre_bill,
         ipc::tables::transfer_table,
+        ipc::bill_split::start_bill_split,
+        ipc::bill_split::cancel_bill_split,
+        ipc::bill_split::get_open_bill_split,
         // Reports
         ipc::report::generate_x_report,
         ipc::report::generate_user_x_report,

@@ -55,6 +55,9 @@
     <string name="err_menu_parent_fixed">Un groupe d\'options reste sur son produit et une option dans son groupe : créez-en un nouveau à la place.</string>
     <string name="err_menu_changed_meanwhile">Cet élément a été modifié entre-temps (tableau de bord) : la fiche est rechargée, refaites votre changement.</string>
     <string name="err_line_not_found">Cette ligne n\'existe plus.</string>
+    <string name="err_bill_split_invalid">Choisissez au moins un plat et laissez-en au moins un sur la table. Pour tout payer, encaissez la table.</string>
+    <string name="err_bill_split_open">Une addition séparée de cette table attend son paiement. Ouvrez l\'encaissement de la table pour la terminer.</string>
+    <string name="err_bill_split_not_a_table">Seule l\'addition d\'une table peut être partagée en plusieurs tickets.</string>
     <string name="err_table_transfer_same_table">La commande est déjà à cette table.</string>
     <string name="err_table_transfer_target_busy">Cette table a déjà une commande en cours : choisissez une table libre.</string>
     <string name="err_table_transfer_not_moved">Le transfert est enregistré mais une commande a été ouverte entre-temps sur la table cible : la commande reste sur sa table d\'origine. Choisissez une autre table.</string>

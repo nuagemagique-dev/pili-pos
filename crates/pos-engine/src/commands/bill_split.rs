@@ -1,5 +1,5 @@
 //! The split bill ("Partager l'addition"): one VAT ticket per person, while
-//! the table stays open with the rest (SPF Advanced Set UC4103bis).
+//! the table stays open with the rest (SPF Advanced Set `UC4103bis`).
 //!
 //! [`do_start_bill_split`] registers what the kitchen has not received (event
 //! P), then makes a draft bill: an order of its own with the chosen units. It
@@ -104,15 +104,29 @@ pub fn do_cancel_bill_split(state: &AppState, order_id: i64) -> Result<Order, St
     orders::get_order(&db, parent).map_err(errors::internal)
 }
 
-/// The bill of the table `order_id` that waits for its payment, if any: what
-/// the screen opens again when a card was charged for it.
-pub fn do_get_open_bill_split(state: &AppState, order_id: i64) -> Result<Option<Order>, String> {
+/// The bill that waits for its payment, if any; `order_id` is the table's
+/// order or the bill itself. The checkout asks it to know that it settles a
+/// split bill, and opens one again when a card was charged for it.
+pub fn do_get_open_bill_split(
+    state: &AppState,
+    order_id: i64,
+) -> Result<Option<BillSplit>, String> {
     access::operator(state, Access::Staff)?;
     let db = state.db.lock().map_err(errors::internal)?;
-    bill_splits::draft_of(&db, order_id)
+    let table_order_id = bill_splits::parent_of(&db, order_id)
         .map_err(errors::internal)?
-        .map(|draft| orders::get_order(&db, draft).map_err(errors::internal))
-        .transpose()
+        .unwrap_or(order_id);
+    let Some(draft) = bill_splits::draft_of(&db, table_order_id).map_err(errors::internal)? else {
+        return Ok(None);
+    };
+    let order = orders::get_order(&db, draft).map_err(errors::internal)?;
+    let table = orders::get_order(&db, table_order_id).map_err(errors::internal)?;
+    Ok(Some(BillSplit {
+        table_order_id,
+        remaining_cents: table.total_cents - order.total_cents,
+        order,
+        kitchen_slip: SlipOutcome::NothingToPrint,
+    }))
 }
 
 /// The cost center of a split bill: the table's, under the reference of the

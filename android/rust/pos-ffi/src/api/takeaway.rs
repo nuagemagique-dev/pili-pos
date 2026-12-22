@@ -61,6 +61,10 @@ impl PosEngine {
 
     /// Make an open takeaway paid on collection, with its pickup time if known, or a direct sale
     /// again.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "mirrors the engine command"
+    )]
     pub async fn set_takeaway_pickup(
         &self,
         order_id: i64,
