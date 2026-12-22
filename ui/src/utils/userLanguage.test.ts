@@ -42,7 +42,7 @@ describe('languageFor', () => {
 })
 
 describe('LANGUAGE_CHOICES', () => {
-  it('lists the selector in the order FR, ZH, EN', () => {
-    expect(LANGUAGE_CHOICES).toEqual(['fr', 'zh', 'en'])
+  it('lists the selector in the order FR, EN, ZH', () => {
+    expect(LANGUAGE_CHOICES).toEqual(['fr', 'en', 'zh'])
   })
 })

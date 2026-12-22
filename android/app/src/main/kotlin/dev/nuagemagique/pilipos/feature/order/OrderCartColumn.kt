@@ -101,8 +101,6 @@ internal fun OrderCartColumn(
             }
             // C4: the secondary row is empty for a role that cannot pay while the kitchen button is the primary.
             if (dineIn && !(state.kitchenPrimary && !state.canPay)) ActionRow(state, actions)
-            val next = state.nextHeldCourse
-            if (dineIn && next != null) NextCourseButton(next, state.sendingNext, actions)
             when {
                 state.kitchenPrimary -> KitchenPrimaryButton(state, actions)
                 state.canPay -> PayButton(state, actions)

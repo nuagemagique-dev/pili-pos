@@ -3,9 +3,12 @@ package dev.nuagemagique.pilipos.platform.update
 import dev.nuagemagique.pilipos.engine.CloseResult
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import uniffi.pos_ffi.FiscalEventSummary
+import uniffi.pos_ffi.Order
 import uniffi.pos_ffi.PosEngineInterface
+import uniffi.pos_ffi.TakeawayInfo
 import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
 import uniffi.pos_ffi.ZReportSummary
@@ -28,6 +31,12 @@ fun fakeGateway(
 
 fun adminUser(role: UserRole = UserRole.ADMIN): User = User("00000000029", "Admin", role, true, true)
 
+/** An open order, of which only the id is read. */
+fun openOrder(orderId: Long): Order = mockk { every { id } returns orderId }
+
+/** An open takeaway, of which only the order id is read. */
+fun openTakeaway(id: Long): TakeawayInfo = mockk { every { orderId } returns id }
+
 fun fiscalEvent(
     id: Long,
     type: String,
@@ -44,6 +53,7 @@ fun readyEngine(): PosEngineInterface {
     coEvery { engine.getCurrentUser() } returns adminUser()
     coEvery { engine.listOpenOrders() } returns emptyList()
     coEvery { engine.listOpenTakeaways() } returns emptyList()
+    coEvery { engine.listOrderLines(any()) } returns listOf(mockk())
     coEvery { engine.needsZReport() } returns false
     coEvery { engine.listZReports() } returns listOf(zReport(2, 20), zReport(1, 10))
     coEvery { engine.listFiscalEvents(200) } returns listOf(fiscalEvent(20, "R"), fiscalEvent(19, "N"))

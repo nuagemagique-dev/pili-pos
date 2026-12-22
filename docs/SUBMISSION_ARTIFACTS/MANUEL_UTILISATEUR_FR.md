@@ -13,7 +13,7 @@ chinois, §12.2). Les écrans correspondants figurent dans
 1. Profils : qui peut faire quoi
 2. Démarrage, connexion et PIN
 3. Pointage d'arrivée et de départ (événement S)
-4. L'écran de commande ; 4 bis. Allergènes, service en plusieurs temps et bons cadeaux
+4. L'écran de commande ; 4 bis. Allergènes et bons cadeaux
 5. Tables, à emporter, prise de commande et produit épuisé (§5.4)
 6. Commande enregistrée et addition (événements P)
 7. Encaissement (vente, événement N)
@@ -277,7 +277,7 @@ ouverte et qu'il est plus de 22 h, ou qu'une journée précédente est
 restée ouverte (§10.2). L'onglet "Journée" des rapports affiche aussi
 "Rapport Z pas encore fait aujourd'hui".
 
-## 4 bis. Allergènes, service en plusieurs temps et bons cadeaux à l'écran de commande
+## 4 bis. Allergènes et bons cadeaux à l'écran de commande
 
 **Allergènes.** Les produits et les options portent des pastilles numérotées (numéro de l'annexe II du règlement
 (UE) n° 1169/2011, six au plus sur un produit puis « +n »). Le bouton « Allergènes » active un mode où toucher un
@@ -285,14 +285,6 @@ produit ouvre sa fiche au lieu de l'ajouter à la commande : « Contient », « 
 légende des 14 numéros, et deux boutons « Imprimer cette fiche » et « Imprimer la carte complète ». Un produit sans
 déclaration affiche « Information non disponible, demandez au responsable », jamais « Aucun allergène ». Le mode
 « Allergènes » et le mode « Épuisé » (§5.4) s'excluent : en allumer un éteint l'autre. Voir *ALLERGENES_FR.md*.
-
-**Service en plusieurs temps** (si un Gérant l'a activé, §12 ter.2). Le panier est groupé par temps (Direct, Entrées,
-Plats, Desserts) et chaque ligne porte une pastille qui permet de changer son temps tant que le ticket de cuisine ne
-l'a pas portée. « Envoyer en cuisine » imprime le Direct et les entrées ; le bouton « Envoyer la suite (Plats) »
-imprime ensuite le temps suivant. Le plan des tables indique « Suite : Plats » sur une table qui retient un temps.
-À l'encaissement, un avertissement (« Suite non envoyée : Plats ») propose « Envoyer maintenant » : la caisse
-n'imprime jamais un temps toute seule. Si le module fiscal ne répond pas, « Envoyer la suite » est refusé et rien
-n'est imprimé. Voir *SERVICES_CUISINE_FR.md*.
 
 **Bon cadeau** (si un Gérant l'a activé, §12 ter.3). Le bouton « Bon cadeau » demande le montant (de 1,00 € au
 maximum réglé) et ajoute au panier une ligne « Bon cadeau » avec la pastille « Bon » à la place des boutons de
@@ -1392,10 +1384,7 @@ les ». « Enregistrer » enregistre ; « Envoyer un message test » envoie un s
 refuse s'il refuse ; « Derniers messages » liste les envois (« Alerte », « Rappel », « Résolu », « Test », « Envoyé »,
 « Échec », « Retenu (limite horaire) »). Sans jeton, le message test est refusé (`alerts_token_missing`) et aucune alerte ne part.
 
-**12 ter.2 Service en plusieurs temps** (*SERVICES_CUISINE_FR.md*). Le panneau « Service en plusieurs temps » a un
-interrupteur « Actif » / « Inactif » et, pour chaque catégorie active, « Temps de chaque catégorie » (Direct,
-Entrées, Plats, Desserts). Le même réglage est dans le panneau de la catégorie de l'éditeur de carte (§12 bis).
-Éteint, les tickets de cuisine sont identiques à ceux d'avant.
+**12 ter.2** Section retirée en 1.0.3 (service en plusieurs temps).
 
 **12 ter.3 Bons cadeaux** (*BONS_CADEAUX_FR.md*). Le panneau « Bons cadeaux » a l'interrupteur « Actif » /
 « Inactif », « Validité (mois) » (12 à 36) et « Montant maximum (€) ». La fonction ne s'éteint pas tant qu'un bon

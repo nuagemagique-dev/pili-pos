@@ -2346,3 +2346,21 @@ Checkout-Dialog 06. Design note: `docs/internal/design/BALANCE_DIBAL_FR.md`. Not
 
 - **UX-C13, no system keyboard anywhere (wave 2, lot 8).** Every text field of both UIs opens an in-app keypad (the Cage kiosk has no virtual keyboard). Vue: `KeypadField.vue` (a button that shows the value and opens `TextKeypad` for text or `NumberEntryDialog` for whole numbers; `exactDigits` keeps the leading zeros of an INSZ) replaces the native inputs of Settings (table plan, employee name and INSZ, gift voucher, alerts label, HubRise code and channel); `src/components/noNativeFields.test.ts` fails on any new editable native input. Android: `TextKeypad` (port of `TextKeypad.vue`), `TextKeyboard` / `TextKeyboardDialog` (port of `TextKeyboard.vue`), `NumberKeypad`, `KeypadField`; a field asks the `KeypadHost` (provided by `ProvideUiText`, so every screen has one and the dialog takes its theme and language) and the dialog is drawn above the screen. Android keeps one dialog per field where Vue shares an inline keyboard in the menu editor and the invoice dialog (same keys, one more tap). Declared exception on both UIs: the Chinese name of a menu item, which no in-app keyboard can type (native input on Vue, `systemKeyboard` field on Android); `NoSystemKeyboardTest` allows exactly that one. The shift key ("Aa") is offered where capitals matter (names, notes, labels, codes) and also capitalises the accent keys.
 - **UX-C13-DEV, the Chinese item name is the one field not usable by touch alone (wave 2, lot 8, DEVIATION to accept).** The brief says every field must be usable by touch only on the Cage kiosk. The Chinese name of a menu item is not: no in-app keyboard can type it (it needs a pinyin or handwriting input method, which is a feature of its own), so it stays a native input on Vue (`MenuEditorView.vue`, the only entry of the `noNativeFields.test.ts` allow-list) and a system-IME field on Android (`SystemKeyboardField`). The French, Dutch, English and German names, the code and every other field use the in-app keypads. It only matters for the occasional edit of a Chinese name, which a manager can do with a physical keyboard, by paste, or from the dashboard. Options if the owner wants it closed: a pinyin keypad with a candidate bar, or a handwriting pad. Until the owner accepts or asks for one of these, this entry is the open point of C13 / R6.
+
+## D3 PRO tour (2026-12-22, version 1.0.3)
+
+The owner's remarks after the first use on the Sunmi D3 PRO.
+
+- **D3-D1 Courses removed.** "Service en plusieurs temps" (V12-D22, V12-D23) is gone from the engine, both UIs and the
+  FFI. Migration 62 and its three tables stay, because a migration is never edited or dropped: the engine no longer
+  reads or writes them. A stored `courses` key of `owner_settings` is ignored.
+- **D3-D2 Only what is configured is shown.** Start-up checks and header lights leave out a device that is not set.
+- **D3-D3 Login screen.** People on shift first, the others behind a button; no language choice (terminal language in
+  Settings, own language in the user menu); the version number alone; no maker's name.
+- **D3-D4 Keyboard AZERTY.** `TextKeypad` and `EmailKeypad` on both UIs.
+- **D3-D5 Update.** A loader while a source is read, "Tout vider et continuer" for the open orders, and a read-only
+  registry token kept on the till, so that the package can be private (`PLATFORM.md` section 8.2).
+- **D3-D6 A till out of the kiosk keeps working.** Android hides the serial from an app that is not the device owner.
+  Once provisioned, such a till uses the serial recorded at import (relaxes PD108); a readable serial that differs is
+  still refused, and a till that was never provisioned still needs the device owner. The till cannot install an update
+  itself in that state: `REQUEST_INSTALL_PACKAGES` stays forbidden by the gates.

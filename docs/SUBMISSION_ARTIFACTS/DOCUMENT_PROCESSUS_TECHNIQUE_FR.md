@@ -350,9 +350,9 @@ SQLite qui archive l'événement signé, de sorte que :
   en charge.
 - Le mode formation ne débite jamais une vraie carte (`eft_training`).
 
-## 6quinquies. Fonctions du propriétaire, allergènes, service en plusieurs temps et bons cadeaux
+## 6quinquies. Fonctions du propriétaire, allergènes et bons cadeaux
 
-Quatre fonctions du binaire certifié, toutes éteintes ou inertes par défaut, réglées à l'écran par un Gérant
+Trois fonctions du binaire certifié, toutes éteintes ou inertes par défaut, réglées à l'écran par un Gérant
 (table `owner_settings`, journal des réglages en ajout seul) :
 
 - **Bons cadeaux à usage multiple (fiscal).** Vente : une ligne de code de T.V.A. X (hors champ) du produit système
@@ -362,9 +362,6 @@ Quatre fonctions du binaire certifié, toutes éteintes ou inertes par défaut, 
   l'envoi au module fiscal ; le bon et ses mouvements (tables en ajout seul) sont écrits dans la transaction
   d'archive qui suit la réponse, comme le compteur. Cas officiels UC260, UC261 et UC262 rejoués. Le code d'un bon
   n'entre dans aucune demande signée. Voir *BONS_CADEAUX_FR.md*.
-- **Service en plusieurs temps (cuisine).** Le temps d'une ligne ne vit que dans le panier et la table, jamais dans une
-  ligne de commande signée, un nom de produit, un département ni un ticket de T.V.A. ; éteint, les tickets sont
-  identiques octet pour octet. Voir *SERVICES_CUISINE_FR.md*.
 - **Allergènes (information).** Listes par produit et par option, importées du catalogue ou saisies par un Gérant,
   affichées et imprimées sur un document non fiscal sans prix ; jamais dans une demande signée. Voir
   *ALLERGENES_FR.md*.
@@ -492,7 +489,6 @@ $ nm target/release/pili-pos | grep -c pos_peppol                    # code de f
 | Export nocturne : moteur (état, passage, commandes) | `crates/pos-engine/src/commands/export.rs` |
 | Export nocturne : sauvegarde chiffrée, copie statistique, envoi, file d'attente | `crates/pos-export/src/` |
 | Bons cadeaux (commandes, tickets) | `crates/pos-engine/src/commands/gift_vouchers.rs`, `crates/pos-print/src/gift_voucher.rs` |
-| Service en plusieurs temps | `crates/pos-engine/src/commands/courses.rs` |
 | Allergènes (commandes, fiche imprimée) | `crates/pos-engine/src/commands/allergens.rs`, `crates/pos-print/src/allergen_sheet.rs` |
 | Tables de la v1.0.0 : réglages du propriétaire, allergènes, temps, bons cadeaux (migrations 60 à 63) | `crates/pos-db/src/schema_owner.rs` |
 | Transport imprimante | `crates/pos-print/src/transport.rs` |

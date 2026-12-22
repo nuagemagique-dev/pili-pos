@@ -605,61 +605,7 @@ test.describe('Menu editor: leaving', () => {
   })
 })
 
-test.describe('Menu editor: kitchen course and allergens (lane 4 in the editor)', () => {
-  const COURSES = {
-    enabled: true,
-    category_courses: [
-      { category_id: 1, course: 1 },
-      { category_id: 7, course: 3 },
-    ],
-  }
-
-  test('a category shows its course and a new one is saved with the others kept', async ({
-    page,
-  }) => {
-    await editor(page, {
-      get_course_settings: () => COURSES,
-      set_course_settings: live((args: any) => args.input),
-    })
-    await page.getByTestId('menu-ed-category-row').first().click()
-    await expect(page.getByTestId('menu-ed-course-1')).toHaveClass(/on/u)
-    await expect(page.getByTestId('menu-ed-course-off')).toHaveCount(0)
-    await page.getByTestId('menu-ed-course-2').click()
-    await page.getByTestId('menu-ed-save').click()
-    await expect(page.locator('.toast', { hasText: 'Carte enregistrée' })).toBeVisible()
-    const calls = await ipcCalls(page, 'set_course_settings')
-    expect(calls).toHaveLength(1)
-    expect(calls[0].input.enabled).toBe(true)
-    expect(calls[0].input.category_courses).toEqual([
-      { category_id: 7, course: 3 },
-      { category_id: 1, course: 2 },
-    ])
-  })
-
-  test('Direct takes the category out of the mapping; an unchanged course writes nothing', async ({
-    page,
-  }) => {
-    await editor(page, {
-      get_course_settings: () => COURSES,
-      set_course_settings: live((args: any) => args.input),
-    })
-    await page.getByTestId('menu-ed-category-row').first().click()
-    await page.getByTestId('menu-ed-save').click()
-    await expect(page.locator('.toast', { hasText: 'Carte enregistrée' })).toBeVisible()
-    expect(await ipcCalls(page, 'set_course_settings')).toHaveLength(0)
-    await page.getByTestId('menu-ed-course-0').click()
-    await page.getByTestId('menu-ed-save').click()
-    const calls = await ipcCalls(page, 'set_course_settings')
-    expect(calls[0].input.category_courses).toEqual([{ category_id: 7, course: 3 }])
-  })
-
-  test('with courses off the picker says the choice waits for the switch', async ({ page }) => {
-    await editor(page)
-    await page.getByTestId('menu-ed-category-row').first().click()
-    await expect(page.getByTestId('menu-ed-course-0')).toHaveClass(/on/u)
-    await expect(page.getByTestId('menu-ed-course-off')).toBeVisible()
-  })
-
+test.describe('Menu editor: allergens (lane 4 in the editor)', () => {
   test('a declared product shows its allergens; a tap cycles contains, traces, nothing', async ({
     page,
   }) => {

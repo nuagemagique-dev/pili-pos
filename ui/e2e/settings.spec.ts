@@ -26,8 +26,8 @@ test.describe('Settings View', () => {
   })
 
   test('shows language switcher with 3 options', async ({ page }) => {
-    await expect(page.locator('.lang-btn')).toHaveText(['Français', '中文', 'English'])
-    await expect(page.locator('.lang-btn.active')).toHaveText('Français')
+    await expect(page.locator('.lang-btn')).toHaveText(['FR', 'EN', 'ZH'])
+    await expect(page.locator('.lang-btn.active')).toHaveText('FR')
   })
 
   test('products are shown by their menu code by default, names are a switch away', async ({
@@ -413,34 +413,28 @@ test.describe('Settings - the HubRise switch', () => {
     )
     await expect(page.getByRole('button', { name: /En ligne/u })).toBeVisible()
   })
-  test('the alerts, courses and gift voucher panels are for a manager only', async ({ page }) => {
+  test('the alerts and gift voucher panels are for a manager only', async ({ page }) => {
     const cashier = { ...DEFAULT_USER, role: 'cashier' }
     await mockTauriIPC(page, { login: () => cashier, list_users: () => [cashier] })
     await loginAndGoto(page, '/settings')
     await expect(page.locator('.workers-section')).toBeVisible()
     await expect(page.getByTestId('alerts-panel')).toHaveCount(0)
-    await expect(page.getByTestId('courses-panel')).toHaveCount(0)
     await expect(page.getByTestId('gv-settings')).toHaveCount(0)
     // The panels load their settings when they mount: none did.
     expect(await ipcCalls(page, 'get_owner_alerts')).toHaveLength(0)
     expect(await ipcCalls(page, 'list_owner_alert_log')).toHaveLength(0)
-    expect(await ipcCalls(page, 'get_course_settings')).toHaveLength(0)
   })
 
-  test('a manager sees the alerts, courses and gift voucher panels', async ({ page }) => {
+  test('a manager sees the alerts and gift voucher panels', async ({ page }) => {
     await mockTauriIPC(page, { login: () => DEFAULT_USER, list_users: () => [DEFAULT_USER] })
     await loginAndGoto(page, '/settings')
     await expect(page.getByTestId('alerts-panel')).toBeVisible()
-    await expect(page.getByTestId('courses-panel')).toBeVisible()
     await expect(page.getByTestId('gv-settings')).toBeVisible()
     expect(await ipcCalls(page, 'get_owner_alerts')).toHaveLength(1)
-    expect(await ipcCalls(page, 'get_course_settings')).not.toHaveLength(0)
     expect(await ipcCalls(page, 'get_gift_voucher_settings')).not.toHaveLength(0)
   })
 
-  test('the employees stay in view beside the courses and gift voucher panels', async ({
-    page,
-  }) => {
+  test('the employees stay in view beside the manager panels', async ({ page }) => {
     const users = ['Bruno Moyse', 'Wei', 'Lea', 'Tom'].map((name, i) => ({
       ...DEFAULT_USER,
       insz: `9906024257${i}`,
@@ -449,7 +443,6 @@ test.describe('Settings - the HubRise switch', () => {
     }))
     await mockTauriIPC(page, { login: () => users[0], list_users: () => users })
     await loginAndGoto(page, '/settings')
-    await expect(page.getByTestId('courses-panel')).toBeVisible()
     await expect(page.getByTestId('gv-settings')).toBeVisible()
     const rows = page.locator('.worker-row')
     await expect(rows).toHaveCount(4)

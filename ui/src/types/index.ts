@@ -173,10 +173,6 @@ export interface CartLine extends OrderLine {
   kitchen_note?: string | null
   /** The line belongs to an online order: the till gives no discount on it. */
   online?: boolean
-  /** Kitchen course: 0 "Direct", 1 "Entrées", 2 "Plats", 3 "Desserts". */
-  course: number
-  /** `unsent`, `held` (waits for "Envoyer la suite") or `printed`. */
-  kitchen_state: 'unsent' | 'held' | 'printed'
   /** The weighed bowl this line is a paid option of (its broth): it follows the bowl. */
   bowl_line_id?: number | null
   /** The options picked with a weighed bowl, shown under it. */

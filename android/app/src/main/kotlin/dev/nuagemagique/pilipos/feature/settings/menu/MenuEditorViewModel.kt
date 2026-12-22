@@ -13,8 +13,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import uniffi.pos_ffi.CategoryCourse
-import uniffi.pos_ffi.CourseSettings
 import uniffi.pos_ffi.MenuAdmin
 import uniffi.pos_ffi.MenuSaved
 import uniffi.pos_ffi.PosEvent
@@ -42,9 +40,8 @@ private const val MENU_CHANGED_MEANWHILE: String = "menu_changed_meanwhile"
  *
  * The engine owns every rule (names required, price bounds, VAT labels, minimum and maximum, the lock while a
  * catalog manages the menu, the log); this keeps what the screen shows, calls the engine through the gateway and
- * puts a refusal on screen. Nothing is deleted: "visible" off hides an entry. A category also carries its kitchen
- * course (`set_course_settings`), a product or an option its allergen list (`set_allergens`); the same Enregistrer
- * writes them after the entry.
+ * puts a refusal on screen. Nothing is deleted: "visible" off hides an entry. A product or an
+ * option also carries its allergen list (`set_allergens`); the same Enregistrer writes it after the entry.
  *
  * The menu is also edited in the Pili dashboard (catalog sync): a save sends the entry as it was opened (`base`), and
  * a dashboard change ([PosEvent.MenuChanged] with changes applied) reloads the editor when the open form holds no
@@ -114,8 +111,8 @@ internal class MenuEditorViewModel(
     // ── Loading ───────────────────────────────────────────────────
 
     /**
-     * Reads the whole menu, the allergen legend and the course setting; nothing is asked of the engine for an operator
-     * who is not a manager. Without a legend the allergen chips are empty, without a course setting no picker shows.
+     * Reads the whole menu, and the allergen legend; nothing is asked of the engine for an operator
+     * who is not a manager. Without a legend the allergen chips are empty.
      */
     suspend fun load() {
         if (!entry.session().isManager.value) return
@@ -128,10 +125,6 @@ internal class MenuEditorViewModel(
             own.update { it.copy(favourites = f.selection) }
         }
         attempt { gateway.call { engine -> engine.listAllergens() } }.onSuccess { list -> own.update { it.copy(legend = list) } }
-        attempt { gateway.call { engine -> engine.getCourseSettings() } }.onSuccess { s ->
-            // A form that holds an edit keeps its drafts; an untouched one takes the stored course.
-            own.update { if (it.dirty) it.copy(courseSettings = s) else it.copy(courseSettings = s).withForm(it.form) }
-        }
     }
 
     private fun MenuEditorUiState.withMenu(menu: MenuAdmin): MenuEditorUiState {
@@ -262,10 +255,6 @@ internal class MenuEditorViewModel(
 
     fun stepPosition(delta: Int) = edit { it.copy(sortOrder = (it.sortOrder + delta).coerceAtLeast(0)) }
 
-    /** The kitchen course of the open category (0 to 3). */
-    fun setCourse(course: Int) =
-        own.update { s -> if (course !in COURSES || s.form?.kind != FormKind.Category) s else s.copy(courseDraft = course) }
-
     /** A tap on an allergen chip: none, contains, traces, none. */
     fun cycleAllergen(code: String) = own.update { s -> s.copy(allergenDraft = s.allergenDraft.cycled(code)) }
 
@@ -294,7 +283,7 @@ internal class MenuEditorViewModel(
         if (s.busy || !entry.session().isManager.value) return
         own.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            attempt { send(form).let { saved -> saved.copy(menu = sendKitchenAndAllergens(form, saved, s)) } }.fold(
+            attempt { send(form).let { saved -> saved.copy(menu = saveAllergens(form, saved, s)) } }.fold(
                 onSuccess = { saved ->
                     afterSave(form, saved)
                     // A dashboard change that came during the save: the menu is read again now.
@@ -381,37 +370,19 @@ internal class MenuEditorViewModel(
         )
 
     /**
-     * After the entry: the course of a category, the allergens of a product or an option, each only when it changed.
+     * After the entry: the allergens of a product or an option, only when they changed.
      * Answers the menu to show (read again when the allergens were written).
      */
-    private suspend fun sendKitchenAndAllergens(
+    private suspend fun saveAllergens(
         form: MenuForm,
         saved: MenuSaved,
         before: MenuEditorUiState,
     ): MenuAdmin =
         when (form.kind) {
-            FormKind.Category -> {
-                sendCourse(saved.id, before)
-                saved.menu
-            }
             FormKind.Product, FormKind.Option ->
                 if (sendAllergens(form.kind, saved, before)) entry.gateway().call { engine -> engine.menuAdminGet() } else saved.menu
-            FormKind.Group -> saved.menu
+            FormKind.Category, FormKind.Group -> saved.menu
         }
-
-    /** Writes the course of category [categoryId] when the draft differs from the stored setting. */
-    private suspend fun sendCourse(
-        categoryId: Long,
-        before: MenuEditorUiState,
-    ) {
-        val stored = before.courseSettings
-        val course = before.courseDraft
-        if (stored == null || before.courseOf(categoryId) == course) return
-        val others = stored.categoryCourses.filter { it.categoryId != categoryId }
-        val mapping = if (course > 0) others + CategoryCourse(categoryId, course) else others
-        val now = entry.gateway().call { engine -> engine.setCourseSettings(CourseSettings(stored.enabled, mapping)) }
-        own.update { it.copy(courseSettings = now) }
-    }
 
     /** Writes the allergens of the saved product or option when the draft changed them; true when written. */
     private suspend fun sendAllergens(

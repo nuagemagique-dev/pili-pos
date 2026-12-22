@@ -188,7 +188,7 @@ class OrderGiftVoucherTest {
     @Test
     fun theCartShowsABadgeInsteadOfTheQuantityButtons() {
         val row = CartRow(voucherLine(), null)
-        val state = OrderCartState(rows = listOf(row), coursesEnabled = true)
+        val state = OrderCartState(rows = listOf(row))
         compose.setContent {
             PiliTheme {
                 ProvideUiText(
@@ -202,7 +202,6 @@ class OrderGiftVoucherTest {
         compose.onNodeWithTag("cart_line_5_voucher").assertIsDisplayed().assertTextContains("Bon")
         compose.onNodeWithTag("cart_line_5_plus").assertDoesNotExist()
         compose.onNodeWithTag("cart_line_5_minus").assertDoesNotExist()
-        compose.onNodeWithTag("cart_line_5_course").assertDoesNotExist()
         compose.onNodeWithTag("cart_line_5_remove").assertIsDisplayed()
     }
 

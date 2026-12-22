@@ -64,7 +64,6 @@ internal fun table(
     totalCents: Long = 0,
     openedAt: String? = null,
     preBill: Boolean = false,
-    heldCourse: Int? = null,
     zone: String? = null,
     zoneName: String? = null,
     openedByInitial: String? = null,
@@ -83,7 +82,6 @@ internal fun table(
         status = if (orderId != null) "occupied" else "free",
         openedAt = openedAt,
         preBillPrinted = preBill,
-        heldCourse = heldCourse,
     )
 
 @Suppress("LongParameterList")

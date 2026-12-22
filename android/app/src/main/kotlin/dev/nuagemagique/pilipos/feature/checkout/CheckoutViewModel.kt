@@ -41,7 +41,6 @@ import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.CheckoutResult
 import uniffi.pos_ffi.EftPayment
 import uniffi.pos_ffi.GiftVoucherView
-import uniffi.pos_ffi.HeldCourse
 import uniffi.pos_ffi.MailStatus
 import uniffi.pos_ffi.Order
 import uniffi.pos_ffi.OrderType
@@ -127,7 +126,6 @@ internal class CheckoutViewModel(
         val summary: CheckoutSummary = CheckoutSummary(),
         val loadTried: Boolean = false,
         val cardManual: Boolean = false,
-        val sendingHeld: Boolean = false,
         val giftVouchersEnabled: Boolean = false,
         val voucher: VoucherDialogState? = null,
     )
@@ -138,7 +136,6 @@ internal class CheckoutViewModel(
         val labelMode: ProductLabelMode,
         val itemCount: Int,
         val eftActive: Boolean,
-        val nextHeld: Int? = null,
         val sellsVoucher: Boolean = false,
         val zones: Map<Int, String> = emptyMap(),
         val covers: Int? = null,
@@ -151,20 +148,17 @@ internal class CheckoutViewModel(
     private data class Look(
         val label: ProductLabel,
         val terminal: Boolean,
-        val nextHeld: Int?,
         val covers: Int?,
     )
 
-    // The label, the terminal and the next held course travel together, so that the inputs combine four flows.
+    // The label, the terminal and the covers travel together, so that the inputs combine four flows.
     private val labelAndTerminal: Flow<Look> =
         combine(
             settings.productLabel,
             eftActive,
-            order.courseSettings,
-            order.heldCourses,
             order.covers,
-        ) { label, active, courses, held, covers ->
-            Look(label, active, nextHeldOf(courses.enabled, held), covers)
+        ) { label, active, covers ->
+            Look(label, active, covers)
         }
 
     private val orderInputs: Flow<OrderInputs> =
@@ -182,7 +176,6 @@ internal class CheckoutViewModel(
                 labelMode = if (label == ProductLabel.CODE) ProductLabelMode.CODE else ProductLabelMode.NAME,
                 itemCount = lines.sumOf { it.quantity },
                 eftActive = look.terminal,
-                nextHeld = look.nextHeld,
                 sellsVoucher = lines.any { it.departmentId == GIFT_VOUCHER_DEPARTMENT },
                 zones = zones,
                 covers = look.covers,
@@ -196,7 +189,6 @@ internal class CheckoutViewModel(
             labelMode = if (settings.productLabel.value == ProductLabel.CODE) ProductLabelMode.CODE else ProductLabelMode.NAME,
             itemCount = order.lines.value.sumOf { it.quantity },
             eftActive = eft.active(),
-            nextHeld = nextHeldOf(order.courseSettings.value.enabled, order.heldCourses.value),
             sellsVoucher = order.lines.value.any { it.departmentId == GIFT_VOUCHER_DEPARTMENT },
             zones = order.tableZones.value,
             covers = order.covers.value,
@@ -410,21 +402,6 @@ internal class CheckoutViewModel(
         viewModelScope.launch {
             eft.verify(payment)?.let { adopt(it) }
             recompute(prefill = true)
-        }
-    }
-
-    /**
-     * "Envoyer maintenant" of the held-course warning (`sendHeldNow`): the engine signs what is unsent, releases the
-     * next held course and prints it; a refusal is shown in the footer.
-     */
-    fun sendHeldNow() {
-        if (own.value.sendingHeld || own.value.step != CheckoutStep.PAY) return
-        own.update { it.copy(sendingHeld = true, error = null) }
-        viewModelScope.launch {
-            attempt { order.sendNextCourse() }.onFailure { failure ->
-                own.update { it.copy(error = entry.errors().text(failure, settings.language.value)) }
-            }
-            own.update { it.copy(sendingHeld = false) }
         }
     }
 
@@ -1084,8 +1061,6 @@ internal class CheckoutViewModel(
             eftActive = inputs.eftActive,
             cardManual = local.cardManual,
             eftOpen = payments.filter { it.isOpen() },
-            nextHeldCourse = inputs.nextHeld,
-            sendingHeld = local.sendingHeld,
             giftVouchersEnabled = local.giftVouchersEnabled,
             sellsVoucher = inputs.sellsVoucher,
             voucher = local.voucher,
@@ -1094,12 +1069,6 @@ internal class CheckoutViewModel(
     }
 
     private companion object {
-        /** The next held course, when courses are on and one waits. */
-        fun nextHeldOf(
-            enabled: Boolean,
-            held: List<HeldCourse>,
-        ): Int? = if (enabled) held.minOfOrNull { it.course } else null
-
         /** The cart units each approved terminal payment paid, by payment id (what an order keeps for the checkout). */
         fun eftUnitsOf(taken: List<TakenPart>): Map<Long, List<DishUnits>> =
             taken

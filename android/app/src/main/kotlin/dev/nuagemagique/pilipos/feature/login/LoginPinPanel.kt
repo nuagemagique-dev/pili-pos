@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -21,12 +19,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.R
-import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.PinPad
 import dev.nuagemagique.pilipos.ui.components.PinPadTexts
-import dev.nuagemagique.pilipos.ui.state.LanguageChoices
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
@@ -34,8 +30,6 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 private val ActionHeight = 56.dp
 private val LoginButtonWidth = 400.dp
 private val LoginButtonHeight = 80.dp
-private val LanguageHeight = 56.dp
-private val LanguageMinWidth = 72.dp
 
 /**
  * The PIN panel beside the tiles (`pin-overlay`): who, the pad that logs in on the 4th digit (or ends the
@@ -71,7 +65,6 @@ internal fun LoginPinPanel(
                 modifier = Modifier.testTag("login_pin_user"),
             )
         }
-        UserLanguageChoice(state.languageOf(panel.user.insz), callbacks.onUserLanguage)
         if (panel.user.hasPin) {
             if (onShift) ShiftChoice(panel.endShift, callbacks.onShiftMode)
             PinPad(
@@ -155,42 +148,6 @@ private fun ChoiceButton(
             style = typography.body.copy(fontWeight = typography.weightBold),
             color = if (chosen) colors.selectedFg else colors.textPrimary,
         )
-    }
-}
-
-/**
- * "FR · 中文 · EN" of the selected tile (UX audit R5): the language that person's screens use after the login. The login
- * screen itself stays in the terminal language. Test tags: `login_user_lang_<code>`.
- */
-@Composable
-private fun UserLanguageChoice(
-    current: AppLanguage,
-    onLanguage: (AppLanguage) -> Unit,
-) {
-    val colors = PiliTheme.colors
-    val typography = PiliTheme.typography
-    Row(horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
-        LanguageChoices.forEach { language ->
-            val chosen = language == current
-            Box(
-                modifier =
-                    Modifier
-                        .height(LanguageHeight)
-                        .defaultMinSize(minWidth = LanguageMinWidth)
-                        .background(if (chosen) colors.selectedBg else colors.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusSm))
-                        .clickable(role = Role.RadioButton) { onLanguage(language) }
-                        .semantics { selected = chosen }
-                        .testTag("login_user_lang_${language.code}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = vueText("lang_short_${language.code}"),
-                    style = typography.body.copy(fontWeight = typography.weightBold),
-                    color = if (chosen) colors.selectedFg else colors.textPrimary,
-                    modifier = Modifier.padding(horizontal = PiliTheme.dimens.spaceMd),
-                )
-            }
-        }
     }
 }
 

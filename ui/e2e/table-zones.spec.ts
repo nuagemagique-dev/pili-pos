@@ -51,7 +51,6 @@ const zonedTables =
         status: busy ? 'occupied' : 'free',
         openedAt: null,
         preBillPrinted: false,
-        heldCourse: null,
       })
     }
     return all
@@ -118,7 +117,6 @@ test.describe('Zones on the Tables screen', () => {
           status: 'free',
           openedAt: null,
           preBillPrinted: false,
-          heldCourse: null,
         })),
     })
     await expect(page.getByTestId('zone-A')).toHaveText('A')

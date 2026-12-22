@@ -173,7 +173,6 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `get_allergen_sheet` | `allergens` | `commands::allergens::do_get_allergen_sheet` | sync |
 | `get_badge_settings` | `badges` | `commands::badges::do_get_badge_settings` | sync |
 | `get_categories` | `menu` | `commands::menu::do_get_categories` | sync |
-| `get_course_settings` | `courses` | `commands::courses::do_get_course_settings` | sync |
 | `get_current_user` | `auth` | `commands::auth::do_get_current_user` | sync |
 | `get_favourites_settings` | `favourites` | `commands::favourites::do_get_favourites_settings` | sync |
 | `get_gift_voucher_settings` | `gift_vouchers` | `commands::gift_vouchers::do_get_gift_voucher_settings` | sync |
@@ -205,7 +204,6 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `list_favourites` | `favourites` | `commands::favourites::do_list_favourites` | sync |
 | `list_fiscal_events` | `copy` | `commands::copy::do_list_fiscal_events` | sync |
 | `list_gift_vouchers` | `gift_vouchers` | `commands::gift_vouchers::do_list_gift_vouchers` | sync |
-| `list_held_courses` | `courses` | `commands::courses::do_list_held_courses` | sync |
 | `list_invoiceable_sales` | `invoice` | `commands::invoice::do_list_invoiceable_sales` | sync |
 | `list_invoices` | `invoice` | `commands::invoice::do_list_invoices` | sync |
 | `list_menu_changes` | `menu_admin` | `commands::menu_admin::do_list_menu_changes` | sync |
@@ -251,7 +249,6 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `remote_support_status` | `support` | `commands::support::do_remote_support_status` | sync |
 | `remove_discount` | `discount` | `commands::discount::do_remove_discount` | async |
 | `remove_order_line` | `order` | `commands::order::do_remove_order_line` | sync |
-| `reprint_course_slip` | `courses` | `commands::courses::do_reprint_course_slip` | async |
 | `retry_peppol_delivery` | `invoice` | `commands::invoice::do_retry_peppol_delivery` | sync |
 | `revoke_badge` | `badges` | `commands::badges::do_revoke_badge` | sync |
 | `sales_report` | `sales_report` | `commands::sales_report::do_sales_report` | sync |
@@ -259,17 +256,14 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `scale_cancel_weighing` | `scale` | `commands::scale::do_scale_cancel_weighing` | sync |
 | `scale_start_weighing` | `scale` | `commands::scale::do_scale_start_weighing` | async |
 | `search_b2b_customers` | `invoice` | `commands::invoice::do_search_b2b_customers` | sync |
-| `send_next_course` | `courses` | `commands::courses::do_send_next_course` | async |
 | `send_test_alert` | `alerts` | `commands::alerts::do_send_test_alert` | async |
 | `set_active_order` | `session` | `commands::session::do_set_active_order` | sync |
 | `set_allergens` | `allergens` | `commands::allergens::do_set_allergens` | sync |
 | `set_badge_settings` | `badges` | `commands::badges::do_set_badge_settings` | sync |
-| `set_course_settings` | `courses` | `commands::courses::do_set_course_settings` | sync |
 | `set_favourite` | `favourites` | `commands::favourites::do_set_favourite` | sync |
 | `set_favourites_settings` | `favourites` | `commands::favourites::do_set_favourites_settings` | sync |
 | `set_gift_voucher_settings` | `gift_vouchers` | `commands::gift_vouchers::do_set_gift_voucher_settings` | sync |
 | `set_hubrise_enabled` | `integrations` | `commands::integrations::do_set_hubrise_enabled` | sync |
-| `set_line_course` | `courses` | `commands::courses::do_set_line_course` | sync |
 | `set_line_note` | `order` | `commands::order::do_set_line_note` | async |
 | `set_order_covers` | `covers` | `commands::covers::do_set_order_covers` | sync |
 | `set_owner_alerts` | `alerts` | `commands::alerts::do_set_owner_alerts` | sync |

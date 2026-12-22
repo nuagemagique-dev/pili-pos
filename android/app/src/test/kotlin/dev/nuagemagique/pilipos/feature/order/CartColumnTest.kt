@@ -58,10 +58,10 @@ class CartColumnTest {
     /** Everything sent: PAYER is the Volt primary again. */
     private val allSent = dineIn.copy(rows = listOf(sentLine), unsentCount = 0)
 
-    /** Only a line a course holds back is unsent: it does not count for the primary (C4). */
-    private val heldOnly =
+    /** Only a bowl's option is unsent: it follows its bowl and does not count for the primary (C4). */
+    private val optionOnly =
         dineIn.copy(
-            rows = listOf(sentLine, CartRow(cartLine(3, 12, "Mochi", unsent = 2, kitchenState = "held"), LineAmount.Total(600))),
+            rows = listOf(sentLine, CartRow(cartLine(3, 12, "Mochi", unsent = 2, bowlLineId = 1), LineAmount.Total(600))),
             unsentCount = 2,
         )
 
@@ -122,8 +122,8 @@ class CartColumnTest {
     }
 
     @Test
-    fun linesHeldBackByACourseDoNotCountSoPayStaysThePrimary() {
-        show(heldOnly)
+    fun aBowlOptionAloneDoesNotCountSoPayStaysThePrimary() {
+        show(optionOnly)
 
         compose.onNodeWithTag("cart_send_primary").assertDoesNotExist()
         compose.onNodeWithTag("cart_pay").assertIsDisplayed()
@@ -131,8 +131,8 @@ class CartColumnTest {
 
     @Test
     fun sendToKitchenShowsTheUnsentCountAndCallsBack() {
-        // Only a held line is unsent: the secondary button is still there and still counts units, as before.
-        show(heldOnly)
+        // Only an option is unsent: the secondary button is still there and still counts units, as before.
+        show(optionOnly)
 
         compose.onNodeWithTag("cart_send").assertIsEnabled()
         compose.onNodeWithTag("cart_send_count", useUnmergedTree = true).assertTextEquals("2")

@@ -4,7 +4,6 @@ import { kitchenIsPrimary, sendableLineCount, type SendableLine } from './cartPr
 function line(change: Partial<SendableLine> = {}): SendableLine {
   return {
     unsent_quantity: 0,
-    kitchen_state: 'printed',
     bowl_line_id: null,
     ...change,
   }
@@ -12,32 +11,17 @@ function line(change: Partial<SendableLine> = {}): SendableLine {
 
 describe('sendableLineCount', () => {
   it('counts the lines with something unsent', () => {
-    const lines = [
-      line({ unsent_quantity: 2, kitchen_state: 'unsent' }),
-      line({ unsent_quantity: 1, kitchen_state: 'unsent' }),
-      line(),
-    ]
+    const lines = [line({ unsent_quantity: 2 }), line({ unsent_quantity: 1 }), line()]
     expect(sendableLineCount(lines, true)).toBe(2)
   })
 
-  it('leaves out the lines a course holds back', () => {
-    const lines = [
-      line({ unsent_quantity: 1, kitchen_state: 'unsent' }),
-      line({ unsent_quantity: 3, kitchen_state: 'held' }),
-    ]
-    expect(sendableLineCount(lines, true)).toBe(1)
-  })
-
   it('does not count a bowl option as a line of its own', () => {
-    const lines = [
-      line({ unsent_quantity: 1, kitchen_state: 'unsent' }),
-      line({ unsent_quantity: 1, kitchen_state: 'unsent', bowl_line_id: 1 }),
-    ]
+    const lines = [line({ unsent_quantity: 1 }), line({ unsent_quantity: 1, bowl_line_id: 1 })]
     expect(sendableLineCount(lines, true)).toBe(1)
   })
 
   it('is zero for a takeaway, whose lines go out with the sale', () => {
-    const lines = [line({ unsent_quantity: 2, kitchen_state: 'unsent' })]
+    const lines = [line({ unsent_quantity: 2 })]
     expect(sendableLineCount(lines, false)).toBe(0)
   })
 })

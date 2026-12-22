@@ -112,7 +112,6 @@ internal data class MenuEditorCallbacks(
     val onPosition: (Int) -> Unit = {},
     val onMin: (Int) -> Unit = {},
     val onMax: (Int) -> Unit = {},
-    val onCourse: (Int) -> Unit = {},
     val onAllergen: (String) -> Unit = {},
     val onAllergensDeclared: () -> Unit = {},
     val onToggleFavourite: (Long) -> Unit = {},
@@ -163,7 +162,6 @@ internal fun MenuEditorRoute(
             onPosition = model::stepPosition,
             onMin = model::stepMin,
             onMax = model::stepMax,
-            onCourse = model::setCourse,
             onAllergen = model::cycleAllergen,
             onAllergensDeclared = model::toggleAllergensDeclared,
             onToggleFavourite = model::toggleFavourite,
@@ -184,8 +182,8 @@ internal fun MenuEditorRoute(
  * `menu_ed_pos_plus`, `menu_ed_min_*`, `menu_ed_max_*`, `menu_ed_group_<id>`, `menu_ed_option_<id>`,
  * `menu_ed_add_group`, `menu_ed_add_option`, `menu_ed_parent`, `menu_ed_save`, `menu_ed_cancel`, `menu_ed_remote`,
  * `menu_ed_remote_reload`, `menu_ed_error`,
- * `menu_ed_history_row_<id>`, `menu_ed_history_empty`, `menu_ed_hint`, and for lane 4 `menu_ed_course_<n>`,
- * `menu_ed_course_off`, `menu_ed_allergens`, `menu_ed_allergens_declared`, `menu_ed_allergens_unknown`,
+ * `menu_ed_history_row_<id>`, `menu_ed_history_empty`, `menu_ed_hint`, and for lane 4 `menu_ed_allergens`,
+ * `menu_ed_allergens_declared`, `menu_ed_allergens_unknown`,
  * `menu_ed_allergens_none`, `menu_ed_allergens_save_first`, `menu_ed_allergen_<code>`, and for the favourites
  * (UX audit C12) `menu_ed_star_<productId>` on each product row.
  */
@@ -502,10 +500,7 @@ private fun ColumnScope.FormBody(
     ) {
         NameFields(state, form, callbacks)
         when (form.kind) {
-            FormKind.Category -> {
-                ColorField(form, callbacks)
-                CourseField(state, callbacks)
-            }
+            FormKind.Category -> ColorField(form, callbacks)
             FormKind.Product -> ProductFields(state, form, callbacks)
             FormKind.Group -> GroupFields(form, callbacks)
             FormKind.Option -> PriceField(form)

@@ -139,13 +139,9 @@
 //! | `SetAllergensInput` | `pos_engine::commands::allergens::SetAllergensInput` | allergens | set_allergens |
 //! | `SheetOptionView` | `pos_engine::commands::allergens::SheetOptionView` | allergens | get_allergen_sheet |
 //! | `SheetProductView` | `pos_engine::commands::allergens::SheetProductView` | allergens | get_allergen_sheet |
-//! | `CategoryCourse` | `pos_engine::commands::courses::CategoryCourse` | courses | get_course_settings, set_course_settings |
-//! | `CourseSettings` | `pos_engine::commands::courses::CourseSettings` | courses | get_course_settings, set_course_settings |
 //! | `GiftVoucherMovement` | `pos_engine::commands::gift_vouchers::GiftVoucherMovement` | gift_vouchers | lookup_gift_voucher |
 //! | `GiftVoucherSettings` | `pos_engine::commands::gift_vouchers::GiftVoucherSettings` | gift_vouchers | get_gift_voucher_settings, set_gift_voucher_settings |
 //! | `GiftVoucherView` | `pos_engine::commands::gift_vouchers::GiftVoucherView` | gift_vouchers | list_gift_vouchers, lookup_gift_voucher |
-//! | `HeldCourse` | `pos_engine::commands::courses::HeldCourseView` | courses | list_held_courses |
-//! | `NextCourse` | `pos_engine::commands::courses::NextCourse` | courses | send_next_course |
 //! | `TakeawayNumbering` | `pos_engine::commands::takeaway::TakeawayNumbering` | takeaway | get_takeaway_numbering, set_takeaway_numbering |
 //! | `TakeawayTag` | `pos_engine::commands::takeaway::TakeawayTag` | takeaway | get_takeaway_tag, set_takeaway_customer |
 //! | `FavouritesMode` | `pos_engine::commands::favourites::FavouritesMode` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
@@ -239,7 +235,6 @@ pub mod auth;
 pub mod badges;
 pub mod checkout;
 pub mod common;
-pub mod courses;
 pub mod eft;
 pub mod export;
 pub mod favourites;

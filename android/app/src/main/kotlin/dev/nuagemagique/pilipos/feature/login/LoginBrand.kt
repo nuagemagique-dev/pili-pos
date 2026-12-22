@@ -173,7 +173,7 @@ private fun checkLabel(id: CheckId): String =
         else -> vueText(requireNotNull(id.labelKey))
     }
 
-/** Restaurant and terminal, the maker, and the software version (art. 47: visible on the login screen). */
+/** Restaurant and terminal, and the number of the software version (art. 47: visible on the login screen). */
 @Composable
 private fun BrandFooter(state: LoginUiState) {
     val colors = PiliTheme.colors
@@ -187,7 +187,7 @@ private fun BrandFooter(state: LoginUiState) {
     }
     if (state.version.isNotEmpty()) {
         Text(
-            text = vueText("sw_version") + " " + state.version,
+            text = state.version,
             style = typography.figure.copy(fontSize = typography.sizeSm),
             color = colors.textSecondary,
             modifier = Modifier.padding(top = PiliTheme.dimens.spaceSm).alpha(VERSION_ALPHA).testTag("login_version"),

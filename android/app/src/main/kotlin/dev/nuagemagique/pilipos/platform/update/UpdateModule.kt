@@ -9,6 +9,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import dev.nuagemagique.pilipos.BuildConfig
 import dev.nuagemagique.pilipos.di.AppLifecycleHook
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.platform.about.IdentityProvider
@@ -41,6 +42,16 @@ internal abstract class UpdateModule {
         fun provideMarkerStore(
             @ApplicationContext context: Context,
         ): UpdateMarkerStore = UpdateMarkerStore(File(context.filesDir, UpdateVerifier.UPDATE_DIR))
+
+        @Provides
+        @Singleton
+        fun provideRegistryTokenStore(
+            @ApplicationContext context: Context,
+        ): RegistryTokenStore =
+            RegistryTokenStore(
+                dir = File(context.filesDir, "platform"),
+                dropFile = if (BuildConfig.DEBUG) File(context.filesDir, RegistryTokenStore.DROP_PATH) else null,
+            )
     }
 }
 
@@ -69,6 +80,10 @@ internal interface UpdateScreenEntryPoint {
     fun identity(): IdentityProvider
 
     fun sources(): UpdateSources
+
+    fun cleaner(): OpenOrdersCleaner
+
+    fun registryTokens(): RegistryTokenStore
 
     fun volumeProbe(): VolumeProbe
 }

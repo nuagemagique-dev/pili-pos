@@ -55,7 +55,7 @@ class QuickNotesScreenshotTest {
                             SettingsContent(
                                 managerState().copy(info = null, deliveries = emptyList(), rows = emptyList()),
                                 SettingsCallbacks(),
-                                coursesSection = { QuickNotesSection(state, QuickNotesCallbacks()) },
+                                managerPanels = { QuickNotesSection(state, QuickNotesCallbacks()) },
                             )
                         },
                     )

@@ -64,7 +64,7 @@
     <string name="user_menu">Menu utilisateur</string>
     <string name="user_menu_language">Ma langue</string>
     <string name="lang_short_fr">FR</string>
-    <string name="lang_short_zh">中文</string>
+    <string name="lang_short_zh">ZH</string>
     <string name="lang_short_en">EN</string>
     <string name="end_shift_confirm">Confirmer la fin de service ?</string>
     <string name="end_shift_action">Terminer le service</string>
@@ -141,7 +141,7 @@
     <string name="training_desc">Événements marqués T (non fiscaux)</string>
     <string name="active">ACTIF</string>
     <string name="inactive">INACTIF</string>
-    <string name="language">Langue par défaut du terminal</string>
+    <string name="language">Langue de la page d’accueil</string>
     <string name="language_desc">Noms des produits et catégories</string>
     <string name="employees">Employés</string>
     <string name="add">Ajouter</string>
@@ -225,7 +225,6 @@
     <string name="delivery_status_failed">Échec</string>
     <string name="delivery_status_fallback_printed">Imprimé (secours)</string>
     <string name="delivery_status_purged">Purgé</string>
-    <string name="sw_version">Version</string>
     <string name="lock">Verrouiller</string>
     <string name="status_terminal">Paiement</string>
     <string name="status_scale">Balance</string>
@@ -333,7 +332,6 @@
     <string name="end_shift">Fin de service</string>
     <string name="end_shift_hint">le code PIN termine le service</string>
     <string name="shift_ended">Service terminé · {name}</string>
-    <string name="by_nuage_magique">par Nuage Magique</string>
     <string name="check_title">Démarrage</string>
     <string name="check_ticket_printer">Imprimante ticket</string>
     <string name="check_kitchen_printer">Imprimante cuisine</string>
@@ -379,20 +377,6 @@
     <string name="allergens_no_printer">Aucune imprimante configurée</string>
     <string name="allergens_nothing">Aucun produit à imprimer</string>
     <string name="allergens_regulation">Règlement (UE) n° 1169/2011, annexe II</string>
-    <string name="course_0">Direct</string>
-    <string name="course_1">Entrées</string>
-    <string name="course_2">Plats</string>
-    <string name="course_3">Desserts</string>
-    <string name="course_picker_title">Temps du service</string>
-    <string name="course_cancel">Annuler</string>
-    <string name="course_held_tag">En attente</string>
-    <string name="course_chip_label">Changer le temps : {course}</string>
-    <string name="send_next_course">Envoyer la suite ({course})</string>
-    <string name="course_sent">Suite envoyée : {course}</string>
-    <string name="course_resent">Bon de cuisine renvoyé</string>
-    <string name="table_held_course">Suite : {course}</string>
-    <string name="checkout_held_warning">Suite non envoyée : {course}</string>
-    <string name="checkout_send_now">Envoyer maintenant</string>
     <string name="gv_sell_button">Bon cadeau</string>
     <string name="gv_sell_title">Vendre un bon cadeau</string>
     <string name="gv_sell_item">Montant du bon</string>

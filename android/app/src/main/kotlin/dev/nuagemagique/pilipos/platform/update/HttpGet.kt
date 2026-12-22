@@ -25,8 +25,8 @@ data class HttpTimeouts(
 
 /**
  * Blocking GET over `HttpURLConnection` with the rules of the updater: every URL must pass [UpdateUrls.allowed],
- * redirects are followed by hand (at most [MAX_REDIRECTS]) and the bearer token is sent only to the origin of
- * [baseUrl]. Transport failures and HTTP errors are `network` refusals.
+ * redirects are followed by hand (at most [MAX_REDIRECTS]) and the `Authorization` header is sent only to the origin of
+ * [baseUrl]. Transport failures and HTTP errors are `network` refusals, a 401 or 403 is `registry_denied`.
  */
 internal class HttpGet(
     private val baseUrl: String,
@@ -39,13 +39,13 @@ internal class HttpGet(
     fun stream(
         spec: String,
         accept: String?,
-        bearer: String?,
+        authorization: String?,
         read: (InputStream) -> Unit,
     ) {
         var current = url(spec, null)
         var hops = 0
         while (true) {
-            current = attempt(current, accept, bearer, read) ?: return
+            current = attempt(current, accept, authorization, read) ?: return
             refuseUnless(++hops <= MAX_REDIRECTS, UpdateRefusalCode.NETWORK) { "more than $MAX_REDIRECTS redirects" }
         }
     }
@@ -54,12 +54,12 @@ internal class HttpGet(
     fun bytes(
         spec: String,
         accept: String?,
-        bearer: String?,
+        authorization: String?,
         maxBytes: Int,
         ctx: CoroutineContext,
     ): ByteArray {
         val out = ByteArrayOutputStream()
-        stream(spec, accept, bearer) { input ->
+        stream(spec, accept, authorization) { input ->
             val buffer = ByteArray(BUFFER_SIZE)
             var read = input.read(buffer)
             while (read >= 0) {
@@ -76,7 +76,7 @@ internal class HttpGet(
     private fun attempt(
         target: URL,
         accept: String?,
-        bearer: String?,
+        authorization: String?,
         read: (InputStream) -> Unit,
     ): URL? {
         refuseUnless(UpdateUrls.allowed(target, allowCleartext), UpdateRefusalCode.NETWORK) {
@@ -89,8 +89,8 @@ internal class HttpGet(
             connection.readTimeout = timeouts.readMs
             connection.requestMethod = "GET"
             if (accept != null) connection.setRequestProperty("Accept", accept)
-            if (bearer != null && UpdateUrls.origin(target) == baseOrigin) {
-                connection.setRequestProperty("Authorization", "Bearer $bearer")
+            if (authorization != null && UpdateUrls.origin(target) == baseOrigin) {
+                connection.setRequestProperty("Authorization", authorization)
             }
             return answer(connection, target, read)
         } catch (e: IOException) {
@@ -110,6 +110,7 @@ internal class HttpGet(
             connection.inputStream.use(read)
             return null
         }
+        refuseUnless(status !in DENIED, UpdateRefusalCode.REGISTRY_DENIED) { "HTTP $status from ${target.host}" }
         refuseUnless(status in REDIRECTS, UpdateRefusalCode.NETWORK) { "HTTP $status from ${target.host}" }
         val location = connection.getHeaderField("Location")
         refuseUnless(location != null, UpdateRefusalCode.NETWORK) { "redirect $status without a Location" }
@@ -132,6 +133,7 @@ internal class HttpGet(
 
         private const val BUFFER_SIZE = 64 * 1024
         private val HTTP_OK = 200..299
+        private val DENIED = setOf(401, 403)
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)
     }
 }

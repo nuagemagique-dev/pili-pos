@@ -70,7 +70,7 @@ const upper = ref(false)
 const shown = (ch: string) => (upper.value ? ch.toUpperCase() : ch)
 const step = ref<'type' | 'confirm'>('type')
 
-const LETTER_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
+const LETTER_ROWS = ['azertyuiop', 'qsdfghjklm', 'wxcvbn']
 const DIGIT_ROW = '1234567890'.split('')
 
 function press(ch: string) {

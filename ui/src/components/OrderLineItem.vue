@@ -14,7 +14,6 @@ const {
   canOffer,
   canRemoveDiscount,
   canNote,
-  showCourse,
   showState,
   selected,
   flash = 0,
@@ -28,8 +27,6 @@ const {
   canRemoveDiscount?: boolean
   /** The line's kitchen note may be written or changed. */
   canNote?: boolean
-  /** Courses are on: show the course chip. */
-  showCourse?: boolean
   /** Dine-in order: the line carries its kitchen mark (sent check, amber dot). */
   showState?: boolean
   /** The line is the selected one: its actions show under it (UX audit C2). */
@@ -46,7 +43,6 @@ const emit = defineEmits<{
   offer: [id: number]
   removeDiscount: [id: number]
   note: [id: number]
-  course: [id: number]
 }>()
 
 const { t } = useI18n()
@@ -95,8 +91,6 @@ const canNoteHere = computed(() => Boolean(canNote) && !isVoucher.value && !isBo
 const selectable = computed(() => !isBowlOption.value)
 /** The first change of the line as the chip of the row ("Offert", "Remise 50 %"). */
 const changeChip = computed(() => changes.value[0]?.name ?? '')
-/** The course tag of the row: the course name, locked once a slip carried the line. */
-const courseTag = computed(() => showCourse && !isVoucher.value && !isBowlOption.value)
 
 const lineRef = ref<HTMLElement | null>(null)
 
@@ -180,16 +174,6 @@ defineExpose({ flashAdded })
         <span v-if="line.kitchen_note" class="chip chip-kitchen" data-testid="line-kitchen-note">{{
           line.kitchen_note
         }}</span>
-        <span
-          v-if="courseTag"
-          class="chip chip-course"
-          :class="[line.kitchen_state]"
-          :data-testid="`course-tag-${line.id}`"
-          >{{ t(`course_${line.course}`)
-          }}<template v-if="line.kitchen_state === 'held'">
-            · {{ t('course_held_tag') }}</template
-          ></span
-        >
         <span v-if="changeChip" class="chip chip-change" data-testid="line-change-chip">{{
           changeChip
         }}</span>
@@ -268,21 +252,6 @@ defineExpose({ flashAdded })
           @click="emit('removeDiscount', line.id)"
         >
           {{ t('discount_remove') }}
-        </button>
-        <!-- Course picker: locked once a slip carried the line. -->
-        <button
-          v-if="courseTag"
-          class="act-btn course-btn"
-          :class="line.kitchen_state"
-          :disabled="line.kitchen_state === 'printed'"
-          :aria-label="t('course_chip_label', { course: t(`course_${line.course}`) })"
-          :data-testid="`course-chip-${line.id}`"
-          @click="emit('course', line.id)"
-        >
-          {{ t(`course_${line.course}`) }}
-          <span v-if="line.kitchen_state === 'held'" class="chip-held">{{
-            t('course_held_tag')
-          }}</span>
         </button>
         <!-- Destructive: last, set apart by a rule (§4.3). -->
         <button
@@ -446,17 +415,6 @@ div.line-row:active {
 .chip-note-opts {
   color: var(--accent-warning);
 }
-.chip-course {
-  font-family: var(--font-mono);
-  font-weight: var(--font-weight-bold);
-  color: var(--text-primary);
-}
-.chip-course.held {
-  color: var(--accent-warning);
-}
-.chip-course.printed {
-  opacity: 0.6;
-}
 .chip-change {
   color: var(--accent-warning);
   font-weight: var(--font-weight-bold);
@@ -584,20 +542,6 @@ div.line-row:active {
 }
 .note-btn.filled {
   background: var(--bg-pressed);
-}
-.course-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-mono);
-}
-.course-btn.held {
-  color: var(--accent-warning);
-}
-.chip-held {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 /* Destructive: pushed to the right, set apart by a rule, never where "−" is (§4.3). */
 .remove-btn {

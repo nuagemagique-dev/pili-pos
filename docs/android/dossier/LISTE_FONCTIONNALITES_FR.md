@@ -276,12 +276,9 @@ non fiscale, sans prix, pour un produit ou toute la carte. Listes saisies par un
 (celles qu'un ancien import de catalogue avait posées restent, modifiables) ; une absence de déclaration s'affiche « information non disponible », jamais
 « aucun allergène ». Aucun allergène n'entre dans une demande signée. Voir *ALLERGENES_FR.md*.
 
-### 2.9 Service en plusieurs temps (cuisine, non fiscal)
+### 2.9 Service en plusieurs temps (retiré)
 
-Fonction éteinte par défaut, réglée par un gérant : chaque catégorie a un temps (Direct, Entrées, Plats, Desserts),
-le premier ticket de cuisine imprime le Direct et les entrées, « Envoyer la suite » imprime ensuite les plats puis
-les desserts. Le temps d'une ligne n'entre dans aucune demande signée, aucun nom de produit ni aucun ticket de
-T.V.A. ; éteinte, les tickets sont identiques octet pour octet. Voir *SERVICES_CUISINE_FR.md*.
+Fonction retirée en 1.0.3. Voir *SERVICES_CUISINE_FR.md*.
 
 ### 2.10 Bons cadeaux à usage multiple (fiscal)
 
@@ -425,7 +422,7 @@ L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affic
 - Réglages (employés, mode formation, envois de tickets, interrupteur des commandes en ligne) : §2.4, §3.
 - Commandes en ligne : §3. Export nocturne : §1.7.
 - Facturation B2B (choix des ventes, client, aperçu, liste des factures, panneau Peppol) : §2.7. Produit épuisé : §2.1. Édition de la carte : §2.6. Rapport de ventes : §2.3.
-- Allergènes : §2.8. Service en plusieurs temps : §2.9. Bons cadeaux (bouton de commande, méthode d'encaissement, onglet de rapports) : §2.10. Alertes du propriétaire (réglages) : §2.11.
+- Allergènes : §2.8. Bons cadeaux (bouton de commande, méthode d'encaissement, onglet de rapports) : §2.10. Alertes du propriétaire (réglages) : §2.11.
 
 ### 7.2 Commandes sans écran (9)
 
@@ -435,7 +432,6 @@ L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affic
 | `check_fdm_status` | Sans appelant dans l'interface ; `fdm_health` et `fdm_check_now` le remplacent |
 | `list_fiscal_events` | Sans appelant dans l'interface |
 | `sign_table_order` | Sans appelant dans l'interface ; `leave_order` enregistre l'événement P |
-| `reprint_course_slip` | Aucun écran dans la version 1.0 : la réimpression en DUPLICATA d'un bon de service en plusieurs temps reste une commande du moteur seul (`SERVICES_CUISINE_FR.md`) |
 | `work_in` | Sans appelant dans l'interface ; la connexion fait entrer ; le Gérant pointe un autre employé avec `clock_in_employee` |
 
 ### 7.3 Assistance à distance absente

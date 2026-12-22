@@ -76,14 +76,6 @@ export const useOrderStore = defineStore('order', () => {
   // Client-side lookup: menu_item_id → category_id
   const itemCategoryMap = ref<Map<number, number>>(new Map())
 
-  // Courses (kitchen printing only): the setting and the courses of the
-  // current order that wait for "Envoyer la suite".
-  const courseSettings = ref<ipc.CourseSettings>({ enabled: false, category_courses: [] })
-  const heldCourses = ref<ipc.HeldCourse[]>([])
-  const coursesEnabled = computed(() => courseSettings.value.enabled)
-  /** The next course waiting at the current order, 1 to 3. */
-  const nextHeldCourse = computed(() => heldCourses.value[0]?.course ?? null)
-
   /** The amount due: the lines' net amounts, till discounts taken off. */
   const totalCents = computed(() => netTotalCents(lines.value))
 
@@ -125,7 +117,6 @@ export const useOrderStore = defineStore('order', () => {
     await ipc.setActiveOrder(created.id)
     currentOrder.value = created
     lines.value = cart
-    await loadCourses()
     await loadTakeawayTag()
     await loadCovers()
   }
@@ -244,30 +235,15 @@ export const useOrderStore = defineStore('order', () => {
     await ipc.setActiveOrder(orderId)
     currentOrder.value = order
     lines.value = orderLines
-    await loadCourses()
     await loadTakeawayTag()
     await loadCovers()
   }
 
-  /** Read the courses setting, then the held courses of the order. A
-   * till that does not answer simply has courses off. */
-  async function loadCourses() {
-    try {
-      courseSettings.value = await ipc.getCourseSettings()
-    } catch {
-      courseSettings.value = { enabled: false, category_courses: [] }
-    }
-    await refreshCart()
-  }
-
-  /** Read the cart again after any change (and, with courses on, the held
-   * courses): the engine owns each line, the store never keeps its own. */
+  /** Read the cart again after any change: the engine owns each line, the
+   * store never keeps its own. */
   async function refreshCart() {
     const current = currentOrder.value
-    if (!current) {
-      heldCourses.value = []
-      return
-    }
+    if (!current) return
     // After any change the cart is read again; the local patch is only
     // what shows if that read fails.
     try {
@@ -275,40 +251,6 @@ export const useOrderStore = defineStore('order', () => {
       if (currentOrder.value?.id === current.id) lines.value = fresh
     } catch {
       // The cart stays as it is; the next action reads it again.
-    }
-    if (!courseSettings.value.enabled) {
-      heldCourses.value = []
-      return
-    }
-    try {
-      heldCourses.value = await ipc.listHeldCourses(current.id)
-    } catch {
-      // The held courses stay as they are; the next action reads them again.
-    }
-  }
-
-  /** Change a line's course (refused once a slip carried it). */
-  function setLineCourse(lineId: number, course: number) {
-    return reported(async () => {
-      await ipc.setLineCourse(lineId, course)
-      await refreshCart()
-    })
-  }
-
-  /** "Envoyer la suite": sign what is unsent, release the next held
-   * course and print it. A refusal (FDM down, nothing held) is thrown for
-   * the caller's toast. */
-  async function sendNextCourse(): Promise<ipc.NextCourse | null> {
-    const current = currentOrder.value
-    if (!current) return null
-    try {
-      const next = await ipc.sendNextCourse(current.id)
-      warnIfSlipFailed(next.signed)
-      warnIfSlipFailed(next.slip)
-      return next
-    } finally {
-      await refreshCart()
-      if (currentOrder.value) currentOrder.value = await ipc.getOrder(currentOrder.value.id)
     }
   }
 
@@ -409,9 +351,6 @@ export const useOrderStore = defineStore('order', () => {
       discount_cents: 0,
       price_changes: [],
       kitchen_note: null,
-      // The engine gives the course; with courses on the cart is read again.
-      course: 0,
-      kitchen_state: 'unsent',
     })
     itemCategoryMap.value.set(item.id, item.category_id)
 
@@ -434,8 +373,6 @@ export const useOrderStore = defineStore('order', () => {
         discount_cents: 0,
         price_changes: [],
         kitchen_note: null,
-        course: 0,
-        kitchen_state: 'printed',
       })
       currentOrder.value = await ipc.getOrder(current.id)
       await refreshCart()
@@ -680,7 +617,6 @@ export const useOrderStore = defineStore('order', () => {
     heldParts.value = null
     lines.value = []
     lastAdd.value = null
-    heldCourses.value = []
     itemCategoryMap.value.clear()
   }
 
@@ -697,13 +633,6 @@ export const useOrderStore = defineStore('order', () => {
     totalCents,
     orderDiscounted,
     unsentCount,
-    courseSettings,
-    heldCourses,
-    coursesEnabled,
-    nextHeldCourse,
-    loadCourses,
-    setLineCourse,
-    sendNextCourse,
     startOrder,
     loadOrder,
     takeawayTag,

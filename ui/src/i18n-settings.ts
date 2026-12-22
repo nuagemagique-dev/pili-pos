@@ -29,13 +29,13 @@ export const settingsMessages: Messages = {
   },
 
   // Language panel. Language names are endonyms: identical in every UI language.
-  settings_lang_name_fr: { fr: 'Français', en: 'Français', zh: 'Français' },
-  settings_lang_name_zh: { fr: '中文', en: '中文', zh: '中文' },
-  settings_lang_name_en: { fr: 'English', en: 'English', zh: 'English' },
+  settings_lang_name_fr: { fr: 'FR', en: 'FR', zh: 'FR' },
+  settings_lang_name_zh: { fr: 'ZH', en: 'ZH', zh: 'ZH' },
+  settings_lang_name_en: { fr: 'EN', en: 'EN', zh: 'EN' },
   settings_language_note: {
-    fr: 'Écran de connexion et personnes sans choix propre.',
-    en: 'Login screen and anyone without their own choice.',
-    zh: '登录界面及未自选语言的员工。',
+    fr: 'Chacun choisit ensuite sa langue dans le menu à son nom.',
+    en: 'Everyone then picks their own language in the menu under their name.',
+    zh: '每位员工可在自己名字的菜单中选择语言。',
   },
 
   // Product label panel: what leads a product button and a cart line
@@ -328,12 +328,6 @@ export const settingsMessages: Messages = {
     zh: '请先保存商品，再添加选项。',
   },
   menu_ed_edit: { fr: 'Modifier', en: 'Edit', zh: '编辑' },
-  menu_ed_course: { fr: 'Temps du service en cuisine', en: 'Kitchen course', zh: '厨房出菜顺序' },
-  menu_ed_course_off: {
-    fr: "Le service en plusieurs temps est désactivé : ce choix s'appliquera quand il sera activé.",
-    en: 'Courses are off: this choice applies once they are switched on.',
-    zh: '分道出菜未开启：开启后此设置生效。',
-  },
   menu_ed_allergens: { fr: 'Allergènes', en: 'Allergens', zh: '过敏原' },
   menu_ed_allergens_declared: { fr: 'Liste déclarée', en: 'List declared', zh: '已申报过敏原' },
   menu_ed_allergens_unknown: {
@@ -429,24 +423,6 @@ export const settingsMessages: Messages = {
     en: 'Quick notes saved.',
     zh: '快捷备注已保存。',
   },
-  // Courses panel: "Service en plusieurs temps"
-  courses_title: { fr: 'Service en plusieurs temps', en: 'Courses', zh: '分道出菜' },
-  courses_state_on: { fr: 'Actif', en: 'On', zh: '已开启' },
-  courses_state_off: { fr: 'Inactif', en: 'Off', zh: '未开启' },
-  courses_note: {
-    fr: "Le bon de cuisine imprime le premier temps tout de suite et garde les suivants jusqu'à « Envoyer la suite ». Rien de cela n'entre dans les données fiscales.",
-    en: 'The kitchen slip prints the first course at once and holds the next ones until "Send next course". None of this enters the fiscal data.',
-    zh: '厨房单立即打印第一道，其余等待“发出下一道”。这些都不会进入税务数据。',
-  },
-  courses_categories: {
-    fr: 'Temps de chaque catégorie',
-    en: 'Course of each category',
-    zh: '各分类的出菜顺序',
-  },
-  courses_no_categories: { fr: 'Aucune catégorie', en: 'No category', zh: '没有分类' },
-  courses_save: { fr: 'Enregistrer', en: 'Save', zh: '保存' },
-  courses_saved: { fr: 'Réglage enregistré', en: 'Setting saved', zh: '已保存' },
-
   // Owner alerts panel: Telegram messages to the owner's phone
   alerts_title: { fr: 'Alertes sur téléphone', en: 'Phone alerts', zh: '手机警报' },
   alerts_state_on: { fr: 'Actives', en: 'On', zh: '已开启' },

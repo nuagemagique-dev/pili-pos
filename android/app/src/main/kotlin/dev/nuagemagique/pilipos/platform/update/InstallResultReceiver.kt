@@ -29,24 +29,28 @@ class InstallStatusHandler
             sessionId: Int,
             message: String?,
         ) {
-            signal.complete()
             when (status) {
-                PackageInstaller.STATUS_SUCCESS -> audit.append(KIND, "status_success", mapOf("session" to sessionId.toString()))
-                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                    // A silent install was refused: the confirmation screen is never shown on the till.
-                    sessions.abandon(sessionId)
-                    failed(InstallRefusal.SILENT_INSTALL_REFUSED.id, status, message)
+                PackageInstaller.STATUS_SUCCESS -> {
+                    signal.complete()
+                    audit.append(KIND, "status_success", mapOf("session" to sessionId.toString()))
                 }
-                else -> failed(InstallRefusal.INSTALL_FAILED.id, status, message)
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    // A silent install was refused (always so once the till left the kiosk, no device owner any
+                    // more): the confirmation screen is never shown on the till.
+                    sessions.abandon(sessionId)
+                    failed(InstallRefusal.SILENT_INSTALL_REFUSED, status, message)
+                }
+                else -> failed(InstallRefusal.INSTALL_FAILED, status, message)
             }
         }
 
         private suspend fun failed(
-            code: String,
+            refusal: InstallRefusal,
             status: Int,
             message: String?,
         ) {
-            audit.append(KIND, "failed", mapOf("code" to code, "status" to status.toString(), "message" to message.orEmpty()))
+            signal.complete(refusal)
+            audit.append(KIND, "failed", mapOf("code" to refusal.id, "status" to status.toString(), "message" to message.orEmpty()))
             markers.delete()
             restarter.restart()
         }

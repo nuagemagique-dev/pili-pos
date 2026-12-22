@@ -1,4 +1,4 @@
-//! Where lane 4 (owner features: allergens, courses, gift vouchers) meets the till work of
+//! Where lane 4 (owner features: allergens, gift vouchers) meets the till work of
 //! the other lanes on android/int (decisions INT-D12 to INT-D21 in docs/android/DECISIONS.md):
 //!
 //! - the menu editor never shows or writes the POS's own rows (`pili:%`);
@@ -6,9 +6,7 @@
 //! - a sale that sold a gift voucher is never invoiced; a sale paid by a voucher is;
 //! - a gift voucher payment line is never corrected (M132), and no line becomes one;
 //! - the sales report counts the VAT X voucher line and still equals the Z;
-//! - kitchen notes print on course slips; a note on a held line prints no MODIFICATION;
-//! - `PRICE_CHANGE` entries are never held and never printed on a course slip;
-//! - a table transfer carries no course in its signed request and keeps the held courses.
+//! - `PRICE_CHANGE` entries are never printed on a kitchen slip.
 
 #![expect(
     clippy::unwrap_used,
@@ -25,10 +23,6 @@ use pos_core::user::UserRole;
 use pos_engine::commands::auth::do_set_pin;
 use pos_engine::commands::bar_slip::SlipOutcome;
 use pos_engine::commands::checkout::{CheckoutResult, PaymentPart, do_checkout_split};
-use pos_engine::commands::courses::{
-    CategoryCourse, CourseSettings, do_list_held_courses, do_reprint_course_slip,
-    do_send_next_course, do_set_course_settings,
-};
 use pos_engine::commands::discount::{
     DiscountInput, DiscountKind, DiscountReason, DiscountTarget, do_apply_discount,
 };
@@ -39,13 +33,11 @@ use pos_engine::commands::gift_vouchers::{
 use pos_engine::commands::invoice::{do_invoice_preview, do_list_invoiceable_sales};
 use pos_engine::commands::order::{
     AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order, do_list_cart_lines,
-    do_set_line_note,
 };
 use pos_engine::commands::payment_correction::{do_correct_payment, do_list_sale_payments};
 use pos_engine::commands::report::do_generate_z_report;
 use pos_engine::commands::sales_report::do_sales_report;
-use pos_engine::commands::table_transfer::do_transfer_table;
-use pos_engine::commands::tables::{do_list_tables, do_sign_table_order};
+use pos_engine::commands::tables::do_sign_table_order;
 use pos_fiscal::payment::PaymentMethod;
 
 /// A valid INSZ, manager, with a PIN.
@@ -62,7 +54,7 @@ const PRICEY: i64 = 4;
 const VOUCHER_ITEM: i64 = 990_001;
 const SYSTEM_CATEGORY: i64 = 990_000;
 
-/// Categories 1 drinks (course 0), 2 starters (1), 3 mains (2). Gift vouchers on, a Peppol
+/// Categories 1 drinks, 2 starters, 3 mains. Gift vouchers on, a Peppol
 /// section for the invoices, a manager with a PIN, a printer.
 async fn app() -> (TestApp, PrinterSink) {
     let app = TestApp::new().await;
@@ -99,26 +91,6 @@ async fn app() -> (TestApp, PrinterSink) {
     let printer = PrinterSink::start().await;
     app.set_printer(&printer.addr);
     (app, printer)
-}
-
-fn courses_on(app: &TestApp) {
-    do_set_course_settings(
-        &app.state,
-        CourseSettings {
-            enabled: true,
-            category_courses: vec![
-                CategoryCourse {
-                    category_id: 2,
-                    course: 1,
-                },
-                CategoryCourse {
-                    category_id: 3,
-                    course: 2,
-                },
-            ],
-        },
-    )
-    .unwrap();
 }
 
 fn order(app: &TestApp, kind: OrderType, table: Option<i32>) -> i64 {
@@ -602,85 +574,11 @@ async fn the_sales_report_counts_the_voucher_line_and_still_equals_the_z() {
     assert_eq!(report.days[0].z_total_cents, Some(2500 + 1850));
 }
 
-// ── Courses, kitchen notes, price changes, transfers ──────────────
+// ── Price changes ──────────────
 
 #[tokio::test]
-async fn a_kitchen_note_prints_under_its_item_on_the_first_slip_and_at_the_release() {
+async fn a_discount_prints_no_kitchen_slip() {
     let (app, printer) = app().await;
-    courses_on(&app);
-    let o = table(&app, 3);
-    let starter = add(&app, o, EDAMAME, 1);
-    let main = add(&app, o, MAKI, 2);
-    do_set_line_note(&app.state, starter, Some("sans sel".into()))
-        .await
-        .unwrap();
-    do_set_line_note(&app.state, main, Some("sans wasabi".into()))
-        .await
-        .unwrap();
-
-    assert_eq!(
-        do_sign_table_order(&app.state, o).await.unwrap(),
-        SlipOutcome::Printed
-    );
-    let slips = printer.settle_slips(1).await;
-    assert!(slips[0].contains("1 x Edamame"), "{}", slips[0]);
-    assert!(slips[0].contains("> sans sel"), "{}", slips[0]);
-    assert!(!slips[0].contains("sans wasabi"), "held: {}", slips[0]);
-
-    let next = do_send_next_course(&app.state, o).await.unwrap();
-    assert_eq!((next.course, next.slip), (Some(2), SlipOutcome::Printed));
-    let slips = printer.settle_slips(2).await;
-    let release = &slips[1];
-    assert!(release.contains("2 x Maki saumon"), "{release}");
-    assert!(release.contains("> sans wasabi"), "{release}");
-    assert!(!release.contains("sans sel"), "{release}");
-
-    // The duplicate carries the note too.
-    assert_eq!(
-        do_reprint_course_slip(&app.state, o, 2).await.unwrap(),
-        SlipOutcome::Printed
-    );
-    let slips = printer.settle_slips(3).await;
-    assert!(
-        slips[2].contains("DUPLICATA") && slips[2].contains("> sans wasabi"),
-        "{}",
-        slips[2]
-    );
-}
-
-#[tokio::test]
-async fn a_note_on_a_held_line_prints_no_modification_and_goes_with_the_release() {
-    let (app, printer) = app().await;
-    courses_on(&app);
-    let o = table(&app, 4);
-    add(&app, o, SAKE, 1);
-    let main = add(&app, o, MAKI, 1);
-    do_sign_table_order(&app.state, o).await.unwrap();
-    assert_eq!(printer.settle_slips(1).await.len(), 1);
-
-    // Held, never printed: the note waits for the release.
-    assert_eq!(
-        do_set_line_note(&app.state, main, Some("bien cuit".into()))
-            .await
-            .unwrap(),
-        SlipOutcome::NothingToPrint
-    );
-    assert_eq!(printer.settle_slips(1).await.len(), 1, "no MODIFICATION");
-
-    do_send_next_course(&app.state, o).await.unwrap();
-    let slips = printer.settle_slips(2).await;
-    assert!(
-        slips[1].contains("1 x Maki saumon") && slips[1].contains("> bien cuit"),
-        "{}",
-        slips[1]
-    );
-    assert!(!slips[1].contains("MODIFICATION"), "{}", slips[1]);
-}
-
-#[tokio::test]
-async fn price_change_entries_are_never_held_or_printed_on_a_course_slip() {
-    let (app, printer) = app().await;
-    courses_on(&app);
     let o = table(&app, 5);
     add(&app, o, SAKE, 1);
     add(&app, o, MAKI, 3);
@@ -702,74 +600,5 @@ async fn price_change_entries_are_never_held_or_printed_on_a_course_slip() {
         printer.settle_slips(1).await.len(),
         1,
         "no slip for a discount"
-    );
-    let unprinted: i64 = app
-        .state
-        .db
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT COUNT(*) FROM order_entries e
-             LEFT JOIN kitchen_slip_entries k ON k.entry_id = e.id
-             WHERE e.order_id = ?1 AND e.till_op = 'price_change' AND k.entry_id IS NULL",
-            [o],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(unprinted, 0, "price change entries are consumed, not held");
-    let held = do_list_held_courses(&app.state, o).unwrap();
-    assert_eq!(
-        held.iter()
-            .map(|h| (h.course, h.lines, h.quantity))
-            .collect::<Vec<_>>(),
-        vec![(2, 1, 3)],
-        "the discount neither adds nor removes held quantities"
-    );
-
-    do_send_next_course(&app.state, o).await.unwrap();
-    let slips = printer.settle_slips(2).await;
-    let release = &slips[1];
-    assert!(release.contains("3 x Maki saumon"), "{release}");
-    assert!(!release.contains("-3 x"), "{release}");
-    assert_eq!(release.matches("Maki saumon").count(), 1, "{release}");
-}
-
-#[tokio::test]
-async fn a_table_transfer_carries_no_course_and_keeps_the_held_courses() {
-    let (app, printer) = app().await;
-    courses_on(&app);
-    let o = table(&app, 6);
-    add(&app, o, EDAMAME, 1);
-    add(&app, o, MAKI, 2);
-    do_sign_table_order(&app.state, o).await.unwrap();
-    assert_eq!(printer.settle_slips(1).await.len(), 1);
-    let held_before = do_list_held_courses(&app.state, o).unwrap();
-    assert_eq!(held_before.len(), 1);
-
-    let moved = do_transfer_table(&app.state, o, 9).await.unwrap();
-    assert_eq!((moved.from_table, moved.to_table), (6, 9));
-    let transfer = app.fiscal_events().pop().unwrap();
-    let request = transfer.event_data_json.as_deref().unwrap();
-    for absent in [
-        "course", "Course", "Plats", "Entrees", "Direct", "SUITE", "held", "kitchen",
-    ] {
-        assert!(!request.contains(absent), "{absent:?} in {request}");
-    }
-
-    assert_eq!(do_list_held_courses(&app.state, o).unwrap(), held_before);
-    let tables = do_list_tables(&app.state, 10).unwrap();
-    assert_eq!(
-        tables[8].held_course,
-        Some(2),
-        "the tag moves with the order"
-    );
-    assert_eq!(tables[5].held_course, None);
-    // The release still prints, under the new table.
-    do_send_next_course(&app.state, o).await.unwrap();
-    let slips = printer.settle_slips(3).await;
-    let release = slips.iter().find(|s| s.contains("SUITE : Plats")).unwrap();
-    assert!(
-        release.contains("Table 9") && release.contains("2 x Maki saumon"),
-        "{release}"
     );
 }

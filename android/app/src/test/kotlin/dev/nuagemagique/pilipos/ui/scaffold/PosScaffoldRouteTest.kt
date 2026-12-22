@@ -48,13 +48,13 @@ class PosScaffoldRouteTest {
     }
 
     @Test
-    fun withTheEngineClosedTheScaffoldRendersTheHeaderGreyLightsAndTheContent() {
+    fun withTheEngineClosedTheScaffoldRendersTheHeaderAndTheContentWithoutDeviceLights() {
         show(HeaderArea.TABLES)
 
         compose.onNodeWithTag("app_header").assertIsDisplayed()
         compose.onNodeWithTag("screen_content").assertIsDisplayed()
-        compose.onNodeWithTag("status_dot_ticket_none").assertIsDisplayed()
-        compose.onNodeWithTag("status_dot_kitchen_none").assertIsDisplayed()
+        compose.onNodeWithTag("status_light_ticket").assertDoesNotExist()
+        compose.onNodeWithTag("status_light_kitchen").assertDoesNotExist()
         compose.onNodeWithTag("fdm_veil").assertDoesNotExist()
         compose.onNodeWithTag("header_nav_reports").assertDoesNotExist()
         assertEquals(emptyList<String>(), navigator.calls)

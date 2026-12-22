@@ -8,6 +8,12 @@ import uniffi.pos_ffi.UserRole
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** The open orders and takeaways that hold at least one item, each id once. */
+internal suspend fun openOrdersWithItems(engine: PosEngineInterface): List<Long> {
+    val ids = engine.listOpenOrders().map { it.id } + engine.listOpenTakeaways().map { it.orderId }
+    return ids.distinct().filter { engine.listOrderLines(it).isNotEmpty() }
+}
+
 /**
  * What must hold before the till is closed for an update (PD213, PD214). Every answer comes from the engine
  * through [EngineGateway.call]; nothing is computed on amounts and nothing is signed.
@@ -15,7 +21,7 @@ import javax.inject.Singleton
  * [check] returns the failures, empty when the update may go on:
  * - the current user is an administrator ([PreconditionFailure.NOT_MANAGER]; when it is not, no other check
  *   is made, the screen says only that);
- * - no order and no takeaway is open ([PreconditionFailure.OPEN_ORDER]);
+ * - no order and no takeaway holds an item; an order opened and left empty does not count ([PreconditionFailure.OPEN_ORDER]);
  * - `needsZReport()` is false ([PreconditionFailure.Z_DUE]);
  * - the newest Z report exists, unless the till has no fiscal event at all, and every fiscal event newer than
  *   it (among the last 200) is a clock-in or clock-out ([PRESENCE_TYPES], [PreconditionFailure.Z_NOT_DONE]),
@@ -44,9 +50,7 @@ class UpdatePreconditions
         private suspend fun evaluate(engine: PosEngineInterface): List<PreconditionFailure> {
             if (engine.getCurrentUser()?.role != UserRole.ADMIN) return listOf(PreconditionFailure.NOT_MANAGER)
             val failures = mutableListOf<PreconditionFailure>()
-            if (engine.listOpenOrders().isNotEmpty() || engine.listOpenTakeaways().isNotEmpty()) {
-                failures += PreconditionFailure.OPEN_ORDER
-            }
+            if (openOrdersWithItems(engine).isNotEmpty()) failures += PreconditionFailure.OPEN_ORDER
             if (engine.needsZReport()) failures += PreconditionFailure.Z_DUE
             if (!zIsDone(engine)) failures += PreconditionFailure.Z_NOT_DONE
             return failures
