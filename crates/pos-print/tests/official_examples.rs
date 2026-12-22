@@ -9,7 +9,10 @@
 //! (art. 2) write "TICKET DE CAISSE T.V.A.", "PRO FORMA", "ADDITION
 //! PROVISOIRE" and "CECI N'EST PAS UN TICKET DE CAISSE T.V.A.
 //! VALABLE"; the examples write "PROFORMA" and "... T.V.A. VALIDE".
-//! Fixed labels are ASCII ("Unite d'etablissement").
+//! Fixed labels are ASCII ("Unite d'etablissement"). The control
+//! data rows read in the ticket language ("Identifiant FDM : ...")
+//! where the examples print the FDM field names ("fdmId: ...;"): the
+//! AM art. 20 o only asks for them "imprimees de maniere lisible".
 
 use pos_fiscal::response::{FdmReference, VatCalcItem};
 use pos_fiscal::ticket::{
@@ -157,11 +160,13 @@ fn vi_n_the_official_vat_ticket_example() {
         ("m", "% TVA CODE HT TVA Brut"),
         ("m n", "21,00% A 2,51 0,53 3,04"),
         ("o", "INFORMATIONS FDM"),
-        ("o", "fdmId: FDM01122334;"),
-        ("o", "fdmDateTime: 2026-06-23T11:35:18.472;"),
-        ("o", "Event: N; eventCounter: 214;"),
-        ("o", "totalCounter: 1587; shortSignature:"),
-        ("o", "9b31ef04a7c2119d0053f6a8b7c04e6d1a2f8b91;"),
+        ("o", "Identifiant FDM : FDM01122334"),
+        ("o", "Date et heure FDM : 2026-06-23T11:35:18.472"),
+        ("o", "Type d'evenement : N"),
+        ("o", "Compteur d'evenement : 214"),
+        ("o", "Compteur total : 1587"),
+        ("o", "Signature courte :"),
+        ("o", "9b31ef04a7c2119d0053f6a8b7c04e6d1a2f8b91"),
         ("q", "[QR: https://www.gs2.be/Xk3Qa7Pb2Lc4Rd8Se3Tf5Ug]"),
     ]);
     mentions.extend(LEGAL);
@@ -195,14 +200,16 @@ fn vi_copy_the_official_copy_example() {
         ("B", "Arrondi 0,01"),
         ("B", "21,00% A 2,51 0,53 3,04"),
         ("C", "INFORMATIONS FDM"),
-        ("C", "fdmDateTime: 2026-06-23T11:35:19.472;"),
-        ("C", "Event: C; eventCounter: 216;"),
-        ("C", "totalCounter: 1590;"),
+        ("C", "Date et heure FDM : 2026-06-23T11:35:19.472"),
+        ("C", "Type d'evenement : C"),
+        ("C", "Compteur d'evenement : 216"),
+        ("C", "Compteur total : 1590"),
         ("B", "[QR: https://www.gs2.be/Xk3Qa7Pb2Lc4Rd8Se3Tf5Ug]"),
         ("C", "Informations FDM d'origine :"),
-        ("C", "fdmDateTime: 2026-06-23T11:35:18.472;"),
-        ("C", "Event: N; eventCounter: 214;"),
-        ("C", "totalCounter: 1587;"),
+        ("C", "Date et heure FDM : 2026-06-23T11:35:18.472"),
+        ("C", "Type d'evenement : N"),
+        ("C", "Compteur d'evenement : 214"),
+        ("C", "Compteur total : 1587"),
     ]);
     mentions.extend(LEGAL);
     assert_in_order(&text, &mentions);
@@ -247,14 +254,17 @@ fn vi_refund_the_official_refund_example() {
         ("A", "Arrondi -0,01"),
         ("A", "21,00% A -2,51 -0,53 -3,04"),
         ("A", "INFORMATIONS FDM"),
-        ("A", "Event: N; eventCounter: 215;"),
-        ("A", "totalCounter: 1588; shortSignature:"),
+        ("A", "Type d'evenement : N"),
+        ("A", "Compteur d'evenement : 215"),
+        ("A", "Compteur total : 1588"),
+        ("A", "Signature courte :"),
         ("A", "[QR: https://www.gs2.be/Xk3Qa7Pb2Lc4Rd8Se3Tf5Ug]"),
         ("C", "Informations FDM d'origine :"),
-        ("C", "fdmId: FDM01122334;"),
-        ("C", "fdmDateTime: 2026-06-23T11:35:18.472;"),
-        ("C", "Event: N; eventCounter: 214;"),
-        ("C", "totalCounter: 1587;"),
+        ("C", "Identifiant FDM : FDM01122334"),
+        ("C", "Date et heure FDM : 2026-06-23T11:35:18.472"),
+        ("C", "Type d'evenement : N"),
+        ("C", "Compteur d'evenement : 214"),
+        ("C", "Compteur total : 1587"),
     ]);
     mentions.extend(LEGAL);
     assert_in_order(&text, &mentions);
@@ -285,10 +295,11 @@ fn vi_proforma_the_official_pre_bill_example() {
         ("C", "1 Cola 3,04 A"),
         ("C", "TOTAL : €3,04"),
         ("", "INFORMATIONS FDM"),
-        ("", "fdmId: FDM01122334;"),
-        ("", "fdmDateTime: 2026-06-23T11:35:19.472;"),
-        ("", "Event: P; eventCounter: 230;"),
-        ("", "totalCounter: 1601;"),
+        ("", "Identifiant FDM : FDM01122334"),
+        ("", "Date et heure FDM : 2026-06-23T11:35:19.472"),
+        ("", "Type d'evenement : P"),
+        ("", "Compteur d'evenement : 230"),
+        ("", "Compteur total : 1601"),
     ]);
     mentions.extend(LEGAL);
     mentions.push(("B", "CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE"));
