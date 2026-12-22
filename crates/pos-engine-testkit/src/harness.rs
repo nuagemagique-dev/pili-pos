@@ -132,6 +132,7 @@ impl TestApp {
             printer_address: None,
             training_mode: false,
             online_orders_enabled: false,
+            takeaway_pay_on_collection: false,
             pili_api: None,
             language: "fr".to_string(),
             backup_dir: None,

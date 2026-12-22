@@ -255,7 +255,7 @@ async fn sell_locked(
 ) -> Result<SaleSigned, String> {
     // `lines` is the consolidated order (printed); `entries` the journal
     // of every addition and correction, sent to the FDM (§2).
-    let (order, lines, entries, booking_period_id) = {
+    let (order, lines, entries, booking_period_id, pickup) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
         let lines =
@@ -263,7 +263,8 @@ async fn sell_locked(
         let entries =
             pos_db::queries::orders::get_order_entries(&db, order_id).map_err(|e| e.to_string())?;
         let bp = super::booking(&db, guard, config)?;
-        (order, lines, entries, bp)
+        let pickup = super::takeaway::pickup_cost_center(&db, &order)?;
+        (order, lines, entries, bp, pickup)
     };
     // The lines' discounts (an online order's), by journal entry and by
     // line. Only the HubRise build records any.
@@ -280,14 +281,17 @@ async fn sell_locked(
     let mut order = order;
     order.user_insz = cashier.insz;
 
+    // An order the kitchen got before the payment (online, or a takeaway
+    // paid on collection) and then cancelled still ends in an N: 0,00 EUR,
+    // with its additions and corrections.
+    let closes_cancelled = pickup.is_some() && lines.is_empty();
     #[cfg(feature = "hubrise")]
-    let nothing_to_sign = if options.closes_cancelled {
+    let closes_cancelled = closes_cancelled || options.closes_cancelled;
+    let nothing_to_sign = if closes_cancelled {
         entries.is_empty() || order.total_cents != 0
     } else {
         lines.is_empty()
     };
-    #[cfg(not(feature = "hubrise"))]
-    let nothing_to_sign = lines.is_empty();
     if nothing_to_sign {
         return Ok(Err(CheckoutResult::refused(errors::ORDER_NO_LINES)));
     }
@@ -415,7 +419,7 @@ async fn sell_locked(
         );
     }
     sale_input.common.ticket_medium = resolved.medium;
-    if let Some(cost_center) = options.cost_center.clone() {
+    if let Some(cost_center) = options.cost_center.clone().or(pickup) {
         sale_input.cost_center = Some(cost_center);
     }
     let request = SignRequest::new(

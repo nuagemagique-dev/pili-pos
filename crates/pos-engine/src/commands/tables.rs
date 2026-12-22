@@ -182,23 +182,33 @@ pub struct TakeawayInfo {
     pub label: Option<String>,
     /// The customer name, when the operator entered one.
     pub customer_name: Option<String>,
+    /// Sent to the kitchen, paid when the customer collects it.
+    pub pay_on_collection: bool,
+    /// When the customer comes (`HH:MM`), if known.
+    pub pickup_time: Option<String>,
 }
 
 /// The takeaways left open (nothing is registered for them until they
-/// are paid): the Tables screen lists them so each one ends in a sale
-/// or is closed unpaid (FAQ Q205). Empty drafts are left out.
+/// are paid, save those paid on collection): the Tables screen lists them
+/// so each one ends in a sale or is closed unpaid (FAQ Q205). Empty drafts
+/// are left out; one paid on collection and emptied after the kitchen got it
+/// stays, until it is closed with an N of 0,00 EUR. The ones to collect come first, by pickup time (without a
+/// time last), then the drafts, oldest first.
 pub fn do_list_open_takeaways(state: &AppState) -> Result<Vec<TakeawayInfo>, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = db
         .prepare(
-            "SELECT o.id, o.total_cents, COUNT(ol.id), o.created_at, t.number, t.customer_name
+            "SELECT o.id, o.total_cents, COUNT(ol.id), o.created_at, t.number, t.customer_name,
+                    COALESCE(t.pay_on_collection, 0) AS collect, t.pickup_time
              FROM orders o
-             JOIN order_lines ol ON ol.order_id = o.id
+             LEFT JOIN order_lines ol ON ol.order_id = o.id
              LEFT JOIN takeaway_tags t ON t.order_id = o.id
              WHERE o.order_type = 'takeaway' AND o.status = 'open'
                AND o.hubrise_order_id IS NULL
              GROUP BY o.id
-             ORDER BY o.id",
+             HAVING COUNT(ol.id) > 0 OR (collect = 1 AND EXISTS (
+                 SELECT 1 FROM fiscal_events WHERE order_id = o.id))
+             ORDER BY collect DESC, t.pickup_time IS NULL, t.pickup_time, o.id",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
@@ -212,6 +222,8 @@ pub fn do_list_open_takeaways(state: &AppState) -> Result<Vec<TakeawayInfo>, Str
                 number,
                 label: number.map(super::takeaway::label),
                 customer_name: r.get(5)?,
+                pay_on_collection: r.get(6)?,
+                pickup_time: r.get(7)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -254,18 +266,21 @@ pub(crate) async fn sign_table_order_locked(
     order_id: i64,
     operator: &pos_core::user::User,
 ) -> Result<Registered, String> {
-    let (mut order, entries, bp_id) = {
+    let (mut order, entries, bp_id, pickup) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
         let entries = pos_db::queries::orders::get_unsent_order_entries(&db, order_id)
             .map_err(|e| e.to_string())?;
         let bp = super::booking(&db, guard, config)?;
-        (order, entries, bp)
+        let pickup = super::takeaway::pickup_cost_center(&db, &order)?;
+        (order, entries, bp, pickup)
     };
 
     // A takeaway is a direct sale: it stays a draft until it is paid
-    // (or closed unpaid) and ends in an N event, never a P (FAQ Q205).
-    if order.order_type == OrderType::Takeaway {
+    // (or closed unpaid) and ends in an N event, never a P (FAQ Q205). One
+    // paid on collection is an interrupted sale instead (POS description
+    // v2.2 §1.3): P now, N when it is paid.
+    if order.order_type == OrderType::Takeaway && pickup.is_none() {
         return Err(errors::TAKEAWAY_NOT_REGISTERED.into());
     }
     let Some(last_entry) = entries.last() else {
@@ -278,10 +293,6 @@ pub(crate) async fn sign_table_order_locked(
 
     let label = EventLabel::P.in_mode(Mode::from(config.training_mode));
     let ticket_number = super::peek_ticket_number(state, guard, label)?;
-    #[cfg_attr(
-        not(feature = "hubrise"),
-        expect(unused_mut, reason = "only the HubRise price changes mutate it")
-    )]
     let mut order_input = build_order_input(
         config,
         &state.identity,
@@ -290,6 +301,9 @@ pub(crate) async fn sign_table_order_locked(
         ticket_number,
         &bp_id,
     );
+    if let Some(cost_center) = pickup {
+        order_input.cost_center = cost_center;
+    }
     // A till discount: the changes of each entry, and the reason on the
     // corrections of a PRICE_CHANGE pair.
     #[cfg(feature = "hubrise")]
@@ -375,6 +389,15 @@ pub async fn do_sign_pre_bill(state: &AppState, order_id: i64) -> Result<SlipOut
         Begin::AlreadyDone(_) => return Ok(SlipOutcome::NothingToPrint),
     };
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    // A provisional bill belongs to a table: a takeaway goes to the payment,
+    // whether it was sent to the kitchen before or not.
+    {
+        let db = state.db.lock().map_err(errors::internal)?;
+        let order = pos_db::queries::orders::get_order(&db, order_id).map_err(errors::internal)?;
+        if order.order_type == OrderType::Takeaway {
+            return Err(errors::TAKEAWAY_NOT_REGISTERED.into());
+        }
+    }
     let registered = sign_table_order_locked(state, &guard, &config, order_id, &operator).await?;
     let pre_bill = sign_pre_bill_locked(state, &guard, &config, order_id, &operator, op).await;
     drop(guard);

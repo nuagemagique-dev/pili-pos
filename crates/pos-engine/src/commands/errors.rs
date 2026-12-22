@@ -182,6 +182,12 @@ pub const TAKEAWAY_NAME_INVALID: &str = "takeaway_name_invalid";
 pub const TAKEAWAY_PHONE_INVALID: &str = "takeaway_phone_invalid";
 /// A name and a phone belong to the takeaway of the till: not a table, not an online order.
 pub const TAKEAWAY_CUSTOMER_NOT_TAKEAWAY: &str = "takeaway_customer_not_takeaway";
+/// "Payer au retrait" is not switched on for this installation.
+pub const TAKEAWAY_PICKUP_DISABLED: &str = "takeaway_pickup_disabled";
+/// The pickup time is not an hour of the day (`HH:MM`).
+pub const TAKEAWAY_PICKUP_TIME_INVALID: &str = "takeaway_pickup_time_invalid";
+/// The order is already registered: it stays paid on collection.
+pub const TAKEAWAY_PICKUP_REGISTERED: &str = "takeaway_pickup_registered";
 
 // Covers of an order (guests at a table, local data).
 /// The covers are not a number between 1 and the highest allowed (`covers_invalid|max=<n>`).
@@ -522,6 +528,9 @@ pub const ALL: &[&str] = &[
     TAKEAWAY_NAME_INVALID,
     TAKEAWAY_PHONE_INVALID,
     TAKEAWAY_CUSTOMER_NOT_TAKEAWAY,
+    TAKEAWAY_PICKUP_DISABLED,
+    TAKEAWAY_PICKUP_TIME_INVALID,
+    TAKEAWAY_PICKUP_REGISTERED,
     COVERS_INVALID,
     CONFIG_TABLES,
     TABLE_TRANSFER_SAME_TABLE,

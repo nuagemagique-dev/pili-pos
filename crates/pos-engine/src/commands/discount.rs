@@ -297,7 +297,8 @@ async fn run(
     let register = {
         let db = state.db.lock().map_err(errors::internal)?;
         let order = check(&db, order_id)?;
-        let register = order.order_type == OrderType::DineIn
+        let register = (order.order_type == OrderType::DineIn
+            || super::takeaway::pickup_cost_center(&db, &order)?.is_some())
             && till_discounts::any_entry_sent(&db, order_id).map_err(errors::internal)?;
         // A card charged on the terminal bounds how low the total goes.
         let floor = eft::charged_floor(&db, order_id)?;

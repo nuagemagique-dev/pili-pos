@@ -274,12 +274,17 @@ pub async fn do_leave_order(
     reason: LeaveReason,
 ) -> Result<SlipOutcome, String> {
     access::operator(state, Access::Staff)?;
-    let order = {
+    // A takeaway stays a draft until it is paid, unless it is paid on
+    // collection: that one is registered like a table.
+    let (order, draft) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
-        pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?
+        let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
+        let draft = order.order_type == OrderType::Takeaway
+            && super::takeaway::pickup_cost_center(&db, &order)?.is_none();
+        (order, draft)
     };
     tracing::info!(order_id, ?reason, "leaving an order");
-    let outcome = if order.order_type == OrderType::Takeaway || order.status != OrderStatus::Open {
+    let outcome = if draft || order.status != OrderStatus::Open {
         SlipOutcome::NothingToPrint
     } else {
         crate::commands::tables::do_sign_table_order(state, order_id).await?

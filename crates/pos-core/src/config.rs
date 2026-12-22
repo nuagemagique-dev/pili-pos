@@ -107,6 +107,12 @@ pub struct PosConfig {
     /// `hubrise_enabled` is the name older files use.
     #[serde(default, alias = "hubrise_enabled")]
     pub online_orders_enabled: bool,
+    /// Whether a takeaway of the till may go to the kitchen before it is
+    /// paid ("À emporter, payer au retrait"). Off by default and settable
+    /// here only: it stays off until the SPF confirms how such an order is
+    /// signed.
+    #[serde(default)]
+    pub takeaway_pay_on_collection: bool,
     /// How this installation reaches pili-api for external orders and the
     /// catalog export. Absent: no external order reaches the POS. The POS
     /// never talks to a delivery platform or an order hub itself.
@@ -583,6 +589,7 @@ impl Default for PosConfig {
             restaurant_legal_name: None,
             training_mode: false,
             online_orders_enabled: false,
+            takeaway_pay_on_collection: false,
             pili_api: None,
             language: "fr".to_string(),
             day_end_hour: default_day_end_hour(),

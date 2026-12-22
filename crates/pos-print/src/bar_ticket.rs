@@ -37,6 +37,16 @@ pub struct TakeawayMark {
     pub label: String,
     /// The customer name, when one was entered.
     pub name: Option<String>,
+    /// Set for a takeaway paid on collection: the slip says "À emporter" in
+    /// place of "Vente directe", with the time when it is known.
+    pub pickup: Option<Pickup>,
+}
+
+/// A takeaway the customer pays when collecting it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pickup {
+    /// `19:00`, when the operator typed it.
+    pub time: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -86,8 +96,10 @@ pub fn format_bar_ticket(ticket: &BarTicket, paper: PaperWidth) -> Vec<u8> {
     p.align(Alignment::Left);
     p.text_columns(&l(|l| l.date), &ticket.date_time);
     p.text_columns(&l(|l| l.operator), &ticket.operator);
+    let pickup = ticket.takeaway.as_ref().is_some_and(|m| m.pickup.is_some());
     let table = match ticket.table {
         Some(t) => table_text(&l(|l| l.table), ticket.table_zone.as_deref(), t),
+        None if pickup => l(|l| l.takeaway),
         None => l(|l| l.direct_sale),
     };
     p.style(TextStyle {
@@ -98,7 +110,7 @@ pub fn format_bar_ticket(ticket: &BarTicket, paper: PaperWidth) -> Vec<u8> {
     p.textln(&table);
     p.style_reset();
     if let (Some(mark), None) = (&ticket.takeaway, ticket.table) {
-        takeaway_block(&mut p, mark);
+        takeaway_block(&mut p, mark, &l(|l| l.pickup));
     }
     p.separator('-');
 
@@ -150,8 +162,9 @@ pub fn reprint_heading(
 }
 
 /// The number of a takeaway, under the "direct sale" line: the number in the
-/// largest type the printer has, then the customer name in double height.
-fn takeaway_block(p: &mut EscPosBuilder, mark: &TakeawayMark) {
+/// largest type the printer has, then the customer name in double height and
+/// the time of a takeaway paid on collection.
+fn takeaway_block(p: &mut EscPosBuilder, mark: &TakeawayMark, pickup_word: &str) {
     p.align(Alignment::Center);
     p.style(TextStyle {
         bold: true,
@@ -167,6 +180,15 @@ fn takeaway_block(p: &mut EscPosBuilder, mark: &TakeawayMark) {
             ..Default::default()
         });
         p.textln_wrapped(name);
+    }
+    if let Some(time) = mark.pickup.as_ref().and_then(|p| p.time.as_deref()) {
+        p.style(TextStyle {
+            bold: true,
+            double_height: true,
+            double_width: true,
+            ..Default::default()
+        });
+        p.textln_wrapped(&format!("{pickup_word} {time}"));
     }
     p.style_reset();
     p.align(Alignment::Left);
@@ -309,8 +331,10 @@ pub fn format_note_slip(slip: &NoteSlip, paper: PaperWidth) -> Vec<u8> {
     p.align(Alignment::Left);
     p.text_columns(&l(|l| l.date), &slip.date_time);
     p.text_columns(&l(|l| l.operator), &slip.operator);
+    let pickup = slip.takeaway.as_ref().is_some_and(|m| m.pickup.is_some());
     let table = match slip.table {
         Some(t) => table_text(&l(|l| l.table), slip.table_zone.as_deref(), t),
+        None if pickup => l(|l| l.takeaway),
         None => l(|l| l.direct_sale),
     };
     p.style(TextStyle {
@@ -321,7 +345,7 @@ pub fn format_note_slip(slip: &NoteSlip, paper: PaperWidth) -> Vec<u8> {
     p.textln(&table);
     p.style_reset();
     if let (Some(mark), None) = (&slip.takeaway, slip.table) {
-        takeaway_block(&mut p, mark);
+        takeaway_block(&mut p, mark, &l(|l| l.pickup));
     }
     p.separator('-');
 
@@ -413,6 +437,7 @@ mod tests {
         t.takeaway = Some(TakeawayMark {
             label: "E-61".into(),
             name: name.map(str::to_string),
+            pickup: None,
         });
         t
     }
@@ -427,6 +452,29 @@ mod tests {
         // No name: only the number.
         let anonymous = crate::render::one_line(&text(&takeaway_ticket(None)));
         assert!(anonymous.contains("E-61") && !anonymous.contains("Dupont"));
+    }
+
+    #[test]
+    fn a_takeaway_paid_on_collection_says_so_with_its_time() {
+        let mut t = takeaway_ticket(Some("Dupont"));
+        t.takeaway.as_mut().unwrap().pickup = Some(Pickup {
+            time: Some("19:00".into()),
+        });
+        let out = text(&t);
+        for expected in ["A emporter", "E-61", "Dupont", "Retrait 19:00"] {
+            assert!(out.contains(expected), "{expected:?} missing from:\n{out}");
+        }
+        assert!(!out.contains("Vente directe"), "{out}");
+        // No time typed: no line for it.
+        t.takeaway.as_mut().unwrap().pickup = Some(Pickup { time: None });
+        assert!(!text(&t).contains("Retrait"));
+        // In Chinese for a kitchen that reads it.
+        t.language = SlipLanguage::Chinese;
+        t.takeaway.as_mut().unwrap().pickup = Some(Pickup {
+            time: Some("19:00".into()),
+        });
+        let zh = text(&t);
+        assert!(zh.contains("外带") && zh.contains("取餐 19:00"), "{zh}");
     }
 
     #[test]
@@ -462,6 +510,7 @@ mod tests {
         table.takeaway = Some(TakeawayMark {
             label: "E-61".into(),
             name: None,
+            pickup: None,
         });
         assert_eq!(text(&table), text(&ticket(ReceiptLanguage::Fr)));
     }
@@ -473,6 +522,7 @@ mod tests {
         slip.takeaway = Some(TakeawayMark {
             label: "E-62".into(),
             name: Some("Martin".into()),
+            pickup: None,
         });
         let out = render_plain_text(&format_note_slip(&slip, PaperWidth::Mm80));
         for expected in ["Vente directe", "E-62", "Martin", "sans wasabi"] {

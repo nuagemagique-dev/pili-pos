@@ -17,15 +17,23 @@
 //!   slips ([`slip_mark`]). The pre-bill is a dine-in document (a takeaway
 //!   is a direct sale, nothing is pre-billed) and the sale ticket follows
 //!   the SPF example: neither carries them.
+//! - A takeaway can be paid on collection ("À emporter, payer au retrait",
+//!   `takeaway_pay_on_collection` in `pos.json`, off by default): it then
+//!   goes to the kitchen before the payment and is registered like a table,
+//!   P events then the N of the sale ([`do_set_takeaway_pickup`],
+//!   [`pickup_cost_center`]).
 //!
 //! Local data, never fiscal: the tag lives in its own table
 //! (`takeaway_tags`) and reaches no FDM request, signed ticket, archived
-//! event or export (`tests/takeaway_numbers.rs` proves it). An online order
+//! event or export (`tests/takeaway_numbers.rs` proves it), save the number of
+//! a takeaway paid on collection, which names its cost center. An online order
 //! keeps its platform reference and gets no tag.
 
 use chrono::{Duration, SecondsFormat, Utc};
 use pos_core::order::{OrderStatus, OrderType};
 use pos_db::queries::takeaway as tags;
+use pos_fiscal::event::build_pickup_cost_center;
+use pos_fiscal::inputs::CostCenterInput;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::access::{self, Access};
@@ -84,6 +92,10 @@ pub struct TakeawayTag {
     pub label: String,
     pub customer_name: Option<String>,
     pub customer_phone: Option<String>,
+    /// The order goes to the kitchen before it is paid ("payer au retrait").
+    pub pay_on_collection: bool,
+    /// When the customer comes (`HH:MM`), if the operator typed it.
+    pub pickup_time: Option<String>,
 }
 
 impl From<tags::Tag> for TakeawayTag {
@@ -95,6 +107,8 @@ impl From<tags::Tag> for TakeawayTag {
             number: tag.number,
             customer_name: tag.customer_name,
             customer_phone: tag.customer_phone,
+            pay_on_collection: tag.pay_on_collection,
+            pickup_time: tag.pickup_time,
         }
     }
 }
@@ -238,6 +252,93 @@ pub fn do_set_takeaway_customer(
         .ok_or_else(|| errors::internal("takeaway tag vanished"))
 }
 
+/// A pickup time as stored: trimmed, `None` when empty, else `HH:MM` on 24
+/// hours ("9:05" becomes "09:05").
+fn clean_pickup_time(time: Option<String>) -> Result<Option<String>, String> {
+    let Some(time) = time.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) else {
+        return Ok(None);
+    };
+    chrono::NaiveTime::parse_from_str(&time, "%H:%M")
+        .map(|t| Some(t.format("%H:%M").to_string()))
+        .map_err(|_| errors::TAKEAWAY_PICKUP_TIME_INVALID.to_string())
+}
+
+/// Make an open takeaway of the till paid on collection, with the time the
+/// customer comes if known, or a plain direct sale again. Any staff member.
+/// Refused when the installation does not have it
+/// (`takeaway_pay_on_collection`), and going back is refused once an event
+/// of the order is signed: the sale must then carry the same cost center.
+/// The time of an order already registered can still change.
+pub fn do_set_takeaway_pickup(
+    state: &AppState,
+    order_id: i64,
+    pay_on_collection: bool,
+    pickup_time: Option<String>,
+) -> Result<TakeawayTag, String> {
+    access::operator(state, Access::Staff)?;
+    let pickup_time = clean_pickup_time(pickup_time)?;
+    let (enabled, day_end_hour) = {
+        let config = state.config.lock().map_err(errors::internal)?;
+        (config.takeaway_pay_on_collection, config.day_end_hour)
+    };
+    let db = state.db.lock().map_err(errors::internal)?;
+    let order = pos_db::queries::orders::get_order(&db, order_id).map_err(errors::internal)?;
+    if order.order_type != OrderType::Takeaway || is_online(&db, order_id)? {
+        return Err(errors::TAKEAWAY_CUSTOMER_NOT_TAKEAWAY.into());
+    }
+    if order.status != OrderStatus::Open {
+        return Err(errors::ORDER_NOT_OPEN.into());
+    }
+    super::order::unchanged_while_pending(&db, order_id)?;
+    let before = tags::tag(&db, order_id).map_err(errors::internal)?;
+    let already = before.as_ref().is_some_and(|t| t.pay_on_collection);
+    if pay_on_collection && !already && !enabled {
+        return Err(errors::TAKEAWAY_PICKUP_DISABLED.into());
+    }
+    if !pay_on_collection && already && registered(&db, order_id)? {
+        return Err(errors::TAKEAWAY_PICKUP_REGISTERED.into());
+    }
+    if before.is_none() {
+        assign(&db, day_end_hour, order_id);
+    }
+    if !tags::set_pickup(&db, order_id, pay_on_collection, pickup_time.as_deref())
+        .map_err(errors::internal)?
+    {
+        // The day ran out of numbers: nothing to call the order by.
+        return Err(errors::TAKEAWAY_CUSTOMER_NOT_TAKEAWAY.into());
+    }
+    tags::tag(&db, order_id)
+        .map_err(errors::internal)?
+        .map(TakeawayTag::from)
+        .ok_or_else(|| errors::internal("takeaway tag vanished"))
+}
+
+/// Whether an event of the order is signed.
+fn registered(db: &rusqlite::Connection, order_id: i64) -> Result<bool, String> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM fiscal_events WHERE order_id = ?1)",
+        [order_id],
+        |r| r.get(0),
+    )
+    .map_err(errors::internal)
+}
+
+/// The cost center of a takeaway paid on collection, for its P events and
+/// the N of its sale. `None` for every other order. It does not depend on
+/// the setting: an order taken before it was switched off still ends well.
+pub(crate) fn pickup_cost_center(
+    db: &rusqlite::Connection,
+    order: &pos_core::order::Order,
+) -> Result<Option<CostCenterInput>, String> {
+    if order.order_type != OrderType::Takeaway {
+        return Ok(None);
+    }
+    Ok(tags::tag(db, order.id)
+        .map_err(errors::internal)?
+        .filter(|t| t.pay_on_collection)
+        .map(|t| build_pickup_cost_center(order, &label(t.number))))
+}
+
 fn is_online(db: &rusqlite::Connection, order_id: i64) -> Result<bool, String> {
     db.query_row(
         "SELECT hubrise_order_id IS NOT NULL FROM orders WHERE id = ?1",
@@ -282,6 +383,11 @@ pub(crate) fn slip_mark(
         Ok(tag) => tag.map(|t| pos_print::bar_ticket::TakeawayMark {
             label: label(t.number),
             name: t.customer_name,
+            pickup: t
+                .pay_on_collection
+                .then_some(pos_print::bar_ticket::Pickup {
+                    time: t.pickup_time,
+                }),
         }),
         Err(err) => {
             tracing::warn!(%err, order_id, "takeaway tag unreadable for the slip");
@@ -338,6 +444,25 @@ mod tests {
         }
         for bad in ["abc", "12", "0470 12 34 56 78 90 12", "tel 0470", "+++"] {
             assert!(clean_phone(Some(bad.into())).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_pickup_time_is_an_hour_of_the_day() {
+        assert_eq!(clean_pickup_time(None).unwrap(), None);
+        assert_eq!(clean_pickup_time(Some(" ".into())).unwrap(), None);
+        for (typed, stored) in [("19:00", "19:00"), ("9:05", "09:05"), ("00:15", "00:15")] {
+            assert_eq!(
+                clean_pickup_time(Some(typed.into())).unwrap().as_deref(),
+                Some(stored)
+            );
+        }
+        for bad in ["24:00", "19:60", "19h", "1900", "soon"] {
+            assert_eq!(
+                clean_pickup_time(Some(bad.into())).unwrap_err(),
+                errors::TAKEAWAY_PICKUP_TIME_INVALID,
+                "{bad}"
+            );
         }
     }
 

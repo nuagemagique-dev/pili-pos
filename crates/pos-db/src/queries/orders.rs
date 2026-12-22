@@ -688,15 +688,19 @@ pub fn void_all_empty(conn: &Connection) -> Result<usize, rusqlite::Error> {
 /// owes its event P (review P24): leaving the order signs it first, but a crash
 /// before that left it to the start-up sweep, which voided it and lost the
 /// entries. A takeaway is a direct sale (FAQ Q205): its entries are only ever
-/// signed in the sale's N, so an emptied takeaway is still voided.
+/// signed in the sale's N, so an emptied takeaway is still voided. One paid on
+/// collection is registered like a table, and kept like one.
 const NEVER_HELD_ANYTHING: &str =
     "NOT EXISTS (SELECT 1 FROM order_lines WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM fiscal_events WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM payments WHERE order_id = orders.id)
            AND NOT EXISTS (SELECT 1 FROM eft_payments WHERE order_id = orders.id)
-           AND (orders.order_type <> 'dine_in' OR NOT EXISTS (
-               SELECT 1 FROM order_entries
-               WHERE order_id = orders.id AND sent_event_id IS NULL))";
+           AND ((orders.order_type <> 'dine_in' AND NOT EXISTS (
+                     SELECT 1 FROM takeaway_tags
+                     WHERE order_id = orders.id AND pay_on_collection = 1))
+                OR NOT EXISTS (
+                     SELECT 1 FROM order_entries
+                     WHERE order_id = orders.id AND sent_event_id IS NULL))";
 
 fn void_empty(conn: &Connection, order_id: Option<i64>) -> Result<usize, rusqlite::Error> {
     // One unit: the tag never goes without the order being voided.
