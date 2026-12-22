@@ -1,13 +1,17 @@
 package dev.nuagemagique.pilipos.feature.order
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.nuagemagique.pilipos.feature.tables.table
@@ -25,6 +29,7 @@ import dev.nuagemagique.pilipos.ui.scaffold.StatusLights
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -592,17 +597,62 @@ class OrderScreenshotTest {
         assertTrue("the letters scroll: ${first.top} under ${mode.bottom}", first.top >= mode.bottom)
     }
 
+    // The categories of the Tokyo Sushi Bar menu, after the "Favoris" tab.
+    private val tokyoTabs =
+        listOf(
+            "Menu plateau" to "拼盘套餐",
+            "Menu bento box" to "便当套餐",
+            "Menu lunch" to "午市套餐",
+            "Sushi" to "寿司",
+            "Maki" to "卷寿司",
+            "Gunkan" to "军舰寿司",
+            "Spring roll" to "春卷",
+            "California roll" to "加州卷",
+            "Temaki" to "手卷",
+            "Masago roll" to "鱼子卷",
+            "Spécial roll" to "特色卷",
+            "Chirashi" to "散寿司",
+            "Sashimi" to "刺身",
+            "Poke bowl" to "夏威夷鱼生饭",
+            "Tokyo hot" to "东京热食",
+            "Accompagnement" to "配菜",
+            "Boisson" to "饮品",
+        ).mapIndexed { i, (fr, zh) -> category(i + 1L, fr, nameFr = fr, nameZh = zh, color = "#E67E22") }
+
+    /** The text of a tab is all there: not cut with "…", not taller than its tab. */
+    private fun assertShownWhole(name: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(name, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val text = layouts.single()
+        assertFalse("$name is cut", (0 until text.lineCount).any(text::isLineEllipsized))
+        assertEquals("$name is shown to its end", name.length, text.getLineEnd(text.lineCount - 1, visibleEnd = true))
+        assertTrue("$name is taller than its tab: ${text.size.height}", text.size.height <= 55)
+    }
+
+    @Test
+    fun theCategoryNamesAreWholeWithThePadClosedToo() {
+        val tokyo = menu.copy(categories = tokyoTabs, favourites = items)
+        capture(OrderUiState(signedIn = true, menu = tokyo, cart = cart), "order_tabs_tokyo")
+
+        tokyoTabs.forEach { assertShownWhole(it.name) }
+    }
+
     // The 12 letters of the Tokyo Sushi Bar codes: four rows of three, on the columns of the digits.
     @Test
     fun codePadTwelveLetters() {
         val coded = "ABCDEFGHIKMR".mapIndexed { i, l -> menuItem(100L + i, 1, "Produit $l", 500, code = "${l}1") }
         val pad = CodePadState(open = true, items = coded)
-        capture(OrderUiState(signedIn = true, menu = menu.copy(codePad = pad, canSoldOut = true), cart = cart), "order_code_pad_12")
+        val tokyo = menu.copy(categories = tokyoTabs, codePad = pad, canSoldOut = true, favourites = items)
+        capture(OrderUiState(signedIn = true, menu = tokyo, cart = cart), "order_code_pad_12")
+
+        tokyoTabs.forEach { assertShownWhole(it.name) }
+        assertShownWhole("Favoris")
 
         fun box(key: String) = rule.onNodeWithTag("code_key_$key").getUnclippedBoundsInRoot()
         assertEquals(box("7").left, box("A").left)
         assertEquals(box("9").right, box("C").right)
-        assertEquals("four rows of three", box("7").top - box("K").top, box("D").top - box("A").top)
+        assertEquals("four rows of three", box("K").top - box("G").top, box("D").top - box("A").top)
+        assertTrue("a wider gap before the digits", box("7").top - box("K").bottom > box("D").top - box("A").bottom)
         assertTrue("the letters scroll", box("A").top >= rule.onNodeWithTag("code_pad_mode").getUnclippedBoundsInRoot().bottom)
         assertTrue("OK is below the screen", box("ok").bottom <= 1080.dp)
     }

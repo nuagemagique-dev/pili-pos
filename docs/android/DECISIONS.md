@@ -2381,8 +2381,10 @@ shared and the Linux shell keeps the full command list (`change_line_modifiers` 
 - **UX-D3 "Annuler" after a removal.** For 5 s, on a line the till can order again as it was. It is a new order entry;
   the removal stays recorded. When the kitchen already had the dish, the next slip carries the removal and the dish.
 - **UX-D4 Code pad on the left edge.** Letters above the digits, OK at the bottom (owner, 2026-12-22): up to 12 letters
-  in four rows of three on the columns of the digits, 4 or 5 columns past that. It opens as each
-  user left it. "Chercher par nom" searches the whole menu without accents.
+  in four rows of three on the columns of the digits, 4 or 5 columns past that. The
+  letter keys are a shade lighter than the digits and a wider gap parts the two blocks. It opens as each user left it.
+  "Chercher par nom" searches the whole menu without accents.
+  A category name that is too long for its tab takes two lines (the tabs are narrower while the pad is open).
 - **UX-D5 A digit after an add.** It sets the quantity of that add, unless a menu code starts with a digit: then it
   starts the next code.
 - **UX-D6 Favourites keep their places.** The list is computed once per business day (hourly until it is full); a product
