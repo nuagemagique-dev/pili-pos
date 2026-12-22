@@ -60,7 +60,7 @@ test.describe('User menu (L1)', () => {
     const menu = page.getByTestId('user-menu')
     await expect(menu.getByTestId('user-menu-language')).toContainText('Ma langue')
     await expect(menu.getByTestId('user-lang-fr')).toHaveText('FR')
-    await expect(menu.getByTestId('user-lang-zh')).toHaveText('中文')
+    await expect(menu.getByTestId('user-lang-zh')).toHaveText('ZH')
     await expect(menu.getByTestId('user-lang-en')).toHaveText('EN')
     await expect(menu.getByTestId('user-menu-pin')).toHaveText('Changer mon PIN')
     await expect(menu.getByTestId('user-menu-end-shift')).toHaveText('Fin de service')
@@ -322,25 +322,14 @@ test.describe('Language per user (R5)', () => {
     await expect(page.locator('.nav-logout')).toHaveText('Verrouiller')
   })
 
-  test('the selected login tile offers FR · 中文 · EN and applies the choice after the login', async ({
+  test('the login screen offers no language: it is chosen in Settings and in the user menu', async ({
     page,
   }) => {
     await mockTauriIPC(page, { list_users: () => [DEFAULT_USER, SERVER], login: loginAsTapped })
     await page.goto('/')
-    await expect(page.getByTestId('login-user-lang')).toHaveCount(0)
     await page.locator('.user-btn', { hasText: 'Serveur' }).click()
-    const selector = page.getByTestId('login-user-lang')
-    await expect(selector).toBeVisible()
-    await expect(selector.getByRole('button')).toHaveText(['FR', '中文', 'EN'])
-    // Without a choice it shows the terminal's language.
-    await expect(page.getByTestId('login-lang-fr')).toHaveAttribute('aria-pressed', 'true')
-    await page.getByTestId('login-lang-zh').click()
-    await expect(page.getByTestId('login-lang-zh')).toHaveAttribute('aria-pressed', 'true')
-    // The login screen itself does not change language.
-    await expect(page.locator('.title')).toHaveText('Qui êtes-vous ?')
-    for (const d of TEST_PIN) await page.locator('.pin-overlay .nk', { hasText: d }).first().click()
-    await page.waitForURL(/tables/u)
-    await expect(page.locator('.nav-logout')).toHaveText('锁屏')
+    await expect(page.getByTestId('pin-title')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^(FR|EN|ZH|中文)$/u })).toHaveCount(0)
   })
 
   test('Settings names its language "Langue par défaut du terminal"', async ({ page }) => {

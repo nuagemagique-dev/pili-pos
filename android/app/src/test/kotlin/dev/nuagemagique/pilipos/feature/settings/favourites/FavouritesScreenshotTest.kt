@@ -54,7 +54,7 @@ class FavouritesScreenshotTest {
                             SettingsContent(
                                 managerState().copy(info = null, deliveries = emptyList(), rows = emptyList()),
                                 SettingsCallbacks(),
-                                coursesSection = { FavouritesSection(state, FavouritesCallbacks()) },
+                                managerPanels = { FavouritesSection(state, FavouritesCallbacks()) },
                             )
                         },
                     )

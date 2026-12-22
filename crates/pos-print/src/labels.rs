@@ -303,12 +303,6 @@ pub(crate) struct BarLabels {
     pub(crate) note: &'static str,
     /// Printed when a kitchen note was removed.
     pub(crate) note_removed: &'static str,
-    /// Prefix of a release slip's mention ("SUITE : Plats").
-    pub(crate) release: &'static str,
-    /// Mention of a reprinted slip.
-    pub(crate) duplicate: &'static str,
-    /// Course names, index 0 to 3: Direct, Entrees, Plats, Desserts.
-    pub(crate) courses: [&'static str; 4],
 }
 
 pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
@@ -324,9 +318,6 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             note_title: "MODIFICATION",
             note: "Note :",
             note_removed: "Note supprimee",
-            release: "SUITE",
-            duplicate: "DUPLICATA",
-            courses: ["Direct", "Entrees", "Plats", "Desserts"],
         },
         ReceiptLanguage::Nl => &BarLabels {
             title: "BESTELBON",
@@ -339,9 +330,6 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             note_title: "WIJZIGING",
             note: "Opmerking:",
             note_removed: "Opmerking verwijderd",
-            release: "VOLGENDE",
-            duplicate: "DUPLICAAT",
-            courses: ["Direct", "Voorgerechten", "Hoofdgerechten", "Desserts"],
         },
         ReceiptLanguage::De => &BarLabels {
             title: "BESTELLSCHEIN",
@@ -354,9 +342,6 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             note_title: "AENDERUNG",
             note: "Hinweis:",
             note_removed: "Hinweis geloescht",
-            release: "FOLGEGANG",
-            duplicate: "DUPLIKAT",
-            courses: ["Sofort", "Vorspeisen", "Hauptgerichte", "Desserts"],
         },
     }
 }

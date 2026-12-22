@@ -142,8 +142,6 @@ pub fn do_add_order_line(state: &AppState, input: AddOrderLineInput) -> Result<O
         },
     )
     .map_err(|e| e.to_string())?;
-    // Kitchen data: the line takes its category's course.
-    super::courses::assign_new_line(&db, line.id, line.order_id, line.menu_item_id)?;
     Ok(line)
 }
 
@@ -284,14 +282,6 @@ pub async fn do_set_line_note(
     if !to_kitchen {
         return Ok(SlipOutcome::NothingToPrint);
     }
-    // Courses on: a line signed but held for a later course never
-    // reached the kitchen; its release slip carries the new note.
-    if crate::commands::courses::enabled(state) {
-        let db = state.db.lock().map_err(errors::internal)?;
-        if !pos_db::queries::courses::line_was_printed(&db, line_id).map_err(errors::internal)? {
-            return Ok(SlipOutcome::NothingToPrint);
-        }
-    }
     let config = state.config.lock().map_err(errors::internal)?.clone();
     Ok(bar_slip::print_note_slip(
         state,
@@ -371,10 +361,7 @@ pub fn do_list_cart_lines(
     order_id: i64,
 ) -> Result<Vec<pos_db::queries::orders::CartLine>, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
-    let mut lines =
-        pos_db::queries::orders::get_cart_lines(&db, order_id).map_err(|e| e.to_string())?;
-    super::courses::present_cart(&db, order_id, &mut lines);
-    Ok(lines)
+    pos_db::queries::orders::get_cart_lines(&db, order_id).map_err(|e| e.to_string())
 }
 
 pub fn do_list_open_orders(state: &AppState) -> Result<Vec<Order>, String> {

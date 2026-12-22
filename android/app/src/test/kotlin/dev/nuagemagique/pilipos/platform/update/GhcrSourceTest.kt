@@ -35,7 +35,13 @@ class GhcrSourceTest {
         allowCleartext: Boolean = true,
         readTimeoutMs: Int = 5_000,
         baseUrl: String = registry.baseUrl,
-    ) = GhcrSource(baseUrl = baseUrl, allowCleartext = allowCleartext, timeouts = HttpTimeouts(readMs = readTimeoutMs))
+        registryToken: () -> String? = { null },
+    ) = GhcrSource(
+        baseUrl = baseUrl,
+        allowCleartext = allowCleartext,
+        timeouts = HttpTimeouts(readMs = readTimeoutMs),
+        registryToken = registryToken,
+    )
 
     private fun full(registry: TestRegistry) {
         registry.layer("declared.json", UpdateFixtures.json)
@@ -75,6 +81,40 @@ class GhcrSourceTest {
             assertTrue(blobs.all { it.authorization == "Bearer test-token" })
             assertEquals(1, seen.count { it.path == "/token" })
             assertEquals(1, seen.count { it.path.contains("/manifests/") })
+        }
+
+    @Test
+    fun theTokenOfTheTillIsTheBasicPasswordOfTheTokenRequestOnly() =
+        runTest {
+            val registry = registry(withCdn = true)
+            full(registry)
+            source(registry, registryToken = { "read-only" }).fetchDescriptor()
+
+            val basic = "Basic " + java.util.Base64.getEncoder().encodeToString("pili-pos:read-only".toByteArray())
+            val seen = registry.server.seen
+            assertEquals(basic, seen.single { it.path == "/token" }.authorization)
+            assertTrue(seen.filter { it.path != "/token" }.all { it.authorization == "Bearer test-token" })
+            assertTrue(checkNotNull(registry.cdn).seen.all { it.authorization == null })
+        }
+
+    @Test
+    fun aRegistryThatDeniesTheReadHasItsOwnRefusal() =
+        runTest {
+            for (status in listOf(401, 403)) {
+                val registry = registry()
+                full(registry)
+                registry.server.serve("/token", ByteArray(0), status = status)
+                assertEquals(UpdateRefusalCode.REGISTRY_DENIED, refusal { source(registry).fetchDescriptor() }.code)
+            }
+        }
+
+    @Test
+    fun aPrivateManifestReadAnonymouslyIsDeniedToo() =
+        runTest {
+            val registry = registry()
+            full(registry)
+            registry.server.serve("/v2/nuagemagique-dev/pili-pos/manifests/declared-android", ByteArray(0), status = 401)
+            assertEquals(UpdateRefusalCode.REGISTRY_DENIED, refusal { source(registry).fetchDescriptor() }.code)
         }
 
     @Test

@@ -63,8 +63,6 @@ internal data class OrderCallbacks(
     val onSellVoucher: () -> Unit = {},
     /** The amount typed for the voucher. */
     val onVoucherAmount: (Long) -> Unit = {},
-    /** A course picked in the picker. */
-    val onCoursePick: (Int) -> Unit = {},
     /** The manager PIN of "customer left without paying"; throws what the engine refused. */
     val onUnpaidPin: suspend (String) -> Unit = {},
     val describeError: (Throwable) -> String = { it.message.orEmpty() },
@@ -106,7 +104,7 @@ internal data class OrderCallbacks(
  * logged in, and without an order an empty state is shown. It leaves only for the checkout (the pay button) and
  * for the tables (a sale closed unpaid). The root carries the tag `placeholder_order` (PD204: the tag means "feature root").
  */
-@Suppress("LongMethod") // Wires every order callback (menu, cart, dialogs, courses, vouchers) to its view model.
+@Suppress("LongMethod") // Wires every order callback (menu, cart, dialogs, vouchers) to its view model.
 @Composable
 internal fun OrderRoute(
     navigator: AppNavigator,
@@ -143,7 +141,6 @@ internal fun OrderRoute(
                 ),
             onSellVoucher = model::askGiftVoucher,
             onVoucherAmount = model::confirmGiftVoucher,
-            onCoursePick = model::pickCourse,
             onUnpaidPin = model::closeUnpaid,
             describeError = model::describe,
             onMoreTransfer = model::askTransfer,
@@ -178,8 +175,6 @@ internal fun OrderRoute(
             onOffer = { model.askDiscount(it) },
             onRemoveLineDiscount = { model.askRemoveDiscount(it) },
             onNote = model::askNote,
-            onCourse = model::openCoursePicker,
-            onSendNext = model::sendNextCourse,
         )
     PosScaffold(
         area = HeaderArea.ORDER,
@@ -350,7 +345,6 @@ internal fun BoxScope.OrderDialogs(
             NoteDialog(dialog.initial, dialog.sent, dialog.chips, onConfirm = callbacks.onNoteSaved, onCancel = callbacks.onDismiss)
         is OrderDialog.AllergenSheet ->
             AllergenSheetDialog(dialog, language, onPrint = callbacks.onAllergenPrint, onClose = callbacks.onDismiss)
-        is OrderDialog.CoursePicker -> CoursePickerDialog(dialog.current, callbacks.onCoursePick, callbacks.onDismiss)
     }
 }
 

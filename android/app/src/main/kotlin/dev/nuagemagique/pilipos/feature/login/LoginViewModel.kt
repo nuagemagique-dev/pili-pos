@@ -78,18 +78,16 @@ internal class LoginViewModel(
         combine(
             own,
             settings.settings,
-            combine(settings.terminalLanguage, settings.userLanguages, ::Languages),
             settings.trainingMode,
             badges.settings,
-        ) { base, engine, languages, training, reader ->
-            withSettings(base, engine, languages, training, reader)
+        ) { base, engine, training, reader ->
+            withSettings(base, engine, training, reader)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
             withSettings(
                 own.value,
                 settings.settings.value,
-                Languages(settings.terminalLanguage.value, settings.userLanguages.value),
                 settings.trainingMode.value,
                 badges.settings.value,
             ),
@@ -212,7 +210,7 @@ internal class LoginViewModel(
 
     private suspend fun loadShifts() {
         val shifts = attempt { entry.gateway().call { engine -> engine.listOpenShifts() } }.getOrDefault(emptyList())
-        own.update { it.copy(shifts = shifts) }
+        own.update { it.copy(shifts = shifts, shiftsLoaded = true) }
     }
 
     private suspend fun loadUsers() {
@@ -379,7 +377,12 @@ internal class LoginViewModel(
 
     // ── INSZ entry ────────────────────────────────────────────────
 
-    /** The "other person" / back button: swaps the tiles and the INSZ entry (`toggleInsz`). */
+    /** The button under the tiles: swaps the people on shift and the list of the others. */
+    fun togglePickList() {
+        own.update { it.copy(pickList = !it.pickList, pin = null, error = null) }
+    }
+
+    /** The "other person" / back button of the list: swaps the tiles and the INSZ entry (`toggleInsz`). */
     fun toggleInsz() {
         own.update { it.copy(numpadMode = !it.numpadMode, insz = "", pin = null) }
     }
@@ -455,21 +458,7 @@ internal class LoginViewModel(
         own.update { it.copy(firstPin = null) }
     }
 
-    // ── Language and texts ────────────────────────────────────────
-
-    /** Chooses the default language of the terminal (the footer buttons of the login screen). */
-    fun setLanguage(language: AppLanguage) {
-        settings.setLanguage(language)
-    }
-
-    /**
-     * The language of the selected tile (UX audit R5): remembered on this terminal for that user and applied when they
-     * log in. The login screen itself stays in the terminal language.
-     */
-    fun setPanelUserLanguage(language: AppLanguage) {
-        val user = own.value.pin?.user ?: return
-        settings.setUserLanguage(user.insz, language)
-    }
+    // ── Texts ─────────────────────────────────────────────────────
 
     /** The screen text of a refusal, in the language of the till. */
     fun describeError(error: Throwable): String = entry.errors().text(error, language())
@@ -495,7 +484,6 @@ internal class LoginViewModel(
         fun withSettings(
             base: LoginUiState,
             engine: PosSettings?,
-            languages: Languages,
             training: Boolean,
             reader: BadgeSettingsView?,
         ): LoginUiState =
@@ -503,19 +491,11 @@ internal class LoginViewModel(
                 badgeReaderOn = reader != null && reader.reader != READER_OFF,
                 badgeLoginOn = reader != null && reader.reader != READER_OFF && reader.loginEnabled,
                 footer = listOfNotNull(engine?.restaurantName, engine?.posId).filter { it.isNotEmpty() }.joinToString(" · "),
-                version = engine?.posSwVersion.orEmpty(),
-                language = languages.terminal,
-                userLanguages = languages.users,
+                version = engine?.posSwVersion.orEmpty().substringAfterLast('/'),
                 training = training,
             )
     }
 }
-
-/** The terminal language and what each user chose, gathered before the screen state is built. */
-private data class Languages(
-    val terminal: AppLanguage,
-    val users: Map<String, AppLanguage>,
-)
 
 /** Runs [block]; the answer or the failure it threw (cancellation is rethrown). */
 @Suppress("TooGenericExceptionCaught")

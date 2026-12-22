@@ -1,6 +1,5 @@
 package dev.nuagemagique.pilipos.feature.login
 
-import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.PinMode
 import dev.nuagemagique.pilipos.ui.components.PinPadState
 import uniffi.pos_ffi.OpenShift
@@ -71,6 +70,10 @@ internal data class LoginUiState(
     val users: List<User> = emptyList(),
     /** The open shifts: who is clocked in since when. */
     val shifts: List<OpenShift> = emptyList(),
+    /** False until the open shifts were read once: until then the screen does not say that nobody is on shift. */
+    val shiftsLoaded: Boolean = false,
+    /** True while the list of the people who are not on shift replaces the tiles of those who are. */
+    val pickList: Boolean = false,
     /** True when the INSZ entry replaces the tiles (no user, the list failed, or the operator asked for it). */
     val numpadMode: Boolean = false,
     /** The INSZ typed so far, at most [INSZ_LENGTH] digits. */
@@ -93,12 +96,8 @@ internal data class LoginUiState(
     val deviceBusy: Boolean = false,
     /** Restaurant name and terminal id. */
     val footer: String = "",
-    /** The software version (art. 47), empty when the settings are not loaded. */
+    /** The version number of the software (art. 47), such as `1.0.3`; empty when the settings are not loaded. */
     val version: String = "",
-    /** The default language of the terminal, the one the login screen is in. */
-    val language: AppLanguage = AppLanguage.FR,
-    /** What each user chose on this terminal, by user id (UX audit R5). */
-    val userLanguages: Map<String, AppLanguage> = emptyMap(),
     /** True while the till is in training mode. */
     val training: Boolean = false,
     /** True when a badge reader is chosen (the end-of-shift pad invites to present the badge). */
@@ -111,8 +110,8 @@ internal data class LoginUiState(
     /** When the open shift of [insz] started, or null when that operator is off shift. */
     fun shiftStart(insz: String): String? = shifts.firstOrNull { it.userInsz == insz }?.startedAt
 
-    /** The language the tile of [insz] follows: their own choice, else the terminal's. */
-    fun languageOf(insz: String): AppLanguage = userLanguages[insz] ?: language
+    /** The tiles shown now: the people on shift, or in the [pickList] everyone else. */
+    val shownUsers: List<User> get() = users.filter { (shiftStart(it.insz) == null) == pickList }
 
     /** The name of the known user [insz], or the INSZ itself. */
     fun nameOf(insz: String): String = users.firstOrNull { it.insz == insz }?.name ?: insz

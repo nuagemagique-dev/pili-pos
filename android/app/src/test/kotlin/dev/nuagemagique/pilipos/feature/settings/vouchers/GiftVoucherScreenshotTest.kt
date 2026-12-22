@@ -54,7 +54,7 @@ class GiftVoucherScreenshotTest {
                             SettingsContent(
                                 managerState().copy(info = null, deliveries = emptyList(), rows = emptyList()),
                                 SettingsCallbacks(),
-                                coursesSection = { GiftVoucherSection(vouchers, GiftVoucherCallbacks()) },
+                                managerPanels = { GiftVoucherSection(vouchers, GiftVoucherCallbacks()) },
                             )
                         },
                     )

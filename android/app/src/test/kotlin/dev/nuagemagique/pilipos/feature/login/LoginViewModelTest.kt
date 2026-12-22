@@ -3,7 +3,6 @@ package dev.nuagemagique.pilipos.feature.login
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.engine.EngineFixture
-import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.scaffold.PRINTER_POLL_MS
 import dev.nuagemagique.pilipos.ui.state.EventFeed
 import io.mockk.coEvery
@@ -157,7 +156,7 @@ class LoginViewModelTest {
         }
 
     @Test
-    fun theFooterTheVersionAndTheLanguageComeFromTheSettings() =
+    fun theFooterAndTheVersionNumberComeFromTheSettings() =
         runTest {
             val f = fixture()
             coEvery { f.engine.getSettings() } returns settings(training = true)
@@ -165,13 +164,8 @@ class LoginViewModelTest {
             val r = start(f)
 
             assertEquals("Chez Pili · POS1", r.state.footer)
-            assertEquals("pili-pos-android/1.2.3", r.state.version)
+            assertEquals("1.2.3", r.state.version)
             assertTrue(r.state.training)
-            assertEquals(AppLanguage.FR, r.state.language)
-
-            r.model.setLanguage(AppLanguage.ZH)
-            assertEquals(AppLanguage.ZH, r.state.language)
-            assertEquals(AppLanguage.ZH, r.settings.language.value)
         }
 
     @Test
@@ -185,10 +179,7 @@ class LoginViewModelTest {
             assertTrue(r.state.users.isEmpty())
             assertEquals("", r.state.version)
             assertEquals("", r.state.footer)
-            assertEquals(
-                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen),
-                r.state.checks.map { it.id },
-            )
+            assertEquals(listOf(CheckId.Fdm), r.state.checks.map { it.id })
             assertTrue(r.state.checks.all { it.state == CheckState.None })
             assertTrue(r.state.checks.all { it.textKey == "check_not_configured" })
             // The numpad still works: nothing throws.
@@ -251,7 +242,18 @@ class LoginViewModelTest {
 
             val byId = r.state.checks.associateBy { it.id }
             assertEquals(StartupCheck(CheckId.Ticket, CheckState.Err, "check_unreachable"), byId[CheckId.Ticket])
-            assertEquals(StartupCheck(CheckId.Kitchen, CheckState.None, "check_not_configured"), byId[CheckId.Kitchen])
+            assertNull("a kitchen printer that is not set has no line", byId[CheckId.Kitchen])
+        }
+
+    @Test
+    fun aTillWithoutATicketPrinterHasNoLineForIt() =
+        runTest {
+            val f = fixture()
+            coEvery { f.engine.getSettings() } returns settings(printer = null)
+            coEvery { f.engine.checkPrinter() } returns false
+
+            assertEquals(listOf(CheckId.Fdm), start(f).state.checks.map { it.id })
+            coVerify(exactly = 0) { f.engine.checkPrinter() }
         }
 
     @Test
@@ -268,7 +270,7 @@ class LoginViewModelTest {
             assertEquals(StartupCheck(CheckId.Terminal, CheckState.Ok, "check_connected"), line)
             // After the printers, before the mail line.
             assertEquals(
-                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen, CheckId.Terminal),
+                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Terminal),
                 ok.state.checks.map { it.id },
             )
         }
@@ -394,7 +396,7 @@ class LoginViewModelTest {
                 onRig.state.checks.single { it.id == CheckId.Hubrise },
             )
             assertEquals(
-                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen, CheckId.Hubrise),
+                listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Hubrise),
                 onRig.state.checks.map { it.id },
             )
         }
@@ -404,7 +406,7 @@ class LoginViewModelTest {
         runTest {
             val f = fixture()
             stubReads(f.engine, hubrise = true)
-            coEvery { f.engine.onlineOrdersStatus() } returns hubriseInfo(false)
+            coEvery { f.engine.onlineOrdersStatus() } returns hubriseInfo(true).copy(authError = true)
             val warn = start(f).state.checks.single { it.id == CheckId.Hubrise }
             assertEquals(StartupCheck(CheckId.Hubrise, CheckState.Warn, "check_not_connected"), warn)
 
@@ -451,7 +453,7 @@ class LoginViewModelTest {
             coVerify(exactly = 2) { f.engine.checkPrinter() }
             coVerify(exactly = 1) { f.engine.checkKitchenPrinter() }
             // The order of the rows is kept.
-            assertEquals(listOf(CheckId.Fdm, CheckId.Ticket, CheckId.Kitchen), r.state.checks.map { it.id })
+            assertEquals(listOf(CheckId.Fdm, CheckId.Ticket), r.state.checks.map { it.id })
         }
 
     @Test

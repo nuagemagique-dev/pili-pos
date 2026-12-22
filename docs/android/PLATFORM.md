@@ -229,13 +229,15 @@ A missing, mistyped or empty field, an unknown `format`, another `platform` or a
 
 `UpdateSource` has two calls: `fetchDescriptor()` returns `DescriptorFiles(jsonBytes, minisigText)`, `fetchAsset(name, dest, maxBytes = 200 MiB)` writes the APK to `dest` (through `dest.part`, so a failed copy leaves nothing). A source moves bytes and trusts nothing; failures are an `UpdateException(code, detail)`.
 
-**`GhcrSource` (online).** An OCI artifact, tag `declared-android` of the public package `ghcr.io/nuagemagique-dev/pili-pos` (the same package as the Linux `:declared`), pulled anonymously:
+**`GhcrSource` (online).** An OCI artifact, tag `declared-android` of the package `ghcr.io/nuagemagique-dev/pili-pos` (the same package as the Linux `:declared`), pulled with the read-only token of the till, or anonymously when the till has none (this works only while the package is public):
 
-1. `GET {base}/token?scope=repository:nuagemagique-dev/pili-pos:pull&service=ghcr.io`, JSON `{"token":"..."}` (`access_token` is accepted too);
+1. `GET {base}/token?scope=repository:nuagemagique-dev/pili-pos:pull&service=ghcr.io`, JSON `{"token":"..."}` (`access_token` is accepted too). With a token on the till the request carries `Authorization: Basic base64("pili-pos:<token>")`; this is the only request that carries it;
 2. `GET {base}/v2/nuagemagique-dev/pili-pos/manifests/declared-android` with `Accept: application/vnd.oci.image.manifest.v1+json` and `Authorization: Bearer <token>`;
 3. `GET {base}/v2/nuagemagique-dev/pili-pos/blobs/<digest>` for each layer, with the bearer.
 
-The token and the manifest are fetched once per source object, so the descriptor and the APK come from the same manifest. Every blob is hashed while it streams and compared with its `sha256:` digest: a wrong digest is `sha256_mismatch` for the APK and `bad_descriptor` for the descriptor files. A layer larger than its limit is `too_large` before the blob is requested, and a blob that turns out longer than the manifest says is refused (`too_large`) as soon as it passes the limit, and nothing is kept. Timeouts: 15 s to connect, 60 s to read. Redirects (the registry sends blobs to a CDN) are followed by hand, at most 5, and the `Authorization` header goes only to the origin (scheme, host and port) of the base URL, never to the target of a redirect. TLS is required, apart from the debug override below. Any HTTP error or transport failure is `network`.
+The token and the manifest are fetched once per source object, so the descriptor and the APK come from the same manifest. Every blob is hashed while it streams and compared with its `sha256:` digest: a wrong digest is `sha256_mismatch` for the APK and `bad_descriptor` for the descriptor files. A layer larger than its limit is `too_large` before the blob is requested, and a blob that turns out longer than the manifest says is refused (`too_large`) as soon as it passes the limit, and nothing is kept. Timeouts: 15 s to connect, 60 s to read. Redirects (the registry sends blobs to a CDN) are followed by hand, at most 5, and the `Authorization` header goes only to the origin (scheme, host and port) of the base URL, never to the target of a redirect. TLS is required, apart from the debug override below. A 401 or 403 is `registry_denied` (no token on the till, or one that expired or was revoked); any other HTTP error or transport failure is `network`.
+
+**Registry token (`RegistryTokenStore`).** A GitHub personal access token (classic) whose only scope is `read:packages`. A manager types it on the update screen ("Enregistrer le jeton d'accès", `update_token`); it is stored in `filesDir/platform/registry-token.bin`, encrypted with AES-GCM and a key of the Android Keystore that never leaves the device. It is never in the APK, `pos.json`, a log, the audit file, a backup or an export, and the screen never shows it again. Debug builds also take in `filesDir/platform/registry-token.txt` (written with `adb shell run-as`), then delete it. The debug override below never receives the token. Order of a change to a private package: install the version that knows the token on every till, enter the token, check online, and only then make the package private.
 
 **`UsbSource` (Q8).** The same three files from a folder chosen through the Storage Access Framework (`UsbSource(context, treeUri)`, a `UsbFolder` over a `DocumentFile`); a file that is absent or cannot be opened is `usb_missing_file`. The same size limits apply.
 
@@ -277,7 +279,7 @@ Audit rows, kind `update`: `check_started` (`source` = `ghcr` or `usb`), then `r
 
 ### 8.6 Refusal codes and strings
 
-`UpdateRefusalCode` has twelve codes, each with `plat_update_err_<code>` in `strings_plat_update.xml` (French in `values/`, `values-en/`, `values-zh/`) plus `plat_update_title`: `key_missing`, `network`, `bad_descriptor`, `bad_signature`, `wrong_package`, `not_newer`, `too_large`, `sha256_mismatch`, `sha1_mismatch`, `archive_mismatch`, `signer_mismatch`, `usb_missing_file`. P6-T8 adds the other strings of the screen to the same file.
+`UpdateRefusalCode` has thirteen codes, each with `plat_update_err_<code>` in `strings_plat_update.xml` (French in `values/`, `values-en/`, `values-zh/`) plus `plat_update_title`: `key_missing`, `network`, `registry_denied`, `bad_descriptor`, `bad_signature`, `wrong_package`, `not_newer`, `too_large`, `sha256_mismatch`, `sha1_mismatch`, `archive_mismatch`, `signer_mismatch`, `usb_missing_file`. P6-T8 adds the other strings of the screen to the same file.
 
 ### 8.7 Tests
 
@@ -291,10 +293,12 @@ Package `platform/update` (verification is section 8). Everything below is `Upda
 
 **Preconditions (PD213, interim).** The FFI has no engine-side update precheck and the engine is frozen. `UpdatePreconditions.check()` composes the check from engine answers only, through `EngineGateway.call`; it computes no money and signs nothing. It returns a list of `PreconditionFailure` (empty = go on):
 - `not_manager`: `getCurrentUser()` is not an Admin (nothing else is asked then);
-- `open_order`: `listOpenOrders()` or `listOpenTakeaways()` is not empty;
+- `open_order`: an order of `listOpenOrders()` or `listOpenTakeaways()` holds at least one line (an order opened and left empty does not count);
 - `z_due`: `needsZReport()` is true;
 - `z_not_done`: the newest `listZReports()` entry (highest `sequenceNumber`) has no `fiscalEventId`, or a fiscal event of `listFiscalEvents(200)` with an id greater than it has an event type outside `PRESENCE_TYPES`; with no Z report at all it is a failure unless `listFiscalEvents(1)` is empty (a till that never signed anything);
 - `engine_not_ready`: the engine is not ready or a call failed.
+
+**Clear everything (`OpenOrdersCleaner`).** When `open_order` is among the failures, the screen offers "Tout vider et continuer" (`update_clear`), after a confirmation. Every line is removed the way the cart does it (`remove_order_line`), then the order is left (`leave_order`), which signs the corrections of a table; nothing is recorded as a sale. An order the engine refuses to empty stays open and is counted (`update_clear_failed`). Audit row `orders_cleared` (`cleared`, `failed`). The corrections are fiscal events: after the last Z they make `z_not_done` appear, and a new Z is then needed before the install.
 
 `PRESENCE_TYPES = {"S"}`: the work-in and work-out events are the Social events, label `S` (`crates/pos-fiscal/src/response_check.rs:60-61`, `src/types.rs:42-51`; the label is stored as `event_type`, `src/archive.rs:57`). In training mode every event is `T` (`src/types.rs:53-59`), so training presence events are not accepted: the check stays strict.
 

@@ -681,7 +681,8 @@ colonne (`SECURITE_BD_FR.md` §2.5).
  (les trois tables des bons : ajout seul, par déclencheurs)
 ```
 
-Les tables du service en plusieurs temps sont des données de cuisine :
+Les tables du service en plusieurs temps (fonction retirée en 1.0.3 : ni
+lues ni écrites) sont des données de cuisine :
 aucune n'est lue pour construire une requête de signature. Le produit
 système qui vend un bon (`menu_items` 990001, `external_id`
 `pili:gift-voucher`, taux X) et sa catégorie (990000, `pili:system`) sont

@@ -17,8 +17,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +53,8 @@ private fun rememberUpdateViewModel(): UpdateViewModel {
             installedInfo = { identity.report().let { InstalledInfo(it.versionName, it.versionCode, it.apkSha1) } },
             sources = graph.sources(),
             volumes = graph.volumeProbe(),
+            cleaner = graph.cleaner(),
+            tokens = graph.registryTokens(),
         )
     }
 }
@@ -82,6 +87,8 @@ fun UpdateScreen(
                 onCheckOnline = viewModel::checkOnline,
                 onFromUsb = { viewModel.pickerIntent()?.let(picker::launch) },
                 onInstall = viewModel::install,
+                onClearOrders = viewModel::clearOrders,
+                onToken = viewModel::saveToken,
                 onSettings =
                     if (BuildConfig.DEBUG && activity != null) {
                         {
@@ -103,6 +110,8 @@ internal class UpdateActions(
     val onCheckOnline: () -> Unit = {},
     val onFromUsb: () -> Unit = {},
     val onInstall: () -> Unit = {},
+    val onClearOrders: () -> Unit = {},
+    val onToken: (String) -> Unit = {},
     val onSettings: (() -> Unit)? = null,
 )
 
@@ -115,6 +124,7 @@ internal fun UpdateContent(
 ) {
     val colors = PiliTheme.colors
     val dimens = PiliTheme.dimens
+    var dialog by rememberSaveable { mutableStateOf(UpdateDialog.NONE) }
     Box(modifier = Modifier.fillMaxSize().background(colors.bgPrimary).testTag("update_root")) {
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(dimens.spaceLg),
@@ -128,9 +138,10 @@ internal fun UpdateContent(
             if (state.notManager) {
                 Message(R.string.plat_update_not_manager, "update_not_manager", warning = true)
             } else {
-                Body(state, actions)
+                Body(state, actions, onDialog = { dialog = it })
             }
         }
+        UpdateDialogs(dialog, actions, onClose = { dialog = UpdateDialog.NONE })
     }
 }
 
@@ -138,6 +149,7 @@ internal fun UpdateContent(
 private fun Body(
     state: UpdateUiState,
     actions: UpdateActions,
+    onDialog: (UpdateDialog) -> Unit,
 ) {
     if (state.phase == UpdatePhase.Installing) {
         InstallingPanel()
@@ -147,18 +159,26 @@ private fun Body(
         ActionButton(R.string.plat_update_check_online, "update_check_online", actions.onCheckOnline, enabled = state.canCheck)
         ActionButton(R.string.plat_update_from_usb, "update_from_usb", actions.onFromUsb, enabled = state.canCheck)
     }
-    actions.onSettings?.let {
-        ActionButton(R.string.plat_update_settings, "update_settings", it, enabled = state.canCheck)
+    Row(horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd)) {
+        ActionButton(
+            if (state.hasToken) R.string.plat_update_token_replace else R.string.plat_update_token_add,
+            "update_token",
+            { onDialog(UpdateDialog.TOKEN) },
+            enabled = state.canCheck,
+        )
+        actions.onSettings?.let {
+            ActionButton(R.string.plat_update_settings, "update_settings", it, enabled = state.canCheck)
+        }
     }
     when (val phase = state.phase) {
-        is UpdatePhase.Checking -> Message(R.string.plat_update_checking, "update_checking")
+        is UpdatePhase.Checking -> CheckingPanel()
         UpdatePhase.NoStick -> Message(R.string.plat_update_no_stick, "update_no_stick")
         is UpdatePhase.Verified -> ResultPanel(phase.update)
         is UpdatePhase.Refused -> RefusalPanel(phase.refusal)
         is UpdatePhase.InstallFailed -> InstallFailedPanel(phase)
         UpdatePhase.Idle, UpdatePhase.Installing -> Unit
     }
-    if (state.failures.isNotEmpty()) FailuresPanel(state.failures)
+    if (state.failures.isNotEmpty()) FailuresPanel(state, onClear = { onDialog(UpdateDialog.CLEAR) })
     if (state.phase is UpdatePhase.Verified) {
         ActionButton(R.string.plat_update_install, "update_install", actions.onInstall, primary = true, enabled = state.canInstall)
     }

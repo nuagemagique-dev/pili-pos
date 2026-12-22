@@ -19,7 +19,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.feature.order.OrderRoutes
 import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
-import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.components.PinDialog
@@ -42,8 +41,6 @@ internal data class PinCallbacks(
     val onBack: () -> Unit = {},
     /** "Se connecter" (false) and "Terminer le service" (true) of an operator on shift. */
     val onShiftMode: (Boolean) -> Unit = {},
-    /** The language of the selected tile (UX audit R5). */
-    val onUserLanguage: (AppLanguage) -> Unit = {},
     val onLogin: () -> Unit = {},
     val onEndShift: () -> Unit = {},
 )
@@ -73,7 +70,7 @@ internal data class DeviceCallbacks(
 /** Everything the operator can do on the login screen. */
 internal data class LoginCallbacks(
     val onTile: (User) -> Unit = {},
-    val onLanguage: (AppLanguage) -> Unit = {},
+    val onPickList: () -> Unit = {},
     val pin: PinCallbacks = PinCallbacks(),
     val insz: InszCallbacks = InszCallbacks(),
     val firstPin: FirstPinCallbacks = FirstPinCallbacks(),
@@ -106,13 +103,12 @@ internal fun LoginRoute(navigator: AppNavigator) {
     val callbacks =
         LoginCallbacks(
             onTile = model::onTile,
-            onLanguage = model::setLanguage,
+            onPickList = model::togglePickList,
             pin =
                 PinCallbacks(
                     onKey = model::onPinKey,
                     onBack = model::cancelPin,
                     onShiftMode = model::setEndShiftMode,
-                    onUserLanguage = model::setPanelUserLanguage,
                     onLogin = model::loginFromPanel,
                     onEndShift = model::endShiftFromPanel,
                 ),
@@ -132,7 +128,7 @@ internal fun LoginRoute(navigator: AppNavigator) {
 /**
  * The login screen, stateless: the brand and the start-up checks on the left, who is it and their PIN on the right,
  * laid out for 1920 x 1080 dp. The root carries the tag `placeholder_login` (PD204: the tag means "feature root").
- * Test tags: `login_user_<insz>`, `login_numpad`, `login_checks`, `login_version`, `login_language_<code>`.
+ * Test tags: `login_user_<insz>`, `login_numpad`, `login_checks`, `login_version`, `login_pick`.
  */
 @Composable
 internal fun LoginContent(

@@ -4,4 +4,7 @@
     <string name="ui_login_brand">pili</string>
     <string name="ui_login_check_fdm">FDM</string>
     <string name="ui_login_insz">INSZ</string>
+    <string name="ui_login_start_shift">开始上班</string>
+    <string name="ui_login_nobody_on_shift">目前无人上班。</string>
+    <string name="ui_login_all_on_shift">所有人都已上班。</string>
 </resources>

@@ -92,8 +92,6 @@ internal data class CheckoutCallbacks(
     val onPaper: () -> Unit = {},
     val onCardManual: (Boolean) -> Unit = {},
     val onVerify: (EftPayment) -> Unit = {},
-    /** "Envoyer maintenant": release the next held course. */
-    val onSendHeld: () -> Unit = {},
     /** A key of the code pad of the gift voucher dialog. */
     val onVoucherKey: (NumPadKey) -> Unit = {},
     /** "Chercher": look the typed code up. */
@@ -178,7 +176,6 @@ private fun callbacksOf(model: CheckoutViewModel) =
         onPaper = model::chooseDeliveryPaper,
         onCardManual = model::setCardManual,
         onVerify = model::verifyOpen,
-        onSendHeld = model::sendHeldNow,
         onVoucherKey = model::voucherKey,
         onVoucherLookup = model::lookupVoucher,
         onVoucherApply = model::applyVoucher,

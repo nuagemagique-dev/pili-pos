@@ -25,7 +25,7 @@ class UserLanguagesTest {
     }
 
     @Test
-    fun theSelectorsListFrZhEnInThatOrder() {
-        assertEquals(listOf("fr", "zh", "en"), LanguageChoices.map { it.code })
+    fun theSelectorsListFrEnZhInThatOrder() {
+        assertEquals(listOf("fr", "en", "zh"), LanguageChoices.map { it.code })
     }
 }

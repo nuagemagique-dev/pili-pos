@@ -44,8 +44,8 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 /** The longest address the keypad takes (Vue `MAX_LEN`). */
 const val EMAIL_MAX_LENGTH: Int = 60
 
-/** The rows of letters, as in `EmailKeypad.vue`. */
-private val LetterRows: List<String> = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+/** The letters of a Belgian AZERTY keyboard. */
+private val LetterRows: List<String> = listOf("azertyuiop", "qsdfghjklm", "wxcvbn")
 
 /** The digit row. */
 private const val DIGITS = "1234567890"

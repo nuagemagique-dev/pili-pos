@@ -170,7 +170,6 @@ private data class Data(
     val soldOut: List<SoldOutItem> = emptyList(),
     val allergenMode: Boolean = false,
     val allergenLegend: List<AllergenEntry> = emptyList(),
-    val sendingNext: Boolean = false,
     val giftVouchersEnabled: Boolean = false,
     val allergenLegendError: String? = null,
     val codePad: CodePadState = CodePadState(),
@@ -188,12 +187,6 @@ private data class TableView(
     val label: String?,
     val covers: Int?,
     val canSetCovers: Boolean,
-)
-
-/** What the cart shows of the courses: the switch and the next held course. */
-private data class Courses(
-    val enabled: Boolean = false,
-    val nextHeld: Int? = null,
 )
 
 /** How the screen speaks and what the signed-in user may do. */
@@ -266,20 +259,10 @@ internal class MenuViewModel(
         ) { language, label, pay, user, manager -> Look(language, label.toMode(), pay, user != null, manager) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, currentLook())
 
-    private val courses: StateFlow<Courses> =
-        combine(order.courseSettings, order.heldCourses) { settings, held ->
-            Courses(settings.enabled, if (settings.enabled) held.minOfOrNull { it.course } else null)
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, currentCourses())
-
-    // The unsent count and the courses travel together, so that the state combines five flows.
-    private val unsentAndCourses: StateFlow<Pair<Int, Courses>> =
-        combine(order.unsentCount, courses) { unsent, c -> unsent to c }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, order.unsentCount.value to courses.value)
-
     /** What the screen draws. */
     val state: StateFlow<OrderUiState> =
-        combine(data, order.current, order.lines, look, unsentAndCourses) { d, current, lines, l, extra ->
-            build(d, current, lines, l, extra.first, extra.second)
+        combine(data, order.current, order.lines, look, order.unsentCount) { d, current, lines, l, unsent ->
+            build(d, current, lines, l, unsent)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -288,8 +271,7 @@ internal class MenuViewModel(
                 order.current.value,
                 order.lines.value,
                 currentLook(),
-                unsentAndCourses.value.first,
-                unsentAndCourses.value.second,
+                order.unsentCount.value,
             ),
         )
 
@@ -337,11 +319,6 @@ internal class MenuViewModel(
             session.isManager.value,
         )
 
-    private fun currentCourses(): Courses {
-        val settings = order.courseSettings.value
-        return Courses(settings.enabled, if (settings.enabled) order.heldCourses.value.minOfOrNull { it.course } else null)
-    }
-
     @Suppress("LongParameterList")
     private fun build(
         d: Data,
@@ -349,7 +326,6 @@ internal class MenuViewModel(
         sharedLines: List<CartLine>,
         l: Look,
         sharedUnsent: Int,
-        c: Courses,
     ): OrderUiState {
         // The order store is shared by every screen: another order than the one of the route is not this screen's (PD205).
         val current = shared?.takeIf { it.id == routeOrderId }
@@ -391,9 +367,6 @@ internal class MenuViewModel(
                             !d.transferring,
                     canDiscount = canDiscount,
                     orderDiscounted = orderDiscounted,
-                    coursesEnabled = current != null && c.enabled,
-                    nextHeldCourse = if (current != null) c.nextHeld else null,
-                    sendingNext = d.sendingNext,
                     lastAdd = d.lastAdd,
                     heldPartCount = keptPartCount(d.heldParts, current?.id),
                     tableLabel = tableView.label,
@@ -958,51 +931,6 @@ internal class MenuViewModel(
                 entry.errors().show(it, language, null, ERROR_TTL_MS)
             }
             data.update { it.copy(transferring = false) }
-        }
-    }
-
-    // ── Courses ───────────────────────────────────────────────────
-
-    /** The course chip of a line: opens the picker, unless a slip already carried the line (its chip is locked). */
-    fun openCoursePicker(lineId: Long) {
-        val line = order.lines.value.firstOrNull { it.id == lineId } ?: return
-        if (!isRouteOrderCurrent() || line.kitchenState == "printed") return
-        data.update { it.copy(dialog = OrderDialog.CoursePicker(lineId, line.course)) }
-    }
-
-    /** A course picked in the picker (`pickCourse`): the dialog closes and a different course is stored. */
-    fun pickCourse(course: Int) {
-        val open = data.value.dialog as? OrderDialog.CoursePicker ?: return
-        data.update { it.copy(dialog = OrderDialog.None) }
-        if (!isRouteOrderCurrent() || course == open.current) return
-        // A refusal (course_already_sent) is on OrderStore.failures, shown by run().
-        viewModelScope.launch { order.setLineCourse(open.lineId, course) }
-    }
-
-    /**
-     * "Envoyer la suite" (`sendNextCourse`): the engine signs what is unsent, releases the next held course and
-     * prints it. Ignored while it runs and when no course is held.
-     */
-    fun sendNextCourse() {
-        if (!isRouteOrderCurrent() || data.value.sendingNext || courses.value.nextHeld == null) return
-        data.update { it.copy(sendingNext = true) }
-        viewModelScope.launch {
-            val language = settings.language.value
-            val catalog = entry.catalog()
-            attempt { order.sendNextCourse() }.fold(
-                onSuccess = { next ->
-                    val course = next.course
-                    val text =
-                        if (course == null) {
-                            catalog.text("course_resent", language)
-                        } else {
-                            catalog.text("course_sent", language, mapOf("course" to catalog.text("course_$course", language)))
-                        }
-                    entry.toasts().show(text, ToastVariant.Success)
-                },
-                onFailure = { entry.errors().show(it, language, null, ERROR_TTL_MS) },
-            )
-            data.update { it.copy(sendingNext = false) }
         }
     }
 

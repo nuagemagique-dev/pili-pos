@@ -9,10 +9,10 @@ Record of the freeze of the only product submitted for the v1 certification,
 changed frozen paths (Kotlin app, `android/rust`, engine crates, `Cargo.toml`), among them the
 ASCII text sent to the FDM (`pos_fiscal::text::fdm_text`), the pili-api client
 (`crates/pos-pili-api`, now in the pos-ffi graph) and the checkout scale (`crates/pos-scale`).
-`check_android_frozen.sh --tag android-v1.0.0-rc3` fails on it. The version strings were not
-changed and still read as rc3: `versionName` 1.0.0 (`android/rust/pos-ffi/Cargo.toml`),
-`posSwVersion` `pili-pos-android/1.0.0`, and the About string `pili-pos 1.0.0, android-v1.0.0-rc3`
-(`strings_plat_about.xml`). The rc3 values below (APK SHA-1, frozen path list) describe the tag
+`check_android_frozen.sh --tag android-v1.0.0-rc3` fails on it. Since 2026-12-22 the
+app version is 1.0.3: `versionName` (`android/rust/pos-ffi/Cargo.toml`) and `posSwVersion`
+`pili-pos-android/1.0.3`. The About string of the engine reference still reads
+`pili-pos 1.0.0, android-v1.0.0-rc3` (`strings_plat_about.xml`), until the next freeze tag. The rc3 values below (APK SHA-1, frozen path list) describe the tag
 commit only, never the current tree. Before a submission, the owner decides the next freeze
 (a new rc tag or a version bump) and runs the freeze procedure again (review finding P9, 2026-12-17).
 

@@ -21,7 +21,6 @@ import PeppolPanel from '../components/PeppolPanel.vue'
 import MenuEditorPanel from '../components/MenuEditorPanel.vue'
 import CatalogSyncPanel from '../components/CatalogSyncPanel.vue'
 import OwnerAlertsSettings from '../components/OwnerAlertsSettings.vue'
-import CoursesSettings from '../components/CoursesSettings.vue'
 import GiftVoucherSettings from '../components/GiftVoucherSettings.vue'
 import FavouritesSettings from '../components/FavouritesSettings.vue'
 import QuickNotesSettings from '../components/QuickNotesSettings.vue'
@@ -312,7 +311,7 @@ function initial(name: string): string {
 }
 
 // French first: it is the default UI language.
-const languages: AppLanguage[] = ['fr', 'zh', 'en']
+const languages: AppLanguage[] = ['fr', 'en', 'zh']
 
 const productLabels: ProductLabel[] = ['name', 'code']
 
@@ -609,7 +608,7 @@ onMounted(() => {
         </section>
       </div>
 
-      <!-- Column 2: employees, and the courses of the kitchen slips (manager only; scrolls inside its panel) -->
+      <!-- Column 2: employees, and the manager panels (they scroll inside their own area) -->
       <div class="column">
         <section class="panel workers-section">
           <h2>{{ t('employees') }}</h2>
@@ -717,7 +716,6 @@ onMounted(() => {
           </div>
         </section>
         <div v-if="auth.isManager" class="manager-panels">
-          <CoursesSettings class="panel" />
           <GiftVoucherSettings class="panel" />
           <FavouritesSettings class="panel" />
           <QuickNotesSettings class="panel" />
@@ -1411,12 +1409,6 @@ onMounted(() => {
 /* ── Email tickets ──────────────────────────────────────────── */
 .column > .workers-section {
   flex: 1;
-}
-.courses-section {
-  flex-shrink: 0;
-  max-height: 50%;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
 }
 /* 42 %, not 50 %: since the presence note and its fourth role button (lane 1) the employees panel has
    more fixed lines, and at 50 % its list kept less than one row (INT-D24). */

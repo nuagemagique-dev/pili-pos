@@ -6,7 +6,6 @@ import app.cash.turbine.test
 import dev.nuagemagique.pilipos.engine.EngineFixture
 import dev.nuagemagique.pilipos.feature.order.OrderRoutes
 import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
-import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.state.EventFeed
 import io.mockk.coEvery
 import kotlinx.coroutines.Dispatchers
@@ -280,48 +279,5 @@ class LoginShiftLanguageTest {
             r.model.setEndShiftMode(true)
 
             assertNull(r.state.pin)
-        }
-
-    // ── The language of the selected tile (R5) ────────────────────
-
-    @Test
-    fun theLanguageOfTheSelectedTileIsKeptForThatUserAndTheScreenStaysInTheTerminalLanguage() =
-        runTest {
-            val f = fixture()
-            val r = startLogin(f, context)
-            r.model.onTile(cashier)
-            assertEquals(AppLanguage.FR, r.state.languageOf(CASHIER_INSZ))
-
-            r.model.setPanelUserLanguage(AppLanguage.ZH)
-            runCurrent()
-
-            assertEquals(AppLanguage.ZH, r.state.languageOf(CASHIER_INSZ))
-            assertEquals(AppLanguage.FR, r.state.languageOf(ADMIN_INSZ))
-            // The login screen is still in the terminal language, and so is the engine's default.
-            assertEquals(AppLanguage.FR, r.state.language)
-            assertEquals(AppLanguage.ZH, r.settings.userLanguages.value[CASHIER_INSZ])
-            assertEquals(AppLanguage.FR, r.settings.language.value)
-        }
-
-    @Test
-    fun withoutAPanelThereIsNoTileToChooseFor() =
-        runTest {
-            val r = startLogin(fixture(), context)
-
-            r.model.setPanelUserLanguage(AppLanguage.EN)
-
-            assertTrue(r.settings.userLanguages.value.isEmpty())
-        }
-
-    @Test
-    fun theTerminalLanguageOfTheFooterStillChangesTheScreen() =
-        runTest {
-            val r = startLogin(fixture(), context)
-
-            r.model.setLanguage(AppLanguage.EN)
-            runCurrent()
-
-            assertEquals(AppLanguage.EN, r.state.language)
-            assertEquals(AppLanguage.EN, r.state.languageOf(CASHIER_INSZ))
         }
 }

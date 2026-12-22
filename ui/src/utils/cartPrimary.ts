@@ -6,18 +6,15 @@
 import type { CartLine } from '../types'
 
 /** The fields of a cart line this rule reads. */
-export type SendableLine = Pick<CartLine, 'unsent_quantity' | 'kitchen_state' | 'bowl_line_id'>
+export type SendableLine = Pick<CartLine, 'unsent_quantity' | 'bowl_line_id'>
 
-/** The cart lines the kitchen still has to receive: unsent quantity and
- * not held back by a course. A bowl's paid option follows its bowl and is
- * not a line of its own. */
+/** The cart lines the kitchen still has to receive: those with an unsent
+ * quantity. A bowl's paid option follows its bowl and is not a line of its
+ * own. */
 export function sendableLineCount(lines: readonly SendableLine[], dineIn: boolean): number {
   if (!dineIn) return 0
   return lines.filter(
-    (line) =>
-      (line.unsent_quantity ?? 0) > 0 &&
-      line.kitchen_state !== 'held' &&
-      (line.bowl_line_id ?? null) === null,
+    (line) => (line.unsent_quantity ?? 0) > 0 && (line.bowl_line_id ?? null) === null,
   ).length
 }
 

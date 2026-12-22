@@ -5,7 +5,6 @@ import uniffi.pos_ffi.AdminGroup
 import uniffi.pos_ffi.AdminOption
 import uniffi.pos_ffi.AdminProduct
 import uniffi.pos_ffi.AllergenEntry
-import uniffi.pos_ffi.CourseSettings
 import uniffi.pos_ffi.MenuAdmin
 import uniffi.pos_ffi.MenuChange
 
@@ -24,12 +23,6 @@ internal const val CODE_MAX: Int = 12
 
 /** What an open form edits. */
 internal enum class FormKind { Category, Product, Group, Option }
-
-/** The kitchen courses a category can take: 0 "Direct" to 3 "Desserts" (`course_<n>`). */
-internal val COURSES: List<Int> = (0..LAST_COURSE).toList()
-
-/** The last kitchen course, "Desserts" (`course_3`). */
-private const val LAST_COURSE = 3
 
 /** The `entity_type` of `set_allergens` for a product. */
 internal const val ALLERGEN_PRODUCT: String = "menu_item"
@@ -128,10 +121,6 @@ internal data class MenuEditorUiState(
     val busy: Boolean = false,
     /** The 14 allergens in Annex order, for the allergen chips. */
     val legend: List<AllergenEntry> = emptyList(),
-    /** The course setting as stored; null when it could not be read (the picker is then hidden). */
-    val courseSettings: CourseSettings? = null,
-    /** The kitchen course of the open category form. */
-    val courseDraft: Int = 0,
     /** The allergen list of the open product or option form. */
     val allergenDraft: AllergenDraft = AllergenDraft(),
     /** The products starred as favourites, in the order they were added (UX audit C12). */
@@ -145,16 +134,15 @@ internal data class MenuEditorUiState(
 ) {
     /**
      * True when the open form holds an edit (`dirty` of `MenuEditorView.vue`): a new entry, a field changed since it
-     * was opened, or a changed course or allergen draft.
+     * was opened, or a changed allergen draft.
      */
     val dirty: Boolean
         get() {
             val f = form ?: return false
             if (f.isNew || f != loadedForm) return true
             return when (f.kind) {
-                FormKind.Category -> courseDraft != courseOf(f.id)
                 FormKind.Product, FormKind.Option -> !allergenDraft.sameAs(loadedAllergens)
-                FormKind.Group -> false
+                FormKind.Category, FormKind.Group -> false
             }
         }
 
@@ -173,9 +161,6 @@ internal data class MenuEditorUiState(
 
     fun optionsOf(groupId: Long): List<AdminOption> = menu?.options.orEmpty().filter { it.groupId == groupId }
 
-    /** The course [categoryId] takes in the stored setting (0 when unmapped or new). */
-    fun courseOf(categoryId: Long?): Int = courseSettings?.categoryCourses?.firstOrNull { it.categoryId == categoryId }?.course ?: 0
-
     /** The stored allergen list of a product ([ALLERGEN_PRODUCT]) or an option ([ALLERGEN_OPTION]). */
     fun storedAllergens(
         type: String,
@@ -185,7 +170,7 @@ internal data class MenuEditorUiState(
             ?.let { AllergenDraft(true, it.contains, it.mayContain) }
             ?: AllergenDraft()
 
-    /** The state with [form] open and its course or allergen draft read from the stored values. */
+    /** The state with [form] open and its allergen draft read from the stored values. */
     fun withForm(form: MenuForm?): MenuEditorUiState {
         val allergens =
             when (form?.kind) {
@@ -196,7 +181,6 @@ internal data class MenuEditorUiState(
         return copy(
             form = form,
             loadedForm = form,
-            courseDraft = if (form?.kind == FormKind.Category) courseOf(form.id) else 0,
             allergenDraft = allergens,
             loadedAllergens = allergens,
         )

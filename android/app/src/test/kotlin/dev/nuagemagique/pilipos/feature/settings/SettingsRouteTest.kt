@@ -124,7 +124,7 @@ class SettingsRouteTest {
                 compose.waitForIdle()
 
                 // The employee row of Bob (who holds a badge) then the confirmation: the revoke lambdas. The
-                // employees panel shares its column with the courses panel (lane 4), so the row is scrolled to.
+                // employees panel shares its column with the manager panels, so the row is scrolled to.
                 compose.onNodeWithTag("worker_${CASHIER_INSZ}_badge_button").performScrollTo().performClick()
                 coVerify(exactly = 0) { f.engine.revokeBadge(any()) }
                 compose.onNodeWithTag("confirm_ok").performClick()

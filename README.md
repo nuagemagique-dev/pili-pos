@@ -14,7 +14,7 @@ Every fiscal and monetary rule lives in the engine; neither UI computes totals, 
 ## Features
 
 - Sales, refunds, pro formas, invoices, payment corrections, copies and staff presence signed by the FDM; fiscal tickets, X, Z and user reports, training mode, automatic Z
-- Tables and takeaway, table plan, table transfer (M122), payment correction (M132), discounts, kitchen notes and slips, courses
+- Tables and takeaway, table plan, table transfer (M122), payment correction (M132), discounts, kitchen notes and slips
 - Payments: cash, card through a linked terminal (Worldline, CCV), meal vouchers (chèques-repas), multi-purpose gift vouchers
 - B2B invoices (event I, M150) with Peppol delivery
 - Menu editor, sold-out items, the 14 EU allergens, sales reports

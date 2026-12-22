@@ -84,6 +84,23 @@ class ProvisioningStoreTest {
         }
 
     @Test
+    fun outOfTheKioskTheRecordedSerialIsUsedWhenAndroidHidesIt() =
+        runTest {
+            val fx = Fixture(serial = { null }, owner = false)
+            fx.install()
+            val ready = fx.store().launchConfig() as LaunchResult.Ready
+            assertEquals(TEST_SERIAL, ready.config.deviceId)
+        }
+
+    @Test
+    fun outOfTheKioskAnotherSerialIsStillAMismatch() =
+        runTest {
+            val fx = Fixture(serial = { "OTHER-SERIAL" }, owner = false)
+            fx.install()
+            assertEquals(LaunchResult.DeviceMismatch(stored = TEST_SERIAL, actual = "OTHER-SERIAL"), fx.store().launchConfig())
+        }
+
+    @Test
     fun theRecordFlowFollowsTheFile() =
         runTest {
             val fx = Fixture()

@@ -28,8 +28,6 @@ import kotlinx.coroutines.test.setMain
 import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.CartPriceChange
 import uniffi.pos_ffi.Category
-import uniffi.pos_ffi.CourseSettings
-import uniffi.pos_ffi.HeldCourse
 import uniffi.pos_ffi.Integrations
 import uniffi.pos_ffi.MenuItem
 import uniffi.pos_ffi.Modifier
@@ -121,8 +119,6 @@ internal fun cartLine(
     priceChanges: List<CartPriceChange> = emptyList(),
     kitchenNote: String? = null,
     online: Boolean = false,
-    course: Int = 0,
-    kitchenState: String = "unsent",
     bowlLineId: Long? = null,
 ): CartLine =
     CartLine(
@@ -145,8 +141,6 @@ internal fun cartLine(
         priceChanges = priceChanges,
         kitchenNote = kitchenNote,
         online = online,
-        course = course,
-        kitchenState = kitchenState,
         bowlLineId = bowlLineId,
     )
 
@@ -283,8 +277,6 @@ internal class OrderWorld(
     var hubrise: Boolean = false,
     /** The products sold out now, as `list_sold_out` answers. */
     var soldOut: List<SoldOutItem> = emptyList(),
-    var courseSettings: CourseSettings = CourseSettings(enabled = false, categoryCourses = emptyList()),
-    var held: List<HeldCourse> = emptyList(),
     /** The products of the "Favoris" tab, as `list_favourites` answers (empty hides the tab). */
     var favourites: List<MenuItem> = emptyList(),
 )
@@ -328,8 +320,6 @@ internal fun TestScope.orderFixture(
     coEvery { f.engine.getOrder(any()) } answers { order(firstArg()) }
     coEvery { f.engine.listCartLines(any()) } answers { world.cart }
     coEvery { f.engine.setActiveOrder(any()) } returns Unit
-    coEvery { f.engine.getCourseSettings() } answers { world.courseSettings }
-    coEvery { f.engine.listHeldCourses(any()) } answers { world.held }
     coEvery { f.engine.getIntegrations() } answers { Integrations(world.hubrise, 0L, emptyList()) }
     coEvery { f.engine.listSoldOut(any()) } answers { world.soldOut }
     coEvery { f.engine.listFavourites(any()) } answers { world.favourites }

@@ -24,8 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Goldens of the menu editor at 1920 x 1080 dp: the product form with its allergens and options, the category form
- * with its kitchen course, the history.
+ * Goldens of the menu editor at 1920 x 1080 dp: the product form with its allergens and options, the category form,
+ * the history.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
@@ -42,7 +42,6 @@ class MenuEditorScreenshotTest {
             menu = adminMenu(allergens = listOf(makiAllergens)),
             selectedCategoryId = 1L,
             legend = allergenLegend,
-            courseSettings = uniffi.pos_ffi.CourseSettings(true, listOf(uniffi.pos_ffi.CategoryCourse(1L, 1))),
         )
 
     private fun capture(
@@ -90,7 +89,7 @@ class MenuEditorScreenshotTest {
     fun productAllergens() = capture(base.withForm(formOf(makiProduct)), "menu_editor_product_allergens", "menu_ed_allergen_molluscs")
 
     @Test
-    fun categoryFormWithItsCourse() = capture(base.withForm(formOf(sushiCategory)), "menu_editor_category")
+    fun categoryForm() = capture(base.withForm(formOf(sushiCategory)), "menu_editor_category")
 
     @Test
     fun groupWithOptions() = capture(base.copy(form = formOf(sauceGroup)), "menu_editor_group")

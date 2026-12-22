@@ -538,7 +538,7 @@ Aucune nouvelle catégorie d'event n'est créée : le badge n'est qu'un déclenc
 | Mensualités | ☐ | - | Idem |
 | Prix libre / "prix du jour" | ☑ | - | Implémenté : colonne `menu_items.open_price` ; le produit `22010` (« Dish of the day » dans le manuel et le seed, affiché « Plat du jour » en français) du seed de certification est marqué `open_price = 1`, le prix est saisi par l'opérateur à l'ajout au lieu du prix catalogue. |
 | Prix au poids | ☐ | - | Pas de balance |
-| Ticket de service (bar / cuisine) | ☑ | - | Imprimante cuisine dédiée, ticket non-fiscal sans prix. La note de cuisine d'une ligne (60 caractères) s'imprime sous l'article et, si elle change après l'envoi, sur un bon « MODIFICATION » sans quantité ni prix ; elle reste locale (`order_lines.kitchen_note`) et n'entre dans aucun message FDM ni ticket TVA (FAQ producteurs Q210 b). Test `crates/pos-engine/tests/kitchen_notes.rs`. Service en plusieurs temps (facultatif, éteint par défaut) : entrées, plats et desserts envoyés à la demande, sans aucune donnée de temps dans un message signé ni sur un ticket de T.V.A. (*SERVICES_CUISINE_FR.md*), test `crates/pos-engine/tests/courses.rs` |
+| Ticket de service (bar / cuisine) | ☑ | - | Imprimante cuisine dédiée, ticket non-fiscal sans prix. La note de cuisine d'une ligne (60 caractères) s'imprime sous l'article et, si elle change après l'envoi, sur un bon « MODIFICATION » sans quantité ni prix ; elle reste locale (`order_lines.kitchen_note`) et n'entre dans aucun message FDM ni ticket TVA (FAQ producteurs Q210 b). Test `crates/pos-engine/tests/kitchen_notes.rs`. |
 | Autres | ☐ | - | - |
 
 ### Remarque importante - facturation B2B Peppol
@@ -1011,7 +1011,7 @@ Dans le texte des annexes, un renvoi à `NOM_FR.md` désigne l'annexe `NOM_FR.pd
 | 37 | RAPPORTS_VENTES_FR.pdf | §III.L (autre rapport, non fiscal) |
 | 38 | ALERTES_PROPRIETAIRE_FR.pdf | §III (alertes du propriétaire sur téléphone, non fiscales) |
 | 39 | ALLERGENES_FR.pdf | §III (allergènes, non fiscaux) |
-| 40 | SERVICES_CUISINE_FR.pdf | §III (service en plusieurs temps, cuisine) |
+| 40 | SERVICES_CUISINE_FR.pdf | §III (service en plusieurs temps : fonction retirée) |
 | 41 | BONS_CADEAUX_FR.pdf | §III.F (bons à usage multiple, UC260 à UC262) |
 | 42 | EXPORT_NOCTURNE_FR.pdf | Configuration Internet + §VII.B + DAS (export nocturne facultatif) |
 

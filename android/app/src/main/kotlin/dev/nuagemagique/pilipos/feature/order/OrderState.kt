@@ -109,12 +109,6 @@ internal sealed interface OrderDialog {
     /** The amount of a gift voucher to sell (`sellingVoucher` of `OrderView.vue`). */
     data object SellVoucher : OrderDialog
 
-    /** The four courses of the line [lineId] as big buttons (`CoursePickerDialog.vue`); [current] is marked. */
-    data class CoursePicker(
-        val lineId: Long,
-        val current: Int,
-    ) : OrderDialog
-
     /**
      * The "Plus" menu of the cart header (`CartMoreMenu.vue`): the cart-level actions this order and role have, read
      * when it opened.
@@ -205,12 +199,6 @@ internal data class OrderCartState(
     val canDiscount: Boolean = false,
     /** An order discount applies: the button removes it instead (`orderDiscounted`). */
     val orderDiscounted: Boolean = false,
-    /** Courses are on: the cart is grouped by course and each line has a chip. */
-    val coursesEnabled: Boolean = false,
-    /** The next course waiting for "Envoyer la suite" (1 to 3); null when none is held. */
-    val nextHeldCourse: Int? = null,
-    /** "Envoyer la suite" is running. */
-    val sendingNext: Boolean = false,
     /** The last add to the cart: its line flashes for 200 ms. */
     val lastAdd: LineAdd? = null,
     /** How many payment parts taken by hand are kept for this order (UX audit P4): "Parts déjà saisies : N". */
@@ -225,15 +213,15 @@ internal data class OrderCartState(
     private val dineIn: Boolean get() = order?.orderType == OrderType.DINE_IN
 
     /**
-     * The lines the kitchen still has to receive (`sendableLineCount` of `utils/cartPrimary.ts`): unsent quantity,
-     * not held back by a course, and not a bowl's paid option (it follows its bowl). Zero for a takeaway.
+     * The lines the kitchen still has to receive (`sendableLineCount` of `utils/cartPrimary.ts`): unsent quantity
+     * and not a bowl's paid option (it follows its bowl). Zero for a takeaway.
      */
     val sendableLineCount: Int
         get() =
             if (!dineIn) {
                 0
             } else {
-                rows.count { it.line.unsentQuantity > 0 && it.line.kitchenState != "held" && it.line.bowlLineId == null }
+                rows.count { it.line.unsentQuantity > 0 && it.line.bowlLineId == null }
             }
 
     /**
@@ -261,10 +249,6 @@ internal data class OrderCartActions(
     val onOffer: (lineId: Long) -> Unit = {},
     val onRemoveLineDiscount: (lineId: Long) -> Unit = {},
     val onNote: (lineId: Long) -> Unit = {},
-    /** The course chip of a line: opens the picker. */
-    val onCourse: (lineId: Long) -> Unit = {},
-    /** "Envoyer la suite": release and print the next held course. */
-    val onSendNext: () -> Unit = {},
     /** The "Plus" button of the cart header: opens the menu of the rare cart actions. */
     val onMore: () -> Unit = {},
     /** The covers button of the cart header: opens the pad (UX audit T5). */

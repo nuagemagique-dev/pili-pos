@@ -64,7 +64,7 @@
     <string name="user_menu">User menu</string>
     <string name="user_menu_language">My language</string>
     <string name="lang_short_fr">FR</string>
-    <string name="lang_short_zh">中文</string>
+    <string name="lang_short_zh">ZH</string>
     <string name="lang_short_en">EN</string>
     <string name="end_shift_confirm">Confirm the end of shift?</string>
     <string name="end_shift_action">End shift</string>
@@ -141,7 +141,7 @@
     <string name="training_desc">Events marked T (non-fiscal)</string>
     <string name="active">ACTIVE</string>
     <string name="inactive">INACTIVE</string>
-    <string name="language">Terminal default language</string>
+    <string name="language">Home page language</string>
     <string name="language_desc">Product and category names</string>
     <string name="employees">Employees</string>
     <string name="add">Add</string>
@@ -225,7 +225,6 @@
     <string name="delivery_status_failed">Failed</string>
     <string name="delivery_status_fallback_printed">Printed (fallback)</string>
     <string name="delivery_status_purged">Purged</string>
-    <string name="sw_version">Version</string>
     <string name="lock">Lock</string>
     <string name="status_terminal">Payment</string>
     <string name="status_scale">Scale</string>
@@ -333,7 +332,6 @@
     <string name="end_shift">End shift</string>
     <string name="end_shift_hint">the PIN ends the shift</string>
     <string name="shift_ended">Shift ended · {name}</string>
-    <string name="by_nuage_magique">by Nuage Magique</string>
     <string name="check_title">Start-up</string>
     <string name="check_ticket_printer">Ticket printer</string>
     <string name="check_kitchen_printer">Kitchen printer</string>
@@ -379,20 +377,6 @@
     <string name="allergens_no_printer">No printer configured</string>
     <string name="allergens_nothing">No product to print</string>
     <string name="allergens_regulation">Regulation (EU) No 1169/2011, Annex II</string>
-    <string name="course_0">Direct</string>
-    <string name="course_1">Starters</string>
-    <string name="course_2">Mains</string>
-    <string name="course_3">Desserts</string>
-    <string name="course_picker_title">Course</string>
-    <string name="course_cancel">Cancel</string>
-    <string name="course_held_tag">On hold</string>
-    <string name="course_chip_label">Change course: {course}</string>
-    <string name="send_next_course">Send next course ({course})</string>
-    <string name="course_sent">Next course sent: {course}</string>
-    <string name="course_resent">Kitchen slip sent again</string>
-    <string name="table_held_course">Next: {course}</string>
-    <string name="checkout_held_warning">Next course not sent: {course}</string>
-    <string name="checkout_send_now">Send now</string>
     <string name="gv_sell_button">Gift voucher</string>
     <string name="gv_sell_title">Sell a gift voucher</string>
     <string name="gv_sell_item">Voucher amount</string>

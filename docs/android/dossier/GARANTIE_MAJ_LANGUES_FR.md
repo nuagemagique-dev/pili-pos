@@ -189,12 +189,11 @@ Langues des mentions fiscales supportées par le code :
 - `nl` (néerlandais) - **complète** (libellés issus des circulaires GKS)
 - `de` (allemand) - **complète** (traduction de style officiel, en ASCII ; les libellés allemands ne sont pas tirés d'une version allemande de la spécification, qui ne fait pas partie des documents de référence)
 
-Langues d'affichage de l'interface (indépendantes du ticket) : `fr`, `en`, `zh`, au choix de l'opérateur sur l'écran de connexion.
+Langues d'affichage de l'interface (indépendantes du ticket) : `fr`, `en`, `zh`, au choix du Gérant dans Config (langue du terminal, français par défaut) et de chaque utilisateur dans le menu à son nom.
 
 Documents non fiscaux des fonctions du propriétaire : le bon cadeau et son solde sont imprimés en français, néerlandais
 ou allemand (langue de l'établissement ; toute autre valeur retombe sur le français) ; la fiche d'allergènes en
-français, néerlandais, anglais ou allemand ; les bons de commande par temps (« Direct », « Entrées », « Plats »,
-« Desserts ») en français, néerlandais ou allemand. Les messages d'alerte du propriétaire (hors ticket) existent en
+français, néerlandais, anglais ou allemand. Les messages d'alerte du propriétaire (hors ticket) existent en
 français, en chinois et en anglais, selon la langue réglée par le Gérant. Le nom du moyen de paiement « Bon cadeau »
 suit la langue du ticket : « Bon cadeau », « Cadeaubon », « Geschenkgutschein ».
 

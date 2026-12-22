@@ -129,16 +129,16 @@ class StatusLightsTest {
     }
 
     @Test
-    fun hubriseIsAmberWhenNotSetUpWhenAPullFailedWhenOrdersWaitOrUpdatesWaitAfterAFailedSend() {
+    fun hubriseHasNoLightWhenNotSetUpAndIsAmberWhenAPullFailedWhenOrdersWaitOrUpdatesWaitAfterAFailedSend() {
         val quiet = quietHubrise()
-        assertEquals(LightState.WARN, hubriseLight(quiet.copy(configured = false)))
+        assertEquals(null, hubriseLight(quiet.copy(configured = false)))
         assertEquals(LightState.WARN, hubriseLight(quiet.copy(sync = quiet.sync.copy(lastError = "timeout"))))
         assertEquals(LightState.WARN, hubriseLight(quiet.copy(staleOrders = 3)))
         assertEquals(LightState.WARN, hubriseLight(quiet.copy(outbox = Backlog(pending = 2, parked = 0), outboxError = "timeout")))
         // Updates waiting without a send error are normal.
         assertEquals(LightState.OK, hubriseLight(quiet.copy(outbox = Backlog(pending = 2, parked = 0))))
         // Red wins over amber.
-        assertEquals(LightState.ERR, hubriseLight(quiet.copy(configured = false, authError = true)))
+        assertEquals(LightState.ERR, hubriseLight(quiet.copy(authError = true, staleOrders = 3)))
     }
 
     // ── Checks ────────────────────────────────────────────────────
@@ -155,10 +155,10 @@ class StatusLightsTest {
         }
 
     @Test
-    fun theKitchenPrinterIsGreyWhenNoneIsConfiguredAndFollowsItsAnswerOtherwise() =
+    fun theKitchenPrinterHasNoLightWhenNoneIsConfiguredAndFollowsItsAnswerOtherwise() =
         runTest {
             lights.checkPrinters()
-            assertEquals(LightState.NONE, lights.kitchen.value)
+            assertEquals(null, lights.kitchen.value)
 
             probe.kitchenAnswer = { true }
             lights.checkPrinters()
@@ -187,7 +187,7 @@ class StatusLightsTest {
     // ── Polling ───────────────────────────────────────────────────
 
     @Test
-    fun withTheEngineNotReadyNothingIsPolledAndEveryLightIsGrey() {
+    fun withTheEngineNotReadyNothingIsPolledAndNoDeviceHasALight() {
         probe.setReady(false)
 
         show(hubriseVisible = true)
@@ -196,9 +196,7 @@ class StatusLightsTest {
         assertEquals(0, probe.ticketCalls)
         assertEquals(0, probe.kitchenCalls)
         assertEquals(0, probe.hubriseCalls)
-        dot("ticket", "none").assertIsDisplayed()
-        dot("kitchen", "none").assertIsDisplayed()
-        dot("hubrise", "none").assertIsDisplayed()
+        listOf("ticket", "kitchen", "hubrise").forEach { compose.onNodeWithTag("status_light_$it").assertDoesNotExist() }
     }
 
     @Test
@@ -238,7 +236,7 @@ class StatusLightsTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(PRINTER_POLL_MS * 2)
         assertEquals(1, probe.ticketCalls)
-        dot("ticket", "none").assertIsDisplayed()
+        compose.onNodeWithTag("status_light_ticket").assertDoesNotExist()
     }
 
     @Test

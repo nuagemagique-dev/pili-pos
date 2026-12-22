@@ -20,7 +20,7 @@ fichier, réalisé sur le terminal D3 Pro émulé (AVD `sunmi_d3_pro_gms_api33`)
 1. Profils : qui peut faire quoi
 2. Démarrage, connexion et PIN
 3. Pointage d'arrivée et de départ (événement S)
-4. L'écran de commande ; 4 bis. Allergènes, service en plusieurs temps et bons cadeaux
+4. L'écran de commande ; 4 bis. Allergènes et bons cadeaux
 5. Tables, à emporter, prise de commande et produit épuisé (§5.4)
 6. Commande enregistrée et addition (événements P)
 7. Encaissement (vente, événement N)
@@ -72,29 +72,29 @@ démarrage, l'écran affiche "Démarrage de la caisse…".
 
 L'écran de connexion est coupé en deux.
 
-- À gauche, le panneau "Démarrage" donne l'état des appareils : "FDM"
-  ("connecté", "avertissement" ou "hors ligne"), "Imprimante ticket"
-  et "Imprimante cuisine" ("prête", "injoignable" ou "non configuré"),
-  "Terminal de paiement" (seulement si un terminal est relié à la
-  caisse : "connecté", "paiement en cours" ou "injoignable"),
-  "Commandes en ligne" (seulement si elles sont activées : "connecté" ou
-  "non connecté")
-  et "Email tickets" ("joignable", "injoignable" ou "non configuré"). Le
-  nom de l'établissement et l'identifiant du terminal sont en bas, avec
-  la version du logiciel ("Version pili-pos-android/<numéro>").
-- À droite, "Qui êtes-vous ?" affiche une tuile par employé (initiale,
-  nom, profil) et son état : "en service · 11:42" ou "hors service".
+- À gauche, le panneau "Démarrage" donne l'état des appareils **configurés**
+  sur cette caisse : "FDM" ("connecté", "avertissement" ou "hors ligne"),
+  "Imprimante ticket" et "Imprimante cuisine" ("prête" ou "injoignable"),
+  "Terminal de paiement" ("connecté", "paiement en cours" ou "injoignable")
+  et "Commandes en ligne" ("connecté" ou "non connecté"). Un appareil qui
+  n'est pas configuré n'a pas de ligne. Le nom de l'établissement et
+  l'identifiant du terminal sont en bas, avec le numéro de version du
+  logiciel (par exemple "1.0.3").
+- À droite, "Qui êtes-vous ?" affiche une tuile par employé **en service**
+  (initiale, nom, profil, "en service · 11:42"). Le bouton « Prendre
+  mon service » sous les tuiles ouvre la liste des autres employés.
 
 ```
 ┌─────────────────────────┬────────────────────────────────────┐
 │ Démarrage               │ Qui êtes-vous ?                    │
-│  ● FDM        connecté  │  ┌────────┐ ┌────────┐ ┌────────┐  │
-│  ● Imprimante ticket    │  │ G      │ │ S      │ │ A      │  │
-│    prête                │  │ Gérant │ │ Serveur│ │Apprenti│  │
-│  ● Imprimante cuisine   │  │ en     │ │ hors   │ │ hors   │  │
-│    prête                │  │ service│ │ service│ │ service│  │
-│  ● Email tickets        │  └────────┘ └────────┘ └────────┘  │
-│    non configuré        │  [Autre personne (INSZ)]           │
+│  ● FDM        connecté  │  ┌────────┐ ┌────────┐             │
+│  ● Imprimante ticket    │  │ G      │ │ S      │             │
+│    prête                │  │ Gérant │ │ Serveur│             │
+│  ● Imprimante cuisine   │  │ en     │ │ en     │             │
+│    prête                │  │ service│ │ service│             │
+│                         │  └────────┘ └────────┘             │
+│                         │  [Prendre mon service]             │
+│                         │  [Autre personne (INSZ)]           │
 │ Restaurant Exemple POS1 │                                    │
 └─────────────────────────┴────────────────────────────────────┘
 ```
@@ -102,10 +102,9 @@ L'écran de connexion est coupé en deux.
 (capture A01 : écran de connexion ; capture A99 : ligne "Terminal de paiement"
 avec un terminal relié et connecté).
 
-En bas à droite des tuiles, trois boutons "Français", "English" et
-"中文" changent la langue de l'interface avant la connexion. Le choix
-est conservé sur la caisse ; il se règle aussi dans la Configuration
-(§12.2).
+L'écran de connexion est dans la langue du terminal, réglée dans la
+Configuration (§12.2, français par défaut). Chaque employé choisit
+ensuite sa propre langue dans le menu à son nom, une fois connecté.
 
 1. Toucher sa tuile.
 2. Si l'employé a un PIN, un pavé "Code PIN" s'affiche à droite : taper
@@ -302,7 +301,7 @@ ouverte et qu'il est plus de 22 h, ou qu'une journée précédente est
 restée ouverte (§10.2). (capture A95 : bandeau Rapport Z non effectué aujourd'hui ; capture A122 : même mention sur l'écran des rapports). L'onglet "Journée" des rapports affiche aussi
 "Rapport Z pas encore fait aujourd'hui".
 
-## 4 bis. Allergènes, service en plusieurs temps et bons cadeaux à l'écran de commande
+## 4 bis. Allergènes et bons cadeaux à l'écran de commande
 
 **Allergènes.** Les produits et les options portent des pastilles numérotées (numéro de l'annexe II du règlement
 (UE) n° 1169/2011, six au plus sur un produit puis « +n »). Le bouton « Allergènes » active un mode où toucher un
@@ -310,14 +309,6 @@ produit ouvre sa fiche au lieu de l'ajouter à la commande : « Contient », « 
 légende des 14 numéros, et deux boutons « Imprimer cette fiche » et « Imprimer la carte complète ». Un produit sans
 déclaration affiche « Information non disponible, demandez au responsable », jamais « Aucun allergène ». Le mode
 « Allergènes » et le mode « Épuisé » (§5.4) s'excluent : en allumer un éteint l'autre. Voir *ALLERGENES_FR.md*. (capture A188 : mode « Allergènes » avec la légende et les pastilles ; capture A189 : fiche d'un produit.)
-
-**Service en plusieurs temps** (si un Gérant l'a activé, §12 ter.2). Le panier est groupé par temps (Direct, Entrées,
-Plats, Desserts) et chaque ligne porte une pastille qui permet de changer son temps tant que le ticket de cuisine ne
-l'a pas portée. « Envoyer en cuisine » imprime le Direct et les entrées ; le bouton « Envoyer la suite (Plats) »
-imprime ensuite le temps suivant. Le plan des tables indique « Suite : Plats » sur une table qui retient un temps.
-À l'encaissement, un avertissement (« Suite non envoyée : Plats ») propose « Envoyer maintenant » : la caisse
-n'imprime jamais un temps toute seule. Si le module fiscal ne répond pas, « Envoyer la suite » est refusé et rien
-n'est imprimé. Voir *SERVICES_CUISINE_FR.md*. (Captures : A137 panier groupé par temps ; A153 choix du temps d'une ligne ; A154 « Suite envoyée : Plats » ; A139 plan des tables avec « Suite : Plats ».)
 
 **Bon cadeau** (si un Gérant l'a activé, §12 ter.3). Le bouton « Bon cadeau » demande le montant (de 1,00 € au
 maximum réglé) et ajoute au panier une ligne « Bon cadeau » avec la pastille « Bon » à la place des boutons de
@@ -1519,8 +1510,10 @@ caisse n'installe qu'une version déclarée et signée par le producteur
    (capture A86 : mise à jour vérifiée; capture A87 : mise à jour refusée).
 4. « Installer la mise à jour » n'est possible que si la caisse est prête.
    Sinon « La mise à jour ne peut pas démarrer maintenant : » liste ce qu'il
-   faut faire : une commande ou une vente à emporter est encore ouverte
-   (l'encaisser ou l'annuler) ; un rapport Z est dû ou n'a pas été fait
+   faut faire : une commande ou une vente à emporter contient encore des
+   articles (l'encaisser, ou toucher « Tout vider et continuer » : après
+   confirmation, la caisse retire tous les articles de toutes les commandes
+   ouvertes, sans vente ; un rapport Z peut ensuite être demandé) ; un rapport Z est dû ou n'a pas été fait
    depuis les dernières opérations fiscales (le faire, §10.2) ; le moteur
    n'est pas prêt (attendre quelques secondes) ; ou la personne connectée
    n'est pas Gérant. Écran : (capture A92 : mise à jour bloquée ; capture A118 : rapport Z dû).
@@ -1629,10 +1622,7 @@ les ». « Enregistrer » enregistre ; « Envoyer un message test » envoie un s
 refuse s'il refuse ; « Derniers messages » liste les envois (« Alerte », « Rappel », « Résolu », « Test », « Envoyé »,
 « Échec », « Retenu (limite horaire) »). Sans jeton, le message test est refusé (`alerts_token_missing`) et aucune alerte ne part. (Capture A133.)
 
-**12 ter.2 Service en plusieurs temps** (*SERVICES_CUISINE_FR.md*). Le panneau « Service en plusieurs temps » a un
-interrupteur « Actif » / « Inactif » et, pour chaque catégorie active, « Temps de chaque catégorie » (Direct,
-Entrées, Plats, Desserts). Le même réglage est dans le panneau de la catégorie de l'éditeur de carte (§12 bis).
-Éteint, les tickets de cuisine sont identiques à ceux d'avant. (Captures : A130 panneau inactif ; A131 panneau actif ; A187 temps d'une catégorie.)
+**12 ter.2** Section retirée en 1.0.3 (service en plusieurs temps).
 
 **12 ter.3 Bons cadeaux** (*BONS_CADEAUX_FR.md*). Le panneau « Bons cadeaux » a l'interrupteur « Actif » /
 « Inactif », « Validité (mois) » (12 à 36) et « Montant maximum (€) ». La fonction ne s'éteint pas tant qu'un bon

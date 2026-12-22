@@ -152,7 +152,7 @@ const coreMessages: Messages = {
   user_menu: { fr: 'Menu utilisateur', en: 'User menu', zh: '用户菜单' },
   user_menu_language: { fr: 'Ma langue', en: 'My language', zh: '我的语言' },
   lang_short_fr: { fr: 'FR', en: 'FR', zh: 'FR' },
-  lang_short_zh: { fr: '中文', en: '中文', zh: '中文' },
+  lang_short_zh: { fr: 'ZH', en: 'ZH', zh: 'ZH' },
   lang_short_en: { fr: 'EN', en: 'EN', zh: 'EN' },
   end_shift_confirm: {
     fr: 'Confirmer la fin de service ?',
@@ -1173,9 +1173,9 @@ const coreMessages: Messages = {
   active: { fr: 'ACTIF', en: 'ACTIVE', zh: '已开启' },
   inactive: { fr: 'INACTIF', en: 'INACTIVE', zh: '未开启' },
   language: {
-    fr: 'Langue par défaut du terminal',
-    en: 'Terminal default language',
-    zh: '终端默认语言',
+    fr: 'Langue de la page d’accueil',
+    en: 'Home page language',
+    zh: '首页语言',
   },
   language_desc: {
     fr: 'Noms des produits et catégories',
@@ -1359,7 +1359,6 @@ const coreMessages: Messages = {
   delivery_status_purged: { fr: 'Purgé', en: 'Purged', zh: '已清除' },
 
   // Pili header, device lights and FDM alerts
-  sw_version: { fr: 'Version', en: 'Version', zh: '版本' },
   lock: { fr: 'Verrouiller', en: 'Lock', zh: '锁屏' },
   status_terminal: { fr: 'Paiement', en: 'Payment', zh: '刷卡机' },
   status_scale: { fr: 'Balance', en: 'Scale', zh: '电子秤' },
@@ -1637,7 +1636,6 @@ const coreMessages: Messages = {
     en: 'Shift ended · {name}',
     zh: '已下班 · {name}',
   },
-  by_nuage_magique: { fr: 'par Nuage Magique', en: 'by Nuage Magique', zh: 'Nuage Magique 出品' },
   check_title: { fr: 'Démarrage', en: 'Start-up', zh: '启动检查' },
   check_ticket_printer: { fr: 'Imprimante ticket', en: 'Ticket printer', zh: '小票打印机' },
   check_kitchen_printer: { fr: 'Imprimante cuisine', en: 'Kitchen printer', zh: '厨房打印机' },
@@ -1722,66 +1720,6 @@ const coreMessages: Messages = {
     en: 'Product or option not found ({id}).',
     zh: '找不到商品或选项（{id}）。',
   },
-  // Courses and "Envoyer la suite" (kitchen printing only).
-  course_0: { fr: 'Direct', en: 'Direct', zh: '即上' },
-  course_1: { fr: 'Entrées', en: 'Starters', zh: '前菜' },
-  course_2: { fr: 'Plats', en: 'Mains', zh: '主菜' },
-  course_3: { fr: 'Desserts', en: 'Desserts', zh: '甜点' },
-  course_picker_title: { fr: 'Temps du service', en: 'Course', zh: '出菜顺序' },
-  course_cancel: { fr: 'Annuler', en: 'Cancel', zh: '取消' },
-  course_held_tag: { fr: 'En attente', en: 'On hold', zh: '待出' },
-  course_chip_label: {
-    fr: 'Changer le temps : {course}',
-    en: 'Change course: {course}',
-    zh: '更改出菜顺序：{course}',
-  },
-  send_next_course: {
-    fr: 'Envoyer la suite ({course})',
-    en: 'Send next course ({course})',
-    zh: '发出下一道（{course}）',
-  },
-  course_sent: {
-    fr: 'Suite envoyée : {course}',
-    en: 'Next course sent: {course}',
-    zh: '已发出：{course}',
-  },
-  course_resent: {
-    fr: 'Bon de cuisine renvoyé',
-    en: 'Kitchen slip sent again',
-    zh: '已重新发送厨房单',
-  },
-  table_held_course: { fr: 'Suite : {course}', en: 'Next: {course}', zh: '待出：{course}' },
-  checkout_held_warning: {
-    fr: 'Suite non envoyée : {course}',
-    en: 'Next course not sent: {course}',
-    zh: '尚未发出：{course}',
-  },
-  checkout_send_now: { fr: 'Envoyer maintenant', en: 'Send now', zh: '立即发出' },
-  err_course_already_sent: {
-    fr: 'Cette ligne est déjà partie en cuisine : son temps ne peut plus changer.',
-    en: 'This line already went to the kitchen: its course can no longer change.',
-    zh: '该菜品已送厨房，无法再更改出菜顺序。',
-  },
-  err_course_invalid: {
-    fr: 'Temps du service invalide.',
-    en: 'Invalid course.',
-    zh: '出菜顺序无效。',
-  },
-  err_courses_disabled: {
-    fr: 'Le service en plusieurs temps est désactivé (Réglages).',
-    en: 'Courses are switched off (Settings).',
-    zh: '分道出菜已关闭（设置）。',
-  },
-  err_no_course_held: {
-    fr: 'Aucune suite en attente.',
-    en: 'No course is waiting.',
-    zh: '没有待出的菜。',
-  },
-  err_nothing_printed: {
-    fr: "Aucun bon n'a été imprimé pour ce temps.",
-    en: 'No slip was printed for this course.',
-    zh: '此顺序没有已打印的单据。',
-  },
   // Gift vouchers.
   err_gift_vouchers_disabled: {
     fr: 'Les bons cadeaux sont désactivés (Réglages).',
@@ -1804,9 +1742,9 @@ const coreMessages: Messages = {
     zh: '礼品券数量不能修改：请再添加一张或删除该行。',
   },
   err_gift_voucher_line_no_kitchen: {
-    fr: "Un bon cadeau ne part pas en cuisine : il n'a ni service ni note.",
-    en: 'A gift voucher never goes to the kitchen: it has no course and no note.',
-    zh: '礼品券不会送到厨房：无法设置出菜顺序或备注。',
+    fr: "Un bon cadeau ne part pas en cuisine : il n'a pas de note.",
+    en: 'A gift voucher never goes to the kitchen: it has no note.',
+    zh: '礼品券不会送到厨房：无法设置备注。',
   },
   err_gift_voucher_not_found: {
     fr: 'Aucun bon cadeau avec ce code.',

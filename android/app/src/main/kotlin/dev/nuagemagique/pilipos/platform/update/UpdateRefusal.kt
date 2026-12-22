@@ -18,6 +18,9 @@ enum class UpdateRefusalCode(
     /** The source could not be reached or answered something unexpected. */
     NETWORK("network", R.string.plat_update_err_network),
 
+    /** The registry refused the pull: no token, or one that is wrong, expired or without the right to read. */
+    REGISTRY_DENIED("registry_denied", R.string.plat_update_err_registry_denied),
+
     /** `declared.json` (or the registry manifest) is unreadable, incomplete or not what a release looks like. */
     BAD_DESCRIPTOR("bad_descriptor", R.string.plat_update_err_bad_descriptor),
 

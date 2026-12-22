@@ -1144,20 +1144,6 @@ async fn print_slip_of(
             Vec::new()
         }
     };
-    // Courses on: the slip is grouped by course and holds the
-    // courses above the released one. Off: the slip of v1.0.0.
-    if crate::commands::courses::enabled(state)
-        && let Some(order_id) = entries.first().map(|e| e.order_id)
-    {
-        return crate::commands::courses::print_after_sign(
-            state,
-            config,
-            &slip.operator_insz,
-            slip.table_number,
-            order_id,
-        )
-        .await;
-    }
     bar_slip::print_bar_slip(
         state,
         config,

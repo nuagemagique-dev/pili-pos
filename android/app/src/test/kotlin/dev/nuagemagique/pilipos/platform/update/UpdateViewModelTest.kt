@@ -6,7 +6,9 @@ import dev.nuagemagique.pilipos.platform.export.FakeVolumes
 import dev.nuagemagique.pilipos.platform.export.RemovableVolume
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,6 +36,8 @@ class UpdateViewModelTest {
     private val verifier = mockk<UpdateVerifier>()
     private val ghcr = mockk<UpdateSource>()
     private val usb = mockk<UpdateSource>()
+    private val cleaner = mockk<OpenOrdersCleaner>()
+    private val tokens = mockk<RegistryTokenStore>()
     private val picker = Intent("pick")
     private val volumes = FakeVolumes(intent = picker)
     private val stick = RemovableVolume("1234-ABCD", "USB stick")
@@ -59,6 +63,7 @@ class UpdateViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { preconditions.check() } answers { failures }
+        every { tokens.read() } returns null
         coEvery { verifier.verify(ghcr) } returns verified
         coEvery { verifier.verify(usb) } returns verified
     }
@@ -80,6 +85,9 @@ class UpdateViewModelTest {
                 override fun usb(tree: Uri): UpdateSource = usbError?.let { throw it } ?: usb
             },
             volumes,
+            cleaner,
+            tokens,
+            UnconfinedTestDispatcher(),
         )
 
     @Test
@@ -212,5 +220,76 @@ class UpdateViewModelTest {
         val vm = viewModel().also { it.refresh() }
         vm.install()
         coVerify(exactly = 0) { installer.install(any()) }
+    }
+
+    // ── Clear everything and go on ──
+
+    @Test
+    fun clearingIsOfferedOnlyWhileItemsAreOnAnOpenOrder() {
+        val vm = viewModel().also { it.refresh() }
+        assertFalse(vm.state.value.canClear)
+        vm.clearOrders()
+        coVerify(exactly = 0) { cleaner.clear() }
+
+        failures = listOf(PreconditionFailure.OPEN_ORDER)
+        vm.refresh()
+        assertTrue(vm.state.value.canClear)
+    }
+
+    @Test
+    fun clearingEmptiesTheOrdersThenTheVerifiedUpdateCanBeInstalled() =
+        runTest {
+            val gate = CompletableDeferred<ClearResult>()
+            coEvery { cleaner.clear() } coAnswers { gate.await() }
+            failures = listOf(PreconditionFailure.OPEN_ORDER)
+            val vm = viewModel().also { it.refresh() }
+            vm.checkOnline()
+            assertFalse(vm.state.value.canInstall)
+
+            vm.clearOrders()
+            assertTrue(vm.state.value.clearing)
+            assertFalse(vm.state.value.canClear)
+            failures = emptyList()
+            gate.complete(ClearResult(cleared = 2, failed = 0))
+
+            assertFalse(vm.state.value.clearing)
+            assertEquals(0, vm.state.value.notCleared)
+            assertTrue(vm.state.value.canInstall)
+        }
+
+    @Test
+    fun anOrderThatCannotBeEmptiedIsCountedAndStillBlocks() {
+        coEvery { cleaner.clear() } returns ClearResult(cleared = 1, failed = 1)
+        failures = listOf(PreconditionFailure.OPEN_ORDER)
+        val vm = viewModel().also { it.refresh() }
+        vm.clearOrders()
+        assertEquals(1, vm.state.value.notCleared)
+        assertEquals(failures, vm.state.value.failures)
+    }
+
+    // ── The registry token ──
+
+    @Test
+    fun aStoredTokenIsSeenAtTheRefresh() {
+        every { tokens.read() } returns "stored"
+        assertTrue(viewModel().also { it.refresh() }.state.value.hasToken)
+    }
+
+    @Test
+    fun aTypedTokenIsStoredAndARefusedOneIsNot() {
+        every { tokens.write("good") } returns true
+        every { tokens.write("bad") } returns false
+        val vm = viewModel().also { it.refresh() }
+        vm.saveToken("bad")
+        assertFalse(vm.state.value.hasToken)
+        vm.saveToken("good")
+        assertTrue(vm.state.value.hasToken)
+    }
+
+    @Test
+    fun aNonManagerCannotStoreAToken() {
+        failures = listOf(PreconditionFailure.NOT_MANAGER)
+        viewModel().also { it.refresh() }.saveToken("good")
+        verify(exactly = 0) { tokens.write(any()) }
     }
 }

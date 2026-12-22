@@ -165,8 +165,10 @@ private fun deviceStatusOf(
     val checkedAt by lights.checkedAt.collectAsState()
     return when (key) {
         "fdm" -> fdmStatus(fdm, fdmCheckedAt)
-        "ticket" -> printerStatus(key, "check_ticket_printer", lights.ticket.collectAsState().value, checkedAt[key])
-        "kitchen" -> printerStatus(key, "check_kitchen_printer", lights.kitchen.collectAsState().value, checkedAt[key])
+        "ticket" ->
+            lights.ticket.collectAsState().value?.let { printerStatus(key, "check_ticket_printer", it, checkedAt[key]) }
+        "kitchen" ->
+            lights.kitchen.collectAsState().value?.let { printerStatus(key, "check_kitchen_printer", it, checkedAt[key]) }
         "terminal" ->
             lights.terminal.collectAsState().value?.let {
                 DeviceStatus(key, vueText("check_payment_terminal"), it.state, terminalDescription(it), checkedAt[key])
@@ -175,7 +177,8 @@ private fun deviceStatusOf(
             lights.scale.collectAsState().value?.let {
                 DeviceStatus(key, vueText("status_scale"), it.state, vueText(it.descriptionKey), checkedAt[key])
             }
-        "hubrise" -> if (hubriseVisible) hubriseStatus(lights.hubrise.collectAsState().value, checkedAt[key]) else null
+        "hubrise" ->
+            lights.hubrise.collectAsState().value?.takeIf { hubriseVisible }?.let { hubriseStatus(it, checkedAt[key]) }
         else -> null
     }
 }

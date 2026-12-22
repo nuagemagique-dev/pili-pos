@@ -14,7 +14,6 @@ pub mod auth;
 pub mod badges;
 pub mod checkout;
 pub mod copy;
-pub mod courses;
 pub mod delivery;
 #[cfg(feature = "hubrise")]
 pub mod discount;

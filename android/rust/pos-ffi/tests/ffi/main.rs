@@ -24,7 +24,6 @@ mod auth;
 mod badges;
 mod checkout;
 mod common;
-mod courses;
 mod eft;
 mod events;
 mod export;

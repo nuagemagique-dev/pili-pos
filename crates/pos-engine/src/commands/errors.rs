@@ -406,19 +406,6 @@ pub const ALLERGEN_UNKNOWN: &str = "allergen_unknown";
 /// exist: `allergen_target_not_found|id=<id>`.
 pub const ALLERGEN_TARGET_NOT_FOUND: &str = "allergen_target_not_found";
 
-// Courses.
-/// The line already went out on a kitchen slip: its course can no longer change.
-pub const COURSE_ALREADY_SENT: &str = "course_already_sent";
-/// A course outside 0 to 3, or a category that does not exist or is listed
-/// twice: `course_invalid|course=<n>` or `course_invalid|category=<id>`.
-pub const COURSE_INVALID: &str = "course_invalid";
-/// Courses are switched off (Settings, "Service en plusieurs temps").
-pub const COURSES_DISABLED: &str = "courses_disabled";
-/// "Envoyer la suite" with no course waiting and nothing left to print.
-pub const NO_COURSE_HELD: &str = "no_course_held";
-/// A reprint of a course no slip ever printed.
-pub const NOTHING_PRINTED: &str = "nothing_printed";
-
 // Gift vouchers.
 /// Gift vouchers are switched off (Settings, "Bons cadeaux").
 pub const GIFT_VOUCHERS_DISABLED: &str = "gift_vouchers_disabled";
@@ -439,7 +426,7 @@ pub const LINE_WEIGHED_FIXED: &str = "line_weighed_fixed";
 /// A weighed line is refunded whole.
 pub const REFUND_WEIGHED_LINE_WHOLE: &str = "refund_weighed_line_whole";
 /// A paid option of a weighed bowl (its broth) follows its bowl: no
-/// change, removal or course of its own (migration 81).
+/// change or removal of its own (migration 81).
 pub const BOWL_OPTION_FIXED: &str = "bowl_option_fixed";
 /// A bowl and its paid options are refunded together:
 /// `refund_bowl_whole|product=<id>`.
@@ -461,7 +448,7 @@ pub const SCALE_UNIT_UNSUPPORTED: &str = "scale_unit_unsupported";
 pub const SCALE_CANCELLED: &str = "scale_cancelled";
 pub const SCALE_TIMED_OUT: &str = "scale_timed_out";
 pub const SCALE_TARE_INVALID: &str = "scale_tare_invalid";
-/// A voucher line has no kitchen course and no kitchen note: it never goes to the kitchen.
+/// A voucher line has no kitchen note: it never goes to the kitchen.
 pub const GIFT_VOUCHER_LINE_NO_KITCHEN: &str = "gift_voucher_line_no_kitchen";
 /// No voucher has this code.
 pub const GIFT_VOUCHER_NOT_FOUND: &str = "gift_voucher_not_found";
@@ -568,11 +555,6 @@ pub const ALL: &[&str] = &[
     ALERTS_SEND_FAILED,
     ALLERGEN_UNKNOWN,
     ALLERGEN_TARGET_NOT_FOUND,
-    COURSE_ALREADY_SENT,
-    COURSE_INVALID,
-    COURSES_DISABLED,
-    NO_COURSE_HELD,
-    NOTHING_PRINTED,
     GIFT_VOUCHERS_DISABLED,
     GIFT_VOUCHER_SETTINGS_INVALID,
     GIFT_VOUCHER_AMOUNT_INVALID,

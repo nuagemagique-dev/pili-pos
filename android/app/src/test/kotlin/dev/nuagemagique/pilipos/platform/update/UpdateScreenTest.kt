@@ -99,6 +99,7 @@ class UpdateScreenTest {
         tag("update_check_online").assertIsNotEnabled()
         tag("update_from_usb").assertIsNotEnabled()
         tag("update_checking").assertIsDisplayed()
+        tag("update_checking_progress").assertIsDisplayed()
     }
 
     @Test
@@ -127,6 +128,34 @@ class UpdateScreenTest {
         tag("update_failure_open_order").assertIsDisplayed()
         tag("update_failure_z_due").assertIsDisplayed()
         tag("update_install").assertIsNotEnabled()
+    }
+
+    @Test
+    fun clearingEverythingAsksForAConfirmation() {
+        var clears = 0
+        show(base.copy(failures = listOf(PreconditionFailure.OPEN_ORDER)), UpdateActions(onClearOrders = { clears++ }))
+        tag("update_clear").assertIsEnabled().performClick()
+        assertEquals(0, clears)
+        compose.onNodeWithTag("confirm_ok").performClick()
+        assertEquals(1, clears)
+    }
+
+    @Test
+    fun clearingIsNotOfferedForAMissingZReport() {
+        show(base.copy(failures = listOf(PreconditionFailure.Z_DUE)))
+        compose.onNodeWithTag("update_clear").assertDoesNotExist()
+    }
+
+    @Test
+    fun aClearInProgressShowsALoaderAndAFailureItsMessage() {
+        val blocked = base.copy(failures = listOf(PreconditionFailure.OPEN_ORDER))
+        var state by mutableStateOf(blocked.copy(clearing = true))
+        compose.setContent { PiliTheme { UpdateContent(state, UpdateActions()) } }
+        tag("update_clearing").assertIsDisplayed()
+        compose.onNodeWithTag("update_clear").assertDoesNotExist()
+        state = blocked.copy(notCleared = 1)
+        compose.waitForIdle()
+        tag("update_clear_failed").assertIsDisplayed()
     }
 
     @Test
