@@ -23,18 +23,18 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/noto-sans": "^5.3.1",
     "@tauri-apps/api": "^2.13.0",
-    "pinia": "^4.1.0",
-    "vue": "^3.5.47",
-    "vue-router": "^5.7.1"
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
     "@material-design-icons/svg": "0.14.15",
     "@playwright/test": "^1.66.0",
     "@types/node": "^24.19.5",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "typescript": "^6.0.3",
-    "vite-plus": "1.10.0",
-    "vue-tsc": "^3.4.1"
+    "vite-plus": "1.11.1",
+    "vue-tsc": "^3.4.3"
   },
   "overrides": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
