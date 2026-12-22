@@ -71,7 +71,15 @@ fn bowl_options(
 ) -> Result<Vec<BowlOption>, String> {
     let groups = pos_db::queries::menu::get_modifier_groups(db, menu_item_id, lang)
         .map_err(errors::internal)?;
-    Ok(super::modifiers::pick(&groups, ids)?
+    let picked = super::modifiers::pick(&groups, ids)?;
+    // Each option of a bowl is a signed line of its own: one of each.
+    if let Some(twice) = picked.iter().find(|p| p.quantity > 1) {
+        return Err(errors::coded(
+            errors::hubrise::MODIFIER_UNKNOWN,
+            &[("modifier", &twice.id)],
+        ));
+    }
+    Ok(picked
         .into_iter()
         .map(|p| BowlOption {
             id: p.id,

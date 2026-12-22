@@ -387,9 +387,9 @@ export const settingsMessages: Messages = {
   },
   fav_mode_selection: { fr: 'Ma sélection', en: 'My selection', zh: '我的选择' },
   fav_top_sold_note: {
-    fr: 'Les 18 produits les plus vendus des 30 derniers jours, mis à jour toutes les heures et à chaque Z. Un produit épuisé laisse sa place au suivant.',
-    en: 'The 18 best-selling products of the last 30 days, updated every hour and at each Z. A sold-out product gives its place to the next one.',
-    zh: '最近30天最畅销的18个商品，每小时及每次Z报表后更新。售罄的商品由下一个顶替。',
+    fr: 'Les 18 produits les plus vendus des 30 derniers jours, mis à jour chaque jour et après un Z. Chaque produit garde sa place ; un produit épuisé reste affiché, marqué « Épuisé ».',
+    en: 'The 18 best-selling products of the last 30 days, updated each day and after a Z. Each product keeps its place; a sold-out product stays, marked as sold out.',
+    zh: '最近30天最畅销的18个商品，每天及每次Z报表后更新。商品位置固定；售罄的商品保留原位并标记。',
   },
   fav_selection_note: {
     fr: "Touchez l'étoile d'un produit dans l'éditeur de carte pour l'ajouter. Les produits s'affichent dans l'ordre d'ajout.",

@@ -171,14 +171,16 @@ class ToolbarDockTest {
     private fun withPad(text: String = "") = base.copy(menu = menu.copy(codePad = CodePadState(open = true, text = text, items = items)))
 
     @Test
-    fun thePadIsANarrowColumnBesideTheGridWhichKeepsFourColumns() {
+    fun thePadIsANarrowColumnOnTheLeftAndTheGridKeepsFourColumns() {
         show(withPad())
 
         val pad = bounds("code_pad")
         val grid = bounds("menu_grid")
         assertEquals("a restrained width", 360f, pad.width.value, 0.5f)
-        assertTrue("right of the grid", pad.left >= grid.right)
-        assertEquals("the grid keeps the whole height", pad.height.value, grid.height.value, 0.5f)
+        assertEquals("on the left edge", 0f, pad.left.value, 0.5f)
+        assertTrue("left of the grid", pad.right <= grid.left)
+        assertTrue("left of the tabs", pad.right <= bounds("category_1").left)
+        assertEquals("down to the bottom of the grid", grid.bottom.value, pad.bottom.value, 0.5f)
         val tops =
             items.mapNotNull { runCatching { bounds("menu_item_${it.id}") }.getOrNull() }
         val first = tops.first().top
@@ -194,7 +196,7 @@ class ToolbarDockTest {
     }
 
     @Test
-    fun fieldThenDigitsWithOkOnTheirRightThenTheLetters() {
+    fun fieldThenLettersThenDigitsThenOkAtTheBottom() {
         show(withPad())
 
         val pad = bounds("code_pad")
@@ -204,10 +206,10 @@ class ToolbarDockTest {
         val ok = bounds("code_key_ok")
         val letter = bounds("code_key_A")
         assertTrue(message.top >= field.bottom)
-        assertTrue("digits under the message", seven.top >= message.bottom)
-        assertTrue("OK right of the digits", ok.left >= bounds("code_key_3").right)
-        assertEquals("OK ends with the last digit row", bounds("code_key_0").bottom.value, ok.bottom.value, 0.5f)
-        assertTrue("letters under the digits", letter.top >= bounds("code_key_0").bottom)
+        assertTrue("letters under the message", letter.top >= message.bottom)
+        assertTrue("digits under the letters", seven.top >= letter.bottom)
+        assertTrue("OK under the digits", ok.top >= bounds("code_key_0").bottom)
+        assertTrue("OK as wide as the three digits", ok.left <= seven.left && ok.right >= bounds("code_key_9").right)
         listOf("0", "7", "9", "times", "back", "ok", "A").forEach { k ->
             val b = bounds("code_key_$k")
             assertTrue("$k touch size", b.height.value >= 60f && b.width.value >= 60f)
@@ -228,18 +230,19 @@ class ToolbarDockTest {
         assertTrue(b['4']!!.top > b['7']!!.top && b['1']!!.top > b['4']!!.top)
         assertEquals(b['7']!!.left.value, b['4']!!.left.value, 0.5f)
         assertTrue(b['0']!!.top > b['1']!!.top)
-        assertEquals("0 takes the whole row", b['1']!!.left.value, b['0']!!.left.value, 0.5f)
-        assertEquals(b['3']!!.right.value, b['0']!!.right.value, 0.5f)
+        assertEquals("0 under the 2", b['2']!!.left.value, b['0']!!.left.value, 0.5f)
+        assertTrue("the quantity key left of 0", bounds("code_key_times").right <= b['0']!!.left)
+        assertTrue("backspace right of 0", bounds("code_key_back").left >= b['0']!!.right)
     }
 
     @Test
     fun aTypedCodeShowsItsResultsBesideThePad() {
         show(withPad(text = "a1"))
 
-        // A1, A10..A19 start with "A1": 11 products, the results sit left of the pad.
+        // A1, A10..A19 start with "A1": 11 products, the results sit right of the pad.
         val dock = bounds("code_pad")
         compose.onAllNodesWithTag("menu_item_1").assertCountEquals(1)
         val first = bounds("menu_item_1")
-        assertTrue(first.right <= dock.left)
+        assertTrue(first.left >= dock.right)
     }
 }

@@ -8,13 +8,13 @@
 
 /// v92 - the cached ranking behind "Plus vendus sur 30 jours".
 ///
-/// - `favourites_top_sold`: the ranking, one row per product, best first
-///   (`rank` 1 is the best seller); `units` is the net quantity sold in the
+/// - `favourites_top_sold`: the ranking, one row per product
+///   (`rank` is the place on the tab, kept from one ranking to the next); `units` is the net quantity sold in the
 ///   window in thousandths of a unit (refunds count negative, a weighed line
 ///   counts as one unit).
 /// - `favourites_cache_meta`: one row, when the ranking was computed and the
-///   id of the last Z report at that time. The ranking is recomputed when it
-///   is an hour old or when a Z was made since.
+///   id of the last Z report at that time. `commands/favourites.rs` decides
+///   when it is computed again.
 pub(crate) const MIGRATION_092_FAVOURITES_CACHE: &str = r"
 CREATE TABLE IF NOT EXISTS favourites_top_sold (
     rank INTEGER PRIMARY KEY,

@@ -44,6 +44,13 @@ fn name(db: &Connection, entity: &str, id: i64) -> Option<String> {
 struct Picked {
     id: i64,
     name: String,
+    /// How many times it was picked; not written when once.
+    #[serde(default = "once")]
+    quantity: i64,
+}
+
+fn once() -> i64 {
+    1
 }
 
 /// The options of a line, in its order, and whether it was weighed: the
@@ -82,10 +89,18 @@ pub(crate) fn item(
         if picked.is_empty() || weighed {
             return product;
         }
-        let options: Vec<&str> = picked
+        let options: Vec<String> = picked
             .iter()
             .zip(&names)
-            .map(|(p, zh)| zh.as_deref().unwrap_or(&p.name))
+            .map(|(p, zh)| {
+                let option = zh.as_deref().unwrap_or(&p.name);
+                // As the ticket name has it (`modifiers::Picked::label`).
+                if p.quantity > 1 {
+                    format!("{}x {option}", p.quantity)
+                } else {
+                    option.to_string()
+                }
+            })
             .collect();
         format!("{product} ({})", options.join(", "))
     });
@@ -151,6 +166,24 @@ mod tests {
         for fr in crate::commands::quick_notes::DEFAULT_QUICK_NOTES {
             assert!(note(fr).is_some(), "{fr}");
         }
+    }
+
+    #[test]
+    fn an_option_picked_twice_says_so() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            r#"CREATE TABLE translations (entity_type TEXT, entity_id INTEGER, field TEXT, lang TEXT, value TEXT);
+               CREATE TABLE order_lines (id INTEGER, modifiers_json TEXT, weight_grams INTEGER);
+               INSERT INTO translations VALUES
+                 ('menu_item', 1, 'name', 'zh', '套餐'), ('modifier', 7, 'name', 'zh', '味噌汤');
+               INSERT INTO order_lines VALUES
+                 (3, '[{"id":7,"name":"Soupe miso","price_cents":0,"quantity":2},{"id":8,"name":"Riz","price_cents":0}]', NULL);"#,
+        )
+        .unwrap();
+        assert_eq!(
+            item(&db, 1, Some(3), None).name.as_deref(),
+            Some("套餐 (2x 味噌汤, Riz)")
+        );
     }
 
     #[test]

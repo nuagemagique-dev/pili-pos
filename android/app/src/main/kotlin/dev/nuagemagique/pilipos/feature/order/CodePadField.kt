@@ -22,9 +22,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.tapScale
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
@@ -42,7 +45,7 @@ internal fun codeTone(message: CodeMessage): CodeTone =
     when (message) {
         is CodeMessage.Match -> CodeTone.Match
         is CodeMessage.Added, is CodeMessage.Counted -> CodeTone.Done
-        CodeMessage.Invalid, CodeMessage.NoResult, CodeMessage.NoMultiplier, CodeMessage.SoldOut,
+        CodeMessage.Invalid, CodeMessage.NoResult, CodeMessage.NoName, CodeMessage.NoMultiplier, CodeMessage.SoldOut,
         is CodeMessage.Unknown, is CodeMessage.Ambiguous,
         -> CodeTone.Error
         else -> CodeTone.Hint
@@ -68,6 +71,8 @@ private fun fieldParts(text: String): FieldParts {
 @Composable
 internal fun CodeField(
     text: String,
+    /** The name being searched; null while the pad takes codes. */
+    name: String?,
     tone: CodeTone,
     onClear: () -> Unit,
 ) {
@@ -94,10 +99,10 @@ internal fun CodeField(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d.spaceSm)) {
             if (parts.pill != null && !parts.pillAfter) QtyPill(parts.pill)
-            FieldText(text.isEmpty(), parts.code)
+            if (name != null) NameText(name) else FieldText(text.isEmpty(), parts.code)
             if (parts.pill != null && parts.pillAfter) QtyPill(parts.pill)
         }
-        if (text.isNotEmpty()) ClearButton(onClear, Modifier.align(Alignment.CenterEnd))
+        if (text.isNotEmpty() || !name.isNullOrEmpty()) ClearButton(onClear, Modifier.align(Alignment.CenterEnd))
     }
 }
 
@@ -112,6 +117,24 @@ private fun FieldText(
         Text(vueText("code_pad_placeholder"), style = t.body.copy(fontSize = t.sizeLg), color = c.textSecondary)
     } else {
         Text(code, style = t.figure.copy(fontSize = CodeSize, fontWeight = t.weightBold), color = c.textPrimary)
+    }
+}
+
+@Composable
+private fun NameText(name: String) {
+    val c = PiliTheme.colors
+    val t = PiliTheme.typography
+    if (name.isEmpty()) {
+        Text(uiText(R.string.ui_order_name_placeholder), style = t.body.copy(fontSize = t.sizeLg), color = c.textSecondary)
+    } else {
+        Text(
+            text = name,
+            style = t.body.copy(fontSize = t.sizeXl, fontWeight = t.weightBold),
+            color = c.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(end = ClearSize),
+        )
     }
 }
 

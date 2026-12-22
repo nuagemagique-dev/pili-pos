@@ -37,12 +37,14 @@ internal sealed interface OrderDialog {
 
     /**
      * A product with option [groups] waits for the picks. [forWeight]: a product sold by weight (a malatang bowl and
-     * its broth), weighed with the picks once they are confirmed.
+     * its broth), weighed with the picks once they are confirmed. [changes]: the cart line whose options are changed
+     * ("Modifier"), null to add the product.
      */
     data class Modifiers(
         val item: MenuItem,
         val groups: List<ModifierGroup>,
         val forWeight: Boolean = false,
+        val changes: CartLine? = null,
     ) : OrderDialog
 
     /** The pad of the covers (guests) of the table (UX audit T5): [initial] is what is set now, "" for none. */
@@ -174,6 +176,8 @@ internal data class CartRow(
     val canRemoveDiscount: Boolean = false,
     /** The line's kitchen note may be written or changed (any staff member, open order). */
     val canNote: Boolean = false,
+    /** The options of the line may be changed ([canEditOptions], open order). */
+    val canEditOptions: Boolean = false,
 )
 
 /**
@@ -272,6 +276,8 @@ internal data class OrderCartActions(
     val onOffer: (lineId: Long) -> Unit = {},
     val onRemoveLineDiscount: (lineId: Long) -> Unit = {},
     val onNote: (lineId: Long) -> Unit = {},
+    /** "Modifier" on a line with options: opens the options dialog on them. */
+    val onEditOptions: (lineId: Long) -> Unit = {},
     /** The "Plus" button of the cart header: opens the menu of the rare cart actions. */
     val onMore: () -> Unit = {},
     /** The covers button of the cart header: opens the pad (UX audit T5). */

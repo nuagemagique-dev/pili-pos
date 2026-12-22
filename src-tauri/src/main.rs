@@ -394,6 +394,7 @@ fn main() {
         ipc::menu_admin::list_menu_changes,
         ipc::modifiers::get_item_modifiers,
         ipc::modifiers::add_order_line_with_modifiers,
+        ipc::modifiers::change_line_modifiers,
         ipc::discount::apply_discount,
         ipc::discount::remove_discount,
         ipc::webshop::webshop_accept_order,

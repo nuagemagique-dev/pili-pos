@@ -63,7 +63,7 @@ class PosSettingsStore
         private val mutableLanguageUser = MutableStateFlow<String?>(null)
         private val mutableLanguage = MutableStateFlow(mutableTerminalLanguage.value)
         private val mutableLabel = MutableStateFlow(ProductLabel.fromCode(prefs.getString(KEY_PRODUCT_LABEL, null)))
-        private val mutableCodePad = MutableStateFlow(prefs.getBoolean(KEY_CODE_PAD, false))
+        private val mutableCodePad = MutableStateFlow(readCodePad(null))
         private val mutableAddBeep = MutableStateFlow(prefs.getBoolean(KEY_ADD_BEEP, true))
 
         /** The engine settings, null until the first fetch succeeded. */
@@ -87,7 +87,7 @@ class PosSettingsStore
         /** The title of the product tiles. */
         val productLabel: StateFlow<ProductLabel> = mutableLabel.asStateFlow()
 
-        /** The code pad of the order screen is open (`pili-pos-code-pad` of the Vue UI). */
+        /** The code pad of the order screen is open for who is logged in (UX study 2026-12-22). */
         val codePadOpen: StateFlow<Boolean> = mutableCodePad.asStateFlow()
 
         /** The short beep on each add to the cart is on (`pili-pos-add-beep` of the Vue UI; on until switched off). */
@@ -138,9 +138,10 @@ class PosSettingsStore
             refreshLanguage()
         }
 
-        /** Who is logged in (null: nobody): the texts become theirs, or the terminal's. */
+        /** Who is logged in (null: nobody): the texts and the code pad become theirs, or the terminal's. */
         fun applyUser(userId: String?) {
             mutableLanguageUser.value = userId
+            mutableCodePad.value = readCodePad(userId)
             refreshLanguage()
         }
 
@@ -170,11 +171,16 @@ class PosSettingsStore
             prefs.edit().putString(KEY_PRODUCT_LABEL, label.code).apply()
         }
 
-        /** Opens or closes the code pad of the order screen and remembers it on this device. */
+        /** Opens or closes the code pad of the order screen and remembers it for the logged-in user (UX study 2026-12-22). */
         fun setCodePadOpen(open: Boolean) {
             mutableCodePad.value = open
-            prefs.edit().putBoolean(KEY_CODE_PAD, open).apply()
+            prefs.edit().putBoolean(codePadKey(mutableLanguageUser.value), open).apply()
         }
+
+        /** The choice of [userId], else the one this device kept before it was per user. */
+        private fun readCodePad(userId: String?): Boolean = prefs.getBoolean(codePadKey(userId), prefs.getBoolean(KEY_CODE_PAD, false))
+
+        private fun codePadKey(userId: String?): String = if (userId == null) KEY_CODE_PAD else KEY_USER_CODE_PAD + userId
 
         /** Switches the beep on each add on or off and remembers it on this device. */
         fun setAddBeep(on: Boolean) {
@@ -194,6 +200,7 @@ class PosSettingsStore
             const val KEY_USER_LANGUAGE = "language_user_"
             const val KEY_PRODUCT_LABEL = "product_label"
             const val KEY_CODE_PAD = "code_pad"
+            const val KEY_USER_CODE_PAD = "code_pad_user_"
             const val KEY_ADD_BEEP = "add_beep"
         }
     }

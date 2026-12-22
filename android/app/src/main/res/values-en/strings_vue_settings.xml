@@ -168,7 +168,7 @@
     <string name="fav_note">The first tab of the order screen. It stays hidden while it is empty. None of this enters the fiscal data.</string>
     <string name="fav_mode_top_sold">Best sellers, 30 days</string>
     <string name="fav_mode_selection">My selection</string>
-    <string name="fav_top_sold_note">The 18 best-selling products of the last 30 days, updated every hour and at each Z. A sold-out product gives its place to the next one.</string>
+    <string name="fav_top_sold_note">The 18 best-selling products of the last 30 days, updated each day and after a Z. Each product keeps its place; a sold-out product stays, marked as sold out.</string>
     <string name="fav_selection_note">Tap the star of a product in the menu editor to add it. Products show in the order they were added.</string>
     <string name="fav_empty">No favourite.</string>
     <string name="fav_remove">Remove</string>

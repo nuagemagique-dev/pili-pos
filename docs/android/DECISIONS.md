@@ -2364,3 +2364,32 @@ The owner's remarks after the first use on the Sunmi D3 PRO.
   Once provisioned, such a till uses the serial recorded at import (relaxes PD108); a readable serial that differs is
   still refused, and a till that was never provisioned still needs the device owner. The till cannot install an update
   itself in that state: `REQUEST_INSTALL_PACKAGES` stays forbidden by the gates.
+
+## UX study (2026-12-22)
+
+The report "Étude UX Pili POS" and the owner's answers. The app that is certified is the Android one, so the screens below
+exist on Android only; the Linux screens stay as they were until that till is installed somewhere. The engine changes are
+shared and the Linux shell keeps the full command list (`change_line_modifiers` has its wrapper).
+
+- **UX-D1 An option can be taken several times.** The ids sent to `add_order_line_with_modifiers` may repeat: the line
+  holds "2x Miso", the group's minimum and maximum count every pick, the price counts each one. A bowl sold by weight
+  refuses repeats.
+- **UX-D2 "Modifier" on a line with options.** `change_line_modifiers` corrects the line and orders the product again
+  with the new options in one transaction. Nothing is edited in place: the journal keeps the entry, its correction and
+  the new entry, as for a removal followed by an add. Refused on a line with a price change, a weighed line, a bowl
+  option and an online order (`line_options_fixed`, `line_has_price_changes`).
+- **UX-D3 "Annuler" after a removal.** For 5 s, on a line the till can order again as it was. It is a new order entry;
+  the removal stays recorded. When the kitchen already had the dish, the next slip carries the removal and the dish.
+- **UX-D4 Code pad on the left edge.** Letters above the digits, OK at the bottom (owner, 2026-12-22): up to 12 letters
+  in four rows of three on the columns of the digits, 4 or 5 columns past that. It opens as each
+  user left it. "Chercher par nom" searches the whole menu without accents.
+- **UX-D5 A digit after an add.** It sets the quantity of that add, unless a menu code starts with a digit: then it
+  starts the next code.
+- **UX-D6 Favourites keep their places.** The list is computed once per business day (hourly until it is full); a product
+  keeps its place from one day to the next, and a sold-out one stays there, marked.
+- **UX-D7 Open orders before the Z.** The tables and takeaways with something on them are listed above the button, read
+  again when it is armed. The Z is never blocked: an open order counts in the period it is paid in.
+- **UX-D8 Quick notes in the operator's language.** The nine default notes are translated on the chips; the note itself
+  stays as written in the settings, because the kitchen reads it.
+- **UX-D9 Merging two occupied tables stays out of v1.0.** It is a many-to-one `signCostCenterChange` (UC250 to UC252) and
+  an optional function of the certification manual: V1F-D2 and V1F-D25 stand unless the owner decides otherwise.

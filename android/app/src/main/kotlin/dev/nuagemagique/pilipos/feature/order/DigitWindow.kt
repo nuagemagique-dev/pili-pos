@@ -1,5 +1,7 @@
 package dev.nuagemagique.pilipos.feature.order
 
+import uniffi.pos_ffi.MenuItem
+
 // ── Digit after an add = quantity (`stepDigitWindow` of `ui/src/utils/codeEntry.ts`) ──
 
 /** How long a digit typed on the pad still sets the quantity of the product just added, in milliseconds. */
@@ -26,6 +28,12 @@ internal data class DigitWindow(
     /** The clock value (ms) after which the window is closed. */
     val expiresAt: Long,
 )
+
+/**
+ * Some menu code starts with a digit ("105"): a digit after an add is then the next code, never a quantity, so the
+ * window takes nothing (UX study 2026-12-22). The quantity key (3 × 105) works on every menu.
+ */
+internal fun digitsStartCodes(items: List<MenuItem>): Boolean = items.any { normalizeCode(it.code.orEmpty()).firstOrNull() in '0'..'9' }
 
 /** The window opened by an add of [quantity] units to [lineId] at [now]. */
 internal fun openDigitWindow(

@@ -322,7 +322,7 @@ fn is_weighed_line(db: &rusqlite::Connection, line_id: i64) -> Result<bool, rusq
     )
 }
 
-fn order_of_line(db: &rusqlite::Connection, line_id: i64) -> Result<i64, String> {
+pub(crate) fn order_of_line(db: &rusqlite::Connection, line_id: i64) -> Result<i64, String> {
     db.query_row(
         "SELECT order_id FROM order_lines WHERE id = ?1",
         [line_id],

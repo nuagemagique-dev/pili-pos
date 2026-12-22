@@ -608,6 +608,7 @@ internal object VueStringIds {
         this["err_gift_voucher_lookup_throttled"] = R.string.err_gift_voucher_lookup_throttled
         this["err_gift_voucher_not_usable"] = R.string.err_gift_voucher_not_usable
         this["err_line_needs_scale"] = R.string.err_line_needs_scale
+        this["err_line_options_fixed"] = R.string.err_line_options_fixed
         this["err_line_weighed_fixed"] = R.string.err_line_weighed_fixed
         this["err_refund_weighed_line_whole"] = R.string.err_refund_weighed_line_whole
         this["err_bowl_option_fixed"] = R.string.err_bowl_option_fixed
@@ -771,10 +772,10 @@ internal object VueStringIds {
         this["tickets_older"] = R.string.tickets_older
         this["reports_pc_action"] = R.string.reports_pc_action
         this["reports_pc_title"] = R.string.reports_pc_title
-        this["reports_pc_pick_line"] = R.string.reports_pc_pick_line
     }
 
     private fun MutableMap<String, Int>.part3() {
+        this["reports_pc_pick_line"] = R.string.reports_pc_pick_line
         this["reports_pc_line"] = R.string.reports_pc_line
         this["reports_pc_terminal"] = R.string.reports_pc_terminal
         this["reports_pc_terminal_note"] = R.string.reports_pc_terminal_note
@@ -1024,10 +1025,10 @@ internal object VueStringIds {
         this["menu_ed_new_option"] = R.string.menu_ed_new_option
         this["menu_ed_option"] = R.string.menu_ed_option
         this["menu_ed_save_first"] = R.string.menu_ed_save_first
-        this["menu_ed_edit"] = R.string.menu_ed_edit
     }
 
     private fun MutableMap<String, Int>.part4() {
+        this["menu_ed_edit"] = R.string.menu_ed_edit
         this["menu_ed_allergens"] = R.string.menu_ed_allergens
         this["menu_ed_allergens_declared"] = R.string.menu_ed_allergens_declared
         this["menu_ed_allergens_unknown"] = R.string.menu_ed_allergens_unknown
@@ -1277,10 +1278,10 @@ internal object VueStringIds {
         this["err_hubrise_time_invalid"] = R.string.err_hubrise_time_invalid
         this["err_webshop_training"] = R.string.err_webshop_training
         this["err_webshop_already_handled"] = R.string.err_webshop_already_handled
-        this["err_webshop_needs_review"] = R.string.err_webshop_needs_review
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["err_webshop_needs_review"] = R.string.err_webshop_needs_review
         this["err_webshop_not_awaiting_payment"] = R.string.err_webshop_not_awaiting_payment
         this["err_webshop_not_cancelled"] = R.string.err_webshop_not_cancelled
         this["err_webshop_payment_not_at_till"] = R.string.err_webshop_payment_not_at_till

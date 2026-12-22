@@ -58,10 +58,11 @@ class NoteDialogTest {
         initial: String = "",
         sent: Boolean = false,
         chips: List<String> = emptyList(),
+        language: AppLanguage = AppLanguage.FR,
     ) {
         compose.setContent {
             PiliTheme {
-                ProvideUiText(AppLanguage.FR, catalog) {
+                ProvideUiText(language, catalog) {
                     Box { NoteDialog(initial, sent, chips, onConfirm = { saved += it }, onCancel = { cancelled++ }) }
                 }
             }
@@ -76,6 +77,18 @@ class NoteDialogTest {
         compose.onNodeWithTag("note_dialog").assertIsDisplayed()
         compose.onNodeWithTag("note_counter").assertTextEquals("0/60")
         compose.onNodeWithTag("note_hint").assertTextEquals("Imprimée en cuisine avec la commande")
+    }
+
+    @Test
+    fun aUsualNoteReadsInTheLanguageOfTheOperatorAndIsWrittenInFrenchForTheKitchen() {
+        show(chips = listOf("Sans wasabi", "Pour la 12"), language = AppLanguage.ZH)
+
+        compose.onNodeWithTag("note_chip_0").assertTextEquals("不要芥末")
+        compose.onNodeWithTag("note_chip_1").assertTextEquals("Pour la 12")
+        compose.onNodeWithTag("note_chip_0").performClick()
+        compose.onNodeWithTag("note_confirm").performClick()
+
+        assertEquals(listOf("Sans wasabi"), saved)
     }
 
     @Test

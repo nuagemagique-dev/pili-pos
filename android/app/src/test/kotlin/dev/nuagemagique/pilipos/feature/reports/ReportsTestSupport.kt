@@ -279,6 +279,8 @@ internal fun stubReportReads(engine: DisposableEngine) {
     coEvery { engine.listZReports() } returns emptyList()
     coEvery { engine.needsZReport() } returns false
     coEvery { engine.listUnsettledCardPayments() } returns emptyList()
+    coEvery { engine.listTables() } returns emptyList()
+    coEvery { engine.listOpenTakeaways() } returns emptyList()
     coEvery { engine.listCopyableTickets(any()) } returns emptyList()
     coEvery { engine.listRefundableEvents(any()) } returns emptyList()
     coEvery { engine.listInvoiceableSales(any(), any()) } returns emptyList()

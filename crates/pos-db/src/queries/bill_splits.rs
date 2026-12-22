@@ -55,10 +55,12 @@ pub fn create_draft(conn: &Connection, parent: i64, units: &[SplitUnits]) -> rus
 /// share of the line's discounts.
 fn copy_units(conn: &Connection, child: i64, unit: &SplitUnits) -> rusqlite::Result<i64> {
     conn.execute(
-        "INSERT INTO order_lines (order_id, menu_item_id, quantity, unit_price_cents, vat_code,
+        "INSERT INTO order_lines (id, order_id, menu_item_id, quantity, unit_price_cents, vat_code,
                                   name, modifiers_json, created_at, department_id,
                                   department_name, weight_grams, weighed_amount_cents)
-         SELECT ?1, menu_item_id, ?3, unit_price_cents, vat_code, name, modifiers_json,
+         SELECT 1 + MAX((SELECT MAX(id) FROM order_lines),
+                        COALESCE((SELECT MAX(line_id) FROM order_entries), 0)),
+                ?1, menu_item_id, ?3, unit_price_cents, vat_code, name, modifiers_json,
                 created_at, department_id, department_name, weight_grams, weighed_amount_cents
          FROM order_lines WHERE id = ?2",
         params![child, unit.line_id, unit.quantity],

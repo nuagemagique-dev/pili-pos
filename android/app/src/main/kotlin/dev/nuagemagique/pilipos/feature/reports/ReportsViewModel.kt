@@ -31,6 +31,7 @@ import uniffi.pos_ffi.RefundableEvent
 import uniffi.pos_ffi.RequestedMedium
 import uniffi.pos_ffi.SalePayments
 import uniffi.pos_ffi.SlipOutcome
+import uniffi.pos_ffi.TableInfo
 import uniffi.pos_ffi.TicketDeliveryRequest
 
 /** The label of the event of a training ticket (`T` in `copyKind`). */
@@ -173,7 +174,7 @@ internal class ReportsViewModel(
     private suspend fun loadDay() {
         loadHistory()
         loadZPending()
-        loadUnsettled()
+        loadOpenThings()
     }
 
     private suspend fun loadHistory() {
@@ -187,6 +188,17 @@ internal class ReportsViewModel(
         // The notice is only a reminder: a failure means no notice.
         val pending = attempt { entry.gateway().call { engine -> engine.needsZReport() } }.getOrDefault(false)
         own.update { it.copy(day = it.day.copy(zPending = pending)) }
+    }
+
+    /** What the operator should know before the Z: open orders and card payments without a sale. */
+    private suspend fun loadOpenThings() {
+        loadUnsettled()
+        // Only a warning too: a till that does not answer shows none.
+        val (tables, takeaways) =
+            attempt { entry.gateway().call { engine -> engine.listTables() to engine.listOpenTakeaways() } }
+                .getOrDefault(emptyList<TableInfo>() to emptyList())
+        val open = tables.filter { it.orderId != null && it.lineCount > 0 }
+        own.update { it.copy(day = it.day.copy(openTables = open, openTakeaways = takeaways)) }
     }
 
     private suspend fun loadUnsettled() {
@@ -214,7 +226,7 @@ internal class ReportsViewModel(
     fun generateZ() {
         if (operatorInsz() == null || own.value.day.busy) return
         if (!own.value.day.zArmed) {
-            viewModelScope.launch { loadUnsettled() }
+            viewModelScope.launch { loadOpenThings() }
             own.update { it.copy(day = it.day.copy(zArmed = true)) }
             zDisarm?.cancel()
             zDisarm =

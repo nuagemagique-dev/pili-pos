@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.GIFT_VOUCHER_DEPARTMENT
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
@@ -62,6 +63,7 @@ import dev.nuagemagique.pilipos.ui.format.bilingualName
 import dev.nuagemagique.pilipos.ui.format.formatCents
 import dev.nuagemagique.pilipos.ui.format.formatEuro
 import dev.nuagemagique.pilipos.ui.format.lineCategory
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.json.JSONArray
@@ -467,6 +469,14 @@ private fun LineActions(
                 onClick = { actions.onNote(id) },
                 variant = if (line.kitchenNote.isNullOrEmpty()) PiliButtonVariant.Secondary else PiliButtonVariant.Primary,
                 modifier = Modifier.testTag("cart_line_${id}_note"),
+            )
+        }
+        if (row.canEditOptions) {
+            PiliButton(
+                text = uiText(R.string.ui_order_line_edit),
+                onClick = { actions.onEditOptions(id) },
+                variant = PiliButtonVariant.Secondary,
+                modifier = Modifier.testTag("cart_line_${id}_edit"),
             )
         }
         if (canOffer) {

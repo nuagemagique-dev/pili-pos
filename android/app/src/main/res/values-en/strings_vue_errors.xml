@@ -194,6 +194,7 @@
     <string name="err_gift_voucher_lookup_throttled">Too many tries. Try again in {seconds} seconds.</string>
     <string name="err_gift_voucher_not_usable">This gift voucher cannot be used here (cancelled, or issued in training / normal mode).</string>
     <string name="err_line_needs_scale">This product is sold by weight: it goes through the scale.</string>
+    <string name="err_line_options_fixed">The options of this line cannot change here: remove it and add it again.</string>
     <string name="err_line_weighed_fixed">A weighing cannot change: remove the line and weigh again.</string>
     <string name="err_refund_weighed_line_whole">A weighing is refunded whole.</string>
     <string name="err_bowl_option_fixed">This extra goes with its bowl: remove the bowl to change it.</string>

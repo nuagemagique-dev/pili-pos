@@ -655,3 +655,20 @@ async fn the_bill_is_found_by_its_own_id_and_leaving_it_signs_nothing() {
         .unwrap();
     assert_eq!((shown.order_id, shown.total_cents), (Some(o), 5600));
 }
+
+#[tokio::test]
+async fn a_line_of_a_bill_never_takes_the_id_of_a_removed_one() {
+    let fdm = LossyFdm::start().await;
+    let app = app_with(&fdm).await;
+    let o = table(&app, 4);
+    let burger = add(&app, o, 2, 2);
+    let wrong = add(&app, o, 4, 1);
+    do_sign_table_order(&app.state, o).await.unwrap();
+    do_remove_order_line(&app.state, wrong).unwrap();
+    let bill = split(&app, o, &[(burger, 1)]).await.unwrap().order.id;
+    let lines = do_list_order_lines(&app.state, bill).unwrap();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].id > wrong, "{} reused", lines[0].id);
+    pay(&app, bill, CheckoutPaymentMethod::Card).await;
+    assert_eq!(sold(&sales(&app)[0]), [row("Burger", 1.0, 28.0)]);
+}

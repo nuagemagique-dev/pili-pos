@@ -93,6 +93,8 @@ data class TextKeypadSpec(
     val initial: String = "",
     val maxLen: Int = TEXT_KEYPAD_MAX_LENGTH,
     val chips: List<String> = emptyList(),
+    /** What a chip shows; the field gets the chip itself (a quick note in the language of the operator). */
+    val chipLabel: @Composable (String) -> String = { it },
     val chipAppend: (String, String) -> String? = { _, _ -> null },
     val symbols: List<String> = emptyList(),
     val space: Boolean = false,
@@ -288,7 +290,7 @@ private fun KeypadChips(
             ) {
                 val typography = PiliTheme.typography
                 Text(
-                    chip,
+                    spec.chipLabel(chip),
                     style = typography.body.copy(fontSize = typography.sizeSm, fontWeight = typography.weightBold),
                     color = colors.textPrimary,
                 )
