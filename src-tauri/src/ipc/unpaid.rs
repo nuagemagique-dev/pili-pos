@@ -11,5 +11,6 @@ pub async fn close_unpaid(
     insz: String,
     pin: Option<String>,
 ) -> Result<CheckoutResult, String> {
-    pos_engine::commands::unpaid::do_close_unpaid(state.inner(), order_id, &insz, pin.as_deref()).await
+    pos_engine::commands::unpaid::do_close_unpaid(state.inner(), order_id, &insz, pin.as_deref())
+        .await
 }
