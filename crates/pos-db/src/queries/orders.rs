@@ -120,9 +120,13 @@ fn add_order_line_inner(
     let now = Utc::now();
     let now_str = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
 
+    // Never the id of a line that was removed: its journal entries stay, and the
+    // new line would count them as its own (shown as sent while it is not).
     conn.execute(
-        "INSERT INTO order_lines (order_id, menu_item_id, quantity, unit_price_cents, vat_code, name, modifiers_json, created_at, department_id, department_name, weight_grams, weighed_amount_cents)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        "INSERT INTO order_lines (id, order_id, menu_item_id, quantity, unit_price_cents, vat_code, name, modifiers_json, created_at, department_id, department_name, weight_grams, weighed_amount_cents)
+         VALUES (1 + MAX(COALESCE((SELECT MAX(id) FROM order_lines), 0),
+                         COALESCE((SELECT MAX(line_id) FROM order_entries), 0)),
+                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             input.order_id,
             input.menu_item_id,
@@ -1019,6 +1023,47 @@ mod tests {
 
         assert!(!get_cart_lines(&conn, till.id).unwrap()[0].online);
         assert!(get_cart_lines(&conn, online.id).unwrap()[0].online);
+    }
+
+    #[test]
+    fn a_new_line_never_takes_the_id_of_a_removed_one() {
+        let conn = setup();
+        conn.execute_batch(
+            "INSERT INTO categories (id, sort_order) VALUES (1, 0);
+             INSERT INTO menu_items (id, category_id, price_cents, vat_code) VALUES (1, 1, 1000, 'B');",
+        )
+        .unwrap();
+        let order = create_order(&conn, OrderType::DineIn, Some(1), "00000000029").unwrap();
+        let add = || {
+            add_order_line(
+                &conn,
+                NewOrderLine {
+                    order_id: order.id,
+                    menu_item_id: 1,
+                    quantity: 1,
+                    unit_price_cents: 1000,
+                    vat_code: VatCode::B,
+                    name: "Gyoza",
+                    modifiers_json: None,
+                    department_id: "1",
+                    department_name: "Test",
+                },
+            )
+            .unwrap()
+            .id
+        };
+        let first = add();
+        // It went to the kitchen (no trigger here: only the journal's own link counts).
+        conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
+        mark_order_entries_sent(&conn, order.id, i64::MAX, 1).unwrap();
+        remove_order_line(&conn, first).unwrap();
+        let second = add();
+        assert_ne!(first, second);
+        // The new line is still to send, whatever the removed one had sent.
+        assert_eq!(
+            get_cart_lines(&conn, order.id).unwrap()[0].unsent_quantity,
+            1
+        );
     }
 
     #[test]

@@ -1,13 +1,22 @@
 //! The cached ranking of the best sellers (migration 92, UX audit C12).
 //!
 //! Local data, never fiscal. The engine computes the ranking from the
-//! archived sales (`commands/favourites.rs`); this module only stores it and
-//! tells whether it is due again: an hour old, or a Z report made since.
+//! archived sales (`commands/favourites.rs`); this module only stores it, in
+//! the order the tab shows it, and tells what the engine needs to know whether
+//! it is due again.
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// How old the ranking may get before it is computed again, in minutes.
-pub const MAX_AGE_MINUTES: f64 = 60.0;
+/// When the cached ranking was computed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Computed {
+    /// RFC 3339, UTC.
+    pub at: String,
+    /// Its age by SQLite's clock, like every `datetime('now')`.
+    pub age_minutes: f64,
+    /// A Z report was made after it.
+    pub z_since: bool,
+}
 
 /// The id of the last Z report, 0 when none was made.
 pub fn latest_z_id(conn: &Connection) -> Result<i64, rusqlite::Error> {
@@ -16,25 +25,27 @@ pub fn latest_z_id(conn: &Connection) -> Result<i64, rusqlite::Error> {
     })
 }
 
-/// Whether the cached ranking must be computed again: none stored yet, one
-/// hour old (SQLite's clock, like every `datetime('now')`), or a Z report was
-/// made after it was computed.
-pub fn is_due(conn: &Connection) -> Result<bool, rusqlite::Error> {
-    let meta: Option<(i64, f64)> = conn
+/// When the cached ranking was computed; `None` when none is stored yet.
+pub fn computed(conn: &Connection) -> Result<Option<Computed>, rusqlite::Error> {
+    let meta: Option<(i64, String, f64)> = conn
         .query_row(
-            "SELECT last_z_id, (julianday('now') - julianday(computed_at)) * 1440.0
+            "SELECT last_z_id, computed_at, (julianday('now') - julianday(computed_at)) * 1440.0
              FROM favourites_cache_meta WHERE id = 1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    let Some((last_z, age_minutes)) = meta else {
-        return Ok(true);
+    let Some((last_z, at, age_minutes)) = meta else {
+        return Ok(None);
     };
-    Ok(age_minutes >= MAX_AGE_MINUTES || latest_z_id(conn)? != last_z)
+    Ok(Some(Computed {
+        at,
+        age_minutes,
+        z_since: latest_z_id(conn)? != last_z,
+    }))
 }
 
-/// Replace the cached ranking by `ranking` (product id and units, best first)
+/// Replace the cached ranking by `ranking` (product id and units, in the order of the tab)
 /// and stamp it with now and the last Z report. Atomic.
 pub fn replace(conn: &Connection, ranking: &[(i64, i64)]) -> Result<(), rusqlite::Error> {
     super::with_savepoint(conn, |tx| {
@@ -58,7 +69,7 @@ pub fn replace(conn: &Connection, ranking: &[(i64, i64)]) -> Result<(), rusqlite
     })
 }
 
-/// The cached ranking: product id and units, best first.
+/// The cached ranking: product id and units, in the order of the tab.
 pub fn ranking(conn: &Connection) -> Result<Vec<(i64, i64)>, rusqlite::Error> {
     let mut stmt =
         conn.prepare("SELECT menu_item_id, units FROM favourites_top_sold ORDER BY rank")?;
@@ -77,16 +88,19 @@ mod tests {
     }
 
     #[test]
-    fn nothing_cached_is_due_then_a_fresh_ranking_is_not() {
+    fn nothing_cached_then_a_fresh_ranking_in_its_order() {
         let conn = db();
-        assert!(is_due(&conn).unwrap());
+        assert_eq!(computed(&conn).unwrap(), None);
         replace(&conn, &[(7, 12), (3, 5)]).unwrap();
-        assert!(!is_due(&conn).unwrap());
+        let now = computed(&conn).unwrap().unwrap();
+        assert!(now.age_minutes < 1.0);
+        assert!(!now.z_since);
+        assert!(chrono::DateTime::parse_from_rfc3339(&now.at).is_ok());
         assert_eq!(ranking(&conn).unwrap(), vec![(7, 12), (3, 5)]);
     }
 
     #[test]
-    fn an_hour_old_ranking_is_due() {
+    fn the_age_is_counted_in_minutes() {
         let conn = db();
         replace(&conn, &[(1, 1)]).unwrap();
         conn.execute(
@@ -94,28 +108,22 @@ mod tests {
             [],
         )
         .unwrap();
-        assert!(is_due(&conn).unwrap());
-        conn.execute(
-            "UPDATE favourites_cache_meta SET computed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-59 minutes')",
-            [],
-        )
-        .unwrap();
-        assert!(!is_due(&conn).unwrap());
+        let age = computed(&conn).unwrap().unwrap().age_minutes;
+        assert!((60.9..61.5).contains(&age), "{age}");
     }
 
     #[test]
-    fn a_z_report_made_since_makes_it_due() {
+    fn a_z_report_made_since_is_told() {
         let conn = db();
         replace(&conn, &[(1, 1)]).unwrap();
-        assert!(!is_due(&conn).unwrap());
         conn.execute(
             "INSERT INTO z_reports (report_date, sequence_number, data_json) VALUES ('2026-11-06', 1, '{}')",
             [],
         )
         .unwrap();
-        assert!(is_due(&conn).unwrap());
+        assert!(computed(&conn).unwrap().unwrap().z_since);
         replace(&conn, &[(1, 1)]).unwrap();
-        assert!(!is_due(&conn).unwrap());
+        assert!(!computed(&conn).unwrap().unwrap().z_since);
     }
 
     #[test]

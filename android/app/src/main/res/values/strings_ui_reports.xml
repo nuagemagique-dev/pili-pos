@@ -6,4 +6,9 @@
     <string name="ui_reports_quantity_more">Plus</string>
     <string name="ui_reports_line_per_unit">{quantity} × {price}</string>
     <string name="ui_reports_total_unavailable">Montant calculé par le moteur à la signature.</string>
+    <!-- Orders still open, told above the Z button (UX study 2026-12-22). -->
+    <string name="ui_reports_open_title">Commandes encore ouvertes : {n}</string>
+    <string name="ui_reports_open_table">Table {table} · {amount}</string>
+    <string name="ui_reports_open_takeaway">À emporter {label} · {amount}</string>
+    <string name="ui_reports_open_note">Le Z reste possible : elles compteront dans la journée où elles seront payées.</string>
 </resources>

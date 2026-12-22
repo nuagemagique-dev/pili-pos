@@ -116,6 +116,14 @@ fn age_cache(app: &TestApp, minutes: i64) {
         .unwrap();
 }
 
+/// Set when the cached ranking was computed (the arguments of SQLite's `strftime`).
+fn cache_computed_at(app: &TestApp, when: &str) {
+    let sql = format!(
+        "UPDATE favourites_cache_meta SET computed_at = strftime('%Y-%m-%dT%H:%M:%fZ', {when})"
+    );
+    app.state.db.lock().unwrap().execute(&sql, []).unwrap();
+}
+
 fn selection(mode: FavouritesMode, ids: &[i64]) -> FavouritesSettings {
     FavouritesSettings {
         mode,
@@ -391,26 +399,27 @@ async fn the_tab_holds_eighteen_products() {
 }
 
 #[tokio::test]
-async fn an_inactive_or_sold_out_product_gives_its_place_to_the_next_one() {
+async fn a_sold_out_product_keeps_its_place_and_an_inactive_one_gives_it_up() {
     let (app, _fdm) = app().await;
     sell(&app, 1, 5).await;
     sell(&app, 2, 4).await;
     sell(&app, 3, 3).await;
     assert_eq!(list(&app), [1, 2, 3]);
 
-    // Sold out right now: skipped in the most sold mode.
+    // Sold out right now: marked, at the same place, so the others do not move.
     do_set_sold_out(&app.state, 1, false, None).unwrap();
-    age_cache(&app, 0);
-    assert_eq!(list(&app), [2, 3]);
+    let items = do_list_favourites(&app.state, None).unwrap();
+    assert_eq!(ids(&items), [1, 2, 3]);
+    assert!(items[0].sold_out);
 
-    // Deactivated in the menu: skipped too (the ranking is not even recomputed).
+    // Deactivated in the menu: skipped (the ranking is not even recomputed).
     app.state
         .db
         .lock()
         .unwrap()
         .execute("UPDATE menu_items SET active = 0 WHERE id = 2", [])
         .unwrap();
-    assert_eq!(list(&app), [3]);
+    assert_eq!(list(&app), [1, 3]);
 }
 
 #[tokio::test]
@@ -446,7 +455,7 @@ async fn a_refund_takes_its_units_back_and_training_sales_do_not_count() {
 }
 
 #[tokio::test]
-async fn the_ranking_is_kept_for_an_hour_and_computed_again_after() {
+async fn the_products_never_move_and_a_new_best_seller_goes_to_the_end() {
     let (app, _fdm) = app().await;
     sell(&app, 1, 1).await;
     assert_eq!(list(&app), [1]);
@@ -457,12 +466,33 @@ async fn the_ranking_is_kept_for_an_hour_and_computed_again_after() {
     age_cache(&app, 59);
     assert_eq!(list(&app), [1]);
 
-    // An hour old: computed again.
+    // An hour old and the tab is not full: product 2 joins, product 1 stays where it was.
     age_cache(&app, 61);
-    assert_eq!(list(&app), [2, 1]);
+    assert_eq!(list(&app), [1, 2]);
     // And fresh again.
     sell(&app, 3, 9).await;
-    assert_eq!(list(&app), [2, 1]);
+    assert_eq!(list(&app), [1, 2]);
+}
+
+#[tokio::test]
+async fn a_full_tab_changes_on_a_new_business_day_only() {
+    let (app, _fdm) = app().await;
+    for id in 1..=18 {
+        sell(&app, id, i32::try_from(20 - id).unwrap()).await;
+    }
+    let before = list(&app);
+    assert_eq!(before, (1..=18).collect::<Vec<i64>>());
+
+    // Product 19 now sells better than product 18 (2 units).
+    sell(&app, 19, 9).await;
+    cache_computed_at(&app, "'now'");
+    assert_eq!(list(&app), before);
+
+    // The next day it takes the place product 18 left; nothing else moves.
+    cache_computed_at(&app, "'now', '-1 day'");
+    let after = list(&app);
+    assert_eq!(after[..17], before[..17]);
+    assert_eq!(after[17], 19);
 }
 
 #[tokio::test]
@@ -478,7 +508,7 @@ async fn a_z_report_makes_the_ranking_current_at_once() {
         .unwrap();
     assert!(z.success, "{:?}", z.error);
     // Fresh cache, but a Z was made since it was computed.
-    assert_eq!(list(&app), [2, 1]);
+    assert_eq!(list(&app), [1, 2]);
 }
 
 #[tokio::test]
@@ -525,11 +555,10 @@ async fn the_selection_shows_in_its_order_and_keeps_a_sold_out_product_marked() 
     assert!(items[1].sold_out);
     assert!(!items[0].sold_out);
 
-    // The most sold has nothing to do with the selection: the only seller (product 1)
-    // is sold out, so the tab is empty.
+    // The most sold has nothing to do with the selection: product 1 is the only seller.
     do_set_favourites_settings(&app.state, selection(FavouritesMode::TopSold, &[8, 1, 12]))
         .unwrap();
-    assert_eq!(list(&app), Vec::<i64>::new());
+    assert_eq!(list(&app), [1]);
 }
 
 #[tokio::test]
