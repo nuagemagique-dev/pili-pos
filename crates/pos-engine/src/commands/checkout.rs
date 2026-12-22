@@ -255,7 +255,7 @@ async fn sell_locked(
 ) -> Result<SaleSigned, String> {
     // `lines` is the consolidated order (printed); `entries` the journal
     // of every addition and correction, sent to the FDM (§2).
-    let (order, lines, entries, booking_period_id, pickup) = {
+    let (order, lines, entries, booking_period_id, pickup, split) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
         let lines =
@@ -264,7 +264,8 @@ async fn sell_locked(
             pos_db::queries::orders::get_order_entries(&db, order_id).map_err(|e| e.to_string())?;
         let bp = super::booking(&db, guard, config)?;
         let pickup = super::takeaway::pickup_cost_center(&db, &order)?;
-        (order, lines, entries, bp, pickup)
+        let split = super::bill_split::cost_center(&db, &order)?;
+        (order, lines, entries, bp, pickup, split)
     };
     // The lines' discounts (an online order's), by journal entry and by
     // line. Only the HubRise build records any.
@@ -309,6 +310,15 @@ async fn sell_locked(
     // second tap waits for the first sale and then finds it closed.
     if order.status != pos_core::order::OrderStatus::Open {
         return Ok(Err(CheckoutResult::refused(errors::ORDER_ALREADY_CLOSED)));
+    }
+
+    // Guard: a table is not sold while one of its bills waits for its
+    // payment, or the same units would be sold twice.
+    {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        if let Err(e) = super::bill_split::refuse_with_draft(&db, order_id) {
+            return Ok(Err(CheckoutResult::refused(e)));
+        }
     }
 
     // An online order is signed by its own commands (acceptance,
@@ -419,7 +429,7 @@ async fn sell_locked(
         );
     }
     sale_input.common.ticket_medium = resolved.medium;
-    if let Some(cost_center) = options.cost_center.clone().or(pickup) {
+    if let Some(cost_center) = options.cost_center.clone().or(pickup).or(split) {
         sale_input.cost_center = Some(cost_center);
     }
     let request = SignRequest::new(

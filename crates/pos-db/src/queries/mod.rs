@@ -1,5 +1,6 @@
 pub mod allergens;
 pub mod badges;
+pub mod bill_splits;
 pub mod booking;
 pub mod bowls;
 pub mod covers;

@@ -118,6 +118,15 @@ pub const PREVIOUS_DAY_OPEN: &str = "previous_day_open";
 pub const Z_REPORT_EMPTY: &str = "z_report_empty";
 pub const ORDER_ALREADY_CLOSED: &str = "order_already_closed";
 
+// Split bill: one VAT ticket per person.
+/// The units asked for are not on the table, or are all that is left on it
+/// (that is the ordinary checkout).
+pub const BILL_SPLIT_INVALID: &str = "bill_split_invalid";
+/// A bill of this table waits for its payment: pay it or give it up first.
+pub const BILL_SPLIT_OPEN: &str = "bill_split_open";
+/// Only the open order of a table in the room is split.
+pub const BILL_SPLIT_NOT_A_TABLE: &str = "bill_split_not_a_table";
+
 // Table transfer (a P event, signCostCenterChange).
 /// The target is the table the order is already on.
 pub const TABLE_TRANSFER_SAME_TABLE: &str = "table_transfer_same_table";
@@ -533,6 +542,9 @@ pub const ALL: &[&str] = &[
     TAKEAWAY_PICKUP_REGISTERED,
     COVERS_INVALID,
     CONFIG_TABLES,
+    BILL_SPLIT_INVALID,
+    BILL_SPLIT_OPEN,
+    BILL_SPLIT_NOT_A_TABLE,
     TABLE_TRANSFER_SAME_TABLE,
     TABLE_TRANSFER_TARGET_BUSY,
     TABLE_TRANSFER_TARGET_INVALID,

@@ -277,6 +277,9 @@ fn order_entries(
     let entries: Vec<OrderLine> = stmt
         .query_map(params![order_id], map_order_line)?
         .collect::<Result<_, _>>()?;
+    if !entries.is_empty() && unsent == Unsent::Any {
+        return less_other_bills(conn, order_id, entries);
+    }
     if entries.is_empty() && unsent == Unsent::Any {
         let journalled: i64 = conn.query_row(
             "SELECT COUNT(*) FROM order_entries WHERE order_id = ?1",
@@ -290,7 +293,27 @@ fn order_entries(
     Ok(entries)
 }
 
-/// The entries fiscal event `event_id` transmitted.
+/// The journal of a table less the units other bills already sold: each bill
+/// of a split table is its own sale (Advanced Set UC4103bis), so the last one
+/// sends only what is left. An entry sold whole is left out.
+fn less_other_bills(
+    conn: &Connection,
+    order_id: i64,
+    entries: Vec<OrderLine>,
+) -> Result<Vec<OrderLine>, rusqlite::Error> {
+    let sold = super::bill_splits::sold_units(conn, order_id)?;
+    Ok(entries
+        .into_iter()
+        .map(|mut e| {
+            e.quantity -= sold.get(&e.id).copied().unwrap_or(0);
+            e
+        })
+        .filter(|e| e.quantity != 0)
+        .collect())
+}
+
+/// The entries fiscal event `event_id` transmitted. The copies a split bill
+/// holds of them are left out: they were sent once, for the table.
 pub fn get_entries_sent_in(
     conn: &Connection,
     event_id: i64,
@@ -299,7 +322,9 @@ pub fn get_entries_sent_in(
         "SELECT id, order_id, menu_item_id, quantity, unit_price_cents, vat_code, name,
                 NULL, created_at, department_id, department_name,
                 weight_grams, weighed_amount_cents
-         FROM order_entries WHERE sent_event_id = ?1 ORDER BY id",
+         FROM order_entries WHERE sent_event_id = ?1
+           AND order_id NOT IN (SELECT child_order_id FROM bill_splits)
+         ORDER BY id",
     )?;
     stmt.query_map(params![event_id], map_order_line)?.collect()
 }
@@ -320,7 +345,7 @@ pub fn mark_order_entries_sent(
     Ok(())
 }
 
-fn insert_entry(
+pub(super) fn insert_entry(
     conn: &Connection,
     line_id: i64,
     quantity: i32,
@@ -622,7 +647,8 @@ pub fn entry_notes(
 }
 
 /// Lines of closed or voided orders are part of a signed record and
-/// can no longer change.
+/// can no longer change. Neither can those of a table while one of its
+/// split bills waits for its payment, nor the bill's own.
 fn ensure_open(conn: &Connection, order_id: i64) -> Result<(), rusqlite::Error> {
     let status: String = conn.query_row(
         "SELECT status FROM orders WHERE id = ?1",
@@ -633,6 +659,11 @@ fn ensure_open(conn: &Connection, order_id: i64) -> Result<(), rusqlite::Error> 
         return Err(rusqlite::Error::SqliteFailure(
             rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT),
             Some(format!("order {order_id} is {status}")),
+        ));
+    }
+    if super::bill_splits::is_locked(conn, order_id)? {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "bill_split_open".into(),
         ));
     }
     Ok(())
@@ -788,7 +819,10 @@ const ORDER_TOTAL_SQL: &str =
     "SELECT COALESCE(SUM(COALESCE(weighed_amount_cents, unit_price_cents) * quantity), 0)
      FROM order_lines WHERE order_id = ?1";
 
-fn recalculate_order_totals(conn: &Connection, order_id: i64) -> Result<(), rusqlite::Error> {
+pub(super) fn recalculate_order_totals(
+    conn: &Connection,
+    order_id: i64,
+) -> Result<(), rusqlite::Error> {
     let total: i64 = conn.query_row(ORDER_TOTAL_SQL, params![order_id], |row| row.get(0))?;
     // The total is after the order's discounts.
     #[cfg(feature = "hubrise")]

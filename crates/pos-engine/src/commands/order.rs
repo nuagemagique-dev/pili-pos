@@ -307,6 +307,7 @@ pub(crate) fn unchanged_while_pending(
     db: &rusqlite::Connection,
     order_id: i64,
 ) -> Result<(), String> {
+    super::bill_split::refuse_locked(db, order_id)?;
     if pos_db::queries::pending_signs::order_has_open(db, order_id).map_err(errors::internal)? {
         return Err(errors::ORDER_SIGN_PENDING.into());
     }
@@ -335,6 +336,9 @@ fn line_error(e: rusqlite::Error) -> String {
         rusqlite::Error::QueryReturnedNoRows => errors::LINE_NOT_FOUND.into(),
         rusqlite::Error::InvalidParameterName(name) if name == "line_has_price_changes" => {
             errors::LINE_HAS_PRICE_CHANGES.into()
+        }
+        rusqlite::Error::InvalidParameterName(name) if name == "bill_split_open" => {
+            errors::BILL_SPLIT_OPEN.into()
         }
         other => errors::internal(other),
     }

@@ -350,6 +350,7 @@ fn check(db: &Connection, order_id: i64) -> Result<Order, String> {
     if order.status != OrderStatus::Open {
         return Err(errors::ORDER_NOT_OPEN.into());
     }
+    super::bill_split::refuse_locked(db, order_id)?;
     let online: bool = db
         .query_row(
             "SELECT hubrise_order_id IS NOT NULL FROM orders WHERE id = ?1",

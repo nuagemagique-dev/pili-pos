@@ -82,6 +82,7 @@ pub(crate) enum Kind {
     TableTransfer,
     PaymentCorrection,
     Discount,
+    BillSplit,
     WebshopOrder,
     ReportX,
     ReportUserX,
@@ -95,7 +96,7 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 17] = [
+    const ALL: [Kind; 18] = [
         Kind::Sale,
         Kind::Refund,
         Kind::TableOrder,
@@ -103,6 +104,7 @@ impl Kind {
         Kind::TableTransfer,
         Kind::PaymentCorrection,
         Kind::Discount,
+        Kind::BillSplit,
         Kind::WebshopOrder,
         Kind::ReportX,
         Kind::ReportUserX,
@@ -124,6 +126,7 @@ impl Kind {
             Kind::TableTransfer => "table_transfer",
             Kind::PaymentCorrection => "payment_correction",
             Kind::Discount => "discount",
+            Kind::BillSplit => "bill_split",
             Kind::WebshopOrder => "webshop_order",
             Kind::ReportX => "report_x",
             Kind::ReportUserX => "report_user_x",
@@ -741,6 +744,8 @@ fn apply(
             ..
         } => {
             close_order(*order_id)?;
+            // One person's bill: its units leave the table with the sale.
+            pos_db::queries::bill_splits::settle(tx, *order_id).map_err(errors::internal)?;
             crate::commands::eft::mark_used(tx, eft_payment_ids, event_ids[0])?;
             gift_vouchers::apply_sale(
                 tx,

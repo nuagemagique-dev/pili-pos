@@ -203,7 +203,7 @@ class DenseCartTest {
         state = stateOf((1L..14L).map { row(it) })
         compose.setContent {
             PiliTheme {
-                ProvideUiText(AppLanguage.FR, catalog) { CartLines(state, actions, dineIn = true, modifier = Modifier.height(670.dp)) }
+                ProvideUiText(AppLanguage.FR, catalog) { CartLines(state, actions, kitchenFirst = true, modifier = Modifier.height(670.dp)) }
             }
         }
         compose.waitForIdle()

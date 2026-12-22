@@ -249,6 +249,9 @@ pub fn do_set_active_order(state: &AppState, order_id: Option<i64>) -> Result<()
     if let Some(id) = order_id {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         pos_db::queries::orders::get_order(&db, id).map_err(|e| e.to_string())?;
+        // Back on the table: a bill left without a payment is given up.
+        pos_db::queries::bill_splits::void_drafts(&db, Some(id))
+            .map_err(crate::commands::errors::internal)?;
     }
     // Another order (or none) on screen: the manager PIN kept for the
     // discounts of the previous one is over (P8).

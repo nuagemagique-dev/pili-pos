@@ -4,6 +4,7 @@ pub mod allergens;
 pub mod auth;
 pub mod badges;
 pub mod bar_slip;
+pub mod bill_split;
 pub mod checkout;
 pub mod copy;
 pub mod covers;

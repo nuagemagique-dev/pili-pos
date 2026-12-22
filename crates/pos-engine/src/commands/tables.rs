@@ -397,6 +397,7 @@ pub async fn do_sign_pre_bill(state: &AppState, order_id: i64) -> Result<SlipOut
         if order.order_type == OrderType::Takeaway {
             return Err(errors::TAKEAWAY_NOT_REGISTERED.into());
         }
+        super::bill_split::refuse_locked(&db, order_id)?;
     }
     let registered = sign_table_order_locked(state, &guard, &config, order_id, &operator).await?;
     let pre_bill = sign_pre_bill_locked(state, &guard, &config, order_id, &operator, op).await;
