@@ -66,7 +66,7 @@ test.describe('Login View', () => {
   })
 
   test('shows the software version declared to the FDM', async ({ page }) => {
-    await expect(page.locator('.sw-version')).toHaveText('Version pili-pos/1.0.0')
+    await expect(page.locator('.sw-version')).toHaveText('1.0.0')
     await expect(page.locator('.sw-version')).toBeInViewport()
   })
 

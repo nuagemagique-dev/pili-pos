@@ -9,9 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uniffi.pos_ffi.Order
 import uniffi.pos_ffi.PosEngineInterface
-import uniffi.pos_ffi.TakeawayInfo
 import uniffi.pos_ffi.UserRole
 
 class UpdatePreconditionsTest {
@@ -42,15 +40,24 @@ class UpdatePreconditionsTest {
     @Test
     fun anOpenOrderIsRefusedAlone() =
         runTest {
-            coEvery { engine.listOpenOrders() } returns listOf(mockk<Order>())
+            coEvery { engine.listOpenOrders() } returns listOf(openOrder(1L))
             assertEquals(listOf(PreconditionFailure.OPEN_ORDER), preconditions.check())
         }
 
     @Test
     fun anOpenTakeawayIsRefusedAlone() =
         runTest {
-            coEvery { engine.listOpenTakeaways() } returns listOf(mockk<TakeawayInfo>())
+            coEvery { engine.listOpenTakeaways() } returns listOf(openTakeaway(2L))
             assertEquals(listOf(PreconditionFailure.OPEN_ORDER), preconditions.check())
+        }
+
+    @Test
+    fun anOpenOrderWithoutItemsDoesNotBlock() =
+        runTest {
+            coEvery { engine.listOpenOrders() } returns listOf(openOrder(1L))
+            coEvery { engine.listOpenTakeaways() } returns listOf(openTakeaway(2L))
+            coEvery { engine.listOrderLines(any()) } returns emptyList()
+            assertEquals(emptyList<PreconditionFailure>(), preconditions.check())
         }
 
     @Test
@@ -148,7 +155,7 @@ class UpdatePreconditionsTest {
     @Test
     fun severalFailuresComeInAFixedOrder() =
         runTest {
-            coEvery { engine.listOpenOrders() } returns listOf(mockk<Order>())
+            coEvery { engine.listOpenOrders() } returns listOf(openOrder(1L))
             coEvery { engine.needsZReport() } returns true
             coEvery { engine.listFiscalEvents(200) } returns listOf(fiscalEvent(21, "N"), fiscalEvent(20, "R"))
             assertEquals(

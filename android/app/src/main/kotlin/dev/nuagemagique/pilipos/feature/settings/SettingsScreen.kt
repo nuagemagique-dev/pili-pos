@@ -40,10 +40,6 @@ import dev.nuagemagique.pilipos.feature.settings.alerts.NumberEntryDialog
 import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsCallbacks
 import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsSection
 import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsViewModel
-import dev.nuagemagique.pilipos.feature.settings.courses.CoursesCallbacks
-import dev.nuagemagique.pilipos.feature.settings.courses.CoursesSection
-import dev.nuagemagique.pilipos.feature.settings.courses.CoursesUiState
-import dev.nuagemagique.pilipos.feature.settings.courses.CoursesViewModel
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesSection
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesUiState
@@ -76,6 +72,7 @@ import dev.nuagemagique.pilipos.ui.di.rememberEntryPoint
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
 import dev.nuagemagique.pilipos.ui.scaffold.HeaderArea
 import dev.nuagemagique.pilipos.ui.scaffold.PosScaffold
+import dev.nuagemagique.pilipos.ui.state.LanguageChoices
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
@@ -97,9 +94,6 @@ private val RowHeight = 64.dp
 
 /** The latest HubRise switch changes shown (`log.slice(0, 5)`). */
 private const val LOG_SHOWN = 5
-
-/** The languages in the order of the Vue buttons (French first: it is the default). */
-private val Languages = listOf(AppLanguage.FR, AppLanguage.ZH, AppLanguage.EN)
 
 /** Everything the operator can do on the settings screen, except the HubRise panel ([HubriseCallbacks]). */
 internal data class SettingsCallbacks(
@@ -164,7 +158,6 @@ internal fun SettingsRoute(
     val peppolModel = viewModel { PeppolViewModel(entry) }
     val alertsModel = viewModel { OwnerAlertsViewModel(entry) }
     val menuSyncModel = viewModel { MenuSyncViewModel(entry) }
-    val coursesModel = viewModel { CoursesViewModel(entry) }
     val vouchersModel = viewModel { GiftVoucherViewModel(entry) }
     val quickNotesModel = viewModel { QuickNotesViewModel(entry) }
     val favouritesModel = viewModel { FavouritesViewModel(entry) }
@@ -173,7 +166,6 @@ internal fun SettingsRoute(
     val peppol by peppolModel.state.collectAsState()
     val alerts by alertsModel.state.collectAsState()
     val menuSync by menuSyncModel.state.collectAsState()
-    val courses by coursesModel.state.collectAsState()
     val vouchers by vouchersModel.state.collectAsState()
     val quickNotes by quickNotesModel.state.collectAsState()
     val favourites by favouritesModel.state.collectAsState()
@@ -192,7 +184,6 @@ internal fun SettingsRoute(
     val hubriseCallbacks = hubriseCallbacksOf(hubriseModel)
     val badgeActions = badgeActionsOf(model.badge)
     val alertsCallbacks = alertsCallbacksOf(alertsModel)
-    val coursesCallbacks = CoursesCallbacks(coursesModel::toggleEnabled, coursesModel::setCourse, coursesModel::save)
     val vouchersCallbacks = vouchersCallbacksOf(vouchersModel)
     val quickNotesCallbacks = quickNotesCallbacksOf(quickNotesModel)
     val favouritesCallbacks = FavouritesCallbacks(onMode = favouritesModel::setMode, onRemove = favouritesModel::remove)
@@ -233,10 +224,8 @@ internal fun SettingsRoute(
             menuSyncSection = {
                 if (menuSync.shown) MenuSyncSection(menuSync, MenuSyncCallbacks(menuSyncModel::syncNow, menuSyncModel::retry))
             },
-            coursesSection = {
+            managerPanels = {
                 ManagerPanels(
-                    courses,
-                    coursesCallbacks,
                     vouchers,
                     vouchersCallbacks,
                     quickNotes,
@@ -263,11 +252,9 @@ private fun quickNotesCallbacksOf(model: QuickNotesViewModel) =
         onSave = model::save,
     )
 
-/** The manager panels of the second column: the courses, the gift vouchers, the favourites and the quick notes. */
+/** The manager panels of the second column: the gift vouchers, the favourites and the quick notes. */
 @Composable
 internal fun ManagerPanels(
-    courses: CoursesUiState,
-    coursesCallbacks: CoursesCallbacks,
     vouchers: GiftVoucherUiState,
     vouchersCallbacks: GiftVoucherCallbacks,
     quickNotes: QuickNotesUiState = QuickNotesUiState(),
@@ -276,7 +263,6 @@ internal fun ManagerPanels(
     favouritesCallbacks: FavouritesCallbacks = FavouritesCallbacks(),
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd)) {
-        CoursesSection(courses, coursesCallbacks)
         GiftVoucherSection(vouchers, vouchersCallbacks)
         FavouritesSection(favourites, favouritesCallbacks)
         QuickNotesSection(quickNotes, quickNotesCallbacks)
@@ -399,14 +385,14 @@ internal fun SettingsContent(
     hubriseSection: @Composable () -> Unit = {},
     peppolSection: @Composable () -> Unit = {},
     alertsSection: @Composable () -> Unit = {},
-    coursesSection: (@Composable () -> Unit)? = null,
+    managerPanels: (@Composable () -> Unit)? = null,
     menuSyncSection: @Composable () -> Unit = {},
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(PiliTheme.colors.bgPrimary).testTag("settings_content")) {
         if (maxWidth >= WideLayoutMin) {
-            WideLayout(state, callbacks, ManagerSlots(hubriseSection, peppolSection, alertsSection, coursesSection, menuSyncSection))
+            WideLayout(state, callbacks, ManagerSlots(hubriseSection, peppolSection, alertsSection, managerPanels, menuSyncSection))
         } else {
-            NarrowLayout(state, callbacks, ManagerSlots(hubriseSection, peppolSection, alertsSection, coursesSection, menuSyncSection))
+            NarrowLayout(state, callbacks, ManagerSlots(hubriseSection, peppolSection, alertsSection, managerPanels, menuSyncSection))
         }
     }
 }
@@ -438,7 +424,7 @@ private fun WideLayout(
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 EmployeesPanel(state, callbacks, Modifier, scrollList = false)
-                slots.courses?.let { CoursesSlot(it) }
+                slots.managerPanels?.let { ManagerPanelsSlot(it) }
             }
         }
         Column(
@@ -480,7 +466,7 @@ private fun NarrowLayout(
         if (state.isManager) slots.menuSync()
         if (state.isManager) slots.alerts()
         if (state.isManager) EmployeesPanel(state, callbacks, Modifier, scrollList = false)
-        if (state.isManager) slots.courses?.invoke()
+        if (state.isManager) slots.managerPanels?.invoke()
         InfoPanel(state.info)
         IntegrationPanel(state.hubrise, callbacks.onToggleHubrise)
         if (state.hubrise.visible) slots.hubrise()
@@ -494,17 +480,17 @@ private class ManagerSlots(
     val hubrise: @Composable () -> Unit,
     val peppol: @Composable () -> Unit,
     val alerts: @Composable () -> Unit,
-    val courses: (@Composable () -> Unit)?,
+    val managerPanels: (@Composable () -> Unit)?,
     val menuSync: @Composable () -> Unit,
 )
 
-/** The courses panel under the employees: at most half of the column, scrolling inside when it needs more. */
+/** The manager panels under the employees: at most half of the column, scrolling inside when it needs more. */
 @Composable
-private fun CoursesSlot(coursesSection: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().heightIn(max = CoursesMaxHeight).verticalScroll(rememberScrollState())) { coursesSection() }
+private fun ManagerPanelsSlot(managerPanels: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().heightIn(max = ManagerPanelsMaxHeight).verticalScroll(rememberScrollState())) { managerPanels() }
 }
 
-private val CoursesMaxHeight = 480.dp
+private val ManagerPanelsMaxHeight = 480.dp
 
 // ── Column 1: training, language, product label, rows ─────────────
 
@@ -555,7 +541,7 @@ private fun LanguagePanel(
     Panel(modifier = Modifier.testTag("settings_language")) {
         PanelTitle(vueText("language"))
         SegmentedControl(
-            options = Languages.map { Triple(it, it.code, vueText("settings_lang_name_" + it.code)) },
+            options = LanguageChoices.map { Triple(it, it.code, vueText("settings_lang_name_" + it.code)) },
             selected = language,
             onSelect = onLanguage,
             tag = "settings_lang",

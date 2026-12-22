@@ -5,7 +5,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -43,15 +42,12 @@ class LoginRouteTest {
     }
 
     @Test
-    fun theLanguageButtonSwitchesTheTextsOfTheWholeScreen() {
+    fun theScreenIsInTheTerminalLanguageAndOffersNoOther() {
         compose.setContent { LoginRoute(navigator) }
         compose.waitForIdle()
         compose.onNodeWithText("Qui êtes-vous ?").assertIsDisplayed()
 
-        compose.onNodeWithTag("login_language_en").performClick()
-        compose.waitForIdle()
-
-        compose.onNodeWithText("Who are you?").assertIsDisplayed()
+        compose.onNodeWithTag("login_language_en").assertDoesNotExist()
         assertEquals(emptyList<String>(), navigator.calls)
     }
 }

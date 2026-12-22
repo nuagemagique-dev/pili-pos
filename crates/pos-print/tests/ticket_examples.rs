@@ -273,21 +273,17 @@ fn example_bar_slip() {
                 quantity: 2,
                 name: "Dry Martini".to_string(),
                 note: None,
-                course: None,
                 options: Vec::new(),
             },
             BarItem {
                 quantity: 1,
                 name: "Burger du chef".to_string(),
                 note: None,
-                course: None,
                 options: Vec::new(),
             },
         ],
         lang: ReceiptLanguage::Fr,
         is_training: false,
-        release: None,
-        duplicate: false,
     };
     let text = render_plain_text(&format_bar_ticket(
         &slip,
@@ -313,21 +309,17 @@ fn example_bar_slip_with_notes() {
                 quantity: 2,
                 name: "Dry Martini".to_string(),
                 note: None,
-                course: None,
                 options: Vec::new(),
             },
             BarItem {
                 quantity: 1,
                 name: "Burger du chef".to_string(),
                 note: Some("allergie arachide - sans oignons".to_string()),
-                course: None,
                 options: Vec::new(),
             },
         ],
         lang: ReceiptLanguage::Fr,
         is_training: false,
-        release: None,
-        duplicate: false,
     };
     let text = render_plain_text(&format_bar_ticket(
         &slip,
@@ -422,8 +414,8 @@ fn example_gift_voucher() {
         expires_on: "03.07.2027".to_string(),
         reference: Some("N 12".to_string()),
         lang: "fr".to_string(),
-        duplicate: false,
         training: false,
+        duplicate: false,
     };
     let text = render_plain_text(&format_gift_voucher(
         &slip,
@@ -516,55 +508,6 @@ fn example_allergen_sheet() {
     let Some(dir) = out_dir() else { return };
     std::fs::create_dir_all(&dir).expect("create examples dir");
     std::fs::write(dir.join("fiche_allergenes.txt"), text).expect("write example");
-}
-
-/// The first kitchen slip of a table that serves in courses (starters and
-/// direct items, the rest held), then the slip "Envoyer la suite" prints.
-#[test]
-fn example_course_slips() {
-    use pos_print::bar_ticket::{BarItem, BarTicket, format_bar_ticket};
-    let item = |quantity: i32, name: &str, course: i32| BarItem {
-        quantity,
-        name: name.to_string(),
-        note: None,
-        course: Some(course),
-        options: Vec::new(),
-    };
-    let first = BarTicket {
-        date_time: "03/07/2026 12:31:05".to_string(),
-        operator: "Marie Dupont".to_string(),
-        table: Some(4),
-        table_zone: None,
-        takeaway: None,
-        items: vec![item(2, "Dry Martini", 0), item(2, "Carpaccio", 1)],
-        lang: ReceiptLanguage::Fr,
-        is_training: false,
-        release: None,
-        duplicate: false,
-    };
-    let release = BarTicket {
-        date_time: "03/07/2026 12:58:40".to_string(),
-        items: vec![item(1, "Burger du chef", 2), item(1, "Tapas Variation", 2)],
-        release: Some(2),
-        ..first.clone()
-    };
-    let first_text = render_plain_text(&format_bar_ticket(
-        &first,
-        pos_print::escpos::PaperWidth::Mm80,
-    ));
-    let release_text = render_plain_text(&format_bar_ticket(
-        &release,
-        pos_print::escpos::PaperWidth::Mm80,
-    ));
-    assert!(
-        release_text.contains("SUITE") && !release_text.contains(','),
-        "{release_text}"
-    );
-    assert!(!first_text.contains(','), "a slip never shows a price");
-    let Some(dir) = out_dir() else { return };
-    std::fs::create_dir_all(&dir).expect("create examples dir");
-    std::fs::write(dir.join("ticket_bar_temps.txt"), first_text).expect("write example");
-    std::fs::write(dir.join("ticket_bar_suite.txt"), release_text).expect("write example");
 }
 
 // ── X / Z reports ──────────────────────────────────────────────

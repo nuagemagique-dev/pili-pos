@@ -45,20 +45,15 @@ fn slip_printer(config: &PosConfig) -> Option<&str> {
         .filter(|addr| !addr.is_empty())
 }
 
-/// One line of a slip, with the journal entries it stands for (they are
-/// recorded as printed once the printer reports `Printed`).
+/// One line of a slip.
 #[derive(Debug, Clone)]
 pub(crate) struct SlipItem {
-    pub entry_ids: Vec<i64>,
     pub quantity: i32,
     pub name: String,
-    /// `Some` groups the slip by course; `None` is the slip as it
-    /// was before courses existed.
-    pub course: Option<i32>,
     /// The line's kitchen note, printed under the item (migration 31).
     pub note: Option<String>,
     /// The line whose note this item carries: its note is marked printed
-    /// once the slip is (never for a reprint).
+    /// once the slip is.
     pub note_line: Option<i64>,
     /// The order line the item stands for, when known: a weighed bowl's
     /// options and option lines are found by it ([`fold_bowls`]).
@@ -69,9 +64,9 @@ pub(crate) struct SlipItem {
 
 /// A weighed bowl prints as one block: the options picked with it under
 /// it, and the items of its paid option lines (its broth, signed as lines
-/// of their own) folded into it, their entries recorded with it. An option
+/// of their own) folded into it. An option
 /// line whose bowl is not on the slip prints on its own.
-pub(crate) fn fold_bowls(db: &rusqlite::Connection, mut items: Vec<SlipItem>) -> Vec<SlipItem> {
+fn fold_bowls(db: &rusqlite::Connection, items: Vec<SlipItem>) -> Vec<SlipItem> {
     let bowl_of = |line: i64| {
         pos_db::queries::bowls::bowl_of(db, line).unwrap_or_else(|err| {
             tracing::warn!(%err, line, "bowl link unreadable");
@@ -83,14 +78,9 @@ pub(crate) fn fold_bowls(db: &rusqlite::Connection, mut items: Vec<SlipItem>) ->
     for (k, bowl) in bowls.iter().enumerate() {
         let Some(bowl) = bowl else { continue };
         let ordering = items[k].quantity > 0;
-        if let Some(target) = items
+        folded[k] = items
             .iter()
-            .position(|i| i.line_id == Some(*bowl) && (i.quantity > 0) == ordering)
-        {
-            let entries = items[k].entry_ids.clone();
-            items[target].entry_ids.extend(entries);
-            folded[k] = true;
-        }
+            .any(|i| i.line_id == Some(*bowl) && (i.quantity > 0) == ordering);
     }
     items
         .into_iter()
@@ -109,21 +99,6 @@ pub(crate) fn fold_bowls(db: &rusqlite::Connection, mut items: Vec<SlipItem>) ->
             item
         })
         .collect()
-}
-
-/// How a slip differs from the plain one.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct SlipMode {
-    /// The course a release slip sends ("SUITE : Plats").
-    pub release: Option<i32>,
-    /// A reprint (DUPLICATA).
-    pub duplicate: bool,
-    /// Record the printed entries with this `kitchen_slip_entries.slip`
-    /// value (`immediate`, `release`, `sale`); `None` records nothing.
-    pub record: Option<&'static str>,
-    /// The order the slip is for: a numbered takeaway's slip carries its
-    /// number and the customer name (local data, UX audit T2).
-    pub order: Option<i64>,
 }
 
 /// Print the slip for `entries`, the order entries just signed.
@@ -178,10 +153,8 @@ pub(crate) async fn print_bar_slip(
                     .and_then(|(line_id, note)| note.clone().map(|n| (Some(*line_id), Some(n))))
                     .unwrap_or((None, None));
                 SlipItem {
-                    entry_ids: vec![e.id],
                     quantity: e.quantity,
                     name: e.name.clone(),
-                    course: None,
                     note,
                     note_line,
                     line_id: notes.get(&e.id).map(|(line_id, _)| *line_id),
@@ -191,32 +164,29 @@ pub(crate) async fn print_bar_slip(
             .collect();
         fold_bowls(&db, items)
     };
-    let record = if table.is_some() { "immediate" } else { "sale" };
     print_items(
         state,
         config,
         operator_insz,
         table,
         items,
-        SlipMode {
-            record: Some(record),
-            order: entries.first().map(|e| e.order_id),
-            ..SlipMode::default()
-        },
+        entries.first().map(|e| e.order_id),
     )
     .await
 }
 
 /// Print a slip made of `items`. `NothingToPrint` for no item, `NoPrinter`
-/// without an address; the entries are recorded as printed only when the
-/// printer reports it ready.
-pub(crate) async fn print_items(
+/// without an address; the notes count as printed only when the printer
+/// reports it ready. `order` is the order the slip is for: a numbered
+/// takeaway's slip carries its number and the customer name (local data,
+/// UX audit T2).
+async fn print_items(
     state: &AppState,
     config: &PosConfig,
     operator_insz: &str,
     table: Option<i32>,
     items: Vec<SlipItem>,
-    mode: SlipMode,
+    order: Option<i64>,
 ) -> SlipOutcome {
     if items.is_empty() {
         return SlipOutcome::NothingToPrint;
@@ -224,14 +194,8 @@ pub(crate) async fn print_items(
     // Kitchen printing switched off: the lines are handled without a slip,
     // so switching it back on never prints what the kitchen already got.
     if !super::kitchen_printing::enabled(state) {
-        if let Some(kind) = mode.record {
-            let ids: Vec<i64> = items.iter().flat_map(|i| i.entry_ids.clone()).collect();
-            record_printed(state, &ids, kind);
-        }
         let noted_lines: Vec<i64> = items.iter().filter_map(|i| i.note_line).collect();
-        if !mode.duplicate && !noted_lines.is_empty() {
-            mark_notes_printed(state, &noted_lines);
-        }
+        mark_notes_printed(state, &noted_lines);
         return SlipOutcome::NothingToPrint;
     }
     let Some(addr) = slip_printer(config) else {
@@ -243,21 +207,18 @@ pub(crate) async fn print_items(
         operator: super::operator_name(state, operator_insz),
         table,
         table_zone: table.and_then(|n| super::table_plan::zone_of(state, n)),
-        takeaway: takeaway_mark(state, table, mode.order),
+        takeaway: takeaway_mark(state, table, order),
         items: items
             .iter()
             .map(|i| BarItem {
                 quantity: i.quantity,
                 name: i.name.clone(),
                 note: i.note.clone(),
-                course: i.course,
                 options: i.options.clone(),
             })
             .collect(),
         lang: ReceiptLanguage::from_code(&config.language),
         is_training: config.training_mode,
-        release: mode.release,
-        duplicate: mode.duplicate,
     };
     let outcome = send(
         state,
@@ -266,14 +227,8 @@ pub(crate) async fn print_items(
     )
     .await;
     if outcome == SlipOutcome::Printed {
-        if let Some(kind) = mode.record {
-            let ids: Vec<i64> = items.iter().flat_map(|i| i.entry_ids.clone()).collect();
-            record_printed(state, &ids, kind);
-        }
         let noted_lines: Vec<i64> = items.iter().filter_map(|i| i.note_line).collect();
-        if !mode.duplicate && !noted_lines.is_empty() {
-            mark_notes_printed(state, &noted_lines);
-        }
+        mark_notes_printed(state, &noted_lines);
     }
     outcome
 }
@@ -288,6 +243,9 @@ fn takeaway_mark(state: &AppState, table: Option<i32>, order: Option<i64>) -> Op
 
 /// The notes of `line_ids` have reached the kitchen.
 fn mark_notes_printed(state: &AppState, line_ids: &[i64]) {
+    if line_ids.is_empty() {
+        return;
+    }
     let Ok(db) = state.db.lock() else { return };
     for line_id in line_ids {
         if let Err(err) = pos_db::queries::orders::mark_kitchen_note_printed(&db, *line_id) {
@@ -391,17 +349,6 @@ async fn send(state: &AppState, addr: &str, bytes: &[u8]) -> SlipOutcome {
             tracing::warn!(%err, addr, "bar slip not printed");
             SlipOutcome::Failed
         }
-    }
-}
-
-/// Remember which journal entries a slip printed. Kitchen bookkeeping:
-/// a failure is logged and never undoes the slip.
-pub(crate) fn record_printed(state: &AppState, entry_ids: &[i64], kind: &str) {
-    let Ok(db) = state.db.lock() else {
-        return;
-    };
-    if let Err(err) = pos_db::queries::courses::record_printed(&db, entry_ids, kind) {
-        tracing::warn!(%err, "printed kitchen entries not recorded");
     }
 }
 

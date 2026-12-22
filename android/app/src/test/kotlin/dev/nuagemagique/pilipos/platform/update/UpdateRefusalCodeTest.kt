@@ -27,7 +27,7 @@ class UpdateRefusalCodeTest {
     @Test
     fun theIdsAreUniqueAndNameTheirString() {
         val context = context("fr")
-        assertEquals(12, UpdateRefusalCode.entries.size)
+        assertEquals(13, UpdateRefusalCode.entries.size)
         assertEquals(UpdateRefusalCode.entries.size, UpdateRefusalCode.entries.map { it.id }.toSet().size)
         UpdateRefusalCode.entries.forEach {
             assertEquals("plat_update_err_${it.id}", context.resources.getResourceEntryName(it.messageRes))

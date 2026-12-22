@@ -6,7 +6,7 @@ import dev.nuagemagique.pilipos.provisioning.ProvisioningProblem
 
 /** What the shell shows: one screen per state. */
 sealed interface ShellState {
-    /** The app is not the device owner (PD108): nothing can be provisioned or opened. */
+    /** The app is not the device owner (PD108) and holds no configuration: nothing can be provisioned. */
     data object NeedsDeviceOwner : ShellState
 
     /** No configuration bundle is installed; [importing] while an import runs, [problem] after a failed one. */
@@ -55,7 +55,8 @@ internal data class ShellProgress(
 /**
  * Maps the device owner flag, the engine state and the import progress to a [ShellState].
  *
- * - not the device owner: [ShellState.NeedsDeviceOwner] whatever the engine says (PD108, every build);
+ * - not the device owner and nothing provisioned: [ShellState.NeedsDeviceOwner], an import needs the role (PD108).
+ *   A till that was provisioned and then left the kiosk keeps working;
  * - `Closed(NotProvisioned)`: [ShellState.NotProvisioned]; `Closed(Initial)` too once the first open returned
  *   (before that the open is about to run, so [ShellState.Opening], no flash of the provisioning screen);
  * - `Closed(DeviceMismatch)`, `Closed(DeviceIdUnavailable)`: the matching state;
@@ -67,14 +68,13 @@ internal fun mapShellState(
     engine: EngineState,
     progress: ShellProgress,
 ): ShellState =
-    when {
-        !isDeviceOwner -> ShellState.NeedsDeviceOwner
-        else ->
-            when (engine) {
-                EngineState.Opening -> ShellState.Opening
-                is EngineState.Ready -> ShellState.Ready(engine.posSwVersion)
-                is EngineState.Fatal -> ShellState.Fatal(engine.reason)
-                is EngineState.Closed -> mapClosed(engine.reason, progress)
+    when (engine) {
+        EngineState.Opening -> ShellState.Opening
+        is EngineState.Ready -> ShellState.Ready(engine.posSwVersion)
+        is EngineState.Fatal -> ShellState.Fatal(engine.reason)
+        is EngineState.Closed ->
+            mapClosed(engine.reason, progress).let {
+                if (it is ShellState.NotProvisioned && !isDeviceOwner) ShellState.NeedsDeviceOwner else it
             }
     }
 

@@ -31,7 +31,6 @@ const base: TableInfo = {
   status: 'free',
   openedAt: null,
   preBillPrinted: false,
-  heldCourse: null,
 }
 
 describe('table plan store (T1)', () => {

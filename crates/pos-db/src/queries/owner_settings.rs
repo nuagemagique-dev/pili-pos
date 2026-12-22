@@ -1,5 +1,5 @@
 //! The owner settings store (migration 60): one JSON document per key
-//! (`alerts`, later `courses`, `gift_vouchers`) and the append-only
+//! (`alerts`, later `gift_vouchers`) and the append-only
 //! log of their changes, plus the owner alert log.
 //!
 //! This module only moves text. Validation and typing live in the
@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(h.len(), 2);
         assert_eq!(h[0].value_json, r#"{"a":2}"#);
         assert_eq!(h[1].changed_by.as_deref(), Some("00000000029"));
-        assert_eq!(history(&conn, "courses", 10).unwrap().len(), 0);
+        assert_eq!(history(&conn, "gift_vouchers", 10).unwrap().len(), 0);
     }
 
     #[test]

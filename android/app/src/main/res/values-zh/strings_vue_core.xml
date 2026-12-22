@@ -64,7 +64,7 @@
     <string name="user_menu">用户菜单</string>
     <string name="user_menu_language">我的语言</string>
     <string name="lang_short_fr">FR</string>
-    <string name="lang_short_zh">中文</string>
+    <string name="lang_short_zh">ZH</string>
     <string name="lang_short_en">EN</string>
     <string name="end_shift_confirm">确认下班？</string>
     <string name="end_shift_action">下班</string>
@@ -141,7 +141,7 @@
     <string name="training_desc">标记为T的事件（非财务）</string>
     <string name="active">已开启</string>
     <string name="inactive">未开启</string>
-    <string name="language">终端默认语言</string>
+    <string name="language">首页语言</string>
     <string name="language_desc">产品和分类名称</string>
     <string name="employees">员工</string>
     <string name="add">添加</string>
@@ -225,7 +225,6 @@
     <string name="delivery_status_failed">失败</string>
     <string name="delivery_status_fallback_printed">已打印（备用）</string>
     <string name="delivery_status_purged">已清除</string>
-    <string name="sw_version">版本</string>
     <string name="lock">锁屏</string>
     <string name="status_terminal">刷卡机</string>
     <string name="status_scale">电子秤</string>
@@ -333,7 +332,6 @@
     <string name="end_shift">下班</string>
     <string name="end_shift_hint">输入PIN即下班</string>
     <string name="shift_ended">已下班 · {name}</string>
-    <string name="by_nuage_magique">Nuage Magique 出品</string>
     <string name="check_title">启动检查</string>
     <string name="check_ticket_printer">小票打印机</string>
     <string name="check_kitchen_printer">厨房打印机</string>
@@ -379,20 +377,6 @@
     <string name="allergens_no_printer">未配置打印机</string>
     <string name="allergens_nothing">没有可打印的商品</string>
     <string name="allergens_regulation">欧盟法规 (EU) 1169/2011 附件二</string>
-    <string name="course_0">即上</string>
-    <string name="course_1">前菜</string>
-    <string name="course_2">主菜</string>
-    <string name="course_3">甜点</string>
-    <string name="course_picker_title">出菜顺序</string>
-    <string name="course_cancel">取消</string>
-    <string name="course_held_tag">待出</string>
-    <string name="course_chip_label">更改出菜顺序：{course}</string>
-    <string name="send_next_course">发出下一道（{course}）</string>
-    <string name="course_sent">已发出：{course}</string>
-    <string name="course_resent">已重新发送厨房单</string>
-    <string name="table_held_course">待出：{course}</string>
-    <string name="checkout_held_warning">尚未发出：{course}</string>
-    <string name="checkout_send_now">立即发出</string>
     <string name="gv_sell_button">礼品券</string>
     <string name="gv_sell_title">出售礼品券</string>
     <string name="gv_sell_item">礼品券金额</string>

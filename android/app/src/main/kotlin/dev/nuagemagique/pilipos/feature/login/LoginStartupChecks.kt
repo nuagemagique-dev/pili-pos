@@ -2,6 +2,7 @@ package dev.nuagemagique.pilipos.feature.login
 
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.ui.fdm.FdmStore
+import dev.nuagemagique.pilipos.ui.scaffold.ticketPrinterAnswer
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 import uniffi.pos_ffi.FdmSeverity
@@ -47,7 +48,7 @@ internal class LoginStartupChecks(
 
     /**
      * One check, the one "Réessayer maintenant" of the status sheet runs again (`probes` of `LoginView.vue`). Null when
-     * the device has no line: no card terminal is configured, or [id] is HubRise while HubRise is off.
+     * the device has no line: it is not configured on this till, or [id] is HubRise while HubRise is off.
      */
     suspend fun runOne(
         id: CheckId,
@@ -55,14 +56,9 @@ internal class LoginStartupChecks(
     ): StartupCheck? =
         when (id) {
             CheckId.Fdm -> fdmCheck()
-            CheckId.Ticket -> printerCheck(id, quiet { gateway.call { engine -> engine.checkPrinter() } })
-            // No kitchen line once a manager switched the kitchen printing off.
-            CheckId.Kitchen ->
-                if (quiet { gateway.call { engine -> engine.getKitchenPrinting() } } == false) {
-                    null
-                } else {
-                    printerCheck(id, quiet { gateway.call { engine -> engine.checkKitchenPrinter() } })
-                }
+            CheckId.Ticket -> printerCheck(id) { ticketPrinterAnswer(gateway) }
+            // No kitchen line without a kitchen printer, nor once a manager switched the kitchen printing off.
+            CheckId.Kitchen -> printerCheck(id) { gateway.call { engine -> engine.checkKitchenPrinter() } }
             // Informative like the printers: a terminal that does not answer never blocks the login.
             CheckId.Terminal -> terminalCheck()
             CheckId.Hubrise -> if (hubriseEnabled) hubriseCheck() else null
@@ -82,13 +78,13 @@ internal class LoginStartupChecks(
             FdmSeverity.INFO -> StartupCheck(CheckId.Fdm, CheckState.Ok, "check_connected")
         }
 
-    /** A printer answers true (ready), false (unreachable) or null (none configured, or no answer). */
-    private fun printerCheck(
+    /** A printer answers true (ready), false (unreachable) or null (none configured, or no answer): null has no line. */
+    private suspend fun printerCheck(
         id: CheckId,
-        answer: Boolean?,
-    ): StartupCheck =
-        when (answer) {
-            null -> StartupCheck(id, CheckState.None, "check_not_configured")
+        ask: suspend () -> Boolean?,
+    ): StartupCheck? =
+        when (quiet(ask)) {
+            null -> null
             true -> StartupCheck(id, CheckState.Ok, "check_ready")
             false -> StartupCheck(id, CheckState.Err, "check_unreachable")
         }
@@ -104,16 +100,14 @@ internal class LoginStartupChecks(
         }
     }
 
-    private suspend fun hubriseCheck(): StartupCheck {
-        // As `probeHubrise` of LoginView.vue: linked = set up, token taken, last pull fine.
-        val connected =
-            quiet { gateway.call { engine -> engine.onlineOrdersStatus() } }?.let {
-                it.configured && !it.authError && it.sync.lastError == null
-            }
-        return when (connected) {
-            null -> StartupCheck(CheckId.Hubrise, CheckState.None, "check_not_connected")
-            true -> StartupCheck(CheckId.Hubrise, CheckState.Ok, "check_connected")
-            false -> StartupCheck(CheckId.Hubrise, CheckState.Warn, "check_not_connected")
+    /** The online orders link: linked = token taken and last pull fine; no line when it is not set up. */
+    private suspend fun hubriseCheck(): StartupCheck? {
+        val status = quiet { gateway.call { engine -> engine.onlineOrdersStatus() } }
+        return when {
+            status == null -> StartupCheck(CheckId.Hubrise, CheckState.None, "check_not_connected")
+            !status.configured -> null
+            !status.authError && status.sync.lastError == null -> StartupCheck(CheckId.Hubrise, CheckState.Ok, "check_connected")
+            else -> StartupCheck(CheckId.Hubrise, CheckState.Warn, "check_not_connected")
         }
     }
 

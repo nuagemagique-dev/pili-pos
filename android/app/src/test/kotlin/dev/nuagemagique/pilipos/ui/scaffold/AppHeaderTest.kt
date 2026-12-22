@@ -91,6 +91,15 @@ class AppHeaderTest {
     }
 
     @Test
+    fun theLogoGoesToTheTables() {
+        show(manager)
+
+        compose.onNodeWithTag("header_logo").performClick()
+
+        assertEquals(listOf("tables"), calls)
+    }
+
+    @Test
     fun noMenuUntilTheUserButtonOpensIt() {
         show(manager)
 
@@ -103,7 +112,7 @@ class AppHeaderTest {
 
         compose.onNodeWithTag("user_menu").assertIsDisplayed()
         compose.onNodeWithTag("user_menu_lang_fr").assertTextEquals("FR")
-        compose.onNodeWithTag("user_menu_lang_zh").assertTextEquals("中文")
+        compose.onNodeWithTag("user_menu_lang_zh").assertTextEquals("ZH")
         compose.onNodeWithTag("user_menu_lang_en").assertTextEquals("EN")
         compose.onNodeWithTag("user_menu_pin").assertHasClickAction()
         compose.onNodeWithTag("user_menu_end_shift").assertHasClickAction()

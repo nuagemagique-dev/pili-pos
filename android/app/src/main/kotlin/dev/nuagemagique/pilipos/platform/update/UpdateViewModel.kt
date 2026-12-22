@@ -6,12 +6,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.nuagemagique.pilipos.platform.export.VolumeProbe
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /** The installed application as the screen shows it. */
@@ -61,6 +64,12 @@ data class UpdateUiState(
     val checked: Boolean = false,
     val failures: List<PreconditionFailure> = emptyList(),
     val phase: UpdatePhase = UpdatePhase.Idle,
+    /** The open orders are being emptied. */
+    val clearing: Boolean = false,
+    /** How many orders could not be emptied by the last "clear everything". */
+    val notCleared: Int = 0,
+    /** A registry token is stored on this till. */
+    val hasToken: Boolean = false,
 ) {
     /** The user is not an administrator. */
     val notManager: Boolean get() = PreconditionFailure.NOT_MANAGER in failures
@@ -68,8 +77,11 @@ data class UpdateUiState(
     /** A source can be asked: nobody is busy and the user is a manager. */
     val canCheck: Boolean get() = checked && !notManager && phase !is UpdatePhase.Checking && phase !is UpdatePhase.Installing
 
+    /** "Clear everything" is offered: items are still on an order and nothing else runs. */
+    val canClear: Boolean get() = canCheck && !clearing && PreconditionFailure.OPEN_ORDER in failures
+
     /** The Install button is enabled: a verified update, no precondition failure. */
-    val canInstall: Boolean get() = checked && failures.isEmpty() && phase is UpdatePhase.Verified
+    val canInstall: Boolean get() = checked && !clearing && failures.isEmpty() && phase is UpdatePhase.Verified
 }
 
 /**
@@ -78,6 +90,7 @@ data class UpdateUiState(
  * release; [install] runs [UpdateInstaller] for the verified one. Created by [UpdateScreen] with the
  * collaborators of the Hilt graph.
  */
+@Suppress("LongParameterList") // One collaborator per step of the update.
 class UpdateViewModel(
     private val preconditions: UpdatePreconditions,
     private val installer: UpdateInstaller,
@@ -85,6 +98,9 @@ class UpdateViewModel(
     private val installedInfo: suspend () -> InstalledInfo?,
     private val sources: UpdateSources,
     private val volumes: VolumeProbe,
+    private val cleaner: OpenOrdersCleaner,
+    private val tokens: RegistryTokenStore,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(UpdateUiState())
     private var job: Job? = null
@@ -97,8 +113,37 @@ class UpdateViewModel(
         viewModelScope.launch {
             val info = safeInstalled()
             val failures = preconditions.check()
-            mutable.update { it.copy(installed = info ?: it.installed, checked = true, failures = failures) }
+            val hasToken = withContext(ioDispatcher) { tokens.read() != null }
+            mutable.update { it.copy(installed = info ?: it.installed, checked = true, failures = failures, hasToken = hasToken) }
         }
+    }
+
+    /** "Clear everything and go on", confirmed by the manager: empties the open orders, then checks again. */
+    fun clearOrders() {
+        if (!mutable.value.canClear) return
+        mutable.update { it.copy(clearing = true, notCleared = 0) }
+        viewModelScope.launch {
+            val result = cleaner.clear()
+            val failures = preconditions.check()
+            mutable.update { it.copy(clearing = false, notCleared = result.failed, failures = failures) }
+        }
+    }
+
+    /** Stores the registry token the manager typed; nothing happens when it does not look like one. */
+    fun saveToken(token: String) {
+        if (!mutable.value.canCheck) return
+        viewModelScope.launch {
+            val stored = withContext(ioDispatcher) { tokens.write(token) }
+            if (stored) mutable.update { it.copy(hasToken = true, phase = UpdatePhase.Idle) }
+        }
+    }
+
+    /** Check the live session again before opening system settings. */
+    internal suspend fun canOpenSettings(): Boolean {
+        if (!state.value.canCheck) return false
+        val failures = preconditions.check()
+        mutable.update { it.copy(failures = failures) }
+        return state.value.canCheck && PreconditionFailure.ENGINE_NOT_READY !in failures
     }
 
     /** "Check online": verifies the release declared in the registry. */

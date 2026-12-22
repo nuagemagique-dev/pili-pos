@@ -547,7 +547,7 @@ mod tests {
 
     #[test]
     fn the_software_identity_fits_the_fdm_limit() {
-        assert_eq!(SW_VERSION, "pili-pos-android/1.0.0");
+        assert_eq!(SW_VERSION, "pili-pos-android/1.0.3");
         assert!(SoftwareIdentity::new(SW_VERSION).is_ok());
     }
 }

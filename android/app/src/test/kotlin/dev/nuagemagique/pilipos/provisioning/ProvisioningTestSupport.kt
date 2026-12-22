@@ -97,7 +97,7 @@ internal class Fixture(
 
     fun importer() = BundleImporter(paths, deviceOwner, deviceIds, natives, records, BundleCopier(treeReader), publicKey, clock, io)
 
-    fun store() = ProvisioningStore(paths, deviceIds, records, io)
+    fun store() = ProvisioningStore(paths, deviceIds, records, io, deviceOwner)
 }
 
 /** A bundle source directory: pos.json, MANIFEST.json and its signature (the fake natives do not check them). */

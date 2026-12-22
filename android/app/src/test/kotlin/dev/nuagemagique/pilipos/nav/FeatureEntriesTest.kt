@@ -94,6 +94,7 @@ class FeatureEntriesTest {
                 NightlyRoutes.NIGHTLY,
                 PlatformRoutes.EXPORT,
                 PlatformRoutes.UPDATE,
+                PlatformRoutes.KIOSK_EXIT,
             ),
             routes.toSet(),
         )

@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +14,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -102,11 +104,34 @@ internal fun InstallFailedPanel(phase: UpdatePhase.InstallFailed) {
 }
 
 @Composable
-internal fun FailuresPanel(failures: List<PreconditionFailure>) {
+internal fun FailuresPanel(
+    state: UpdateUiState,
+    onClear: () -> Unit,
+) {
     val colors = PiliTheme.colors
     Panel(tag = "update_failures") {
         Text(text = stringResource(R.string.plat_update_blocked_title), style = PiliTheme.typography.label, color = colors.accentWarning)
-        failures.forEach { Message(it.messageRes, "update_failure_${it.id}", warning = true) }
+        state.failures.forEach { Message(it.messageRes, "update_failure_${it.id}", warning = true) }
+        if (state.notCleared > 0) Message(R.string.plat_update_clear_failed, "update_clear_failed", warning = true)
+        if (state.clearing) {
+            CircularProgressIndicator(color = colors.accentPrimary, modifier = Modifier.testTag("update_clearing"))
+        } else if (PreconditionFailure.OPEN_ORDER in state.failures) {
+            ActionButton(R.string.plat_update_clear, "update_clear", onClear, primary = true, enabled = state.canClear)
+        }
+    }
+}
+
+/** The loader shown while a source is asked and the release is downloaded and verified. */
+@Composable
+internal fun CheckingPanel() {
+    Panel(tag = "update_checking") {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd),
+        ) {
+            CircularProgressIndicator(color = PiliTheme.colors.accentPrimary, modifier = Modifier.testTag("update_checking_progress"))
+            Message(R.string.plat_update_checking, "update_checking_text")
+        }
     }
 }
 

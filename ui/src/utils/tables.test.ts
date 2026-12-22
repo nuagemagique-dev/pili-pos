@@ -16,7 +16,6 @@ function table(n: number, zone: string | null, zoneName: string | null = null): 
     status: 'free',
     openedAt: null,
     preBillPrinted: false,
-    heldCourse: null,
   }
 }
 

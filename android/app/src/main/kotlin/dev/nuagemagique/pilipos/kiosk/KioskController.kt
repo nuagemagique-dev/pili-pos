@@ -135,6 +135,16 @@ class KioskController
             mutableState.value = KioskState.NotOwner
         }
 
+        /** Temporarily expose only Settings. Keep the owner role and the persistent HOME. */
+        internal fun openSettings(activity: Activity) {
+            check(dev.nuagemagique.pilipos.BuildConfig.DEBUG && deviceOwner.isDeviceOwner())
+            val settings = LauncherSuspender.SETTINGS_PACKAGE
+            val admin = deviceOwner.adminComponent
+            check(policyManager.setPackagesSuspended(admin, arrayOf(settings), false).isEmpty())
+            if (lockTaskMode(activity) == ActivityManager.LOCK_TASK_MODE_LOCKED) activity.stopLockTask()
+            activity.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).setPackage(settings))
+        }
+
         private fun currentState(): KioskState =
             if (activityManager().lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED) KioskState.Locked else KioskState.Prepared
 

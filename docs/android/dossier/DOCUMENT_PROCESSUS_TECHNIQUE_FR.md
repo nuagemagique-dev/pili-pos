@@ -318,9 +318,9 @@ SQLite qui archive l'événement signé, de sorte que :
   Détail : `EXPORT_NOCTURNE_FR.md`.
 - Sur Android, la boucle de fond tourne dans le moteur de l'APK ; les copies locales sont dans `files/engine/exports` (mémoire interne, jamais sur la carte SD) et l'état comme le nouvel essai sont réservés au Gérant (`PLATEFORME_ANDROID_FR.md` §5.1).
 
-## 6quinquies. Fonctions du propriétaire, allergènes, service en plusieurs temps et bons cadeaux
+## 6quinquies. Fonctions du propriétaire, allergènes et bons cadeaux
 
-Quatre fonctions du binaire certifié, toutes éteintes ou inertes par défaut, réglées à l'écran par un Gérant
+Trois fonctions du binaire certifié, toutes éteintes ou inertes par défaut, réglées à l'écran par un Gérant
 (table `owner_settings`, journal des réglages en ajout seul) :
 
 - **Bons cadeaux à usage multiple (fiscal).** Vente : une ligne de code de T.V.A. X (hors champ) du produit système
@@ -330,9 +330,6 @@ Quatre fonctions du binaire certifié, toutes éteintes ou inertes par défaut, 
   l'envoi au module fiscal ; le bon et ses mouvements (tables en ajout seul) sont écrits dans la transaction
   d'archive qui suit la réponse, comme le compteur. Cas officiels UC260, UC261 et UC262 rejoués. Le code d'un bon
   n'entre dans aucune demande signée. Voir *BONS_CADEAUX_FR.md*.
-- **Service en plusieurs temps (cuisine).** Le temps d'une ligne ne vit que dans le panier et la table, jamais dans une
-  ligne de commande signée, un nom de produit, un département ni un ticket de T.V.A. ; éteint, les tickets sont
-  identiques octet pour octet. Voir *SERVICES_CUISINE_FR.md*.
 - **Allergènes (information).** Listes par produit et par option, saisies par un Gérant dans l'éditeur de carte,
   affichées et imprimées sur un document non fiscal sans prix ; jamais dans une demande signée. Voir
   *ALLERGENES_FR.md*.
@@ -426,7 +423,6 @@ Vérifications : le contrôle `ffi_deps` de `scripts/android/p2_gate.sh` (arbre 
 | Layout ticket | `crates/pos-print/src/receipt.rs` |
 | Alertes du propriétaire (boucle, règles, texte, canal Telegram) | `crates/pos-engine/src/alerts/` |
 | Bons cadeaux (commandes, tickets) | `crates/pos-engine/src/commands/gift_vouchers.rs`, `crates/pos-print/src/gift_voucher.rs` |
-| Service en plusieurs temps | `crates/pos-engine/src/commands/courses.rs` |
 | Allergènes (commandes, fiche imprimée) | `crates/pos-engine/src/commands/allergens.rs`, `crates/pos-print/src/allergen_sheet.rs` |
 | Tables de la v1.0.0 : réglages du propriétaire, allergènes, temps, bons cadeaux (migrations 60 à 63) | `crates/pos-db/src/schema_owner.rs` |
 | Transport imprimante | `crates/pos-print/src/transport.rs` |

@@ -72,6 +72,7 @@ class DeviceStatusSheetTest {
 
     @Test
     fun everyLightIsAButtonWithA48DpHitArea() {
+        probe.kitchenAnswer = { true }
         show()
         listOf("fdm", "ticket", "kitchen").forEach { name ->
             val light = compose.onNodeWithTag("status_light_$name")

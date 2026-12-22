@@ -37,7 +37,7 @@ interface PackageSessions {
  * The real [PackageSessions] (PD215, Q18): `MODE_FULL_INSTALL` for the own package, install reason POLICY and
  * `USER_ACTION_NOT_REQUIRED`, which a device owner may use for a silent update. The status goes to
  * [InstallResultReceiver] through an explicit, mutable broadcast `PendingIntent` (the system adds the
- * extras). The manifest declares no `REQUEST_INSTALL_PACKAGES`.
+ * extras). The manifest declares no `REQUEST_INSTALL_PACKAGES`: a till that left the kiosk is updated over adb.
  */
 class AndroidPackageSessions
     @Inject

@@ -103,12 +103,6 @@ test.describe('C4 contextual primary action', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
-  test('lines held back by a course do not count: PAYER stays the primary', async ({ page }) => {
-    await openTable(page, [SENT, PENDING(2, { kitchen_state: 'held', course: 2 })])
-    await expect(page.getByTestId('send-primary')).toHaveCount(0)
-    await expect(page.locator('.checkout-btn')).toHaveCSS('background-color', 'rgb(215, 255, 58)')
-  })
-
   test('an apprentice has Envoyer en cuisine as primary, even with nothing to send', async ({
     page,
   }) => {

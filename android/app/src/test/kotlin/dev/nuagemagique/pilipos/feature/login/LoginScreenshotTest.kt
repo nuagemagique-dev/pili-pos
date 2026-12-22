@@ -38,8 +38,7 @@ class LoginScreenshotTest {
             shifts = listOf(shift(CASHIER_INSZ)),
             checks = checks,
             footer = "Chez Pili · T1",
-            version = "pili-pos-android/1.2.3",
-            language = AppLanguage.FR,
+            version = "1.2.3",
         )
 
     private fun capture(

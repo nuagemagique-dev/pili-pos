@@ -17,7 +17,7 @@ import { tapMore } from './fixtures/cart-more'
 // Certification dossier screenshots of the v1.0 features added after the
 // first tour (table transfer, payment correction, till discount, kitchen
 // notes, invoices, sold-out, menu editor, sales report, owner alerts,
-// allergens, courses, gift vouchers). Run with `npm run captures`, like
+// allergens, gift vouchers). Run with `npm run captures`, like
 // captures.spec.ts; the names (60 to 99) continue its numbering and are
 // listed in docs/internal/CAPTURES_ECRAN_RUNBOOK_FR.md. Every test mocks
 // the Tauri IPC layer like the rest of the e2e suite and asserts the
@@ -655,10 +655,6 @@ test.describe('Lot 3 - factures, produits épuisés, éditeur de carte, rapport 
       ...asManager,
       menu_admin_get: () => MENU,
       list_menu_changes: () => CHANGES,
-      get_course_settings: () => ({
-        enabled: true,
-        category_courses: [{ category_id: 1, course: 1 }],
-      }),
       ...over,
     } as any)
     await loginAndGoto(page, '/menu-editor')
@@ -685,10 +681,10 @@ test.describe('Lot 3 - factures, produits épuisés, éditeur de carte, rapport 
     await capture(page, '77_menu_editor_product')
   })
 
-  test('78_menu_editor_category - catégorie avec son temps de service', async ({ page }) => {
+  test("78_menu_editor_category - fiche d'une catégorie", async ({ page }) => {
     await menuEditor(page)
     await page.getByTestId('menu-ed-category-row').first().click()
-    await expect(page.getByTestId('menu-ed-course-1')).toHaveClass(/on/u)
+    await expect(page.getByTestId('menu-ed-form-title')).toBeVisible()
     await capture(page, '78_menu_editor_category')
   })
 
@@ -783,7 +779,7 @@ test.describe('Lot 3 - factures, produits épuisés, éditeur de carte, rapport 
   })
 })
 
-// ── Owner alerts, allergens, courses, gift vouchers ─────────────────
+// ── Owner alerts, allergens, gift vouchers ─────────────────
 test.describe('Lot 4 - alertes, allergènes, service en plusieurs temps, bons cadeaux', () => {
   test('81_settings_owner_alerts - panneau Alertes sur téléphone', async ({ page }) => {
     const panel = await settingsPanel(
@@ -888,118 +884,6 @@ test.describe('Lot 4 - alertes, allergènes, service en plusieurs temps, bons ca
     await capture(page, '83_allergen_sheet')
   })
 
-  test('84_settings_courses - panneau Service en plusieurs temps', async ({ page }) => {
-    const panel = await settingsPanel(
-      page,
-      {
-        get_categories: () => [
-          DEFAULT_CATEGORY,
-          { ...DEFAULT_CATEGORY, id: 2, name: 'Desserts maison' },
-        ],
-        get_course_settings: () => ({
-          enabled: true,
-          category_courses: [{ category_id: 2, course: 3 }],
-        }),
-      },
-      'courses-panel',
-    )
-    await expect(panel.locator('h2')).toHaveText('Service en plusieurs temps')
-    await capture(page, '84_settings_courses')
-  })
-
-  const LINE = (id: number, name: string, course: number, state: string, unsent = 0) => ({
-    ...DEFAULT_CART_LINE,
-    id,
-    menu_item_id: id,
-    name,
-    name_fr: name,
-    name_zh: null,
-    unit_price_cents: 500,
-    course,
-    kitchen_state: state,
-    unsent_quantity: unsent,
-  })
-  const CART = [
-    LINE(1, 'Sake', 0, 'printed'),
-    LINE(2, 'Edamame', 1, 'printed'),
-    LINE(3, 'Maki saumon', 2, 'held'),
-    LINE(4, 'Gyoza', 2, 'held', 1),
-    LINE(5, 'Mochi', 3, 'held'),
-  ]
-  const courseOrder = (page: Page, over: Record<string, unknown> = {}) =>
-    toOrder(page, {
-      get_order: () => ({ ...DEFAULT_ORDER, total_cents: 2500 }),
-      get_course_settings: () => ({ enabled: true, category_courses: [] }),
-      list_cart_lines: () => CART,
-      list_held_courses: () => [
-        { course: 2, lines: 2, quantity: 2 },
-        { course: 3, lines: 1, quantity: 1 },
-      ],
-      ...over,
-    })
-
-  test('85_cart_courses - panier groupé par temps et bouton Envoyer la suite', async ({ page }) => {
-    await courseOrder(page)
-    await expect(page.locator('.course-label')).toHaveText([
-      'Direct',
-      'Entrées',
-      'Plats',
-      'Desserts',
-    ])
-    await expect(page.getByTestId('send-next-course')).toHaveText('Envoyer la suite (Plats)')
-    await capture(page, '85_cart_courses')
-  })
-
-  test("86_course_picker - choix du temps d'une ligne", async ({ page }) => {
-    await courseOrder(page)
-    await page.getByTestId('course-chip-5').click()
-    await expect(page.getByTestId('course-picker')).toBeVisible()
-    await capture(page, '86_course_picker')
-  })
-
-  test('87_tables_held_course - plan de salle avec Suite : Plats', async ({ page }) => {
-    await mockTauriIPC(page, {
-      ...asManager,
-      list_tables: () =>
-        Array.from({ length: 20 }, (_, i) =>
-          i === 1
-            ? {
-                tableNumber: 2,
-                orderId: 9,
-                totalCents: 4200,
-                lineCount: 3,
-                status: 'occupied',
-                openedAt: null,
-                preBillPrinted: false,
-                heldCourse: 2,
-              }
-            : {
-                tableNumber: i + 1,
-                orderId: null,
-                totalCents: 0,
-                lineCount: 0,
-                status: 'free',
-                openedAt: null,
-                preBillPrinted: false,
-                heldCourse: null,
-              },
-        ),
-    } as any)
-    await page.goto('/')
-    await tapUserTile(page)
-    await page.waitForURL(/tables/u)
-    await expect(page.getByTestId('held-course-2')).toHaveText('Suite : Plats')
-    await capture(page, '87_tables_held_course')
-  })
-
-  test("88_checkout_held_course - avertissement d'une suite non envoyée", async ({ page }) => {
-    await courseOrder(page)
-    await page.locator('.checkout-btn').click()
-    await page.waitForURL(/checkout/u)
-    await expect(page.getByTestId('held-warning')).toContainText('Suite non envoyée : Plats')
-    await capture(page, '88_checkout_held_course')
-  })
-
   const ON = { enabled: true, validity_months: 12, max_amount_cents: 50000 }
   const VOUCHER = {
     id: 7,
@@ -1027,8 +911,6 @@ test.describe('Lot 4 - alertes, allergènes, service en plusieurs temps, bons ca
     name_fr: null,
     name_zh: null,
     unsent_quantity: 0,
-    course: 0,
-    kitchen_state: 'printed',
   }
 
   test('89_order_gift_voucher - bouton Bon cadeau, montant et ligne de bon', async ({ page }) => {

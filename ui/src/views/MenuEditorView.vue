@@ -5,8 +5,8 @@
 // "Visible à la caisse" off hides an entry. Every save is logged by the engine ("Historique").
 // The menu is the POS's own: it is edited here, offline, and only sent out by the manual
 // catalog export.
-// A category also carries its kitchen course (set_course_settings), a product or an option its
-// allergen list (set_allergens); both are written by the same Enregistrer, after the entry.
+// A product or an option also carries its allergen list (set_allergens), written by the same
+// Enregistrer, after the entry.
 // A star on each product row adds it to, or removes it from, the "Favoris" selection (set_favourite,
 // UX audit C12): local data, written at once and allowed while a catalog manages the menu.
 // The menu is also edited in pili-api's dashboard (catalog sync): a save sends the entry as the
@@ -51,20 +51,16 @@ const focus = ref<string | null>(null)
 const priceDigits = ref('')
 // The 14 allergens in Annex order, for the allergen chips.
 const legend = ref<ipc.AllergenEntry[]>([])
-// The course setting as stored; null when it could not be read (the picker is then hidden).
-const courseSettings = ref<ipc.CourseSettings | null>(null)
-// The open form's kitchen course (category) and allergen list (product, option).
-const courseDraft = ref(0)
+// The open form's allergen list (product, option).
 interface AllergenDraft {
   declared: boolean
   contains: string[]
   may_contain: string[]
 }
 const allergenDraft = ref<AllergenDraft>({ declared: false, contains: [], may_contain: [] })
-// What the open form loaded: the entry (null for a new one), its allergens and its course.
+// What the open form loaded: the entry (null for a new one) and its allergens.
 const formBase = ref<string | null>(null)
 const allergenBase = ref<AllergenDraft>({ declared: false, contains: [], may_contain: [] })
-const courseBase = ref(0)
 /** A dashboard change arrived while the open form held an edit (or a save ran): the menu is not
  * read under the user. The flag stays until the menu is read again (any `load()`): when the form
  * closes or another one opens, the editor reads it then. */
@@ -138,21 +134,9 @@ onMounted(async () => {
   } catch {
     // No legend: the allergen section stays empty.
   }
-  try {
-    courseSettings.value = await ipc.getCourseSettings()
-  } catch {
-    // No course setting: the picker is hidden.
-  }
 })
 
-// ── Kitchen course of a category and allergens of a product or an option ──
-
-function courseOf(categoryId: number | null): number {
-  if (categoryId === null) return 0
-  return (
-    courseSettings.value?.category_courses.find((c) => c.category_id === categoryId)?.course ?? 0
-  )
-}
+// ── Allergens of a product or an option ──
 
 type AllergenTarget = ipc.AdminAllergens['entity_type']
 
@@ -212,18 +196,6 @@ async function saveAllergens(type: AllergenTarget, id: number, isNew: boolean): 
   return true
 }
 
-/** Writes the course of the saved category when it changed. */
-async function saveCourse(categoryId: number) {
-  const stored = courseSettings.value
-  if (!stored || courseOf(categoryId) === courseDraft.value) return
-  const others = stored.category_courses.filter((c) => c.category_id !== categoryId)
-  const category_courses =
-    courseDraft.value > 0
-      ? [...others, { category_id: categoryId, course: courseDraft.value }]
-      : others
-  courseSettings.value = await ipc.setCourseSettings({ enabled: stored.enabled, category_courses })
-}
-
 function selectCategory(id: number) {
   selectedCategory.value = id
 }
@@ -267,8 +239,6 @@ function editCategory(c?: ipc.AdminCategory) {
   error.value = null
   focus.value = null
   formBase.value = snapshot(c)
-  courseDraft.value = courseOf(c?.id ?? null)
-  courseBase.value = courseDraft.value
   form.value = {
     kind: 'category',
     data: c
@@ -485,7 +455,6 @@ const dirty = computed(() => {
   const data = f.data as unknown as Record<string, unknown>
   const changed = Object.keys(base).some((k) => JSON.stringify(data[k]) !== JSON.stringify(base[k]))
   if (changed) return true
-  if (f.kind === 'category') return courseDraft.value !== courseBase.value
   if (f.kind === 'product' || f.kind === 'option') {
     return !sameAllergens(allergenDraft.value, allergenBase.value)
   }
@@ -563,10 +532,8 @@ async function save() {
       saved = await ipc.menuSaveModifier({ ...f.data, names: trimmed(f.data.names), base })
     }
     menu.value = saved.menu
-    // The course of a category and the allergens of a product or an option, once the entry has its id.
-    if (f.kind === 'category') {
-      await saveCourse(saved.id)
-    } else if (f.kind === 'product' || f.kind === 'option') {
+    // The allergens of a product or an option, once the entry has its id.
+    if (f.kind === 'product' || f.kind === 'option') {
       const type: AllergenTarget = f.kind === 'product' ? 'menu_item' : 'modifier'
       if (await saveAllergens(type, saved.id, isNew)) menu.value = await ipc.menuAdminGet()
     }
@@ -828,24 +795,6 @@ const ui = reactive({ colors: PALETTE })
                     @click="form.data.color = c"
                   ></button>
                 </div>
-              </div>
-              <div v-if="courseSettings" class="field" data-testid="menu-ed-course">
-                <label>{{ t('menu_ed_course') }}</label>
-                <div class="chips">
-                  <button
-                    v-for="n in [0, 1, 2, 3]"
-                    :key="n"
-                    class="chip"
-                    :class="{ on: courseDraft === n }"
-                    :data-testid="`menu-ed-course-${n}`"
-                    @click="courseDraft = n"
-                  >
-                    {{ t(`course_${n}`) }}
-                  </button>
-                </div>
-                <p v-if="!courseSettings.enabled" class="hint" data-testid="menu-ed-course-off">
-                  {{ t('menu_ed_course_off') }}
-                </p>
               </div>
             </template>
 

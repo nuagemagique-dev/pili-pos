@@ -176,16 +176,11 @@
     <string name="err_takeaway_customer_not_takeaway">A name and phone go on a till takeaway (not a table, not an online order).</string>
     <string name="err_allergen_unknown">Unknown allergen: {code}.</string>
     <string name="err_allergen_target_not_found">Product or option not found ({id}).</string>
-    <string name="err_course_already_sent">This line already went to the kitchen: its course can no longer change.</string>
-    <string name="err_course_invalid">Invalid course.</string>
-    <string name="err_courses_disabled">Courses are switched off (Settings).</string>
-    <string name="err_no_course_held">No course is waiting.</string>
-    <string name="err_nothing_printed">No slip was printed for this course.</string>
     <string name="err_gift_vouchers_disabled">Gift vouchers are switched off (Settings).</string>
     <string name="err_gift_voucher_settings_invalid">Invalid gift voucher setting ({field}).</string>
     <string name="err_gift_voucher_amount_invalid">A gift voucher is worth at least EUR 1.00 and at most EUR {max}.</string>
     <string name="err_gift_voucher_line_fixed">A gift voucher quantity cannot change: add another voucher or remove the line.</string>
-    <string name="err_gift_voucher_line_no_kitchen">A gift voucher never goes to the kitchen: it has no course and no note.</string>
+    <string name="err_gift_voucher_line_no_kitchen">A gift voucher never goes to the kitchen: it has no note.</string>
     <string name="err_gift_voucher_not_found">No gift voucher has this code.</string>
     <string name="err_gift_voucher_code_invalid">Invalid code: 12 digits expected, check the entry.</string>
     <string name="err_gift_voucher_lookup_throttled">Too many tries. Try again in {seconds} seconds.</string>

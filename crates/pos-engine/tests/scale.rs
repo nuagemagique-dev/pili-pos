@@ -22,9 +22,6 @@ use pos_engine::commands::auth::do_set_pin;
 use pos_engine::commands::bar_slip::SlipOutcome;
 use pos_engine::commands::checkout::{CheckoutPaymentMethod, do_checkout};
 use pos_engine::commands::copy::do_copy_ticket;
-use pos_engine::commands::courses::{
-    CategoryCourse, CourseSettings, do_send_next_course, do_set_course_settings, do_set_line_course,
-};
 use pos_engine::commands::discount::{
     DiscountInput, DiscountKind, DiscountReason, DiscountTarget, do_apply_discount,
 };
@@ -44,7 +41,7 @@ use pos_engine::commands::scale::{
 };
 use pos_engine::commands::settings::do_set_training_mode;
 use pos_engine::commands::table_transfer::do_transfer_table;
-use pos_engine::commands::tables::{do_sign_pre_bill, do_sign_table_order};
+use pos_engine::commands::tables::do_sign_pre_bill;
 use pos_scale_mock::MockScale;
 
 const OPERATOR: &str = "12345678958";
@@ -734,49 +731,6 @@ async fn a_weighing_goes_to_the_kitchen_as_one_bowl() {
     assert_eq!(result.kitchen_slip, Some(SlipOutcome::Printed));
     let slips = printer.settle_slips(1).await;
     assert!(slips[0].contains("1 x Bol malatang"), "{}", slips[0]);
-}
-
-#[tokio::test]
-async fn a_weighing_waits_for_its_course_and_keeps_its_kilos() {
-    let (app, scale) = app_with_scale().await;
-    let printer = PrinterSink::start().await;
-    app.set_printer(&printer.addr);
-    do_set_course_settings(
-        &app.state,
-        CourseSettings {
-            enabled: true,
-            category_courses: vec![CategoryCourse {
-                category_id: 1,
-                course: 1,
-            }],
-        },
-    )
-    .unwrap();
-    let order_id = table_order(&app, 1);
-    add_soups(&app, order_id, 1);
-    scale.load(278);
-    let bowl = weigh(&app, order_id).await.unwrap();
-    do_set_line_course(&app.state, bowl.id, 2).unwrap();
-
-    assert_eq!(
-        do_sign_table_order(&app.state, order_id).await.unwrap(),
-        SlipOutcome::Printed
-    );
-    let slips = printer.settle_slips(1).await;
-    assert!(slips[0].contains("1 x Soupe"), "{}", slips[0]);
-    assert!(!slips[0].contains("1 x Bol"), "{}", slips[0]);
-
-    do_send_next_course(&app.state, order_id).await.unwrap();
-    let slips = printer.settle_slips(2).await;
-    assert!(slips[1].contains("1 x Bol malatang"), "{}", slips[1]);
-
-    let bowl_lines: Vec<_> = signed_products(&app)
-        .into_iter()
-        .filter(|(_, p)| p["quantityType"] == "KILOGRAM")
-        .collect();
-    assert_eq!(bowl_lines.len(), 1);
-    assert_eq!(bowl_lines[0].0, "P");
-    assert_eq!(bowl_lines[0].1["quantity"], serde_json::json!(0.278));
 }
 
 #[tokio::test]

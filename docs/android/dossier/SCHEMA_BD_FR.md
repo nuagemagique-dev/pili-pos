@@ -424,7 +424,8 @@ Déclencheurs `allergen_change_log_no_update` et
 
 #### 2.9.4 Service en plusieurs temps (migration `062`)
 
-Données de cuisine uniquement : rien de ces tables n'entre dans une ligne
+La fonction a été retirée en 1.0.3 : les tables restent, le moteur ne les lit plus et n'y écrit plus
+(*SERVICES_CUISINE_FR.md*). Données de cuisine uniquement : rien de ces tables n'entre dans une ligne
 de commande, une requête de signature, un nom de produit ou un département.
 
 | Table | Clé | Contenu |

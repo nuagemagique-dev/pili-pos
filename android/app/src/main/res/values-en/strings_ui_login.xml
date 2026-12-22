@@ -4,4 +4,7 @@
     <string name="ui_login_brand">pili</string>
     <string name="ui_login_check_fdm">FDM</string>
     <string name="ui_login_insz">INSZ</string>
+    <string name="ui_login_start_shift">Start my shift</string>
+    <string name="ui_login_nobody_on_shift">Nobody is on shift.</string>
+    <string name="ui_login_all_on_shift">Everyone is on shift.</string>
 </resources>

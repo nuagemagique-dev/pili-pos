@@ -40,6 +40,19 @@
     <string name="plat_update_install_failed_title">The update was not installed</string>
     <string name="plat_update_install_backup_failed">The database backup failed: the update is refused, the till keeps working.</string>
     <string name="plat_update_install_engine_busy">The till engine could not stop in time: the update is refused, the till keeps working.</string>
-    <string name="plat_update_install_silent_install_refused">The system asks for a confirmation on screen, which is impossible on this till: the update is refused.</string>
+    <string name="plat_update_install_silent_install_refused">The till is no longer in kiosk mode: Android does not let it install an update by itself any more. Set the kiosk mode up again, or have a technician install the version.</string>
     <string name="plat_update_install_install_failed">The install failed before it began or was refused by the system. The till keeps working.</string>
+    <string name="plat_update_settings">Android settings (5 min)</string>
+    <string name="plat_update_settings_failed">Cannot open Android settings</string>
+    <string name="plat_update_err_registry_denied">The update registry refuses access: save a valid read token on this till.</string>
+    <string name="plat_update_clear">Clear everything and go on</string>
+    <string name="plat_update_clear_title">Clear every order?</string>
+    <string name="plat_update_clear_message">Every item on the tables and takeaways that are still open will be removed, without payment. The corrections are recorded in the fiscal data module. This cannot be undone.</string>
+    <string name="plat_update_clear_failed">An order could not be cleared, for example because a card was already charged: finish it by hand.</string>
+    <string name="plat_update_cancel">Cancel</string>
+    <string name="plat_update_token_add">Save the access token</string>
+    <string name="plat_update_token_replace">Replace the access token</string>
+    <string name="plat_update_token_title">Update access token</string>
+    <string name="plat_update_token_hint">A GitHub token that can only read packages. It is encrypted on this till.</string>
+    <string name="plat_update_token_invalid">This does not look like a token.</string>
 </resources>

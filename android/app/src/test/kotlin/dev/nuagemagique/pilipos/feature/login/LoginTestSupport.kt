@@ -67,10 +67,11 @@ internal fun settings(
     restaurant: String = "Chez Pili",
     terminal: String = "T1",
     version: String = "pili-pos-android/1.2.3",
+    printer: String? = "192.168.1.50:9100",
 ): PosSettings =
     PosSettings(
         trainingMode = training,
-        printerAddress = null,
+        printerAddress = printer,
         fdmUrl = "http://fdm",
         posId = "POS1",
         terminalId = terminal,

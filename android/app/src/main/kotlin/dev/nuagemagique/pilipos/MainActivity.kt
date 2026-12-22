@@ -1,10 +1,14 @@
 package dev.nuagemagique.pilipos
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.nuagemagique.pilipos.di.AppLifecycleHooks
 import dev.nuagemagique.pilipos.engine.EngineService
@@ -14,6 +18,10 @@ import dev.nuagemagique.pilipos.kiosk.applyImmersive
 import dev.nuagemagique.pilipos.shell.ShellRoot
 import dev.nuagemagique.pilipos.ui.badge.KeyWedgeSource
 import dev.nuagemagique.pilipos.ui.badge.NfcBadgeSource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -46,8 +54,37 @@ class MainActivity : ComponentActivity() {
         setContent { ShellRoot() }
     }
 
+    private var maintenance: Job? = null
+
+    internal fun openManagerSettings() {
+        if (!BuildConfig.DEBUG || maintenance != null || lifecycle.currentState != Lifecycle.State.RESUMED) return
+        maintenance =
+            lifecycleScope.launch {
+                delay(MAINTENANCE_MILLIS)
+                kiosk.prepare()
+                startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            }
+        try {
+            kiosk.openSettings(this)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") error: RuntimeException,
+        ) {
+            Timber.w(error, "Cannot start Android Settings")
+            finishMaintenance()
+            kiosk.relock(this)
+            Toast.makeText(this, R.string.plat_update_settings_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun finishMaintenance() {
+        maintenance?.cancel() ?: return
+        maintenance = null
+        kiosk.prepare()
+    }
+
     override fun onResume() {
         super.onResume()
+        finishMaintenance()
         kiosk.relock(this)
         applyImmersive(window)
         hooks.activityResumed(this)
@@ -84,5 +121,10 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         forwarder.onInteraction()
+    }
+
+    private companion object {
+        /** How long the debug maintenance shortcut leaves Android Settings open: 5 minutes. */
+        const val MAINTENANCE_MILLIS = 300_000L
     }
 }

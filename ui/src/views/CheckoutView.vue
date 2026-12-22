@@ -737,22 +737,6 @@ onMounted(async () => {
 })
 onUnmounted(() => eft.clear())
 
-// Courses still held at the table: the sale does not print them. Warn
-// before paying; "Envoyer maintenant" releases the next one.
-const sendingNext = ref(false)
-async function sendHeldNow() {
-  if (sendingNext.value) return
-  sendingNext.value = true
-  error.value = null
-  try {
-    await order.sendNextCourse()
-  } catch (e) {
-    error.value = describeError(e)
-  } finally {
-    sendingNext.value = false
-  }
-}
-
 /** `lastChangeCents`: the change of the part taken now when it is cash (the earlier ones were
  * handed back when they were taken, so a sale that ends on a card part shows none). */
 async function doCheckout(all: TakenPart[], lastChangeCents = 0) {
@@ -849,24 +833,6 @@ function goBack() {
 
     <div v-if="step === 'pay'" class="pay-row">
       <section class="pay-main">
-        <div
-          v-if="order.nextHeldCourse !== null"
-          class="held-warning"
-          role="alert"
-          data-testid="held-warning"
-        >
-          <span>{{
-            t('checkout_held_warning', { course: t(`course_${order.nextHeldCourse}`) })
-          }}</span>
-          <button
-            class="held-send"
-            :disabled="sendingNext"
-            data-testid="held-send-now"
-            @click="sendHeldNow"
-          >
-            {{ t('checkout_send_now') }}
-          </button>
-        </div>
         <!-- §7.2: the three methods side by side -->
         <div class="methods-row">
           <span v-if="showRest" class="rest-methods-label" data-testid="rest-methods-label">{{
@@ -1914,33 +1880,6 @@ button:active:not(:disabled) {
   font-size: 44px;
   font-weight: 700;
   line-height: 1.1;
-}
-
-.held-warning {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--accent-warning);
-  background: color-mix(in srgb, var(--accent-warning) 12%, transparent);
-  border: 1px solid var(--accent-warning);
-}
-.held-send {
-  height: 56px;
-  padding: 0 20px;
-  border-radius: var(--radius-md);
-  background: var(--selected-bg);
-  color: var(--selected-fg);
-  font-size: 16px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-.held-send:disabled {
-  opacity: 0.4;
 }
 
 .error-msg {

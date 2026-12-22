@@ -12,7 +12,7 @@ import {
 } from './fixtures/mock-ipc'
 
 // UX audit C2: the dense cart. Every line is a 56 px row (kitchen mark, quantity, code, name, chips,
-// price); the actions (minus, plus, Note, Offrir, course, Supprimer) show only under the selected line,
+// price); the actions (minus, plus, Note, Offrir, Supprimer) show only under the selected line,
 // which is the newest one by default. Every action and its rule is the one of the earlier cart.
 
 const CASHIER = { ...DEFAULT_USER, insz: '84022899837', name: 'Elisa Serveuse', role: 'cashier' }
@@ -116,21 +116,18 @@ test.describe('The row', () => {
     await expect(page.getByTestId('line-state-pending')).toHaveCount(0)
   })
 
-  test('the chips (note, discount, options, course) are inline on the same row, truncated', async ({
+  test('the chips (note, discount, options) are inline on the same row, truncated', async ({
     page,
   }) => {
     const noted = line(1, {
       kitchen_note: 'sans wasabi, bien cuit, sauce à part, sans sésame, sans oignon',
       modifiers_json: '["Piquant moyen"]',
       price_changes: [{ id: 'TILL-FREE-LINE', name: 'Offert', scope: 'LINE', amount_cents: -1200 }],
-      course: 2,
     })
-    await toOrder(page, [noted, line(2)], {
-      extra: { get_course_settings: () => ({ enabled: true, category_courses: [] }) },
-    })
+    await toOrder(page, [noted, line(2)])
     await row(page, 2).click() // fold nothing: line 2 was the selected one, now folded
     const rowBox = await row(page, 1).boundingBox()
-    for (const id of ['line-kitchen-note', 'line-change-chip', 'course-tag-1']) {
+    for (const id of ['line-kitchen-note', 'line-change-chip']) {
       const box = await page.getByTestId(id).boundingBox()
       expect(
         box && rowBox && box.y >= rowBox.y && box.y + box.height <= rowBox.y + rowBox.height,
@@ -138,7 +135,6 @@ test.describe('The row', () => {
       ).toBe(true)
     }
     await expect(page.getByTestId('line-change-chip')).toHaveText('Offert')
-    await expect(page.getByTestId('course-tag-1')).toHaveText('Plats')
     // The long note is cut with an ellipsis instead of growing the row.
     const overflow = await page
       .getByTestId('line-kitchen-note')
@@ -246,25 +242,13 @@ test.describe('The selected line', () => {
     await expect(page.getByTestId('line-offer')).toHaveCount(0)
   })
 
-  test('with courses on the course picker is an action of the selected line', async ({ page }) => {
-    await toOrder(page, [line(1), line(2)], {
-      extra: { get_course_settings: () => ({ enabled: true, category_courses: [] }) },
-    })
-    await expect(page.getByTestId('course-chip-1')).toHaveCount(0)
-    await row(page, 1).click()
-    await expect(page.getByTestId('course-chip-1')).toBeVisible()
-  })
-
-  test('a gift voucher has no stepper, note or course; a weighing no stepper', async ({ page }) => {
-    const voucher = line(1, { department_id: 'GV', name: 'Bon cadeau', kitchen_state: 'printed' })
+  test('a gift voucher has no stepper and no note; a weighing no stepper', async ({ page }) => {
+    const voucher = line(1, { department_id: 'GV', name: 'Bon cadeau' })
     const weighed = line(2, { weight_grams: 278, unit_price_cents: 4500 })
-    await toOrder(page, [voucher, weighed], {
-      extra: { get_course_settings: () => ({ enabled: true, category_courses: [] }) },
-    })
+    await toOrder(page, [voucher, weighed])
     await row(page, 1).click()
     await expect(page.locator('.qty-btn')).toHaveCount(0)
     await expect(page.getByTestId('line-note')).toHaveCount(0)
-    await expect(page.getByTestId('course-chip-1')).toHaveCount(0)
     await expect(page.getByTestId('line-remove')).toBeVisible()
     await row(page, 2).click()
     await expect(page.locator('.qty-btn')).toHaveCount(0)

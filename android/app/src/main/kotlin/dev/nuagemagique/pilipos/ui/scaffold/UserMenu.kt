@@ -53,7 +53,7 @@ private val MenuPadding = 8.dp
 private val MenuBelowButton = 54.dp
 
 /**
- * The menu under the user button (`UserMenu.vue`, UX audit L1 and R5): the user's own language ("FR · 中文 · EN"),
+ * The menu under the user button (`UserMenu.vue`, UX audit L1 and R5): the user's own language ("FR · EN · ZH"),
  * "Changer mon PIN", "Fin de service" (a second tap within 5 s confirms) and "Verrouiller". Every row is 56 dp; none
  * is a Volt action. A tap outside closes it. Test tags: `user_menu`, `user_menu_lang_<code>`, `user_menu_pin`,
  * `user_menu_end_shift`, `user_menu_lock`.

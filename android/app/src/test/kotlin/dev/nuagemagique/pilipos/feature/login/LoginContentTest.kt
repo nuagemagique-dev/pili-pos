@@ -43,8 +43,6 @@ class LoginContentTest {
     private val catalog = I18nTestSupport.catalog()
 
     private val tapped = mutableListOf<User>()
-    private val languages = mutableListOf<AppLanguage>()
-    private val userLanguages = mutableListOf<AppLanguage>()
     private val pinKeys = mutableListOf<NumPadKey>()
     private val inszKeys = mutableListOf<NumPadKey>()
     private val calls = mutableListOf<String>()
@@ -53,13 +51,12 @@ class LoginContentTest {
     private val callbacks =
         LoginCallbacks(
             onTile = { tapped += it },
-            onLanguage = { languages += it },
+            onPickList = { calls += "pick-list" },
             pin =
                 PinCallbacks(
                     onKey = { pinKeys += it },
                     onBack = { calls += "pin-back" },
                     onShiftMode = { calls += "shift-mode-$it" },
-                    onUserLanguage = { userLanguages += it },
                     onLogin = { calls += "pin-login" },
                     onEndShift = { calls += "end-shift" },
                 ),
@@ -89,7 +86,7 @@ class LoginContentTest {
             users = listOf(admin, cashier, waiterNoPin),
             shifts = listOf(shift(CASHIER_INSZ)),
             footer = "Chez Pili · T1",
-            version = "pili-pos-android/1.2.3",
+            version = "1.2.3",
         )
 
     private fun show(state: LoginUiState) {
@@ -106,7 +103,7 @@ class LoginContentTest {
         show(base)
 
         compose.onNodeWithTag("placeholder_login").assertIsDisplayed()
-        compose.onNodeWithTag("login_version").assertIsDisplayed().assertTextEquals("Version pili-pos-android/1.2.3")
+        compose.onNodeWithTag("login_version").assertIsDisplayed().assertTextEquals("1.2.3")
         compose.onNodeWithTag("login_footer").assertTextEquals("Chez Pili · T1")
         compose.onNodeWithText("Qui êtes-vous ?").assertIsDisplayed()
     }
@@ -118,7 +115,7 @@ class LoginContentTest {
         compose.onNodeWithTag("idle_locked_notice").assertIsDisplayed()
             .assertTextEquals("Caisse verrouillée après 5 min d'inactivité")
         val notice = compose.onNodeWithTag("idle_locked_notice").getUnclippedBoundsInRoot()
-        val firstTile = compose.onNodeWithText("Alice").getUnclippedBoundsInRoot()
+        val firstTile = compose.onNodeWithText("Bob").getUnclippedBoundsInRoot()
         assertTrue("the line is above the tiles", notice.bottom <= firstTile.top)
     }
 
@@ -140,16 +137,47 @@ class LoginContentTest {
     fun aTileShowsTheNameTheRoleAndTheShiftAndTapsThroughToTheCallback() {
         show(base)
 
-        compose.onNodeWithTag(
-            "login_user_$ADMIN_INSZ",
-        ).assertTextContains("Alice", substring = true).assertTextContains("Gérant", substring = true)
         // 09:05 UTC is 11:05 in Brussels in October.
         compose.onNodeWithTag("login_user_$CASHIER_INSZ").assertTextContains("en service · 11:05", substring = true)
-        compose.onNodeWithTag("login_user_$WAITER_INSZ").assertTextContains("hors service", substring = true)
-
-        compose.onNodeWithTag("login_user_$CASHIER_INSZ").performClick()
+        compose.onNodeWithTag("login_user_$CASHIER_INSZ").assertTextContains("Bob", substring = true).performClick()
 
         assertEquals(listOf(cashier), tapped)
+    }
+
+    @Test
+    fun onlyThePeopleOnShiftAreShownWithAButtonForTheOthers() {
+        show(base)
+
+        compose.onNodeWithTag("login_user_$ADMIN_INSZ").assertDoesNotExist()
+        compose.onNodeWithTag("login_user_$WAITER_INSZ").assertDoesNotExist()
+        compose.onNodeWithTag("login_other").assertDoesNotExist()
+        compose.onNodeWithTag("login_pick").assertTextEquals("Prendre mon service").performClick()
+        assertEquals(listOf("pick-list"), calls)
+    }
+
+    @Test
+    fun theListShowsTheOthersAndAWayBack() {
+        show(base.copy(pickList = true))
+
+        compose.onNodeWithTag("login_user_$CASHIER_INSZ").assertDoesNotExist()
+        compose.onNodeWithTag("login_user_$ADMIN_INSZ").assertTextContains("Alice", substring = true)
+            .assertTextContains("Gérant", substring = true)
+        compose.onNodeWithTag("login_user_$WAITER_INSZ").assertTextContains("hors service", substring = true).performClick()
+        compose.onNodeWithTag("login_pick").assertTextEquals("Retour")
+        assertEquals(listOf(waiterNoPin), tapped)
+    }
+
+    @Test
+    fun nobodyOnShiftIsSaidOnlyOnceTheShiftsAreRead() {
+        show(base.copy(shifts = emptyList()))
+        compose.onNodeWithTag("login_nobody").assertDoesNotExist()
+    }
+
+    @Test
+    fun nobodyOnShiftIsSaid() {
+        show(base.copy(shifts = emptyList(), shiftsLoaded = true))
+        compose.onNodeWithTag("login_nobody").assertIsDisplayed()
+        compose.onNodeWithTag("login_pick").assertIsDisplayed()
     }
 
     @Test
@@ -227,33 +255,14 @@ class LoginContentTest {
         compose.onNodeWithTag("login_mode_login").assertDoesNotExist()
     }
 
-    // ── The language of the selected tile (UX audit R5) ───────────
-
     @Test
-    fun theSelectedTileOffersFrZhEnAndShowsTheTerminalLanguageUntilTheyChoose() {
-        show(base.copy(pin = PinPanel(admin), language = AppLanguage.EN))
+    fun theLoginScreenOffersNoLanguage() {
+        show(base.copy(pin = PinPanel(admin)))
 
-        compose.onNodeWithTag("login_user_lang_fr").assertTextEquals("FR")
-        compose.onNodeWithTag("login_user_lang_zh").assertTextEquals("中文")
-        compose.onNodeWithTag("login_user_lang_en").assertTextEquals("EN")
-        compose.onNodeWithTag("login_user_lang_en").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        compose.onNodeWithTag("login_user_lang_fr").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
-    }
-
-    @Test
-    fun theirOwnChoiceIsTheSelectedOneAndATapReportsIt() {
-        show(base.copy(pin = PinPanel(admin), userLanguages = mapOf(ADMIN_INSZ to AppLanguage.ZH)))
-
-        compose.onNodeWithTag("login_user_lang_zh").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        compose.onNodeWithTag("login_user_lang_en").performClick()
-        assertEquals(listOf(AppLanguage.EN), userLanguages)
-    }
-
-    @Test
-    fun noLanguageChoiceWithoutASelectedTile() {
-        show(base)
-
-        compose.onNodeWithTag("login_user_lang_fr").assertDoesNotExist()
+        listOf("fr", "en", "zh").forEach {
+            compose.onNodeWithTag("login_user_lang_$it").assertDoesNotExist()
+            compose.onNodeWithTag("login_language_$it").assertDoesNotExist()
+        }
     }
 
     @Test
@@ -358,8 +367,8 @@ class LoginContentTest {
     }
 
     @Test
-    fun theOtherPersonButtonIsBackInTheInszEntryAndAbsentWithoutUsers() {
-        show(base)
+    fun theOtherPersonButtonIsUnderTheListOfTheOthers() {
+        show(base.copy(pickList = true))
         compose.onNodeWithTag("login_other").assertTextEquals("Autre personne (INSZ)").performClick()
         assertEquals(listOf("toggle-insz"), calls)
     }
@@ -376,17 +385,6 @@ class LoginContentTest {
 
         compose.onNodeWithTag("login_other").assertDoesNotExist()
         compose.onNodeWithTag("login_numpad").assertIsDisplayed()
-    }
-
-    @Test
-    fun theLanguageButtonsChooseTheLanguage() {
-        show(base)
-
-        AppLanguage.entries.forEach { compose.onNodeWithTag("login_language_${it.code}").assertIsDisplayed() }
-        compose.onNodeWithTag("login_language_en").performClick()
-        compose.onNodeWithTag("login_language_zh").performClick()
-
-        assertEquals(listOf(AppLanguage.EN, AppLanguage.ZH), languages)
     }
 
     @Test

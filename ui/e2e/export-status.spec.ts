@@ -128,11 +128,11 @@ test.describe('Nightly export panel', () => {
 
   test('English and Chinese titles after switching the language', async ({ page }) => {
     await openSettings(page, PENDING)
-    await page.locator('.lang-btn', { hasText: 'English' }).click()
+    await page.locator('.lang-btn', { hasText: 'EN' }).click()
     await expect(panel(page).getByRole('heading')).toHaveText('Nightly export')
     await expect(panel(page)).toContainText('2 exports waiting')
     await expect(panel(page).getByRole('button', { name: 'Retry now' })).toBeVisible()
-    await page.locator('.lang-btn', { hasText: '中文' }).click()
+    await page.locator('.lang-btn', { hasText: 'ZH' }).click()
     await expect(panel(page).getByRole('heading')).toHaveText('夜间导出')
     await expect(panel(page).getByRole('button', { name: '立即重试' })).toBeVisible()
   })
