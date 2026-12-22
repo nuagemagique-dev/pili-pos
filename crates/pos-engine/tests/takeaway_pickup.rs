@@ -22,7 +22,7 @@ use common::*;
 use pos_core::order::OrderType;
 use pos_core::user::UserRole;
 use pos_engine::commands::bar_slip::SlipOutcome;
-use pos_engine::commands::checkout::{CheckoutPaymentMethod, do_checkout};
+use pos_engine::commands::checkout::{CheckoutPaymentMethod, do_checkout, do_checkout_split};
 use pos_engine::commands::errors;
 use pos_engine::commands::order::{
     AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order, do_remove_order_line,
@@ -279,7 +279,8 @@ async fn an_order_cancelled_after_the_kitchen_got_it_ends_in_an_n_of_zero() {
     assert_eq!((open.len(), open[0].line_count), (1, 0));
     assert_eq!(app.order_status(order).as_deref(), Some("open"));
 
-    let closed = do_checkout(&app.state, order, CheckoutPaymentMethod::Cash)
+    // As both screens do: nothing to pay, no payment part.
+    let closed = do_checkout_split(&app.state, order, &[], None)
         .await
         .unwrap();
     assert!(closed.success, "{:?}", closed.error);

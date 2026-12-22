@@ -423,6 +423,12 @@ pub struct TakeawayInfo {
     pub label: Option<String>,
     /// The customer name, when the operator entered one.
     pub customer_name: Option<String>,
+    /// Sent to the kitchen, paid when the customer collects it.
+    #[uniffi(default = false)]
+    pub pay_on_collection: bool,
+    /// When the customer comes (`HH:MM`), if known.
+    #[uniffi(default = None)]
+    pub pickup_time: Option<String>,
 }
 
 /// `pos_engine::commands::session::LeaveReason`: why the operator leaves an order.

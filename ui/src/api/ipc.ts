@@ -361,6 +361,8 @@ export interface PosSettings {
   paymentTerminal?: string
   /** pos.json has a `scale` section: products sold by weight can be sold. */
   scaleConfigured?: boolean
+  /** A takeaway may go to the kitchen before it is paid ("payer au retrait"). */
+  takeawayPayOnCollection?: boolean
 }
 
 export function getSettings(): Promise<PosSettings> {
@@ -410,6 +412,10 @@ export interface TakeawayInfo {
   label: string | null
   /** The customer name, when the operator entered one. */
   customerName: string | null
+  /** Sent to the kitchen, paid when the customer collects it. */
+  payOnCollection: boolean
+  /** When the customer comes (`HH:MM`), if known. */
+  pickupTime: string | null
 }
 
 export function listOpenTakeaways(): Promise<TakeawayInfo[]> {
@@ -1872,6 +1878,10 @@ export interface TakeawayTag {
   label: string
   customerName: string | null
   customerPhone: string | null
+  /** The order goes to the kitchen before it is paid ("payer au retrait"). */
+  payOnCollection: boolean
+  /** When the customer comes (`HH:MM`), if the operator typed it. */
+  pickupTime: string | null
 }
 
 /** The first takeaway number of each day (1 to 999, 61 by default). */
@@ -1901,6 +1911,15 @@ export function setTakeawayCustomer(
   phone: string | null,
 ): Promise<TakeawayTag> {
   return invoke('set_takeaway_customer', { orderId, name, phone })
+}
+
+/** Make an open takeaway paid on collection, with its pickup time if known, or a direct sale again. */
+export function setTakeawayPickup(
+  orderId: number,
+  payOnCollection: boolean,
+  pickupTime: string | null,
+): Promise<TakeawayTag> {
+  return invoke('set_takeaway_pickup', { orderId, payOnCollection, pickupTime })
 }
 
 // ── Multi-purpose gift vouchers ─────────────────────────────

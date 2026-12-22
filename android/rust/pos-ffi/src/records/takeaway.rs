@@ -25,4 +25,10 @@ pub struct TakeawayTag {
     pub label: String,
     pub customer_name: Option<String>,
     pub customer_phone: Option<String>,
+    /// The order goes to the kitchen before it is paid ("payer au retrait").
+    #[uniffi(default = false)]
+    pub pay_on_collection: bool,
+    /// When the customer comes (`HH:MM`), if the operator typed it.
+    #[uniffi(default = None)]
+    pub pickup_time: Option<String>,
 }

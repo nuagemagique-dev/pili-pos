@@ -308,6 +308,7 @@ fn main() {
         ipc::takeaway::set_takeaway_numbering,
         ipc::takeaway::get_takeaway_tag,
         ipc::takeaway::set_takeaway_customer,
+        ipc::takeaway::set_takeaway_pickup,
         ipc::gift_vouchers::get_gift_voucher_settings,
         ipc::gift_vouchers::set_gift_voucher_settings,
         ipc::gift_vouchers::add_gift_voucher_line,

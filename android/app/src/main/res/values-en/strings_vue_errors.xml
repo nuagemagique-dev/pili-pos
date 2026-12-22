@@ -171,6 +171,9 @@
     <string name="err_config_alerts">Invalid owner alerts setting (token file or address). Detail: {detail}</string>
     <string name="err_config_other">Invalid or unreadable configuration. Detail: {detail}</string>
     <string name="err_internal_error">Internal error. Contact your technician. ({detail})</string>
+    <string name="err_takeaway_pickup_disabled">\"Pay on collection\" is not switched on for this till.</string>
+    <string name="err_takeaway_pickup_time_invalid">Time not accepted: from 00:00 to 23:59.</string>
+    <string name="err_takeaway_pickup_registered">This order already went to the kitchen: it stays paid on collection.</string>
     <string name="err_takeaway_number_invalid">The first takeaway number goes from {min} to {max}.</string>
     <string name="err_covers_invalid">Covers not accepted: a number from 1 to {max}.</string>
     <string name="err_takeaway_name_invalid">Name not accepted: {max} characters at most, letters, digits and accents the printer can print.</string>

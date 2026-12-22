@@ -46,12 +46,16 @@ fn the_tag_record_is_the_engines_field_by_field() {
         label: "E-61".into(),
         customer_name: Some("Dupont".into()),
         customer_phone: None,
+        pay_on_collection: true,
+        pickup_time: Some("19:00".into()),
     };
     let record: TakeawayTag = contract_out(&tag).unwrap();
     assert_eq!(record.order_id, 7);
     assert_eq!(record.label, "E-61");
     assert_eq!(record.customer_name.as_deref(), Some("Dupont"));
     assert_eq!(record.customer_phone, None);
+    assert!(record.pay_on_collection);
+    assert_eq!(record.pickup_time.as_deref(), Some("19:00"));
 }
 
 #[test]
@@ -84,6 +88,10 @@ async fn without_an_operator_the_methods_refuse_and_a_cashier_does_not_set_the_f
     );
     assert_eq!(
         coded(&e.get_takeaway_tag(1).await.unwrap_err()).0,
+        "not_logged_in"
+    );
+    assert_eq!(
+        coded(&e.set_takeaway_pickup(1, true, None).await.unwrap_err()).0,
         "not_logged_in"
     );
     assert_eq!(

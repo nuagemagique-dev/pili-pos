@@ -115,6 +115,15 @@
     <string name="takeaway_name_placeholder">Name (optional)</string>
     <string name="takeaway_name_hint">Printed on the kitchen slip. Erased after 72 hours.</string>
     <string name="takeaway_phone_title">Customer phone (optional)</string>
+    <string name="pickup_button">Pay on collection</string>
+    <string name="pickup_title">Takeaway, pay on collection</string>
+    <string name="pickup_time_hint">Collection time (optional). The order goes to the kitchen.</string>
+    <string name="pickup_no_time">No time</string>
+    <string name="pickup_at">Collection {time}</string>
+    <string name="pickup_add_time">Collection time</string>
+    <string name="pickup_list">To collect</string>
+    <string name="pickup_close_cancelled">Close the cancelled order</string>
+    <string name="pickup_closed">Cancelled order closed</string>
     <string name="takeaway_phone_none">No number</string>
     <string name="takeaway_phone_skip">Skip</string>
     <string name="report_x">X Report</string>

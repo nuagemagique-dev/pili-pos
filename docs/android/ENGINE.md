@@ -278,6 +278,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `set_sold_out` | `sold_out` | `commands::sold_out::do_set_sold_out` | sync |
 | `set_table_plan` | `table_plan` | `commands::table_plan::do_set_table_plan` | sync |
 | `set_takeaway_customer` | `takeaway` | `commands::takeaway::do_set_takeaway_customer` | sync |
+| `set_takeaway_pickup` | `takeaway` | `commands::takeaway::do_set_takeaway_pickup` | sync |
 | `set_takeaway_numbering` | `takeaway` | `commands::takeaway::do_set_takeaway_numbering` | sync |
 | `set_training_mode` | `settings` | `commands::settings::do_set_training_mode` | sync |
 | `sign_invoice_fiscal` | `invoice` | `commands::invoice::do_sign_invoice_fiscal` | async |

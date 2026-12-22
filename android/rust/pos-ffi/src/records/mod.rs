@@ -143,7 +143,7 @@
 //! | `GiftVoucherSettings` | `pos_engine::commands::gift_vouchers::GiftVoucherSettings` | gift_vouchers | get_gift_voucher_settings, set_gift_voucher_settings |
 //! | `GiftVoucherView` | `pos_engine::commands::gift_vouchers::GiftVoucherView` | gift_vouchers | list_gift_vouchers, lookup_gift_voucher |
 //! | `TakeawayNumbering` | `pos_engine::commands::takeaway::TakeawayNumbering` | takeaway | get_takeaway_numbering, set_takeaway_numbering |
-//! | `TakeawayTag` | `pos_engine::commands::takeaway::TakeawayTag` | takeaway | get_takeaway_tag, set_takeaway_customer |
+//! | `TakeawayTag` | `pos_engine::commands::takeaway::TakeawayTag` | takeaway | get_takeaway_tag, set_takeaway_customer, set_takeaway_pickup |
 //! | `FavouritesMode` | `pos_engine::commands::favourites::FavouritesMode` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `FavouritesSettings` | `pos_engine::commands::favourites::FavouritesSettings` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `QuickNotes` | `pos_engine::commands::quick_notes::QuickNotes` | quick_notes | get_quick_notes, set_quick_notes |

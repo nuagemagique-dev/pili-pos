@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.ui.components.PiliButton
+import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.format.formatEuro
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
@@ -62,6 +63,43 @@ internal fun PaySecondaryButton(
             style = t.figure.copy(fontSize = t.sizeLg, fontWeight = t.weightBold),
             color = c.textPrimary,
             modifier = Modifier.testTag("cart_pay_secondary_amount"),
+        )
+    }
+}
+
+/** "Payer au retrait" on an ordinary takeaway: the kitchen gets it now, the customer pays when collecting it. */
+@Composable
+internal fun PickupButton(
+    state: OrderCartState,
+    actions: OrderCartActions,
+) {
+    val t = PiliTheme.typography
+    PiliButton(
+        onClick = actions.onPickup,
+        variant = PiliButtonVariant.Secondary,
+        enabled = state.rows.isNotEmpty() && !state.sending,
+        modifier = Modifier.fillMaxWidth().height(ActionHeight).testTag("cart_pickup"),
+    ) {
+        Text(vueText("pickup_button"), style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightBold))
+    }
+}
+
+/** The main action of a takeaway cancelled after the kitchen got it: its sale at 0,00 EUR. */
+@Composable
+internal fun CloseCancelledButton(
+    state: OrderCartState,
+    actions: OrderCartActions,
+) {
+    val t = PiliTheme.typography
+    PiliButton(
+        onClick = actions.onCloseCancelled,
+        enabled = !state.pickup.closing,
+        modifier = Modifier.fillMaxWidth().height(PayHeight).testTag("cart_close_cancelled"),
+    ) {
+        Text(
+            text = vueText("pickup_close_cancelled"),
+            style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightHeavy),
+            color = PiliTheme.colors.textOnAccent,
         )
     }
 }

@@ -171,6 +171,9 @@
     <string name="err_config_alerts">店主警报设置无效（令牌文件或地址）。 详情：{detail}</string>
     <string name="err_config_other">配置无效或无法读取。 详情：{detail}</string>
     <string name="err_internal_error">内部错误，请联系技术人员。（{detail}）</string>
+    <string name="err_takeaway_pickup_disabled">本收银机未启用“取餐时付款”。</string>
+    <string name="err_takeaway_pickup_time_invalid">时间无效：请输入00:00到23:59。</string>
+    <string name="err_takeaway_pickup_registered">该订单已送厨房，仍为取餐时付款。</string>
     <string name="err_takeaway_number_invalid">外带起始号码为{min}到{max}。</string>
     <string name="err_covers_invalid">人数无效：请输入1到{max}之间的数字。</string>
     <string name="err_takeaway_name_invalid">姓名无效：最多{max}个字符，仅限打印机可打印的字母、数字和重音符号。</string>

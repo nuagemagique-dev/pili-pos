@@ -64,8 +64,8 @@ private const val OPENED_TICK_MS = 30_000L
  *
  * Test tags: `cart_column`, `cart_title`, `cart_opened`, `cart_empty`, `cart_pending_label`, `cart_more`,
  * `cart_total`, `vat_summary`, `cart_send`, `cart_send_count`, `cart_send_primary`, `cart_send_pill`,
- * `cart_prebill`, `cart_pay`, `cart_pay_amount`, `cart_pay_secondary`, `cart_pay_secondary_amount`, and those of
- * [OrderLineItem].
+ * `cart_prebill`, `cart_pickup`, `cart_pickup_time`, `cart_close_cancelled`, `cart_pay`, `cart_pay_amount`,
+ * `cart_pay_secondary`, `cart_pay_secondary_amount`, and those of [OrderLineItem].
  */
 @Composable
 internal fun OrderCartColumn(
@@ -76,7 +76,6 @@ internal fun OrderCartColumn(
     val c = PiliTheme.colors
     val d = PiliTheme.dimens
     val t = PiliTheme.typography
-    val dineIn = state.order?.orderType == OrderType.DINE_IN
     Column(
         modifier =
             modifier
@@ -85,7 +84,7 @@ internal fun OrderCartColumn(
                 .testTag("cart_column"),
     ) {
         CartHeader(state, actions)
-        CartLines(state, actions, dineIn, Modifier.weight(1f))
+        CartLines(state, actions, state.kitchenFirst, Modifier.weight(1f))
         Column(
             modifier = Modifier.fillMaxWidth().drawTopLine(c.border).padding(d.spaceMd),
             verticalArrangement = Arrangement.spacedBy(d.spaceMd),
@@ -100,8 +99,10 @@ internal fun OrderCartColumn(
                 )
             }
             // C4: the secondary row is empty for a role that cannot pay while the kitchen button is the primary.
-            if (dineIn && !(state.kitchenPrimary && !state.canPay)) ActionRow(state, actions)
+            if (state.kitchenFirst && !(state.kitchenPrimary && !state.canPay)) ActionRow(state, actions)
+            if (state.pickup.canSet) PickupButton(state, actions)
             when {
+                state.canCloseCancelled -> CloseCancelledButton(state, actions)
                 state.kitchenPrimary -> KitchenPrimaryButton(state, actions)
                 state.canPay -> PayButton(state, actions)
             }
@@ -212,7 +213,8 @@ private fun ActionRow(
                 }
             }
         }
-        if (state.canPay) {
+        // A provisional bill belongs to a table: a takeaway goes to the payment.
+        if (state.canPay && state.order?.orderType == OrderType.DINE_IN) {
             PiliButton(
                 onClick = actions.onPreBill,
                 variant = PiliButtonVariant.Secondary,
@@ -221,7 +223,7 @@ private fun ActionRow(
             ) {
                 Text(vueText("pre_bill"), style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightBold))
             }
-        } else {
+        } else if (!state.canPay) {
             Box(Modifier.weight(1f))
         }
     }
@@ -277,6 +279,14 @@ private fun CartHeader(
                 onClick = actions.onCovers,
                 variant = PiliButtonVariant.Secondary,
                 modifier = Modifier.testTag("cart_covers"),
+            )
+        }
+        if (state.pickup.payOnCollection) {
+            PiliButton(
+                text = state.pickup.time?.let { vueText("pickup_at", "time" to it) } ?: vueText("pickup_add_time"),
+                onClick = actions.onPickup,
+                variant = PiliButtonVariant.Secondary,
+                modifier = Modifier.testTag("cart_pickup_time"),
             )
         }
     }

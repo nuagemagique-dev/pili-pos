@@ -649,6 +649,18 @@ function defaultHandlers(): Record<string, Handler> {
       label: 'E-61',
       customerName: args.name,
       customerPhone: args.phone,
+      payOnCollection: false,
+      pickupTime: null,
+    })),
+    set_takeaway_pickup: live((args: any) => ({
+      orderId: args.orderId,
+      day: '2026-11-06',
+      number: 61,
+      label: 'E-61',
+      customerName: null,
+      customerPhone: null,
+      payOnCollection: args.payOnCollection,
+      pickupTime: args.pickupTime,
     })),
     close_unpaid: () => ({
       success: true,

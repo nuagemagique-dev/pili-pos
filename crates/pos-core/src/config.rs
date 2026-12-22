@@ -17,6 +17,10 @@ pub enum ConfigError {
     },
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of pos.json, not one state"
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PosConfig {
     /// 14-character POS identifier (SCE 2.0)

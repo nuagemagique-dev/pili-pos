@@ -115,6 +115,15 @@
     <string name="takeaway_name_placeholder">姓名（可选）</string>
     <string name="takeaway_name_hint">打印在厨房单上，72小时后删除。</string>
     <string name="takeaway_phone_title">顾客电话（可选）</string>
+    <string name="pickup_button">取餐时付款</string>
+    <string name="pickup_title">外带，取餐时付款</string>
+    <string name="pickup_time_hint">取餐时间（可选）。订单将送往厨房。</string>
+    <string name="pickup_no_time">不填时间</string>
+    <string name="pickup_at">{time} 取餐</string>
+    <string name="pickup_add_time">取餐时间</string>
+    <string name="pickup_list">待取餐</string>
+    <string name="pickup_close_cancelled">关闭已取消的订单</string>
+    <string name="pickup_closed">已取消的订单已关闭</string>
     <string name="takeaway_phone_none">无号码</string>
     <string name="takeaway_phone_skip">跳过</string>
     <string name="report_x">X报表</string>

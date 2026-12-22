@@ -473,6 +473,8 @@ async fn tables_and_takeaways_convert() {
         number: Some(61),
         label: Some("E-61".into()),
         customer_name: Some("Dupont".into()),
+        pay_on_collection: true,
+        pickup_time: Some("19:00".into()),
     };
     let record: ffi::TakeawayInfo = out_equal(&hand_built);
     assert_eq!(record.created_at, "2026-10-05 18:30:00");

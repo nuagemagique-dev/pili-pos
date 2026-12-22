@@ -1109,6 +1109,47 @@ const coreMessages: Messages = {
     en: 'Customer phone (optional)',
     zh: '顾客电话（可选）',
   },
+  // The takeaway the customer pays when collecting it, sent to the kitchen before.
+  pickup_button: { fr: 'Payer au retrait', en: 'Pay on collection', zh: '取餐时付款' },
+  pickup_title: {
+    fr: 'À emporter, payer au retrait',
+    en: 'Takeaway, pay on collection',
+    zh: '外带，取餐时付款',
+  },
+  pickup_time_hint: {
+    fr: 'Heure du retrait (facultatif). La commande part en cuisine.',
+    en: 'Collection time (optional). The order goes to the kitchen.',
+    zh: '取餐时间（可选）。订单将送往厨房。',
+  },
+  pickup_no_time: { fr: 'Sans heure', en: 'No time', zh: '不填时间' },
+  pickup_at: { fr: 'Retrait {time}', en: 'Collection {time}', zh: '{time} 取餐' },
+  pickup_add_time: { fr: 'Heure du retrait', en: 'Collection time', zh: '取餐时间' },
+  pickup_list: { fr: 'À retirer', en: 'To collect', zh: '待取餐' },
+  pickup_close_cancelled: {
+    fr: 'Clôturer la commande annulée',
+    en: 'Close the cancelled order',
+    zh: '关闭已取消的订单',
+  },
+  pickup_closed: {
+    fr: 'Commande annulée clôturée',
+    en: 'Cancelled order closed',
+    zh: '已取消的订单已关闭',
+  },
+  err_takeaway_pickup_disabled: {
+    fr: "« Payer au retrait » n'est pas activé sur cette caisse.",
+    en: '"Pay on collection" is not switched on for this till.',
+    zh: '本收银机未启用“取餐时付款”。',
+  },
+  err_takeaway_pickup_time_invalid: {
+    fr: 'Heure impossible : de 00:00 à 23:59.',
+    en: 'Time not accepted: from 00:00 to 23:59.',
+    zh: '时间无效：请输入00:00到23:59。',
+  },
+  err_takeaway_pickup_registered: {
+    fr: 'Cette commande est déjà partie en cuisine : elle reste à payer au retrait.',
+    en: 'This order already went to the kitchen: it stays paid on collection.',
+    zh: '该订单已送厨房，仍为取餐时付款。',
+  },
   takeaway_phone_none: { fr: 'Pas de numéro', en: 'No number', zh: '无号码' },
   takeaway_phone_skip: { fr: 'Passer', en: 'Skip', zh: '跳过' },
   err_takeaway_number_invalid: {

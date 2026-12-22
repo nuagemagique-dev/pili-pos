@@ -291,6 +291,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | set_sold_out | sold_out::do_set_sold_out | blocking | posEngine.setSoldOut() |
 | set_table_plan | table_plan::do_set_table_plan | blocking | posEngine.setTablePlan() |
 | set_takeaway_customer | takeaway::do_set_takeaway_customer | blocking | posEngine.setTakeawayCustomer() |
+| set_takeaway_pickup | takeaway::do_set_takeaway_pickup | blocking | posEngine.setTakeawayPickup() |
 | set_takeaway_numbering | takeaway::do_set_takeaway_numbering | blocking | posEngine.setTakeawayNumbering() |
 | set_training_mode | settings::do_set_training_mode | blocking | posEngine.setTrainingMode() |
 | sign_invoice_fiscal | invoice::do_sign_invoice_fiscal | spawn | posEngine.signInvoiceFiscal() |

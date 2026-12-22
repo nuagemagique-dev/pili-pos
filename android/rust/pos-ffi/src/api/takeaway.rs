@@ -1,4 +1,4 @@
-//! The numbered takeaway facade (engine module `takeaway`): four commands as async methods of
+//! The numbered takeaway facade (engine module `takeaway`): five commands as async methods of
 //! [`PosEngine`].
 //!
 //! Each method mirrors its Tauri wrapper (`src-tauri/src/ipc/takeaway.rs`): the same parameter
@@ -55,6 +55,22 @@ impl PosEngine {
     ) -> Result<TakeawayTag, PosError> {
         let tag = self
             .blocking(move |st| takeaway::do_set_takeaway_customer(st, order_id, name, phone))
+            .await?;
+        convert::out(&tag)
+    }
+
+    /// Make an open takeaway paid on collection, with its pickup time if known, or a direct sale
+    /// again.
+    pub async fn set_takeaway_pickup(
+        &self,
+        order_id: i64,
+        pay_on_collection: bool,
+        pickup_time: Option<String>,
+    ) -> Result<TakeawayTag, PosError> {
+        let tag = self
+            .blocking(move |st| {
+                takeaway::do_set_takeaway_pickup(st, order_id, pay_on_collection, pickup_time)
+            })
             .await?;
         convert::out(&tag)
     }

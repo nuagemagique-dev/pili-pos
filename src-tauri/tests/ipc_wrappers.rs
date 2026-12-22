@@ -147,6 +147,7 @@ fn fixture(name: &str) -> Fixture {
             ipc::takeaway::set_takeaway_numbering,
             ipc::takeaway::get_takeaway_tag,
             ipc::takeaway::set_takeaway_customer,
+            ipc::takeaway::set_takeaway_pickup,
         ])
         .build(mock_context(noop_assets()))
         .expect("the mock app");
@@ -568,6 +569,14 @@ fn takeaway_commands_take_the_arguments_the_ui_builds() {
             json!({ "orderId": order, "name": "x".repeat(31), "phone": null })
         )),
         "takeaway_name_invalid|max=30"
+    );
+    // Off for this installation: refused, the parameters arrive.
+    assert_eq!(
+        refusal(f.call(
+            "set_takeaway_pickup",
+            json!({ "orderId": order, "payOnCollection": true, "pickupTime": "19:00" })
+        )),
+        "takeaway_pickup_disabled"
     );
     // An order without a tag reads as `null`.
     assert_eq!(

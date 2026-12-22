@@ -36,22 +36,22 @@ private val PendingDot = 10.dp
 private val EmptyHeight = 120.dp
 
 /**
- * The lines of the cart column. A dine-in line not yet sent goes last under an amber label; a takeaway's lines all go
- * out with the sale. Test tags: `cart_pending_label`, `cart_empty`.
+ * The lines of the cart column. A line of a table (or of a takeaway paid on collection) not yet sent goes last
+ * under an amber label; another takeaway's lines all go out with the sale. Test tags: `cart_pending_label`, `cart_empty`.
  */
 @Composable
 internal fun CartLines(
     state: OrderCartState,
     actions: OrderCartActions,
-    dineIn: Boolean,
+    kitchenFirst: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val c = PiliTheme.colors
     val d = PiliTheme.dimens
     val t = PiliTheme.typography
-    // Dine-in lines not yet sent go last under an amber label; a takeaway's lines all go out with the sale.
-    val sent = if (dineIn) state.rows.filter { it.line.unsentQuantity <= 0 } else state.rows
-    val pending = if (dineIn) state.rows.filter { it.line.unsentQuantity > 0 } else emptyList()
+    // Lines not yet sent go last under an amber label; the lines of a takeaway paid at once all go out with the sale.
+    val sent = if (kitchenFirst) state.rows.filter { it.line.unsentQuantity <= 0 } else state.rows
+    val pending = if (kitchenFirst) state.rows.filter { it.line.unsentQuantity > 0 } else emptyList()
     val selection = rememberCartSelection(state)
     val item: @Composable (CartRow, Boolean) -> Unit = { row, isPending ->
         OrderLineItem(

@@ -115,6 +115,15 @@
     <string name="takeaway_name_placeholder">Nom (facultatif)</string>
     <string name="takeaway_name_hint">Imprimé sur le bon de cuisine. Effacé après 72 heures.</string>
     <string name="takeaway_phone_title">Téléphone du client (facultatif)</string>
+    <string name="pickup_button">Payer au retrait</string>
+    <string name="pickup_title">À emporter, payer au retrait</string>
+    <string name="pickup_time_hint">Heure du retrait (facultatif). La commande part en cuisine.</string>
+    <string name="pickup_no_time">Sans heure</string>
+    <string name="pickup_at">Retrait {time}</string>
+    <string name="pickup_add_time">Heure du retrait</string>
+    <string name="pickup_list">À retirer</string>
+    <string name="pickup_close_cancelled">Clôturer la commande annulée</string>
+    <string name="pickup_closed">Commande annulée clôturée</string>
     <string name="takeaway_phone_none">Pas de numéro</string>
     <string name="takeaway_phone_skip">Passer</string>
     <string name="report_x">Rapport X</string>
