@@ -414,18 +414,15 @@ fn job_html(text: &str) -> String {
         let qr = trimmed
             .strip_prefix("[QR: ")
             .and_then(|rest| rest.strip_suffix(']'));
-        match qr.and_then(|data| qr_svg(data).map(|svg| (data, svg))) {
-            Some((data, svg)) => {
-                let _ = writeln!(
-                    out,
-                    "<span class=\"qr\">{svg}<small>{}</small></span>",
-                    escape(data)
-                );
-            }
-            None => {
-                out.push_str(&escape(line));
-                out.push('\n');
-            }
+        if let Some((data, svg)) = qr.and_then(|data| qr_svg(data).map(|svg| (data, svg))) {
+            let _ = writeln!(
+                out,
+                "<span class=\"qr\">{svg}<small>{}</small></span>",
+                escape(data)
+            );
+        } else {
+            out.push_str(&escape(line));
+            out.push('\n');
         }
     }
     out

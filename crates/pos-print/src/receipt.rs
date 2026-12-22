@@ -40,7 +40,7 @@ pub(crate) fn printable_footer_line(line: &str) -> String {
 }
 
 fn is_pictograph(c: char) -> bool {
-    matches!(c as u32,
+    matches!(u32::from(c),
         0x1F000..=0x1FAFF // emoji, pictographs, symbols and flags
         | 0x2600..=0x27BF // misc symbols, dingbats
         | 0x2B00..=0x2BFF // arrows and stars used as emoji
