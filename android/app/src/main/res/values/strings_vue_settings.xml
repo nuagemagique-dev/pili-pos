@@ -168,7 +168,7 @@
     <string name="fav_note">Le premier onglet de la prise de commande. Il reste caché tant qu\'il est vide. Rien de cela n\'entre dans les données fiscales.</string>
     <string name="fav_mode_top_sold">Plus vendus sur 30 jours</string>
     <string name="fav_mode_selection">Ma sélection</string>
-    <string name="fav_top_sold_note">Les 18 produits les plus vendus des 30 derniers jours, mis à jour toutes les heures et à chaque Z. Un produit épuisé laisse sa place au suivant.</string>
+    <string name="fav_top_sold_note">Les 18 produits les plus vendus des 30 derniers jours, mis à jour chaque jour et après un Z. Chaque produit garde sa place ; un produit épuisé reste affiché, marqué « Épuisé ».</string>
     <string name="fav_selection_note">Touchez l\'étoile d\'un produit dans l\'éditeur de carte pour l\'ajouter. Les produits s\'affichent dans l\'ordre d\'ajout.</string>
     <string name="fav_empty">Aucun favori.</string>
     <string name="fav_remove">Retirer</string>

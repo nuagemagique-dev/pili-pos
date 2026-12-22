@@ -8,11 +8,14 @@
 //! - `top_sold` (the default): the 18 best sellers of the last 30 booking
 //!   days, computed from the archived signed sales (the same N events the
 //!   sales report reads, refunds counted negative, training left out). The
-//!   ranking is cached (migration 92) and computed again at most once an
-//!   hour, or as soon as a Z report was made since. Products that are not on
-//!   sale (inactive, off the grid, in a category that is switched off) or sold
-//!   out right now are skipped, so the 18 places go to products that can be
-//!   added.
+//!   places are fixed (UX study 2026-12-22): staff tap where a product was the
+//!   last time, so the ranking (cached, migration 92) is computed again only
+//!   on a new business day or after a Z, a product that is still among the 18
+//!   keeps its place, and a new one takes the place of one that left. While
+//!   the tab is not full it also grows once an hour, at its end. A sold-out
+//!   product stays at its place, marked "Épuisé" as in its category; one that
+//!   is not on sale any more (inactive, off the grid, in a category that is
+//!   switched off) gives its place to the next best seller.
 //! - `selection`: the products a manager starred in the menu editor, in the
 //!   order they were added. A sold-out product stays in the list, marked
 //!   "Épuisé" like in its category; one whose category is switched off is not
@@ -55,8 +58,12 @@ pub const WINDOW_DAYS: i64 = 30;
 pub const MAX_SELECTION: usize = 30;
 
 /// How many ranked products are kept in the cache: enough to fill the 18
-/// places when some of the best sellers are sold out.
+/// places when some of the best sellers are not on sale.
 const CACHED_RANKS: usize = 100;
+
+/// While the tab is not full, how old the ranking may get before it is
+/// computed again, in minutes.
+const GROW_AFTER_MINUTES: f64 = 60.0;
 
 /// The system product that sells a gift voucher: never a favourite.
 const GIFT_VOUCHER_ITEM_ID: i64 = 990_001;
@@ -242,18 +249,71 @@ fn compute_ranking(state: &AppState, db: &rusqlite::Connection) -> Result<Vec<(i
     Ok(ranking)
 }
 
-/// The cached ranking, computed again first when it is an hour old or a Z
-/// was made since. Units are stored in thousandths.
-fn ranking(state: &AppState, db: &rusqlite::Connection) -> Result<Vec<i64>, String> {
-    if cache::is_due(db).map_err(errors::internal)? {
-        let fresh = compute_ranking(state, db)?;
-        cache::replace(db, &fresh).map_err(errors::internal)?;
+/// Whether the ranking must be computed again: none yet, a Z made since, a
+/// new business day, or an hour later while the tab is not full.
+fn is_due(state: &AppState, db: &rusqlite::Connection, cached: usize) -> Result<bool, String> {
+    let Some(last) = cache::computed(db).map_err(errors::internal)? else {
+        return Ok(true);
+    };
+    let grows = cached < TOP_SOLD_COUNT && last.age_minutes >= GROW_AFTER_MINUTES;
+    if last.z_since || grows {
+        return Ok(true);
     }
-    Ok(cache::ranking(db)
+    let day_end_hour = state.config.lock().map_err(errors::internal)?.day_end_hour;
+    let at = chrono::DateTime::parse_from_rfc3339(&last.at)
         .map_err(errors::internal)?
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect())
+        .with_timezone(&chrono_tz::Europe::Brussels);
+    let today = super::business_date(pos_fiscal::event::now_in_belgium(), day_end_hour);
+    Ok(super::business_date(at, day_end_hour) != today)
+}
+
+/// The ids of `ids` that take the 18 places: each at its own place, and one
+/// that is not `shown` replaced there by the next best seller.
+fn places(ids: &[i64], shown: impl Fn(i64) -> bool) -> Vec<i64> {
+    let (first, rest) = ids.split_at(ids.len().min(TOP_SOLD_COUNT));
+    let mut next = rest.iter().copied().filter(|id| shown(*id));
+    first
+        .iter()
+        .filter_map(|id| if shown(*id) { Some(*id) } else { next.next() })
+        .collect()
+}
+
+/// The fresh ranking (best first) in the order of the tab: a product among
+/// the 18 best that already had a place in `before` keeps it, a new one takes
+/// the first place that is free. The ranks after the 18 stay as they are.
+fn keep_places(before: &[i64], fresh: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    let mut fresh = fresh;
+    let rest = fresh.split_off(fresh.len().min(TOP_SOLD_COUNT));
+    let kept = |id: &i64| fresh.iter().find(|(f, _)| f == id).copied();
+    let mut newcomers = fresh.iter().filter(|(id, _)| !before.contains(id)).copied();
+    let mut order: Vec<(i64, i64)> = before
+        .iter()
+        .filter_map(|id| kept(id).or_else(|| newcomers.next()))
+        .collect();
+    order.extend(newcomers);
+    order.extend(rest);
+    order
+}
+
+/// The 18 places of the most sold, computed again first when they are due.
+fn top_sold(
+    state: &AppState,
+    db: &rusqlite::Connection,
+    shown: impl Fn(i64) -> bool,
+) -> Result<Vec<i64>, String> {
+    let read = || -> Result<Vec<i64>, String> {
+        let ranking = cache::ranking(db).map_err(errors::internal)?;
+        Ok(ranking.into_iter().map(|(id, _)| id).collect())
+    };
+    let cached = read()?;
+    if !is_due(state, db, cached.len())? {
+        return Ok(places(&cached, shown));
+    }
+    let mut fresh = compute_ranking(state, db)?;
+    fresh.retain(|(id, _)| shown(*id));
+    let before = places(&cached, &shown);
+    cache::replace(db, &keep_places(&before, fresh)).map_err(errors::internal)?;
+    Ok(places(&read()?, shown))
 }
 
 /// The products of the "Favoris" tab, in display order. Any logged-in
@@ -284,12 +344,13 @@ pub fn do_list_favourites(state: &AppState, lang: Option<String>) -> Result<Vec<
             .iter()
             .filter_map(|id| by_id.remove(id))
             .collect(),
-        FavouritesMode::TopSold => ranking(state, &db)?
-            .into_iter()
-            .filter_map(|id| by_id.remove(&id))
-            .filter(|m| m.active && !m.sold_out)
-            .take(TOP_SOLD_COUNT)
-            .collect(),
+        FavouritesMode::TopSold => {
+            let on_sale = |id: i64| by_id.get(&id).is_some_and(|m| m.active);
+            top_sold(state, &db, on_sale)?
+                .into_iter()
+                .filter_map(|id| by_id.remove(&id))
+                .collect()
+        }
     };
     Ok(items)
 }
@@ -315,5 +376,29 @@ mod tests {
         assert_eq!(json, r#"{"mode":"selection","selection":[3,1]}"#);
         let back: FavouritesSettings = serde_json::from_str(r#"{"mode":"top_sold"}"#).unwrap();
         assert_eq!(back, FavouritesSettings::default());
+    }
+
+    #[test]
+    fn a_product_that_stays_keeps_its_place_and_a_new_one_takes_the_free_one() {
+        let ids = |order: Vec<(i64, i64)>| order.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        // 2 left, 9 is new: it takes the place of 2 although it sells best.
+        let fresh = vec![(9, 50), (3, 40), (1, 30)];
+        assert_eq!(ids(keep_places(&[1, 2, 3], fresh)), [1, 9, 3]);
+        // More new ones than free places: the others go to the end, best first.
+        let fresh = vec![(8, 50), (9, 40), (1, 30)];
+        assert_eq!(ids(keep_places(&[1], fresh)), [1, 8, 9]);
+        // One left and nobody new: the places after it move up.
+        assert_eq!(ids(keep_places(&[1, 2, 3], vec![(3, 2), (1, 1)])), [1, 3]);
+        assert_eq!(ids(keep_places(&[], vec![(3, 2), (1, 1)])), [3, 1]);
+    }
+
+    #[test]
+    fn a_product_off_sale_gives_its_place_to_the_nineteenth() {
+        let ids: Vec<i64> = (1..=20).collect();
+        let shown = places(&ids, |id| id != 4);
+        assert_eq!(shown.len(), TOP_SOLD_COUNT);
+        assert_eq!(shown[3], 19);
+        assert_eq!(shown[4], 5);
+        assert_eq!(places(&[1, 2, 3], |id| id != 2), [1, 3]);
     }
 }

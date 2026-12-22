@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.engine.EngineFixture
 import dev.nuagemagique.pilipos.engine.EngineState
 import dev.nuagemagique.pilipos.engine.EngineUnavailableException
+import dev.nuagemagique.pilipos.feature.tables.table
+import dev.nuagemagique.pilipos.feature.tables.takeaway
 import dev.nuagemagique.pilipos.ui.state.OrderRefusedException
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -121,6 +123,43 @@ class ReportsViewModelTest {
             coVerify(exactly = 1) { f.engine.generateZReport(OPERATOR_INSZ) }
             assertEquals(ReportKind.Z, r.state.day.lastReport?.kind)
             assertTrue(r.state.day.unsettled.isEmpty())
+        }
+
+    @Test
+    fun theOrdersStillOpenAreToldAndReadAgainWhenTheZIsArmedWithoutBlockingIt() =
+        runTest {
+            val f = fixture()
+            // Table 5 is held by an empty order: nothing to pay there.
+            coEvery { f.engine.listTables() } returns
+                listOf(table(4, orderId = 40L, lines = 2, totalCents = 1_700), table(5, orderId = 50L), table(6))
+            coEvery { f.engine.listOpenTakeaways() } returnsMany listOf(emptyList(), listOf(takeaway(60L, number = 61L)))
+            coEvery { f.engine.generateZReport(OPERATOR_INSZ) } returns reportResult(reportNo = 3L, type = "Z")
+            val r = start(f)
+            r.model.load()
+            runCurrent()
+            assertEquals(listOf(4), r.state.day.openTables.map { it.tableNumber })
+            assertTrue(r.state.day.openTakeaways.isEmpty())
+
+            r.model.generateZ()
+            runCurrent()
+            assertEquals(listOf(60L), r.state.day.openTakeaways.map { it.orderId })
+
+            r.model.generateZ()
+            runCurrent()
+            coVerify(exactly = 1) { f.engine.generateZReport(OPERATOR_INSZ) }
+        }
+
+    @Test
+    fun unreadableTablesMeanNoOpenOrderWarning() =
+        runTest {
+            val f = fixture()
+            coEvery { f.engine.listTables() } throws refused
+            val r = start(f)
+
+            r.model.load()
+            runCurrent()
+
+            assertTrue(r.state.day.openTables.isEmpty() && r.state.day.openTakeaways.isEmpty())
         }
 
     @Test
