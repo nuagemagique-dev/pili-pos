@@ -12,14 +12,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,12 +38,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.tapScale
 import dev.nuagemagique.pilipos.ui.state.LanguageChoices
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
@@ -52,10 +59,14 @@ private val MenuGap = 4.dp
 private val MenuPadding = 8.dp
 private val MenuBelowButton = 54.dp
 
+/** Eight names, then the list scrolls: the rows under it stay on the screen. */
+private val StaffMaxHeight = 480.dp
+
 /**
  * The menu under the user button (`UserMenu.vue`, UX audit L1 and R5): the user's own language ("FR · EN · ZH"),
  * "Changer mon PIN", "Fin de service" (a second tap within 5 s confirms) and "Verrouiller". Every row is 56 dp; none
- * is a Volt action. A tap outside closes it. Test tags: `user_menu`, `user_menu_lang_<code>`, `user_menu_pin`,
+ * is a Volt action. While one tap switches staff, the others on shift come first: a tap on a name hands the session
+ * over. A tap outside closes it. Test tags: `user_menu`, `user_menu_switch_<insz>`, `user_menu_lang_<code>`, `user_menu_pin`,
  * `user_menu_end_shift`, `user_menu_lock`.
  */
 @Composable
@@ -82,6 +93,7 @@ internal fun UserMenu(
                     .testTag("user_menu"),
             verticalArrangement = Arrangement.spacedBy(MenuGap),
         ) {
+            StaffRows(state.switchTo, actions.onSwitchTo)
             LanguageRow(state, actions)
             MenuItem(Icons.Filled.Password, vueText("pin_change"), "user_menu_pin", onClick = actions.onOpenPin)
             MenuItem(
@@ -92,6 +104,30 @@ internal fun UserMenu(
                 onClick = actions.onEndShift,
             )
             MenuItem(Icons.Filled.Lock, vueText("lock"), "user_menu_lock", onClick = actions.onLock)
+        }
+    }
+}
+
+/** "Passer la main à": one 56 dp row per person on shift; nothing when nobody may take over. */
+@Composable
+private fun StaffRows(
+    people: List<StaffName>,
+    onSwitchTo: (String) -> Unit,
+) {
+    if (people.isEmpty()) return
+    val typography = PiliTheme.typography
+    Text(
+        text = uiText(R.string.ui_staff_menu_title),
+        style = typography.body.copy(fontWeight = typography.weightBold),
+        color = PiliTheme.colors.textSecondary,
+        modifier = Modifier.padding(horizontal = PiliTheme.dimens.spaceMd - PiliTheme.dimens.spaceXs),
+    )
+    Column(
+        modifier = Modifier.heightIn(max = StaffMaxHeight).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(MenuGap),
+    ) {
+        people.forEach { person ->
+            MenuItem(Icons.Filled.Person, person.name, "user_menu_switch_${person.insz}") { onSwitchTo(person.insz) }
         }
     }
 }
@@ -181,6 +217,8 @@ private fun MenuItem(
             text = text,
             style = typography.body.copy(fontSize = typography.sizePrice, fontWeight = typography.weightBold),
             color = tone,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

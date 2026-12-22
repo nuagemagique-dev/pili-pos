@@ -227,6 +227,16 @@ class TablesContentTest {
     }
 
     @Test
+    fun aTakeawayPaidOnCollectionIsMarkedWithItsTime() {
+        val collect = takeaway(50, number = 61).copy(payOnCollection = true, pickupTime = "19:30")
+        show(base.copy(takeaways = listOf(collect, collect.copy(orderId = 51, pickupTime = null), takeaway(52, number = 63))))
+
+        compose.onNodeWithTag("takeaway_50_pickup", useUnmergedTree = true).assertTextEquals("À retirer · 19:30")
+        compose.onNodeWithTag("takeaway_51_pickup", useUnmergedTree = true).assertTextEquals("À retirer")
+        compose.onNodeWithTag("takeaway_52_pickup", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun aTakeawayWithoutANumberShowsNoNumberLine() {
         show(base)
 

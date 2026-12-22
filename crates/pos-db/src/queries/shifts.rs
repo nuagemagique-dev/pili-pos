@@ -65,6 +65,21 @@ pub fn has_open_shift(conn: &Connection, user_insz: &str) -> Result<bool, rusqli
     )
 }
 
+/// Whether the employee has an open shift and ended none at or after
+/// `since` (RFC 3339, UTC, the format of the table).
+pub fn on_shift_since(
+    conn: &Connection,
+    user_insz: &str,
+    since: &str,
+) -> Result<bool, rusqlite::Error> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM staff_shifts WHERE user_insz = ?1 AND ended_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM staff_shifts WHERE user_insz = ?1 AND ended_at >= ?2)",
+        params![user_insz, since],
+        |row| row.get(0),
+    )
+}
+
 pub fn list_open_shifts(conn: &Connection) -> Result<Vec<OpenShift>, rusqlite::Error> {
     let mut stmt = conn.prepare(
         "SELECT user_insz, started_at FROM staff_shifts
@@ -143,5 +158,26 @@ mod tests {
             })
             .unwrap();
         assert_eq!((s, e), (None, None));
+    }
+
+    #[test]
+    fn a_shift_covers_from_a_moment_until_a_clock_out() {
+        let conn = db();
+        let insz = "85073003328";
+        let on = |since: &str| on_shift_since(&conn, insz, since).unwrap();
+        assert!(!on("2026-12-22T10:00:00Z"));
+        conn.execute(
+            "INSERT INTO staff_shifts (user_insz, started_at, ended_at)
+             VALUES (?1, '2026-12-22T08:00:00Z', '2026-12-22T09:00:00Z')",
+            [insz],
+        )
+        .unwrap();
+        assert!(!on("2026-12-22T08:30:00Z"));
+        open_shift(&conn, insz, None).unwrap();
+        // Ended a shift since, even in the same second: no.
+        assert!(!on("2026-12-22T08:30:00Z"));
+        assert!(!on("2026-12-22T09:00:00Z"));
+        assert!(on("2026-12-22T09:00:01Z"));
+        assert!(!on_shift_since(&conn, "84022899837", "2026-12-22T09:00:01Z").unwrap());
     }
 }

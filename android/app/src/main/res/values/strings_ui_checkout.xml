@@ -20,4 +20,9 @@
     <string name="ui_checkout_to_collect">À encaisser</string>
     <string name="ui_checkout_rounding">arrondi {amount} €</string>
     <string name="ui_checkout_card_on_terminal">Faites d’abord payer le client sur le terminal de paiement.</string>
+    <string name="ui_checkout_bill_separate">Ticket séparé pour cette part</string>
+    <string name="ui_checkout_bill_title">Addition séparée d’une personne</string>
+    <string name="ui_checkout_bill_rest">Reste sur la table : {amount} €</string>
+    <string name="ui_checkout_bill_cancel">Annuler cette addition</string>
+    <string name="ui_checkout_bill_next">Addition suivante</string>
 </resources>

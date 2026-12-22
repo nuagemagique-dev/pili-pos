@@ -71,6 +71,8 @@ internal data class DeviceCallbacks(
 internal data class LoginCallbacks(
     val onTile: (User) -> Unit = {},
     val onPickList: () -> Unit = {},
+    /** "Terminer un service" (only while one tap switches staff). */
+    val onEndShiftPick: () -> Unit = {},
     val pin: PinCallbacks = PinCallbacks(),
     val insz: InszCallbacks = InszCallbacks(),
     val firstPin: FirstPinCallbacks = FirstPinCallbacks(),
@@ -104,6 +106,7 @@ internal fun LoginRoute(navigator: AppNavigator) {
         LoginCallbacks(
             onTile = model::onTile,
             onPickList = model::togglePickList,
+            onEndShiftPick = model::toggleEndShiftPick,
             pin =
                 PinCallbacks(
                     onKey = model::onPinKey,

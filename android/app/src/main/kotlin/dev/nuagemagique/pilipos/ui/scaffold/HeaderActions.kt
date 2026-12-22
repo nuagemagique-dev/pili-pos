@@ -12,6 +12,15 @@ internal data class HeaderPinActions(
     val onDone: () -> Unit = {},
     /** The dialog was dismissed. */
     val onCancel: () -> Unit = {},
+    /** The current PIN that confirms the new one while one tap switches staff; a refusal is thrown for the dialog. */
+    val onCurrentPin: suspend (String) -> Unit = {},
+)
+
+/** What the end-of-shift PIN dialog of the user menu does (only while one tap switches staff). */
+internal data class EndShiftPinActions(
+    /** Ends the shift with the PIN; a refusal of the PIN is thrown for the dialog. */
+    val onSubmit: suspend (String) -> Unit = {},
+    val onCancel: () -> Unit = {},
 )
 
 /** Everything the operator can do in the header. */
@@ -32,6 +41,9 @@ internal data class HeaderActions(
     val onPickLanguage: (AppLanguage) -> Unit = {},
     /** "Fin de service" of the user menu: the first tap arms it, the second ends the shift. */
     val onEndShift: () -> Unit = {},
+    /** The name of someone on shift tapped in the user menu: the session is theirs. */
+    val onSwitchTo: (String) -> Unit = {},
+    val endShiftPin: EndShiftPinActions = EndShiftPinActions(),
     /** The table chip of a movable order: opens the table picker (UX audit C8). */
     val onMoveTable: () -> Unit = {},
     /** The free table tapped in the picker: the order moves there at once. */

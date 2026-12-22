@@ -55,6 +55,9 @@
     <string name="err_menu_parent_fixed">选项组不能移到其他商品，选项也不能移到其他组：请改为新建。</string>
     <string name="err_menu_changed_meanwhile">该菜单项已被他处修改（后台）：已重新加载，请重新修改。</string>
     <string name="err_line_not_found">该行已不存在。</string>
+    <string name="err_bill_split_invalid">请至少选择一道菜，并至少在桌上保留一道。如需全部付款，请直接结账整桌。</string>
+    <string name="err_bill_split_open">这张桌子有一张单独账单等待付款。请打开该桌的结账页面完成付款。</string>
+    <string name="err_bill_split_not_a_table">只有堂食桌的账单可以分成多张小票。</string>
     <string name="err_table_transfer_same_table">订单已在这张桌子上。</string>
     <string name="err_table_transfer_target_busy">这张桌子已有进行中的订单：请选择空桌。</string>
     <string name="err_table_transfer_not_moved">转台已记录，但目标桌在此期间已有订单：订单保留在原桌。请选择其他桌。</string>
@@ -69,7 +72,11 @@
     <string name="err_favourites_invalid">菜单中没有这个商品。</string>
     <string name="err_favourites_too_many">常用菜品太多：最多{max}个。</string>
     <string name="err_fdm_token_invalid">FDM 令牌无效：16 到 256 个字母、数字或连字符，不含空格。</string>
+    <string name="err_staff_switch_off">设置中未开启一键切换员工。</string>
+    <string name="err_staff_switch_payment">银行卡付款尚未完成：请先完成再切换员工。</string>
     <string name="err_quick_notes_too_many">快捷备注太多：最多{max}条。</string>
+    <string name="err_slip_printers_invalid">请检查打印机：每台需要不同的名称和不含空格的地址。</string>
+    <string name="err_slip_not_printed">有厨房小票未打印。点击“厨房”指示灯重新打印。</string>
     <string name="err_note_unprintable">备注含有厨房打印机无法打印的字符（仅限字母、数字和重音符号）。</string>
     <string name="err_line_has_price_changes">此行有折扣：请先取消再修改数量。</string>
     <string name="err_payment_correction_not_a_sale">只能更正销售小票。</string>
@@ -170,6 +177,9 @@
     <string name="err_config_alerts">店主警报设置无效（令牌文件或地址）。 详情：{detail}</string>
     <string name="err_config_other">配置无效或无法读取。 详情：{detail}</string>
     <string name="err_internal_error">内部错误，请联系技术人员。（{detail}）</string>
+    <string name="err_takeaway_pickup_disabled">本收银机未启用“取餐时付款”。</string>
+    <string name="err_takeaway_pickup_time_invalid">时间无效：请输入00:00到23:59。</string>
+    <string name="err_takeaway_pickup_registered">该订单已送厨房，仍为取餐时付款。</string>
     <string name="err_takeaway_number_invalid">外带起始号码为{min}到{max}。</string>
     <string name="err_covers_invalid">人数无效：请输入1到{max}之间的数字。</string>
     <string name="err_takeaway_name_invalid">姓名无效：最多{max}个字符，仅限打印机可打印的字母、数字和重音符号。</string>

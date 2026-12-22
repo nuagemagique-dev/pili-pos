@@ -174,6 +174,17 @@ fn rows(conn: &Connection, order_id: i64) -> Result<Vec<PriceChangeRow>, rusqlit
     .collect()
 }
 
+/// Add `row` to `changes`, summed with the same change when it is there.
+fn add(changes: &mut Vec<PriceChangeRow>, row: PriceChangeRow) {
+    match changes
+        .iter_mut()
+        .find(|c| c.grouping_id == row.grouping_id && c.change_id == row.change_id)
+    {
+        Some(c) => c.amount_cents += row.amount_cents,
+        None => changes.push(row),
+    }
+}
+
 /// The changes of each journal entry (the lines an FDM message
 /// carries), by entry id.
 pub fn by_entry(
@@ -182,8 +193,13 @@ pub fn by_entry(
 ) -> Result<BTreeMap<i64, Vec<PriceChangeRow>>, rusqlite::Error> {
     let mut out: BTreeMap<i64, Vec<PriceChangeRow>> = BTreeMap::new();
     for row in rows(conn, order_id)? {
-        out.entry(row.entry_id).or_default().push(row);
+        add(out.entry(row.entry_id).or_default(), row);
     }
+    // A share given to a split bill can leave nothing on the entry.
+    for changes in out.values_mut() {
+        changes.retain(|c| c.amount_cents != 0);
+    }
+    out.retain(|_, c| !c.is_empty());
     Ok(out)
 }
 
@@ -195,14 +211,7 @@ pub fn by_line(
 ) -> Result<BTreeMap<i64, Vec<PriceChangeRow>>, rusqlite::Error> {
     let mut out: BTreeMap<i64, Vec<PriceChangeRow>> = BTreeMap::new();
     for row in rows(conn, order_id)? {
-        let changes = out.entry(row.line_id).or_default();
-        match changes
-            .iter_mut()
-            .find(|c| c.grouping_id == row.grouping_id && c.change_id == row.change_id)
-        {
-            Some(c) => c.amount_cents += row.amount_cents,
-            None => changes.push(row),
-        }
+        add(out.entry(row.line_id).or_default(), row);
     }
     for changes in out.values_mut() {
         changes.retain(|c| c.amount_cents != 0);

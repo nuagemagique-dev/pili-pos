@@ -12,6 +12,7 @@ import type {
 import * as ipc from '../api/ipc'
 import { useAuthStore } from './auth'
 import { useToastStore } from './toast'
+import { useFailedSlipsStore } from './failedSlips'
 import { useTablePlanStore } from './tablePlan'
 import { describeError } from '../utils/errorMessages'
 import { useI18n } from '../i18n'
@@ -25,6 +26,7 @@ import { hintAfter, triesWithoutPin, type PinGrantHint } from '../utils/pinGrant
 export function warnIfSlipFailed(outcome: SlipOutcome | null | undefined) {
   if (outcome === 'failed') {
     useToastStore().show(useI18n().t('kitchen_slip_failed'), 'warning', 8000)
+    void useFailedSlipsStore().refresh()
   }
 }
 
@@ -65,6 +67,15 @@ export const useOrderStore = defineStore('order', () => {
   const openOrders = ref<Order[]>([])
   // The number of the day and the customer of the current takeaway (UX audit T2); null for a table.
   const takeawayTag = ref<ipc.TakeawayTag | null>(null)
+  // A takeaway the customer pays when collecting it: the kitchen gets it before the payment.
+  const payOnCollection = computed(
+    () =>
+      currentOrder.value?.order_type === 'takeaway' && takeawayTag.value?.payOnCollection === true,
+  )
+  /** The order goes to the kitchen before it is paid: a table, or a takeaway paid on collection. */
+  const kitchenFirst = computed(
+    () => currentOrder.value?.order_type === 'dine_in' || payOnCollection.value,
+  )
   // The covers (guests) of the current table order (UX audit T5); null when none were set.
   const covers = ref<number | null>(null)
   // An unpaid online order being collected through the checkout (UX audit O2): it is not the active
@@ -82,8 +93,9 @@ export const useOrderStore = defineStore('order', () => {
   /** An order discount (not a free line) applies to the order. */
   const orderDiscounted = computed(() => hasOrderDiscount(lines.value))
 
-  /** Units ordered but not yet sent to the bar / kitchen (dine-in: they
-   * go out with the next P; takeaway: with the sale). */
+  /** Units ordered but not yet sent to the bar / kitchen (a table or a takeaway
+   * paid on collection: they go out with the next P; another takeaway: with
+   * the sale). */
   const unsentCount = computed(() =>
     lines.value.reduce((sum, line) => sum + Math.max(0, line.unsent_quantity ?? 0), 0),
   )
@@ -171,6 +183,25 @@ export const useOrderStore = defineStore('order', () => {
       if (!current) throw new Error('No active order')
       takeawayTag.value = await ipc.setTakeawayCustomer(current.id, name, phone)
     })
+  }
+
+  /** Make the current takeaway paid on collection, with its pickup time (null when not known). A
+   * refusal is shown as a toast; answers whether it was stored. */
+  function setTakeawayPickup(pickupTime: string | null) {
+    return reported(async () => {
+      const current = currentOrder.value
+      if (!current) throw new Error('No active order')
+      takeawayTag.value = await ipc.setTakeawayPickup(current.id, true, pickupTime)
+    })
+  }
+
+  /** Close a takeaway cancelled after the kitchen got it: the engine signs its sale at 0,00 EUR. */
+  async function closeCancelledPickup() {
+    const current = currentOrder.value
+    if (!current) throw new Error('No active order')
+    const result = await ipc.checkout(current.id, [])
+    if (!result.success) throw new Error(result.error ?? '')
+    clearOrder()
   }
 
   /**
@@ -444,8 +475,8 @@ export const useOrderStore = defineStore('order', () => {
   /**
    * The operator leaves the order (another screen, another order, or
    * "send to kitchen"). The engine registers what was ordered (event P)
-   * for an open dine-in order and does nothing for a takeaway or an order
-   * that is not open; on failure the entries stay pending and are sent at
+   * for an open dine-in order or a takeaway paid on collection and does nothing
+   * for another takeaway or an order that is not open; on failure the entries stay pending and are sent at
    * the next registration. A refusal is thrown for the caller's toast.
    */
   async function leave(reason: ipc.LeaveReason) {
@@ -457,8 +488,8 @@ export const useOrderStore = defineStore('order', () => {
       return
     }
     warnIfSlipFailed(await ipc.leaveOrder(current.id, reason))
-    // Only a dine-in order sent anything: the badge shows the unsent units.
-    if (current.order_type === 'dine_in') markAllSent()
+    // Only an order sent before its payment sent anything: the badge shows the unsent units.
+    if (kitchenFirst.value) markAllSent()
     await refreshCart()
   }
 
@@ -645,6 +676,10 @@ export const useOrderStore = defineStore('order', () => {
     heldEftUnitsFor,
     holdParts,
     setTakeawayCustomer,
+    setTakeawayPickup,
+    closeCancelledPickup,
+    payOnCollection,
+    kitchenFirst,
     lastAdd,
     loadQuickNotes,
     addItem,

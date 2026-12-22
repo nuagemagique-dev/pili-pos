@@ -154,7 +154,7 @@ async fn manager_commands(
         0,
         PaymentMethod::MealVoucher,
         insz.into(),
-        MANAGER_PIN.into(),
+        Some(MANAGER_PIN.into()),
     )
     .await
     .unwrap();
@@ -207,7 +207,7 @@ async fn manager_commands(
     )
     .await
     .map(|_| ());
-    let unpaid = do_close_unpaid(&app.state, left_unpaid, insz, MANAGER_PIN)
+    let unpaid = do_close_unpaid(&app.state, left_unpaid, insz, Some(MANAGER_PIN))
         .await
         .unwrap();
     let flat = |r: Result<bool, String>| r.and_then(|ok| ok.then_some(()).ok_or("failed".into()));

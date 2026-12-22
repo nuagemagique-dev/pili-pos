@@ -70,7 +70,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
-import uniffi.pos_ffi.OrderType
 
 private val ControlSize = 56.dp
 private val QuantityWidth = 40.dp
@@ -186,7 +185,7 @@ private fun LineRow(
         horizontalArrangement = Arrangement.spacedBy(d.spaceSm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        KitchenMark(id, pending, sent = state.order?.orderType == OrderType.DINE_IN && !pending)
+        KitchenMark(id, pending, sent = state.kitchenFirst && !pending)
         RowLead(row)
         RowTitle(row, state, open, Modifier.weight(1f))
         Text(

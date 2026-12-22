@@ -65,16 +65,23 @@ impl PosEngine {
         convert::out(&value)
     }
 
-    /// Close an order unpaid, confirmed by a manager's INSZ and PIN.
+    /// Close an order unpaid, confirmed by a manager's INSZ and PIN (no PIN: the staff switch option
+    /// stands in for it, else `pin_required`).
     pub async fn close_unpaid(
         &self,
         order_id: i64,
         insz: String,
-        pin: String,
+        pin: Option<String>,
     ) -> Result<CheckoutResult, PosError> {
         let result = self
             .spawn(move |engine| async move {
-                pos_engine::commands::unpaid::do_close_unpaid(&engine, order_id, &insz, &pin).await
+                pos_engine::commands::unpaid::do_close_unpaid(
+                    &engine,
+                    order_id,
+                    &insz,
+                    pin.as_deref(),
+                )
+                .await
             })
             .await?;
         Ok(checkout_out(&result))

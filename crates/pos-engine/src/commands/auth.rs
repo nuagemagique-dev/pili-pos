@@ -3,6 +3,7 @@ use serde::Deserialize;
 
 use crate::commands::access::{self, Access};
 use crate::commands::errors;
+use crate::commands::staff_switch;
 use crate::state::AppState;
 
 /// Login with INSZ + optional PIN. If the user has a PIN set (`pin_hash`
@@ -13,8 +14,19 @@ use crate::state::AppState;
 /// [`ERR_FIRST_PIN_NEEDS_MANAGER`], since another manager sets it.
 /// Other roles without a PIN log in, and the frontend warns them to set
 /// one. The system identity never logs in.
+///
+/// With the staff switch option on, a user on shift who identified
+/// themself today logs in without the PIN ([`staff_switch::covers`]).
 pub fn do_login(state: &AppState, insz: String, pin: Option<String>) -> Result<User, String> {
+    if pin.is_none() && staff_switch::covers(state, &insz)? {
+        let user = login_candidate(state, &insz)?;
+        open_login_session(state, &user)?;
+        return Ok(user);
+    }
     let user = authenticate(state, &insz, pin)?;
+    if user.has_pin {
+        staff_switch::identified(state, &user.insz)?;
+    }
     open_login_session(state, &user)?;
     Ok(user)
 }
@@ -39,6 +51,27 @@ pub(crate) fn authenticate(
     insz: &str,
     pin: Option<String>,
 ) -> Result<User, String> {
+    let user = login_candidate(state, insz)?;
+
+    // PIN verification: only when the user has a stored hash.
+    if user.has_pin {
+        let hash = {
+            let db = state.db.lock().map_err(|e| e.to_string())?;
+            pos_db::queries::users::get_pin_hash(&db, insz)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| errors::internal("PIN hash missing"))?
+        };
+        let provided = pin.ok_or_else(|| errors::PIN_REQUIRED.to_string())?;
+        access::verify_pin(state, insz, &hash, &provided)?;
+    }
+
+    Ok(user)
+}
+
+/// The checks of a login that come before the PIN: the INSZ, the system
+/// identity, the user, a presence-only employee, the manager without a
+/// PIN.
+pub(crate) fn login_candidate(state: &AppState, insz: &str) -> Result<User, String> {
     if !pos_core::user::validate_insz(insz) {
         return Err(errors::INSZ_INVALID.to_string());
     }
@@ -64,22 +97,6 @@ pub(crate) fn authenticate(
             ERR_PIN_SETUP_REQUIRED
         }
         .to_string());
-    }
-
-    // PIN verification: only when the user has a stored hash.
-    let stored_hash = if user.has_pin {
-        Some(
-            pos_db::queries::users::get_pin_hash(&db, insz)
-                .map_err(|e| e.to_string())?
-                .ok_or_else(|| errors::internal("PIN hash missing"))?,
-        )
-    } else {
-        None
-    };
-    drop(db);
-    if let Some(hash) = stored_hash {
-        let provided = pin.ok_or_else(|| errors::PIN_REQUIRED.to_string())?;
-        access::verify_pin(state, insz, &hash, &provided)?;
     }
 
     Ok(user)
@@ -143,6 +160,7 @@ pub fn do_login_with_new_pin(
         has_pin: true,
         ..user
     };
+    staff_switch::identified(state, &user.insz)?;
     open_login_session(state, &user)?;
     Ok(user)
 }
@@ -246,7 +264,9 @@ pub fn do_create_user(state: &AppState, input: CreateUserInput) -> Result<User, 
 /// before storage - the plaintext never hits the DB.
 ///
 /// Set a PIN: the operator's own, or anyone's for a manager who
-/// confirms with their own PIN (`operator_pin`).
+/// confirms with their own PIN (`operator_pin`). With the staff switch
+/// option on, a session may have been opened by a tap: changing one's own
+/// PIN then needs the current one in `operator_pin` too.
 pub fn do_set_pin(
     state: &AppState,
     insz: String,
@@ -278,10 +298,27 @@ pub fn do_set_pin(
     if other {
         let operator_pin = operator_pin.ok_or_else(|| errors::PIN_REQUIRED.to_string())?;
         access::confirmed_operator(state, &operator.insz, &operator_pin, Access::Admin)?;
+    } else if staff_switch::enabled(state)? && has_stored_pin(state, &insz)? {
+        let current = operator_pin.ok_or_else(|| errors::PIN_REQUIRED.to_string())?;
+        access::confirmed_operator(state, &insz, &current, Access::Staff)?;
     }
     let hash = bcrypt::hash(&new_pin, bcrypt::DEFAULT_COST).map_err(|e| e.to_string())?;
     let db = state.db.lock().map_err(|e| e.to_string())?;
-    pos_db::queries::users::set_pin_hash(&db, &insz, &hash).map_err(user_error)
+    pos_db::queries::users::set_pin_hash(&db, &insz, &hash).map_err(user_error)?;
+    drop(db);
+    if other {
+        staff_switch::forget(state, &insz);
+    }
+    Ok(())
+}
+
+/// Whether `insz` has a PIN in the database (the session's copy of the
+/// user can be older than a PIN set since).
+pub(crate) fn has_stored_pin(state: &AppState, insz: &str) -> Result<bool, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    Ok(pos_db::queries::users::get_pin_hash(&db, insz)
+        .map_err(|e| e.to_string())?
+        .is_some())
 }
 
 pub const ERR_DEACTIVATE_SELF: &str = errors::DEACTIVATE_SELF;

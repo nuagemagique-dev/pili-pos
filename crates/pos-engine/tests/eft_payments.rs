@@ -487,9 +487,10 @@ async fn an_approved_payment_cannot_be_left_out_of_the_sale() {
     // Nor can the order be closed unpaid with a card charged.
     pos_engine::commands::auth::do_set_pin(&app.state, MANAGER.into(), "4321".into(), None)
         .unwrap();
-    let unpaid = pos_engine::commands::unpaid::do_close_unpaid(&app.state, order, MANAGER, "4321")
-        .await
-        .unwrap();
+    let unpaid =
+        pos_engine::commands::unpaid::do_close_unpaid(&app.state, order, MANAGER, Some("4321"))
+            .await
+            .unwrap();
     assert_eq!(
         unpaid.error.as_deref(),
         Some(errors::EFT_PAYMENT_NOT_USABLE)

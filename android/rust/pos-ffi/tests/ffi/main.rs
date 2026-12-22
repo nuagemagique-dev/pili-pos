@@ -40,5 +40,7 @@ mod orders;
 mod quick_notes;
 mod reports;
 mod scale;
+mod slip_printers;
+mod staff_switch;
 mod support;
 mod takeaway;

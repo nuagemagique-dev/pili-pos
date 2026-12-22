@@ -58,6 +58,8 @@ internal data class SettingsPinFlow(
     val name: String,
     val stage: PinStage = PinStage.Choose,
     val chosen: String? = null,
+    /** The chosen PIN is confirmed by the manager's current one: always, except for the own PIN when no tap switches staff. */
+    val confirmed: Boolean = purpose != PinPurpose.Own,
 )
 
 /** The "add an employee" form (`newName`, `newInsz`, `newRole`, `addError`; a failed deactivation shows in [error] too). */

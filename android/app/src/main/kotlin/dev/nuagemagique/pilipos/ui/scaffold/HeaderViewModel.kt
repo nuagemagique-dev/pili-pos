@@ -10,12 +10,15 @@ import dev.nuagemagique.pilipos.feature.webshop.WebshopRoutes
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.feedback.lateCounts
+import dev.nuagemagique.pilipos.ui.state.EndShiftResult
 import dev.nuagemagique.pilipos.ui.state.IdleWarning
+import dev.nuagemagique.pilipos.ui.state.KeptPin
 import dev.nuagemagique.pilipos.ui.state.TableMoves
 import dev.nuagemagique.pilipos.ui.state.tableLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.pos_ffi.LeaveReason
 import uniffi.pos_ffi.Order
@@ -36,6 +40,7 @@ import uniffi.pos_ffi.OrderType
 import uniffi.pos_ffi.TableInfo
 import uniffi.pos_ffi.TakeawayTag
 import uniffi.pos_ffi.User
+import uniffi.pos_ffi.UserRole
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -47,6 +52,12 @@ internal const val END_SHIFT_ARM_MS: Long = 5000L
 
 /** Lifetime of the toast that reports a failed clock-out, in milliseconds (6000 in `auth.ts`). */
 private const val PRESENCE_TOAST_MS: Long = 6000L
+
+/** Someone on shift, as the user menu lists them. */
+internal data class StaffName(
+    val insz: String,
+    val name: String,
+)
 
 /** What the header shows (the refs and computeds of the script of `AppHeader.vue`). */
 internal data class HeaderUiState(
@@ -102,6 +113,16 @@ internal data class HeaderUiState(
     val endShiftArmed: Boolean = false,
     /** The language the screens use now, the one the language row of the user menu shows as chosen. */
     val language: AppLanguage = AppLanguage.FR,
+    /** One tap switches staff in this restaurant: the active name stands out and the menu lists who may take over. */
+    val staffSwitch: Boolean = false,
+    /** The others on shift whose name is enough; empty at the checkout, where nobody switches during a payment. */
+    val switchTo: List<StaffName> = emptyList(),
+    /** The PIN dialog that ends the shift is open. */
+    val endShiftPinOpen: Boolean = false,
+    /** The own-PIN dialog asks for the current PIN, the new one is chosen. */
+    val pinConfirming: Boolean = false,
+    /** The own-PIN dialog asks for the current PIN after the new one. */
+    val pinNeedsCurrent: Boolean = false,
 ) {
     /** The takeaway on screen already has a name or a phone. */
     val hasCustomer: Boolean get() = !customerName.isNullOrEmpty() || !customerPhone.isNullOrEmpty()
@@ -134,6 +155,7 @@ internal class HeaderViewModel(
     private val customerStep = MutableStateFlow<CustomerStep?>(null)
     private val userMenu = MutableStateFlow(false)
     private val endShiftArmed = MutableStateFlow(false)
+    private val staff = MutableStateFlow(Staff())
     private var armTimer: Job? = null
     private val tableMoves = TableMoves(order, entry.toasts(), entry.catalog(), entry.settings(), entry.errors())
     private val effectChannel = Channel<HeaderEffect>(Channel.BUFFERED)
@@ -158,7 +180,9 @@ internal class HeaderViewModel(
                 combine(pinOpen, tablePicker, order.lines, order.takeawayTag, customerStep) { pin, picker, lines, tag, step ->
                     Overlay(pin, picker, lines.isNotEmpty(), tag, step)
                 },
-                combine(userMenu, endShiftArmed, entry.settings().language, ::Menu),
+                combine(userMenu, endShiftArmed, entry.settings().language, session.staffSwitch, staff) { open, armed, lang, option, crew ->
+                    Menu(open, armed, lang, option.enabled, crew)
+                },
             ) { over, menu -> over.copy(menu = menu) },
             combine(session.idleWarning, lateOrders(), order.onlineCollect, order.tableZones) { warning, late, online, zones ->
                 Extras(warning, late, online != null, zones)
@@ -181,7 +205,13 @@ internal class HeaderViewModel(
                 order.lines.value.isNotEmpty(),
                 order.takeawayTag.value,
                 customerStep.value,
-                Menu(userMenu.value, endShiftArmed.value, entry.settings().language.value),
+                Menu(
+                    userMenu.value,
+                    endShiftArmed.value,
+                    entry.settings().language.value,
+                    session.staffSwitch.value.enabled,
+                    staff.value,
+                ),
             ),
             Extras(session.idleWarning.value, 0, order.onlineCollect.value != null, order.tableZones.value),
         )
@@ -218,6 +248,15 @@ internal class HeaderViewModel(
         val open: Boolean = false,
         val armed: Boolean = false,
         val language: AppLanguage = AppLanguage.FR,
+        val staffSwitch: Boolean = false,
+        val staff: Staff = Staff(),
+    )
+
+    /** The staff switch: who may take over, and the PIN dialogs it adds. [newPin] is the own PIN waiting for the current one. */
+    private data class Staff(
+        val others: List<StaffName> = emptyList(),
+        val endShiftPin: Boolean = false,
+        val newPin: String? = null,
     )
 
     /** The idle warning and the open dialogs on top of the order's state. */
@@ -248,6 +287,11 @@ internal class HeaderViewModel(
             userMenuOpen = over.menu.open && base.roleKey != null,
             endShiftArmed = over.menu.armed,
             language = over.menu.language,
+            staffSwitch = over.menu.staffSwitch,
+            switchTo = if (over.menu.staffSwitch && area != HeaderArea.CHECKOUT) over.menu.staff.others else emptyList(),
+            endShiftPinOpen = over.menu.staff.endShiftPin && base.roleKey != null,
+            pinConfirming = over.menu.staff.newPin != null,
+            pinNeedsCurrent = over.menu.staffSwitch,
         )
     }
 
@@ -370,7 +414,44 @@ internal class HeaderViewModel(
     fun openUserMenu() {
         if (session.currentUser.value == null) return
         userMenu.value = !userMenu.value
-        if (!userMenu.value) disarmEndShift()
+        if (!userMenu.value) disarmEndShift() else viewModelScope.launch { loadStaff() }
+    }
+
+    // ── One tap on a name ─────────────────────────────────────────
+
+    /** Who may take over now: the others on shift the engine lets in by their name, or who have no PIN. */
+    private suspend fun loadStaff() {
+        session.loadStaffSwitch()
+        val option = session.staffSwitch.value
+        if (!option.enabled) return
+        val me = session.currentUser.value?.insz
+        val others =
+            attempt {
+                val onShift = entry.gateway().call { engine -> engine.listOpenShifts() }.map { it.userInsz }.toSet()
+                entry
+                    .gateway()
+                    .call { engine -> engine.listUsers() }
+                    .filter { it.active && !it.presenceOnly && it.insz != me && it.insz in onShift }
+                    .filter { it.insz in option.ready || (!it.hasPin && it.role != UserRole.ADMIN) }
+                    .map { StaffName(it.insz, it.name) }
+            }.getOrDefault(emptyList())
+        staff.update { it.copy(others = others) }
+    }
+
+    /**
+     * The name of [insz] in the user menu: the engine registers the order on screen in the name of the operator who
+     * leaves, then the session is theirs and Tables opens. A refusal is shown and nothing changes.
+     */
+    fun switchTo(insz: String) {
+        closeUserMenu()
+        runOnce {
+            attempt { session.switchUser(insz) }.onFailure {
+                entry.errors().show(it, language(), null, REGISTER_FAILED_TOAST_MS)
+                return@runOnce
+            }
+            order.resetLocal()
+            if (area != HeaderArea.TABLES) effectChannel.send(HeaderEffect.Navigate(TablesRoutes.TABLES))
+        }
     }
 
     /** A tap outside the user menu closes it. */
@@ -382,6 +463,7 @@ internal class HeaderViewModel(
     /** "Changer mon PIN" of the user menu opens the own-PIN dialog (only with a user). */
     fun openPin() {
         closeUserMenu()
+        staff.update { it.copy(newPin = null) }
         if (session.currentUser.value != null) pinOpen.value = true
     }
 
@@ -399,6 +481,12 @@ internal class HeaderViewModel(
      * [END_SHIFT_ARM_MS]), the second one within that time ends the shift. The first label comes back by itself.
      */
     fun tapEndShift() {
+        // The session may have been opened by a tap: the PIN ends the shift, and stands for the second tap.
+        if (session.staffSwitch.value.enabled && session.currentUser.value?.hasPin == true) {
+            closeUserMenu()
+            staff.update { it.copy(endShiftPin = true) }
+            return
+        }
         if (!endShiftArmed.value) {
             endShiftArmed.value = true
             armTimer?.cancel()
@@ -411,6 +499,39 @@ internal class HeaderViewModel(
         }
         closeUserMenu()
         endShift()
+    }
+
+    /** Closes the end-of-shift PIN dialog; the shift goes on. */
+    fun closeEndShiftPin() {
+        staff.update { it.copy(endShiftPin = false) }
+    }
+
+    /**
+     * The PIN that ends the shift: a refused PIN is thrown for the pad. Otherwise the engine registered the order,
+     * signed the clock-out and closed the session: the login screen opens, whatever the FDM answered. It runs in the
+     * scope of the model, so closing the dialog while the FDM answers does not leave the screen behind.
+     */
+    suspend fun submitEndShiftPin(pin: String) {
+        val user = session.currentUser.value ?: return
+        viewModelScope
+            .async {
+                val result = session.endShift(user.insz, pin)
+                closeEndShiftPin()
+                showEndShift(user.name, result)
+                order.resetLocal()
+                effectChannel.send(HeaderEffect.ToLogin)
+            }.await()
+    }
+
+    private fun showEndShift(
+        name: String,
+        result: EndShiftResult,
+    ) {
+        if (result.success) {
+            entry.toasts().show(text("shift_ended", "name" to name), ToastVariant.Success)
+        } else {
+            entry.errors().showRaw(result.error ?: "FDM error", language(), text("presence_failed"), PRESENCE_TOAST_MS)
+        }
     }
 
     private fun disarmEndShift() {
@@ -432,13 +553,7 @@ internal class HeaderViewModel(
             val result = attempt { session.workOutSelf() }
             session.lock()
             result.fold(
-                onSuccess = {
-                    if (it.success) {
-                        entry.toasts().show(text("shift_ended", "name" to name), ToastVariant.Success)
-                    } else {
-                        entry.errors().showRaw(it.error ?: "FDM error", language(), text("presence_failed"), PRESENCE_TOAST_MS)
-                    }
-                },
+                onSuccess = { showEndShift(name, it) },
                 onFailure = { entry.errors().show(it, language(), text("presence_failed"), PRESENCE_TOAST_MS) },
             )
             order.resetLocal()
@@ -446,18 +561,55 @@ internal class HeaderViewModel(
         }
     }
 
-    /** Closes the own-PIN dialog without saving. */
+    /** Closes the own-PIN dialog. */
     fun closePin() {
         pinOpen.value = false
+        staff.update { it.copy(newPin = null) }
     }
 
     /**
      * Saves the PIN typed twice for the operator (`set_pin`, no operator PIN: the own PIN needs none) and confirms
-     * it with a toast. A refusal propagates to the dialog.
+     * it with a toast. While one tap switches staff the open session does not prove who taps: the new PIN is kept
+     * and the dialog asks for the current one ([submitCurrentPin]). A refusal propagates to the dialog.
      */
     suspend fun submitPin(pin: String) {
+        if (!session.staffSwitch.value.enabled) {
+            savePin(pin, null)
+        } else if (session.currentUser.value?.hasPin == true) {
+            staff.update { it.copy(newPin = pin) }
+        } else {
+            submitFirstPin(pin)
+        }
+    }
+
+    /**
+     * Someone without a PIN chose one while one tap switches staff: there is no current PIN to ask. The session can
+     * be older than a PIN set since; the engine then answers `pin_required` and the dialog asks for that one.
+     */
+    private suspend fun submitFirstPin(pin: String) {
+        val failure = attempt { savePin(pin, null) }.exceptionOrNull()
+        when {
+            failure == null -> {
+                // The end of this shift asks for the PIN from now on.
+                session.currentUser.value?.let { session.remember(it.copy(hasPin = true)) }
+                closePin()
+            }
+            KeptPin.isRequired(failure) -> staff.update { it.copy(newPin = pin) }
+            else -> throw failure
+        }
+    }
+
+    /** The current PIN, which confirms the new one; a refusal propagates to the dialog. */
+    suspend fun submitCurrentPin(current: String) {
+        savePin(staff.value.newPin ?: return, current)
+    }
+
+    private suspend fun savePin(
+        pin: String,
+        current: String?,
+    ) {
         val insz = session.currentUser.value?.insz ?: return
-        entry.gateway().call { engine -> engine.setPin(insz, pin, null) }
+        entry.gateway().call { engine -> engine.setPin(insz, pin, current) }
         entry.toasts().show(text("pin_changed"), ToastVariant.Success)
     }
 

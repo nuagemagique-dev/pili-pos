@@ -320,16 +320,39 @@ pub(crate) struct BarLabels {
     pub(crate) operator: &'static str,
     pub(crate) table: &'static str,
     pub(crate) direct_sale: &'static str,
+    /// In place of `direct_sale` for a takeaway paid on collection.
+    pub(crate) takeaway: &'static str,
+    /// Before the time the customer collects the takeaway.
+    pub(crate) pickup: &'static str,
     pub(crate) items_header: &'static str,
     /// Title of the table transfer notice.
     pub(crate) transfer_title: &'static str,
     /// Title of the kitchen note change slip.
     pub(crate) note_title: &'static str,
+    /// Heading of a slip printed again.
+    pub(crate) reprint: &'static str,
     /// Label before a line's kitchen note on the note slip.
     pub(crate) note: &'static str,
     /// Printed when a kitchen note was removed.
     pub(crate) note_removed: &'static str,
 }
+
+/// The Chinese words of a slip, for a kitchen that reads Chinese.
+pub(crate) const BAR_LABELS_ZH: BarLabels = BarLabels {
+    title: "点菜单",
+    date: "日期",
+    operator: "服务员",
+    table: "桌号",
+    direct_sale: "直接销售",
+    takeaway: "外带",
+    pickup: "取餐",
+    items_header: "数量 菜品",
+    transfer_title: "换桌",
+    note_title: "修改",
+    reprint: "重印",
+    note: "备注:",
+    note_removed: "备注已删除",
+};
 
 pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
     match lang {
@@ -339,9 +362,12 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             operator: "Operateur:",
             table: "Table",
             direct_sale: "Vente directe",
+            takeaway: "A emporter",
+            pickup: "Retrait",
             items_header: "Qte   Article",
             transfer_title: "TRANSFERT DE TABLE",
             note_title: "MODIFICATION",
+            reprint: "REIMPRESSION",
             note: "Note :",
             note_removed: "Note supprimee",
         },
@@ -351,9 +377,12 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             operator: "Bediende:",
             table: "Tafel",
             direct_sale: "Directe verkoop",
+            takeaway: "Afhalen",
+            pickup: "Afhalen om",
             items_header: "Aantal Artikel",
             transfer_title: "TAFELVERPLAATSING",
             note_title: "WIJZIGING",
+            reprint: "HERDRUK",
             note: "Opmerking:",
             note_removed: "Opmerking verwijderd",
         },
@@ -363,9 +392,12 @@ pub(crate) fn bar_labels(lang: ReceiptLanguage) -> &'static BarLabels {
             operator: "Bediener:",
             table: "Tisch",
             direct_sale: "Direktverkauf",
+            takeaway: "Zum Mitnehmen",
+            pickup: "Abholung",
             items_header: "Menge  Artikel",
             transfer_title: "TISCHWECHSEL",
             note_title: "AENDERUNG",
+            reprint: "NACHDRUCK",
             note: "Hinweis:",
             note_removed: "Hinweis geloescht",
         },

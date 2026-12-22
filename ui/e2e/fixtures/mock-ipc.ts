@@ -649,6 +649,18 @@ function defaultHandlers(): Record<string, Handler> {
       label: 'E-61',
       customerName: args.name,
       customerPhone: args.phone,
+      payOnCollection: false,
+      pickupTime: null,
+    })),
+    set_takeaway_pickup: live((args: any) => ({
+      orderId: args.orderId,
+      day: '2026-11-06',
+      number: 61,
+      label: 'E-61',
+      customerName: null,
+      customerPhone: null,
+      payOnCollection: args.payOnCollection,
+      pickupTime: args.pickupTime,
     })),
     close_unpaid: () => ({
       success: true,
@@ -1053,6 +1065,14 @@ function defaultHandlers(): Record<string, Handler> {
     // Quick notes: the nine usual ones (a new installation).
     get_quick_notes: () => ({ notes: [...DEFAULT_QUICK_NOTES] }),
     set_quick_notes: live((args: any) => args.input),
+
+    // Bar / kitchen printers: none added, nothing waiting.
+    get_slip_printers: () => ({ printers: [], categories: [], products: [] }),
+    set_slip_printers: live((args: any) => args.input),
+    check_slip_printers: () => [],
+    list_failed_slips: () => [],
+    reprint_failed_slip: () => 'printed',
+    dismiss_failed_slip: () => null,
 
     // Favourites tab (UX audit C12): most sold, nothing sold yet, so the tab is hidden.
     get_favourites_settings: () => ({ mode: 'top_sold', selection: [] }),

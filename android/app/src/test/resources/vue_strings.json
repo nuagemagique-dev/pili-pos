@@ -1680,6 +1680,24 @@
       "zh": "未知工牌",
       "area": "errors"
     },
+    "err_bill_split_invalid": {
+      "fr": "Choisissez au moins un plat et laissez-en au moins un sur la table. Pour tout payer, encaissez la table.",
+      "en": "Pick at least one dish and leave at least one on the table. To pay everything, check out the table.",
+      "zh": "请至少选择一道菜，并至少在桌上保留一道。如需全部付款，请直接结账整桌。",
+      "area": "errors"
+    },
+    "err_bill_split_not_a_table": {
+      "fr": "Seule l'addition d'une table peut être partagée en plusieurs tickets.",
+      "en": "Only the bill of a table can be split into several tickets.",
+      "zh": "只有堂食桌的账单可以分成多张小票。",
+      "area": "errors"
+    },
+    "err_bill_split_open": {
+      "fr": "Une addition séparée de cette table attend son paiement. Ouvrez l'encaissement de la table pour la terminer.",
+      "en": "A separate bill of this table is waiting for its payment. Open the checkout of the table to finish it.",
+      "zh": "这张桌子有一张单独账单等待付款。请打开该桌的结账页面完成付款。",
+      "area": "errors"
+    },
     "err_bowl_option_fixed": {
       "fr": "Ce supplément suit son bol : supprimez le bol pour le changer.",
       "en": "This extra goes with its bowl: remove the bowl to change it.",
@@ -2832,6 +2850,30 @@
       "zh": "收银机正在登记另一操作：请稍后重试。",
       "area": "errors"
     },
+    "err_slip_not_printed": {
+      "fr": "Un bon cuisine n’est pas sorti. Touchez le voyant Cuisine pour le réimprimer.",
+      "en": "A kitchen slip did not print. Tap the Kitchen light to print it again.",
+      "zh": "有厨房小票未打印。点击“厨房”指示灯重新打印。",
+      "area": "errors"
+    },
+    "err_slip_printers_invalid": {
+      "fr": "Vérifiez les imprimantes : chacune a un nom différent et une adresse sans espace.",
+      "en": "Check the printers: each needs its own name and an address without spaces.",
+      "zh": "请检查打印机：每台需要不同的名称和不含空格的地址。",
+      "area": "errors"
+    },
+    "err_staff_switch_off": {
+      "fr": "Le changement de personne d'un appui est désactivé dans les réglages.",
+      "en": "Switching staff with one tap is off in the settings.",
+      "zh": "设置中未开启一键切换员工。",
+      "area": "errors"
+    },
+    "err_staff_switch_payment": {
+      "fr": "Un paiement par carte n'est pas terminé : terminez-le avant de changer de personne.",
+      "en": "A card payment is not finished: finish it before switching staff.",
+      "zh": "银行卡付款尚未完成：请先完成再切换员工。",
+      "area": "errors"
+    },
     "err_support_running": {
       "fr": "Une session d'assistance est déjà en cours.",
       "en": "A support session is already running.",
@@ -2928,6 +2970,24 @@
       "zh": "电话无效：仅限数字（3至15位），最多{max}个字符。",
       "area": "errors"
     },
+    "err_takeaway_pickup_disabled": {
+      "fr": "« Payer au retrait » n'est pas activé sur cette caisse.",
+      "en": "\"Pay on collection\" is not switched on for this till.",
+      "zh": "本收银机未启用“取餐时付款”。",
+      "area": "errors"
+    },
+    "err_takeaway_pickup_registered": {
+      "fr": "Cette commande est déjà partie en cuisine : elle reste à payer au retrait.",
+      "en": "This order already went to the kitchen: it stays paid on collection.",
+      "zh": "该订单已送厨房，仍为取餐时付款。",
+      "area": "errors"
+    },
+    "err_takeaway_pickup_time_invalid": {
+      "fr": "Heure impossible : de 00:00 à 23:59.",
+      "en": "Time not accepted: from 00:00 to 23:59.",
+      "zh": "时间无效：请输入00:00到23:59。",
+      "area": "errors"
+    },
     "err_unexpected": {
       "fr": "Erreur inattendue. Contactez votre technicien. ({detail})",
       "en": "Unexpected error. Contact your technician. ({detail})",
@@ -2999,6 +3059,42 @@
       "en": "exact {exact} · rounded to 5 cts",
       "zh": "精确 {exact} · 5分进位",
       "area": "checkout"
+    },
+    "failed_slip_again": {
+      "fr": "L'imprimante ne répond toujours pas.",
+      "en": "The printer still does not answer.",
+      "zh": "打印机仍无响应。",
+      "area": "core"
+    },
+    "failed_slip_direct": {
+      "fr": "Vente directe",
+      "en": "Direct sale",
+      "zh": "直接销售",
+      "area": "core"
+    },
+    "failed_slip_dismiss": {
+      "fr": "Retirer",
+      "en": "Remove",
+      "zh": "移除",
+      "area": "core"
+    },
+    "failed_slip_printed": {
+      "fr": "Bon réimprimé.",
+      "en": "Slip printed.",
+      "zh": "小票已打印。",
+      "area": "core"
+    },
+    "failed_slip_reprint": {
+      "fr": "Réimprimer",
+      "en": "Print again",
+      "zh": "重新打印",
+      "area": "core"
+    },
+    "failed_slips_title": {
+      "fr": "Bons non imprimés",
+      "en": "Slips not printed",
+      "zh": "未打印的小票",
+      "area": "core"
     },
     "fav_count": {
       "fr": "{n} sur {max}",
@@ -3871,9 +3967,9 @@
       "area": "core"
     },
     "kitchen_slip_failed": {
-      "fr": "Bon de commande non imprimé : prévenez le bar ou la cuisine.",
-      "en": "Order slip not printed: tell the bar or kitchen.",
-      "zh": "点单小票未打印：请通知吧台或厨房。",
+      "fr": "Bon de commande non imprimé : touchez le voyant Cuisine pour le réimprimer.",
+      "en": "Order slip not printed: tap the Kitchen light to print it again.",
+      "zh": "点单小票未打印：点击“厨房”指示灯重新打印。",
       "area": "core"
     },
     "lang_short_en": {
@@ -5261,6 +5357,60 @@
       "en": "Peppol",
       "zh": "Peppol",
       "area": "settings"
+    },
+    "pickup_add_time": {
+      "fr": "Heure du retrait",
+      "en": "Collection time",
+      "zh": "取餐时间",
+      "area": "core"
+    },
+    "pickup_at": {
+      "fr": "Retrait {time}",
+      "en": "Collection {time}",
+      "zh": "{time} 取餐",
+      "area": "core"
+    },
+    "pickup_button": {
+      "fr": "Payer au retrait",
+      "en": "Pay on collection",
+      "zh": "取餐时付款",
+      "area": "core"
+    },
+    "pickup_close_cancelled": {
+      "fr": "Clôturer la commande annulée",
+      "en": "Close the cancelled order",
+      "zh": "关闭已取消的订单",
+      "area": "core"
+    },
+    "pickup_closed": {
+      "fr": "Commande annulée clôturée",
+      "en": "Cancelled order closed",
+      "zh": "已取消的订单已关闭",
+      "area": "core"
+    },
+    "pickup_list": {
+      "fr": "À retirer",
+      "en": "To collect",
+      "zh": "待取餐",
+      "area": "core"
+    },
+    "pickup_no_time": {
+      "fr": "Sans heure",
+      "en": "No time",
+      "zh": "不填时间",
+      "area": "core"
+    },
+    "pickup_time_hint": {
+      "fr": "Heure du retrait (facultatif). La commande part en cuisine.",
+      "en": "Collection time (optional). The order goes to the kitchen.",
+      "zh": "取餐时间（可选）。订单将送往厨房。",
+      "area": "core"
+    },
+    "pickup_title": {
+      "fr": "À emporter, payer au retrait",
+      "en": "Takeaway, pay on collection",
+      "zh": "外带，取餐时付款",
+      "area": "core"
     },
     "pin_auto_hint": {
       "fr": "connexion au 4ᵉ chiffre",
@@ -6660,6 +6810,108 @@
       "zh": "已下班 · {name}",
       "area": "core"
     },
+    "slip_language_both": {
+      "fr": "Chinois + ticket",
+      "en": "Chinese + ticket",
+      "zh": "中文 + 小票语言",
+      "area": "settings"
+    },
+    "slip_language_chinese": {
+      "fr": "Chinois",
+      "en": "Chinese",
+      "zh": "中文",
+      "area": "settings"
+    },
+    "slip_language_ticket": {
+      "fr": "Langue du ticket",
+      "en": "Ticket language",
+      "zh": "小票语言",
+      "area": "settings"
+    },
+    "slip_printers_add": {
+      "fr": "Ajouter une imprimante",
+      "en": "Add a printer",
+      "zh": "添加打印机",
+      "area": "settings"
+    },
+    "slip_printers_address": {
+      "fr": "Adresse IP de l'imprimante",
+      "en": "Printer IP address",
+      "zh": "打印机 IP 地址",
+      "area": "settings"
+    },
+    "slip_printers_default": {
+      "fr": "Reçoit aussi ce qui n'a pas d'imprimante choisie.",
+      "en": "Also gets what has no printer chosen.",
+      "zh": "未指定打印机的菜品也由它打印。",
+      "area": "settings"
+    },
+    "slip_printers_empty": {
+      "fr": "Aucune imprimante ajoutée : tous les bons sortent sur l'imprimante de l'installation.",
+      "en": "No printer added: every slip prints on the printer set at installation.",
+      "zh": "未添加打印机：所有小票都由安装时设置的打印机打印。",
+      "area": "settings"
+    },
+    "slip_printers_exceptions": {
+      "fr": "exceptions : {n}",
+      "en": "exceptions: {n}",
+      "zh": "例外：{n}",
+      "area": "settings"
+    },
+    "slip_printers_follow": {
+      "fr": "Comme la catégorie",
+      "en": "Same as the category",
+      "zh": "与分类相同",
+      "area": "settings"
+    },
+    "slip_printers_language": {
+      "fr": "Langue des bons",
+      "en": "Slip language",
+      "zh": "单据语言",
+      "area": "settings"
+    },
+    "slip_printers_name": {
+      "fr": "Nom de l'imprimante",
+      "en": "Printer name",
+      "zh": "打印机名称",
+      "area": "settings"
+    },
+    "slip_printers_note": {
+      "fr": "Chaque imprimante reçoit un bon avec ses plats seulement. Le ticket du client ne change pas.",
+      "en": "Each printer gets a slip with its own dishes only. The customer ticket does not change.",
+      "zh": "每台打印机只打印属于它的菜品。顾客小票不变。",
+      "area": "settings"
+    },
+    "slip_printers_paper": {
+      "fr": "Largeur du papier",
+      "en": "Paper width",
+      "zh": "纸张宽度",
+      "area": "settings"
+    },
+    "slip_printers_remove": {
+      "fr": "Retirer l'imprimante",
+      "en": "Remove the printer",
+      "zh": "移除打印机",
+      "area": "settings"
+    },
+    "slip_printers_routes": {
+      "fr": "Où sort chaque catégorie ?",
+      "en": "Where does each category print?",
+      "zh": "每个分类在哪台打印？",
+      "area": "settings"
+    },
+    "slip_printers_saved": {
+      "fr": "Imprimantes enregistrées.",
+      "en": "Printers saved.",
+      "zh": "打印机已保存。",
+      "area": "settings"
+    },
+    "slip_printers_title": {
+      "fr": "Imprimantes bar et cuisine",
+      "en": "Bar and kitchen printers",
+      "zh": "吧台和厨房打印机",
+      "area": "settings"
+    },
     "soldout_available": {
       "fr": "Disponible",
       "en": "Available",
@@ -6838,6 +7090,18 @@
       "fr": "L'imprimante ne répond pas. Vérifiez qu'elle est allumée et sur le réseau.",
       "en": "The printer does not answer. Check that it is on and on the network.",
       "zh": "打印机没有响应。请检查是否已开机并连上网络。",
+      "area": "core"
+    },
+    "status_reason_printers_down": {
+      "fr": "Ne répond pas : {names}. Vérifiez le papier, le capot et le réseau.",
+      "en": "Not answering: {names}. Check the paper, the cover and the network.",
+      "zh": "无响应：{names}。请检查纸张、机盖和网络。",
+      "area": "core"
+    },
+    "status_reason_slips_waiting": {
+      "fr": "Des bons ne sont pas sortis. Réimprimez-les quand l'imprimante fonctionne.",
+      "en": "Some slips did not print. Print them again once the printer works.",
+      "zh": "有小票未打印。打印机恢复后请重新打印。",
       "area": "core"
     },
     "status_register": {
@@ -7736,16 +8000,25 @@
     "line_has_price_changes",
     "note_too_long",
     "note_unprintable",
+    "staff_switch_off",
+    "staff_switch_payment",
     "quick_notes_too_many",
     "fdm_token_invalid",
+    "slip_printers_invalid",
     "favourites_invalid",
     "favourites_too_many",
     "takeaway_number_invalid",
     "takeaway_name_invalid",
     "takeaway_phone_invalid",
     "takeaway_customer_not_takeaway",
+    "takeaway_pickup_disabled",
+    "takeaway_pickup_time_invalid",
+    "takeaway_pickup_registered",
     "covers_invalid",
     "config_tables",
+    "bill_split_invalid",
+    "bill_split_open",
+    "bill_split_not_a_table",
     "table_transfer_same_table",
     "table_transfer_target_busy",
     "table_transfer_target_invalid",
@@ -7912,6 +8185,7 @@
     "already_printed",
     "email_sent",
     "printer_not_configured",
+    "slip_not_printed",
     "print_failed",
     "sales_report_range_invalid",
     "support_unavailable",

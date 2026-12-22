@@ -17,7 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +33,7 @@ import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.components.AmountDialog
+import dev.nuagemagique.pilipos.ui.components.ConfirmDialog
 import dev.nuagemagique.pilipos.ui.components.NumberKeypad
 import dev.nuagemagique.pilipos.ui.components.NumberKeypadSpec
 import dev.nuagemagique.pilipos.ui.components.PinDialog
@@ -65,6 +69,8 @@ internal data class OrderCallbacks(
     val onVoucherAmount: (Long) -> Unit = {},
     /** The manager PIN of "customer left without paying"; throws what the engine refused. */
     val onUnpaidPin: suspend (String) -> Unit = {},
+    /** The confirm button of "customer left without paying" when no PIN is asked: true when the sale was closed. */
+    val onUnpaidConfirm: suspend () -> Boolean = { false },
     val describeError: (Throwable) -> String = { it.message.orEmpty() },
     /** The sale was closed unpaid. */
     val onUnpaidDone: () -> Unit = {},
@@ -77,6 +83,8 @@ internal data class OrderCallbacks(
     val onMoreUnpaid: () -> Unit = {},
     /** The covers typed on the pad of the cart header (0 clears them). */
     val onCoversSaved: (Int) -> Unit = {},
+    /** The pickup time of a takeaway paid on collection (null for none): the order goes to the kitchen. */
+    val onPickupSaved: (String?) -> Unit = {},
     /** The input of the discount dialog. */
     val onDiscountChosen: (DiscountInput) -> Unit = {},
     /** The manager PIN of a discount or its removal; throws what the engine refused. */
@@ -143,6 +151,7 @@ internal fun OrderRoute(
             onSellVoucher = model::askGiftVoucher,
             onVoucherAmount = model::confirmGiftVoucher,
             onUnpaidPin = model::closeUnpaid,
+            onUnpaidConfirm = model::confirmUnpaid,
             describeError = model::describe,
             onMoreTransfer = model::askTransfer,
             onMoreDiscount = { model.askDiscount() },
@@ -154,6 +163,7 @@ internal fun OrderRoute(
             onDiscountDone = model::discountDone,
             onNoteSaved = model::saveNote,
             onCoversSaved = model::saveCovers,
+            onPickupSaved = model::savePickup,
             onUnpaidDone = {
                 model.unpaidClosed()
                 navigator.navigate(TablesRoutes.TABLES)
@@ -171,6 +181,8 @@ internal fun OrderRoute(
             onTransfer = model::askTransfer,
             onMore = model::openCartMore,
             onCovers = model::askCovers,
+            onPickup = model::askPickup,
+            onCloseCancelled = { model.closeCancelledPickup { navigator.navigate(TablesRoutes.TABLES) } },
             onDiscount = { model.askDiscount() },
             onRemoveOrderDiscount = { model.askRemoveDiscount() },
             onOffer = { model.askDiscount(it) },
@@ -223,6 +235,7 @@ internal fun OrderContent(
                     menu.language,
                     callbacks.onCategory,
                     showFavourites = menu.favourites.isNotEmpty(),
+                    narrow = menu.codePad.open,
                 )
                 ModeToolbar(
                     menu,
@@ -323,25 +336,14 @@ internal fun BoxScope.OrderDialogs(
                 changes = dialog.changes,
             )
         is OrderDialog.CartMore -> CartMoreDialog(dialog, callbacks)
-        is OrderDialog.Covers ->
-            NumberKeypad(
-                spec =
-                    NumberKeypadSpec(
-                        tag = "covers",
-                        title = vueText("covers_title"),
-                        initial = dialog.initial,
-                        maxDigits = 2,
-                        min = 0L,
-                        max = COVERS_MAX.toLong(),
-                    ),
-                onConfirm = { callbacks.onCoversSaved(it.toIntOrNull() ?: 0) },
-                onCancel = callbacks.onDismiss,
-            )
+        is OrderDialog.Covers -> CoversDialog(dialog, callbacks)
+        is OrderDialog.Pickup -> PickupDialog(dialog.initial, onConfirm = callbacks.onPickupSaved, onCancel = callbacks.onDismiss)
         is OrderDialog.TablePicker ->
             TablePickerDialog(dialog.fromLabel, dialog.tables, onPick = callbacks.onTransferTarget, onCancel = callbacks.onDismiss)
         is OrderDialog.SoldOut -> SoldOutDialog(dialog.item, callbacks.onAvailability, callbacks.onDismiss)
         OrderDialog.SoldOutList -> SoldOutList(soldOut, callbacks.onAvailability, callbacks.onDismiss)
-        is OrderDialog.CloseUnpaid -> CloseUnpaidDialog(dialog.userName, callbacks)
+        is OrderDialog.CloseUnpaid ->
+            if (dialog.askPin) CloseUnpaidDialog(dialog.userName, callbacks) else ConfirmUnpaidDialog(callbacks)
         is OrderDialog.Discount ->
             DiscountDialog(dialog.baseCents, dialog.lineId, onConfirm = callbacks.onDiscountChosen, onCancel = callbacks.onDismiss)
         is OrderDialog.DiscountPin -> DiscountPinDialog(dialog, callbacks)
@@ -350,6 +352,27 @@ internal fun BoxScope.OrderDialogs(
         is OrderDialog.AllergenSheet ->
             AllergenSheetDialog(dialog, language, onPrint = callbacks.onAllergenPrint, onClose = callbacks.onDismiss)
     }
+}
+
+/** The covers of the table: 1 to [COVERS_MAX], an empty entry clears them. */
+@Composable
+private fun CoversDialog(
+    dialog: OrderDialog.Covers,
+    callbacks: OrderCallbacks,
+) {
+    NumberKeypad(
+        spec =
+            NumberKeypadSpec(
+                tag = "covers",
+                title = vueText("covers_title"),
+                initial = dialog.initial,
+                maxDigits = 2,
+                min = 0L,
+                max = COVERS_MAX.toLong(),
+            ),
+        onConfirm = { callbacks.onCoversSaved(it.toIntOrNull() ?: 0) },
+        onCancel = callbacks.onDismiss,
+    )
 }
 
 /** The manager PIN of a discount or of its removal (`PinDialog.vue` with `discount_hint` or `discount_remove_hint`). */
@@ -366,6 +389,32 @@ private fun DiscountPinDialog(
         describeError = callbacks.describeError,
         onDone = callbacks.onDiscountDone,
         onCancel = callbacks.onDismiss,
+    )
+}
+
+/** "Customer left without paying" while one tap switches staff: a red confirm button instead of the PIN. */
+@Composable
+private fun ConfirmUnpaidDialog(callbacks: OrderCallbacks) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    ConfirmDialog(
+        title = vueText("unpaid_close"),
+        message = uiText(R.string.ui_staff_unpaid_message),
+        confirmText = uiText(R.string.ui_staff_unpaid_action),
+        cancelText = vueText("back"),
+        onConfirm = {
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    val closed = callbacks.onUnpaidConfirm()
+                    busy = false
+                    if (closed) callbacks.onUnpaidDone()
+                }
+            }
+        },
+        onCancel = { if (!busy) callbacks.onDismiss() },
+        modifier = Modifier.testTag("unpaid_confirm_dialog"),
+        destructive = true,
     )
 }
 

@@ -87,9 +87,16 @@ async fn split_sale(app: &TestApp, total: i64, card_cents: i64) -> i64 {
 }
 
 async fn correct(app: &TestApp, event: i64, line: i32, method: PaymentMethod) -> Option<String> {
-    let r = do_correct_payment(&app.state, event, line, method, MANAGER.into(), PIN.into())
-        .await
-        .unwrap();
+    let r = do_correct_payment(
+        &app.state,
+        event,
+        line,
+        method,
+        MANAGER.into(),
+        Some(PIN.into()),
+    )
+    .await
+    .unwrap();
     if r.success { None } else { r.error }
 }
 
@@ -276,7 +283,7 @@ async fn a_wrong_pin_or_a_waiter_signs_nothing() {
         0,
         PaymentMethod::Card,
         MANAGER.into(),
-        "0000".into(),
+        Some("0000".into()),
     )
     .await
     .unwrap();
@@ -288,7 +295,7 @@ async fn a_wrong_pin_or_a_waiter_signs_nothing() {
         0,
         PaymentMethod::Card,
         WAITER.into(),
-        PIN.into(),
+        Some(PIN.into()),
     )
     .await
     .unwrap();
@@ -302,7 +309,7 @@ async fn a_wrong_pin_or_a_waiter_signs_nothing() {
         0,
         PaymentMethod::Card,
         WAITER.into(),
-        PIN.into(),
+        Some(PIN.into()),
     )
     .await
     .unwrap();
@@ -429,7 +436,7 @@ async fn a_refund_and_a_sale_closed_unpaid_are_refused() {
     );
 
     let order = app.order_of(1800);
-    let unpaid = do_close_unpaid(&app.state, order, MANAGER, PIN)
+    let unpaid = do_close_unpaid(&app.state, order, MANAGER, Some(PIN))
         .await
         .unwrap();
     assert!(unpaid.success, "{:?}", unpaid.error);

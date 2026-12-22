@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Switching staff with one tap once clocked in (no Vue key: Android only). -->
+    <string name="ui_staff_title">Switch staff with one tap</string>
+    <string name="ui_staff_note">The PIN or the badge is asked at the start and at the end of the shift. In between, staff tap their name at the top of the screen, managers included, and discounts, corrections and the training mode no longer ask for the PIN.</string>
+    <string name="ui_staff_note_pin">Changing a PIN or linking a badge always asks for the PIN. The PIN is also asked once more after the POS restarts.</string>
+    <string name="ui_staff_off">Off</string>
+    <string name="ui_staff_on">On</string>
+    <string name="ui_staff_badge_note">The badge is enough for managers too.</string>
+    <string name="ui_staff_menu_title">Hand over to</string>
+    <string name="ui_staff_current_pin">Confirm with your current PIN</string>
+    <string name="ui_staff_login_end_shift">End a shift</string>
+    <string name="ui_staff_login_who_ends">Who is ending their shift?</string>
+    <string name="ui_staff_unpaid_message">The sale will be recorded without payment and its ticket printed.</string>
+    <string name="ui_staff_unpaid_action">Close without payment</string>
+</resources>

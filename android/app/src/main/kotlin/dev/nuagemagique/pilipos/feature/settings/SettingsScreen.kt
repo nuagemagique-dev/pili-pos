@@ -55,6 +55,12 @@ import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesSection
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesUiState
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesViewModel
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersCallbacks
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersSection
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersUiState
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersViewModel
+import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchSection
+import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchViewModel
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherCallbacks
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherSection
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherUiState
@@ -164,8 +170,10 @@ internal fun SettingsRoute(
     val menuSyncModel = viewModel { MenuSyncViewModel(entry) }
     val vouchersModel = viewModel { GiftVoucherViewModel(entry) }
     val quickNotesModel = viewModel { QuickNotesViewModel(entry) }
+    val slipPrintersModel = viewModel { SlipPrintersViewModel(entry) }
     val favouritesModel = viewModel { FavouritesViewModel(entry) }
     val fdmTokenModel = viewModel { FdmTokenViewModel(entry) }
+    val staffSwitchModel = viewModel { StaffSwitchViewModel(entry) }
     val loaded by model.state.collectAsState()
     val hubrise by hubriseModel.state.collectAsState()
     val peppol by peppolModel.state.collectAsState()
@@ -173,8 +181,10 @@ internal fun SettingsRoute(
     val menuSync by menuSyncModel.state.collectAsState()
     val vouchers by vouchersModel.state.collectAsState()
     val quickNotes by quickNotesModel.state.collectAsState()
+    val slipPrinters by slipPrintersModel.state.collectAsState()
     val favourites by favouritesModel.state.collectAsState()
     val fdmToken by fdmTokenModel.state.collectAsState()
+    val staffSwitch by staffSwitchModel.state.collectAsState()
     val pending by entry.webshop().pendingCount.collectAsState()
     LaunchedEffect(hubriseModel) {
         hubriseModel.effects.collect {
@@ -192,6 +202,7 @@ internal fun SettingsRoute(
     val alertsCallbacks = alertsCallbacksOf(alertsModel)
     val vouchersCallbacks = vouchersCallbacksOf(vouchersModel)
     val quickNotesCallbacks = quickNotesCallbacksOf(quickNotesModel)
+    val slipPrintersCallbacks = slipPrintersCallbacksOf(slipPrintersModel)
     val favouritesCallbacks = FavouritesCallbacks(onMode = favouritesModel::setMode, onRemove = favouritesModel::remove)
     val fdmTokenCallbacks = FdmTokenCallbacks(fdmTokenModel::enter, fdmTokenModel::confirm, fdmTokenModel::cancel)
     LaunchedEffect(model) { entry.delivery().refreshMailStatus() }
@@ -241,6 +252,9 @@ internal fun SettingsRoute(
                     favouritesCallbacks,
                     fdmToken,
                     fdmTokenCallbacks,
+                    slipPrinters,
+                    slipPrintersCallbacks,
+                    staffSwitch = { StaffSwitchSection(staffSwitch, staffSwitchModel::setEnabled) },
                 )
             },
         )
@@ -261,7 +275,23 @@ private fun quickNotesCallbacksOf(model: QuickNotesViewModel) =
         onSave = model::save,
     )
 
-/** The manager panels of the second column: the gift vouchers, the favourites, the quick notes and the FDM token. */
+private fun slipPrintersCallbacksOf(model: SlipPrintersViewModel) =
+    SlipPrintersCallbacks(
+        onAdd = model::startAdd,
+        onEditName = model::editName,
+        onEditAddress = model::editAddress,
+        onPaper = model::togglePaper,
+        onLanguage = model::nextLanguage,
+        onRemove = model::remove,
+        onEntryConfirm = model::confirmEntry,
+        onEntryCancel = model::cancelEntry,
+        onToggleCategory = model::toggleCategory,
+        onCategory = model::setCategory,
+        onProduct = model::setProduct,
+        onSave = model::save,
+    )
+
+/** The manager panels of the second column: staff switch, gift vouchers, favourites, quick notes, FDM token and slip printers. */
 @Composable
 internal fun ManagerPanels(
     vouchers: GiftVoucherUiState,
@@ -272,12 +302,17 @@ internal fun ManagerPanels(
     favouritesCallbacks: FavouritesCallbacks = FavouritesCallbacks(),
     fdmToken: FdmTokenUiState = FdmTokenUiState(),
     fdmTokenCallbacks: FdmTokenCallbacks = FdmTokenCallbacks(),
+    slipPrinters: SlipPrintersUiState = SlipPrintersUiState(),
+    slipPrintersCallbacks: SlipPrintersCallbacks = SlipPrintersCallbacks(),
+    staffSwitch: @Composable () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd)) {
+        staffSwitch()
         GiftVoucherSection(vouchers, vouchersCallbacks)
         FavouritesSection(favourites, favouritesCallbacks)
         QuickNotesSection(quickNotes, quickNotesCallbacks)
         FdmTokenSection(fdmToken, fdmTokenCallbacks)
+        SlipPrintersSection(slipPrinters, slipPrintersCallbacks)
     }
 }
 
@@ -1181,14 +1216,13 @@ private fun SettingsPinDialog(
             clearLabel = uiText(R.string.ui_common_numpad_clear),
             backspaceLabel = uiText(R.string.ui_common_numpad_backspace),
         )
-    val own = flow.purpose == PinPurpose.Own
     PinDialog(
         mode = if (confirming) PinMode.Verify else PinMode.Choose,
         texts = texts,
         onSubmit = if (confirming) actions.onManagerPin else actions.onChosen,
         describeError = actions.describeError,
         // The choose dialog of another employee or of a new manager moved the flow on in onChosen: nothing to close.
-        onDone = if (confirming || own) actions.onDone else ({}),
+        onDone = if (confirming || !flow.confirmed) actions.onDone else ({}),
         onCancel = actions.onCancel,
         modifier = Modifier.testTag("settings_pin_dialog"),
     )

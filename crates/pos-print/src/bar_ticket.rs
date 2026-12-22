@@ -8,8 +8,9 @@
 
 use pos_fiscal::ticket::{ReceiptLanguage, invalid_disclaimer};
 
-use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle, wrap};
-use crate::labels::bar_labels;
+use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle};
+use crate::labels::BarLabels;
+use crate::slip_text::{self, ItemZh, SlipLanguage, pair, word};
 
 /// One line sent to the bar or kitchen: what was just ordered, or a
 /// correction (negative quantity).
@@ -23,6 +24,8 @@ pub struct BarItem {
     /// What goes with the item, printed under it: the options picked with a
     /// weighed bowl ("Bouillon tomate", "Piquant moyen"). Never an amount.
     pub options: Vec<String>,
+    /// The same in Chinese, for a printer that prints it.
+    pub zh: ItemZh,
 }
 
 /// The number of the day of a takeaway and the name of its customer
@@ -34,6 +37,16 @@ pub struct TakeawayMark {
     pub label: String,
     /// The customer name, when one was entered.
     pub name: Option<String>,
+    /// Set for a takeaway paid on collection: the slip says "À emporter" in
+    /// place of "Vente directe", with the time when it is known.
+    pub pickup: Option<Pickup>,
+}
+
+/// A takeaway the customer pays when collecting it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pickup {
+    /// `19:00`, when the operator typed it.
+    pub time: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -52,13 +65,15 @@ pub struct BarTicket {
     pub takeaway: Option<TakeawayMark>,
     pub items: Vec<BarItem>,
     pub lang: ReceiptLanguage,
+    /// The language of the printer.
+    pub language: SlipLanguage,
     pub is_training: bool,
 }
 
 /// ESC/POS bytes of the slip, ready for a `TcpPrinter`.
 pub fn format_bar_ticket(ticket: &BarTicket, paper: PaperWidth) -> Vec<u8> {
-    let l = bar_labels(ticket.lang);
-    let mut p = EscPosBuilder::for_paper(paper);
+    let l = |of: fn(&BarLabels) -> &'static str| word(ticket.language, ticket.lang, of);
+    let mut p = slip_text::builder(ticket.language, paper);
 
     p.align(Alignment::Center);
     if ticket.is_training {
@@ -74,16 +89,18 @@ pub fn format_bar_ticket(ticket: &BarTicket, paper: PaperWidth) -> Vec<u8> {
         double_height: true,
         ..Default::default()
     });
-    p.textln(l.title);
+    p.textln(&l(|l| l.title));
     p.style_reset();
     p.separator('=');
 
     p.align(Alignment::Left);
-    p.text_columns(l.date, &ticket.date_time);
-    p.text_columns(l.operator, &ticket.operator);
+    p.text_columns(&l(|l| l.date), &ticket.date_time);
+    p.text_columns(&l(|l| l.operator), &ticket.operator);
+    let pickup = ticket.takeaway.as_ref().is_some_and(|m| m.pickup.is_some());
     let table = match ticket.table {
-        Some(t) => table_text(l.table, ticket.table_zone.as_deref(), t),
-        None => l.direct_sale.to_string(),
+        Some(t) => table_text(&l(|l| l.table), ticket.table_zone.as_deref(), t),
+        None if pickup => l(|l| l.takeaway),
+        None => l(|l| l.direct_sale),
     };
     p.style(TextStyle {
         bold: true,
@@ -93,23 +110,26 @@ pub fn format_bar_ticket(ticket: &BarTicket, paper: PaperWidth) -> Vec<u8> {
     p.textln(&table);
     p.style_reset();
     if let (Some(mark), None) = (&ticket.takeaway, ticket.table) {
-        takeaway_block(&mut p, mark);
+        takeaway_block(&mut p, mark, &l(|l| l.pickup));
     }
     p.separator('-');
 
-    p.textln(l.items_header);
+    p.textln(&l(|l| l.items_header));
     for item in &ticket.items {
-        p.style(TextStyle {
-            bold: true,
-            ..Default::default()
-        });
-        p.textln_wrapped(&format!("{} x {}", item.quantity, item.name));
-        p.style_reset();
-        for option in &item.options {
-            indented_note(&mut p, "   + ", option);
+        slip_text::product(
+            &mut p,
+            ticket.language,
+            &format!("{} x ", item.quantity),
+            &item.name,
+            item.zh.name.as_deref(),
+        );
+        for (i, option) in item.options.iter().enumerate() {
+            let zh = item.zh.options.get(i).and_then(Option::as_deref);
+            indented_note(&mut p, "   + ", &pair(ticket.language, option, zh, " / "));
         }
         if let Some(note) = &item.note {
-            indented_note(&mut p, "   > ", note);
+            let zh = item.zh.note.as_deref();
+            indented_note(&mut p, "   > ", &pair(ticket.language, note, zh, " / "));
         }
     }
     p.separator('-');
@@ -121,9 +141,30 @@ pub fn format_bar_ticket(ticket: &BarTicket, paper: PaperWidth) -> Vec<u8> {
     p.build()
 }
 
+/// The heading put before a slip that is printed again: the first one may
+/// still come out of a printer that was out of paper. No cut, the slip
+/// follows.
+pub fn reprint_heading(
+    lang: ReceiptLanguage,
+    language: SlipLanguage,
+    paper: PaperWidth,
+) -> Vec<u8> {
+    let mut p = slip_text::builder(language, paper);
+    p.align(Alignment::Center);
+    p.style(TextStyle {
+        bold: true,
+        double_height: true,
+        ..Default::default()
+    });
+    p.textln(&word(language, lang, |l| l.reprint));
+    p.style_reset();
+    p.build()
+}
+
 /// The number of a takeaway, under the "direct sale" line: the number in the
-/// largest type the printer has, then the customer name in double height.
-fn takeaway_block(p: &mut EscPosBuilder, mark: &TakeawayMark) {
+/// largest type the printer has, then the customer name in double height and
+/// the time of a takeaway paid on collection.
+fn takeaway_block(p: &mut EscPosBuilder, mark: &TakeawayMark, pickup_word: &str) {
     p.align(Alignment::Center);
     p.style(TextStyle {
         bold: true,
@@ -140,6 +181,15 @@ fn takeaway_block(p: &mut EscPosBuilder, mark: &TakeawayMark) {
         });
         p.textln_wrapped(name);
     }
+    if let Some(time) = mark.pickup.as_ref().and_then(|p| p.time.as_deref()) {
+        p.style(TextStyle {
+            bold: true,
+            double_height: true,
+            double_width: true,
+            ..Default::default()
+        });
+        p.textln_wrapped(&format!("{pickup_word} {time}"));
+    }
     p.style_reset();
     p.align(Alignment::Left);
 }
@@ -147,9 +197,10 @@ fn takeaway_block(p: &mut EscPosBuilder, mark: &TakeawayMark) {
 /// Print `note` after `prefix` on the first line, wrapped lines
 /// aligned under it.
 fn indented_note(p: &mut EscPosBuilder, prefix: &str, note: &str) {
-    let width = usize::from(p.chars_per_line()).saturating_sub(prefix.chars().count());
-    let pad = " ".repeat(prefix.chars().count());
-    for (i, line) in wrap(note, width.max(1)).iter().enumerate() {
+    let indent = p.columns(prefix);
+    let width = usize::from(p.chars_per_line()).saturating_sub(indent);
+    let pad = " ".repeat(indent);
+    for (i, line) in p.wrap(note, width.max(1)).iter().enumerate() {
         let lead = if i == 0 { prefix } else { pad.as_str() };
         p.textln(&format!("{lead}{line}"));
     }
@@ -177,13 +228,15 @@ pub struct TransferSlip {
     pub from_zone: Option<String>,
     pub to_zone: Option<String>,
     pub lang: ReceiptLanguage,
+    /// The language of the printer.
+    pub language: SlipLanguage,
     pub is_training: bool,
 }
 
 /// ESC/POS bytes of the transfer notice.
 pub fn format_transfer_slip(slip: &TransferSlip, paper: PaperWidth) -> Vec<u8> {
-    let l = bar_labels(slip.lang);
-    let mut p = EscPosBuilder::for_paper(paper);
+    let l = |of: fn(&BarLabels) -> &'static str| word(slip.language, slip.lang, of);
+    let mut p = slip_text::builder(slip.language, paper);
 
     p.align(Alignment::Center);
     if slip.is_training {
@@ -199,13 +252,13 @@ pub fn format_transfer_slip(slip: &TransferSlip, paper: PaperWidth) -> Vec<u8> {
         double_height: true,
         ..Default::default()
     });
-    p.textln(l.transfer_title);
+    p.textln(&l(|l| l.transfer_title));
     p.style_reset();
     p.separator('=');
 
     p.align(Alignment::Left);
-    p.text_columns(l.date, &slip.date_time);
-    p.text_columns(l.operator, &slip.operator);
+    p.text_columns(&l(|l| l.date), &slip.date_time);
+    p.text_columns(&l(|l| l.operator), &slip.operator);
     p.style(TextStyle {
         bold: true,
         double_height: true,
@@ -213,8 +266,8 @@ pub fn format_transfer_slip(slip: &TransferSlip, paper: PaperWidth) -> Vec<u8> {
     });
     p.textln_wrapped(&format!(
         "{} -> {}",
-        table_text(l.table, slip.from_zone.as_deref(), slip.from_table),
-        table_text(l.table, slip.to_zone.as_deref(), slip.to_table)
+        table_text(&l(|l| l.table), slip.from_zone.as_deref(), slip.from_table),
+        table_text(&l(|l| l.table), slip.to_zone.as_deref(), slip.to_table)
     ));
     p.style_reset();
     p.separator('-');
@@ -244,14 +297,18 @@ pub struct NoteSlip {
     pub product_name: String,
     /// The new note; `None` when it was removed.
     pub note: Option<String>,
+    /// The product and its note in Chinese.
+    pub zh: ItemZh,
     pub lang: ReceiptLanguage,
+    /// The language of the printer.
+    pub language: SlipLanguage,
     pub is_training: bool,
 }
 
 /// ESC/POS bytes of the note change slip.
 pub fn format_note_slip(slip: &NoteSlip, paper: PaperWidth) -> Vec<u8> {
-    let l = bar_labels(slip.lang);
-    let mut p = EscPosBuilder::for_paper(paper);
+    let l = |of: fn(&BarLabels) -> &'static str| word(slip.language, slip.lang, of);
+    let mut p = slip_text::builder(slip.language, paper);
 
     p.align(Alignment::Center);
     if slip.is_training {
@@ -267,16 +324,18 @@ pub fn format_note_slip(slip: &NoteSlip, paper: PaperWidth) -> Vec<u8> {
         double_height: true,
         ..Default::default()
     });
-    p.textln(l.note_title);
+    p.textln(&l(|l| l.note_title));
     p.style_reset();
     p.separator('=');
 
     p.align(Alignment::Left);
-    p.text_columns(l.date, &slip.date_time);
-    p.text_columns(l.operator, &slip.operator);
+    p.text_columns(&l(|l| l.date), &slip.date_time);
+    p.text_columns(&l(|l| l.operator), &slip.operator);
+    let pickup = slip.takeaway.as_ref().is_some_and(|m| m.pickup.is_some());
     let table = match slip.table {
-        Some(t) => table_text(l.table, slip.table_zone.as_deref(), t),
-        None => l.direct_sale.to_string(),
+        Some(t) => table_text(&l(|l| l.table), slip.table_zone.as_deref(), t),
+        None if pickup => l(|l| l.takeaway),
+        None => l(|l| l.direct_sale),
     };
     p.style(TextStyle {
         bold: true,
@@ -286,20 +345,25 @@ pub fn format_note_slip(slip: &NoteSlip, paper: PaperWidth) -> Vec<u8> {
     p.textln(&table);
     p.style_reset();
     if let (Some(mark), None) = (&slip.takeaway, slip.table) {
-        takeaway_block(&mut p, mark);
+        takeaway_block(&mut p, mark, &l(|l| l.pickup));
     }
     p.separator('-');
 
-    p.style(TextStyle {
-        bold: true,
-        ..Default::default()
-    });
-    p.textln_wrapped(&slip.product_name);
-    p.style_reset();
+    slip_text::product(
+        &mut p,
+        slip.language,
+        "",
+        &slip.product_name,
+        slip.zh.name.as_deref(),
+    );
     match &slip.note {
-        Some(note) => indented_note(&mut p, &format!("{} ", l.note), note),
+        Some(note) => indented_note(
+            &mut p,
+            &format!("{} ", l(|l| l.note)),
+            &pair(slip.language, note, slip.zh.note.as_deref(), " / "),
+        ),
         None => {
-            p.textln(l.note_removed);
+            p.textln(&l(|l| l.note_removed));
         }
     }
     p.separator('-');
@@ -314,6 +378,7 @@ pub fn format_note_slip(slip: &NoteSlip, paper: PaperWidth) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::labels::bar_labels;
     use crate::render::render_plain_text;
 
     fn ticket(lang: ReceiptLanguage) -> BarTicket {
@@ -329,15 +394,18 @@ mod tests {
                     name: "Dry Martini".into(),
                     note: None,
                     options: Vec::new(),
+                    zh: ItemZh::default(),
                 },
                 BarItem {
                     quantity: 1,
                     name: "Plat du jour".into(),
                     note: None,
                     options: Vec::new(),
+                    zh: ItemZh::default(),
                 },
             ],
             lang,
+            language: SlipLanguage::default(),
             is_training: false,
         }
     }
@@ -369,6 +437,7 @@ mod tests {
         t.takeaway = Some(TakeawayMark {
             label: "E-61".into(),
             name: name.map(str::to_string),
+            pickup: None,
         });
         t
     }
@@ -383,6 +452,29 @@ mod tests {
         // No name: only the number.
         let anonymous = crate::render::one_line(&text(&takeaway_ticket(None)));
         assert!(anonymous.contains("E-61") && !anonymous.contains("Dupont"));
+    }
+
+    #[test]
+    fn a_takeaway_paid_on_collection_says_so_with_its_time() {
+        let mut t = takeaway_ticket(Some("Dupont"));
+        t.takeaway.as_mut().unwrap().pickup = Some(Pickup {
+            time: Some("19:00".into()),
+        });
+        let out = text(&t);
+        for expected in ["A emporter", "E-61", "Dupont", "Retrait 19:00"] {
+            assert!(out.contains(expected), "{expected:?} missing from:\n{out}");
+        }
+        assert!(!out.contains("Vente directe"), "{out}");
+        // No time typed: no line for it.
+        t.takeaway.as_mut().unwrap().pickup = Some(Pickup { time: None });
+        assert!(!text(&t).contains("Retrait"));
+        // In Chinese for a kitchen that reads it.
+        t.language = SlipLanguage::Chinese;
+        t.takeaway.as_mut().unwrap().pickup = Some(Pickup {
+            time: Some("19:00".into()),
+        });
+        let zh = text(&t);
+        assert!(zh.contains("外带") && zh.contains("取餐 19:00"), "{zh}");
     }
 
     #[test]
@@ -418,6 +510,7 @@ mod tests {
         table.takeaway = Some(TakeawayMark {
             label: "E-61".into(),
             name: None,
+            pickup: None,
         });
         assert_eq!(text(&table), text(&ticket(ReceiptLanguage::Fr)));
     }
@@ -429,6 +522,7 @@ mod tests {
         slip.takeaway = Some(TakeawayMark {
             label: "E-62".into(),
             name: Some("Martin".into()),
+            pickup: None,
         });
         let out = render_plain_text(&format_note_slip(&slip, PaperWidth::Mm80));
         for expected in ["Vente directe", "E-62", "Martin", "sans wasabi"] {
@@ -453,6 +547,7 @@ mod tests {
             name: "Dry Martini".into(),
             note: None,
             options: Vec::new(),
+            zh: ItemZh::default(),
         }];
         assert!(text(&t).contains("-1 x Dry Martini"));
     }
@@ -524,6 +619,7 @@ mod tests {
             from_zone: None,
             to_zone: None,
             lang,
+            language: SlipLanguage::default(),
             is_training: false,
         }
     }
@@ -635,7 +731,9 @@ mod tests {
             takeaway: None,
             product_name: "Plat du jour".into(),
             note: note.map(str::to_string),
+            zh: ItemZh::default(),
             lang,
+            language: SlipLanguage::default(),
             is_training: false,
         }
     }
@@ -830,5 +928,62 @@ mod tests {
             let out = text(&ticket(lang));
             assert!(out.contains(&format!("{} 3", l.table)), "{out}");
         }
+    }
+
+    /// A dish with its Chinese, one without, an option and a note.
+    fn bilingual(language: SlipLanguage) -> BarTicket {
+        let mut t = ticket(ReceiptLanguage::Fr);
+        t.language = language;
+        t.items[0].name = "Bol malatang".into();
+        t.items[0].options = vec!["Bouillon tomate".into()];
+        t.items[0].note = Some("Sans wasabi".into());
+        t.items[0].zh = ItemZh {
+            name: Some("麻辣烫".into()),
+            note: Some("不要芥末".into()),
+            options: vec![Some("番茄汤".into())],
+        };
+        t
+    }
+
+    #[test]
+    fn a_chinese_slip_prints_chinese_and_the_ticket_name_of_what_has_none() {
+        let out = text(&bilingual(SlipLanguage::Chinese));
+        for expected in [
+            "点菜单",
+            "桌号 3",
+            "1 x 麻辣烫",
+            "+ 番茄汤",
+            "> 不要芥末",
+            "1 x Plat du jour",
+        ] {
+            assert!(out.contains(expected), "{expected:?} missing from:\n{out}");
+        }
+        for absent in ["Bol malatang", "Bouillon", "wasabi", "BON DE COMMANDE", "?"] {
+            assert!(!out.contains(absent), "{absent:?} in:\n{out}");
+        }
+        // The mention stays in a language of the ticket.
+        assert!(
+            crate::render::one_line(&out).contains("CECI N'EST PAS UN TICKET DE CAISSE"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_slip_in_both_languages_prints_the_ticket_name_under_the_chinese() {
+        let out = text(&bilingual(SlipLanguage::Both));
+        let lines: Vec<&str> = out.lines().map(str::trim).collect();
+        let at = lines.iter().position(|l| *l == "1 x 麻辣烫").expect(&out);
+        assert_eq!(lines[at + 1], "Bol malatang", "{out}");
+        assert_eq!(lines[at + 2], "+ 番茄汤 / Bouillon tomate", "{out}");
+        assert_eq!(lines[at + 3], "> 不要芥末 / Sans wasabi", "{out}");
+        assert!(!out.contains('?'), "{out}");
+    }
+
+    #[test]
+    fn the_chinese_of_an_item_changes_nothing_on_a_slip_in_the_ticket_language() {
+        let mut plain = bilingual(SlipLanguage::Ticket);
+        let with = format_bar_ticket(&plain, PaperWidth::Mm80);
+        plain.items[0].zh = ItemZh::default();
+        assert_eq!(with, format_bar_ticket(&plain, PaperWidth::Mm80));
     }
 }

@@ -462,10 +462,19 @@ async fn observe_printers(state: &AppState) -> Seen {
         Ok(c) => (c.printer_address.clone(), c.kitchen_printer_address.clone()),
         Err(_) => return Seen::Unknown,
     };
-    let kitchen = kitchen
-        .filter(|k| Some(k) != ticket.as_ref())
-        .filter(|_| crate::commands::kitchen_printing::enabled(state));
-    if ticket.is_none() && kitchen.is_none() {
+    let mut kitchen: Vec<String> = if crate::commands::kitchen_printing::enabled(state) {
+        // The list of the settings replaces the printer of `pos.json`.
+        let listed = crate::commands::slip_printers::addresses(state);
+        if listed.is_empty() {
+            kitchen.into_iter().collect()
+        } else {
+            listed
+        }
+    } else {
+        Vec::new()
+    };
+    kitchen.retain(|k| Some(k) != ticket.as_ref());
+    if ticket.is_none() && kitchen.is_empty() {
         return Seen::NotApplicable;
     }
     let mut problems = Vec::new();
@@ -474,10 +483,12 @@ async fn observe_printers(state: &AppState) -> Seen {
     {
         problems.push((Printer::Ticket, problem));
     }
-    if let Some(address) = &kitchen
-        && let Some(problem) = printer_problem(state, address).await
-    {
-        problems.push((Printer::Kitchen, problem));
+    for address in &kitchen {
+        if let Some(problem) = printer_problem(state, address).await
+            && !problems.contains(&(Printer::Kitchen, problem))
+        {
+            problems.push((Printer::Kitchen, problem));
+        }
     }
     if problems.is_empty() {
         Seen::Fine

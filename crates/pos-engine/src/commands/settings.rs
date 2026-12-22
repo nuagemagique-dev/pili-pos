@@ -1,16 +1,8 @@
 use serde::Serialize;
 
 use crate::commands::access::{self, Access};
+use crate::commands::auth::has_stored_pin;
 use crate::state::AppState;
-
-/// Whether `insz` has a PIN in the database (the session's copy of the
-/// user can be older than a PIN set since).
-fn has_stored_pin(state: &AppState, insz: &str) -> Result<bool, String> {
-    let db = state.db.lock().map_err(|e| e.to_string())?;
-    Ok(pos_db::queries::users::get_pin_hash(&db, insz)
-        .map_err(|e| e.to_string())?
-        .is_some())
-}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +34,10 @@ pub struct PosSettings {
     /// out when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub scale_configured: bool,
+    /// A takeaway may go to the kitchen before it is paid ("payer au
+    /// retrait"). Left out when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub takeaway_pay_on_collection: bool,
 }
 
 pub fn do_get_settings(state: &AppState) -> Result<PosSettings, String> {
@@ -64,6 +60,7 @@ pub fn do_get_settings(state: &AppState) -> Result<PosSettings, String> {
             .as_ref()
             .map(|t| t.kind.as_str().to_string()),
         scale_configured: config.scale.is_some(),
+        takeaway_pay_on_collection: config.takeaway_pay_on_collection,
     })
 }
 
@@ -74,7 +71,8 @@ pub const ERR_OPEN_ORDERS: &str = crate::commands::errors::OPEN_ORDERS_TRAINING;
 /// sale (T, never counted), or a training order paid as a real one.
 ///
 /// Turning it ON is confirmed by the manager's own PIN (`operator_pin`,
-/// checked with the usual wrong-PIN throttle): training sales are never
+/// checked with the usual wrong-PIN throttle), or by their identification
+/// of the day while the staff switch option is on: training sales are never
 /// counted, so a tap on an unattended session must not start it. A
 /// manager always has a PIN (the login enforces it); an operator without
 /// one stored (only seen in test fixtures) is not asked. Turning it OFF,
@@ -98,8 +96,12 @@ pub fn do_set_training_mode(
         return Ok(enabled);
     }
     if enabled && has_stored_pin(state, &operator.insz)? {
-        let pin = operator_pin.ok_or_else(|| crate::commands::errors::PIN_REQUIRED.to_string())?;
-        access::confirmed_operator(state, &operator.insz, &pin, Access::Admin)?;
+        access::trusted_operator(
+            state,
+            &operator.insz,
+            operator_pin.as_deref(),
+            Access::Admin,
+        )?;
     }
     {
         let db = state.db.lock().map_err(|e| e.to_string())?;

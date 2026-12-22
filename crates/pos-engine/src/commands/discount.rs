@@ -187,12 +187,15 @@ pub async fn do_remove_discount(
 enum PinSource {
     /// The manager typed the PIN for this command.
     Typed,
-    /// The PIN of an earlier discount of the order stood in for it.
+    /// No PIN was typed: the one of an earlier discount of the order, or
+    /// the manager's identification of the day (staff switch option),
+    /// stood in for it.
     Grant,
 }
 
 /// Who gives the discount and how it is confirmed: the typed PIN, or the
-/// grant of an earlier PIN on this order. The second answer says whether
+/// grant of an earlier PIN on this order, or the manager's identification
+/// of the day while the staff switch option is on. The second answer says whether
 /// the grant stood in. The logged-in operator is checked first, so a
 /// waiter gets `forbidden` and not `pin_required`.
 fn confirm(
@@ -210,6 +213,7 @@ fn confirm(
         .session_rules
         .pin_grants()
         .covers(insz, order_id, Instant::now())
+        || crate::commands::staff_switch::covers(state, insz)?
     {
         Ok((manager, PinSource::Grant))
     } else {
@@ -297,7 +301,8 @@ async fn run(
     let register = {
         let db = state.db.lock().map_err(errors::internal)?;
         let order = check(&db, order_id)?;
-        let register = order.order_type == OrderType::DineIn
+        let register = (order.order_type == OrderType::DineIn
+            || super::takeaway::pickup_cost_center(&db, &order)?.is_some())
             && till_discounts::any_entry_sent(&db, order_id).map_err(errors::internal)?;
         // A card charged on the terminal bounds how low the total goes.
         let floor = eft::charged_floor(&db, order_id)?;
@@ -349,6 +354,7 @@ fn check(db: &Connection, order_id: i64) -> Result<Order, String> {
     if order.status != OrderStatus::Open {
         return Err(errors::ORDER_NOT_OPEN.into());
     }
+    super::bill_split::refuse_locked(db, order_id)?;
     let online: bool = db
         .query_row(
             "SELECT hubrise_order_id IS NOT NULL FROM orders WHERE id = ?1",

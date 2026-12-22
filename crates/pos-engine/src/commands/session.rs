@@ -50,6 +50,7 @@ use crate::commands::access::{self, Access};
 use crate::commands::bar_slip::SlipOutcome;
 use crate::commands::errors;
 use crate::commands::pin_grant::PinGrants;
+use crate::commands::staff_switch::Identifications;
 use crate::events::EngineEvent;
 use crate::state::AppState;
 
@@ -147,6 +148,9 @@ pub struct SessionRules {
     /// The manager PIN kept for the discounts of one order
     /// ([`crate::commands::pin_grant`]).
     pin_grants: PinGrants,
+    /// Who identified themself with a PIN or a badge
+    /// ([`crate::commands::staff_switch`]).
+    identifications: Identifications,
 }
 
 impl Default for SessionRules {
@@ -160,6 +164,7 @@ impl Default for SessionRules {
             presence_tx,
             presence_rx: Mutex::new(Some(presence_rx)),
             pin_grants: PinGrants::default(),
+            identifications: Identifications::default(),
         }
     }
 }
@@ -168,6 +173,11 @@ impl SessionRules {
     /// The manager PIN kept for the discounts of one order.
     pub fn pin_grants(&self) -> &PinGrants {
         &self.pin_grants
+    }
+
+    /// Who identified themself with a PIN or a badge.
+    pub(crate) fn identifications(&self) -> &Identifications {
+        &self.identifications
     }
 
     /// The order the screen shows, if the shell told the engine.
@@ -249,6 +259,9 @@ pub fn do_set_active_order(state: &AppState, order_id: Option<i64>) -> Result<()
     if let Some(id) = order_id {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         pos_db::queries::orders::get_order(&db, id).map_err(|e| e.to_string())?;
+        // Back on the table: a bill left without a payment is given up.
+        pos_db::queries::bill_splits::void_drafts(&db, Some(id))
+            .map_err(crate::commands::errors::internal)?;
     }
     // Another order (or none) on screen: the manager PIN kept for the
     // discounts of the previous one is over (P8).
@@ -274,12 +287,17 @@ pub async fn do_leave_order(
     reason: LeaveReason,
 ) -> Result<SlipOutcome, String> {
     access::operator(state, Access::Staff)?;
-    let order = {
+    // A takeaway stays a draft until it is paid, unless it is paid on
+    // collection: that one is registered like a table.
+    let (order, draft) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
-        pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?
+        let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
+        let draft = order.order_type == OrderType::Takeaway
+            && super::takeaway::pickup_cost_center(&db, &order)?.is_none();
+        (order, draft)
     };
     tracing::info!(order_id, ?reason, "leaving an order");
-    let outcome = if order.order_type == OrderType::Takeaway || order.status != OrderStatus::Open {
+    let outcome = if draft || order.status != OrderStatus::Open {
         SlipOutcome::NothingToPrint
     } else {
         crate::commands::tables::do_sign_table_order(state, order_id).await?

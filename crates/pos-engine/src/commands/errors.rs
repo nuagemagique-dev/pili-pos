@@ -118,6 +118,15 @@ pub const PREVIOUS_DAY_OPEN: &str = "previous_day_open";
 pub const Z_REPORT_EMPTY: &str = "z_report_empty";
 pub const ORDER_ALREADY_CLOSED: &str = "order_already_closed";
 
+// Split bill: one VAT ticket per person.
+/// The units asked for are not on the table, or are all that is left on it
+/// (that is the ordinary checkout).
+pub const BILL_SPLIT_INVALID: &str = "bill_split_invalid";
+/// A bill of this table waits for its payment: pay it or give it up first.
+pub const BILL_SPLIT_OPEN: &str = "bill_split_open";
+/// Only the open order of a table in the room is split.
+pub const BILL_SPLIT_NOT_A_TABLE: &str = "bill_split_not_a_table";
+
 // Table transfer (a P event, signCostCenterChange).
 /// The target is the table the order is already on.
 pub const TABLE_TRANSFER_SAME_TABLE: &str = "table_transfer_same_table";
@@ -156,6 +165,13 @@ pub const NOTE_TOO_LONG: &str = "note_too_long";
 /// the slip printer cannot print (a Chinese note would print "?").
 pub const NOTE_UNPRINTABLE: &str = "note_unprintable";
 
+// Switching staff with one tap (`commands::staff_switch`).
+/// The option is off: a login needs the PIN.
+pub const STAFF_SWITCH_OFF: &str = "staff_switch_off";
+/// A card payment is running, or taken and not settled by its sale: the
+/// one who took it finishes it.
+pub const STAFF_SWITCH_PAYMENT: &str = "staff_switch_payment";
+
 // Quick notes (the chips of the kitchen note dialog, local data).
 /// More quick notes than the list holds (`quick_notes_too_many|max=<n>`).
 pub const QUICK_NOTES_TOO_MANY: &str = "quick_notes_too_many";
@@ -163,6 +179,11 @@ pub const QUICK_NOTES_TOO_MANY: &str = "quick_notes_too_many";
 // The bearer token of the FDM, entered in the settings.
 /// Not 16 to 256 characters an `Authorization` header can carry.
 pub const FDM_TOKEN_INVALID: &str = "fdm_token_invalid";
+
+// Bar / kitchen printers (local data).
+/// The printer list is refused (`slip_printers_invalid`): too many printers, a
+/// blank, long or repeated name, or no usable address.
+pub const SLIP_PRINTERS_INVALID: &str = "slip_printers_invalid";
 
 // Favourites tab (local data).
 /// A favourite points to a product the menu does not know.
@@ -181,6 +202,12 @@ pub const TAKEAWAY_NAME_INVALID: &str = "takeaway_name_invalid";
 pub const TAKEAWAY_PHONE_INVALID: &str = "takeaway_phone_invalid";
 /// A name and a phone belong to the takeaway of the till: not a table, not an online order.
 pub const TAKEAWAY_CUSTOMER_NOT_TAKEAWAY: &str = "takeaway_customer_not_takeaway";
+/// "Payer au retrait" is not switched on for this installation.
+pub const TAKEAWAY_PICKUP_DISABLED: &str = "takeaway_pickup_disabled";
+/// The pickup time is not an hour of the day (`HH:MM`).
+pub const TAKEAWAY_PICKUP_TIME_INVALID: &str = "takeaway_pickup_time_invalid";
+/// The order is already registered: it stays paid on collection.
+pub const TAKEAWAY_PICKUP_REGISTERED: &str = "takeaway_pickup_registered";
 
 // Covers of an order (guests at a table, local data).
 /// The covers are not a number between 1 and the highest allowed (`covers_invalid|max=<n>`).
@@ -299,6 +326,10 @@ pub const EMAIL_INVALID: &str = "email_invalid";
 pub const ALREADY_PRINTED: &str = "already_printed";
 pub const EMAIL_SENT: &str = "email_sent";
 pub const PRINTER_NOT_CONFIGURED: &str = "printer_not_configured";
+
+/// A kitchen ticket did not come out of every printer it goes to; it waits in
+/// the list of failed slips.
+pub const SLIP_NOT_PRINTED: &str = "slip_not_printed";
 /// `detail`: the printer's error, for the technician.
 pub const PRINT_FAILED: &str = "print_failed";
 /// The sales report range is not a valid range of booking dates (V11-D20): bad date, end
@@ -511,16 +542,25 @@ pub const ALL: &[&str] = &[
     LINE_HAS_PRICE_CHANGES,
     NOTE_TOO_LONG,
     NOTE_UNPRINTABLE,
+    STAFF_SWITCH_OFF,
+    STAFF_SWITCH_PAYMENT,
     QUICK_NOTES_TOO_MANY,
     FDM_TOKEN_INVALID,
+    SLIP_PRINTERS_INVALID,
     FAVOURITES_INVALID,
     FAVOURITES_TOO_MANY,
     TAKEAWAY_NUMBER_INVALID,
     TAKEAWAY_NAME_INVALID,
     TAKEAWAY_PHONE_INVALID,
     TAKEAWAY_CUSTOMER_NOT_TAKEAWAY,
+    TAKEAWAY_PICKUP_DISABLED,
+    TAKEAWAY_PICKUP_TIME_INVALID,
+    TAKEAWAY_PICKUP_REGISTERED,
     COVERS_INVALID,
     CONFIG_TABLES,
+    BILL_SPLIT_INVALID,
+    BILL_SPLIT_OPEN,
+    BILL_SPLIT_NOT_A_TABLE,
     TABLE_TRANSFER_SAME_TABLE,
     TABLE_TRANSFER_TARGET_BUSY,
     TABLE_TRANSFER_TARGET_INVALID,
@@ -687,6 +727,7 @@ pub const ALL: &[&str] = &[
     ALREADY_PRINTED,
     EMAIL_SENT,
     PRINTER_NOT_CONFIGURED,
+    SLIP_NOT_PRINTED,
     PRINT_FAILED,
     SALES_REPORT_RANGE_INVALID,
     SUPPORT_UNAVAILABLE,

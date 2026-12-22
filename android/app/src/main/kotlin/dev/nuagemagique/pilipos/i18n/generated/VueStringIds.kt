@@ -167,6 +167,9 @@ internal object VueStringIds {
         this["err_menu_parent_fixed"] = R.string.err_menu_parent_fixed
         this["err_menu_changed_meanwhile"] = R.string.err_menu_changed_meanwhile
         this["err_line_not_found"] = R.string.err_line_not_found
+        this["err_bill_split_invalid"] = R.string.err_bill_split_invalid
+        this["err_bill_split_open"] = R.string.err_bill_split_open
+        this["err_bill_split_not_a_table"] = R.string.err_bill_split_not_a_table
         this["err_table_transfer_same_table"] = R.string.err_table_transfer_same_table
         this["err_table_transfer_target_busy"] = R.string.err_table_transfer_target_busy
         this["err_table_transfer_not_moved"] = R.string.err_table_transfer_not_moved
@@ -181,7 +184,11 @@ internal object VueStringIds {
         this["err_favourites_invalid"] = R.string.err_favourites_invalid
         this["err_favourites_too_many"] = R.string.err_favourites_too_many
         this["err_fdm_token_invalid"] = R.string.err_fdm_token_invalid
+        this["err_staff_switch_off"] = R.string.err_staff_switch_off
+        this["err_staff_switch_payment"] = R.string.err_staff_switch_payment
         this["err_quick_notes_too_many"] = R.string.err_quick_notes_too_many
+        this["err_slip_printers_invalid"] = R.string.err_slip_printers_invalid
+        this["err_slip_not_printed"] = R.string.err_slip_not_printed
         this["err_note_unprintable"] = R.string.err_note_unprintable
         this["err_line_has_price_changes"] = R.string.err_line_has_price_changes
         this["err_payment_correction_not_a_sale"] = R.string.err_payment_correction_not_a_sale
@@ -259,6 +266,9 @@ internal object VueStringIds {
         this["err_config_fdm_files"] = R.string.err_config_fdm_files
         this["err_config_language"] = R.string.err_config_language
         this["err_config_day_end_hour"] = R.string.err_config_day_end_hour
+    }
+
+    private fun MutableMap<String, Int>.part1() {
         this["err_config_missing"] = R.string.err_config_missing
         this["err_config_pili_api"] = R.string.err_config_pili_api
         this["err_config_digital_ticket"] = R.string.err_config_digital_ticket
@@ -266,9 +276,6 @@ internal object VueStringIds {
         this["err_config_scale"] = R.string.err_config_scale
         this["err_config_payment_terminal"] = R.string.err_config_payment_terminal
         this["err_config_peppol"] = R.string.err_config_peppol
-    }
-
-    private fun MutableMap<String, Int>.part1() {
         this["err_invoice_no_sales"] = R.string.err_invoice_no_sales
         this["err_invoice_sale_not_found"] = R.string.err_invoice_sale_not_found
         this["err_invoice_not_a_sale"] = R.string.err_invoice_not_a_sale
@@ -302,6 +309,18 @@ internal object VueStringIds {
         this["takeaway_name_placeholder"] = R.string.takeaway_name_placeholder
         this["takeaway_name_hint"] = R.string.takeaway_name_hint
         this["takeaway_phone_title"] = R.string.takeaway_phone_title
+        this["pickup_button"] = R.string.pickup_button
+        this["pickup_title"] = R.string.pickup_title
+        this["pickup_time_hint"] = R.string.pickup_time_hint
+        this["pickup_no_time"] = R.string.pickup_no_time
+        this["pickup_at"] = R.string.pickup_at
+        this["pickup_add_time"] = R.string.pickup_add_time
+        this["pickup_list"] = R.string.pickup_list
+        this["pickup_close_cancelled"] = R.string.pickup_close_cancelled
+        this["pickup_closed"] = R.string.pickup_closed
+        this["err_takeaway_pickup_disabled"] = R.string.err_takeaway_pickup_disabled
+        this["err_takeaway_pickup_time_invalid"] = R.string.err_takeaway_pickup_time_invalid
+        this["err_takeaway_pickup_registered"] = R.string.err_takeaway_pickup_registered
         this["takeaway_phone_none"] = R.string.takeaway_phone_none
         this["takeaway_phone_skip"] = R.string.takeaway_phone_skip
         this["err_takeaway_number_invalid"] = R.string.err_takeaway_number_invalid
@@ -379,6 +398,14 @@ internal object VueStringIds {
         this["cash_declaration"] = R.string.cash_declaration
         this["cash_declaration_hint"] = R.string.cash_declaration_hint
         this["kitchen_slip_failed"] = R.string.kitchen_slip_failed
+        this["failed_slips_title"] = R.string.failed_slips_title
+        this["failed_slip_direct"] = R.string.failed_slip_direct
+        this["failed_slip_reprint"] = R.string.failed_slip_reprint
+        this["failed_slip_dismiss"] = R.string.failed_slip_dismiss
+        this["failed_slip_printed"] = R.string.failed_slip_printed
+        this["failed_slip_again"] = R.string.failed_slip_again
+        this["status_reason_slips_waiting"] = R.string.status_reason_slips_waiting
+        this["status_reason_printers_down"] = R.string.status_reason_printers_down
         this["cash_declared"] = R.string.cash_declared
         this["cash_amount_placeholder"] = R.string.cash_amount_placeholder
         this["cash_reason_placeholder"] = R.string.cash_reason_placeholder
@@ -492,6 +519,9 @@ internal object VueStringIds {
         this["discount_reason_staff_meal"] = R.string.discount_reason_staff_meal
         this["discount_reason_service_issue"] = R.string.discount_reason_service_issue
         this["discount_reason_other"] = R.string.discount_reason_other
+    }
+
+    private fun MutableMap<String, Int>.part2() {
         this["discount_reason_text_add"] = R.string.discount_reason_text_add
         this["discount_reason_text_title"] = R.string.discount_reason_text_title
         this["discount_reason_text_placeholder"] = R.string.discount_reason_text_placeholder
@@ -519,9 +549,6 @@ internal object VueStringIds {
         this["pin_code"] = R.string.pin_code
         this["pin_auto_hint"] = R.string.pin_auto_hint
         this["other_person_insz"] = R.string.other_person_insz
-    }
-
-    private fun MutableMap<String, Int>.part2() {
         this["on_shift_since"] = R.string.on_shift_since
         this["off_shift"] = R.string.off_shift
         this["end_shift"] = R.string.end_shift
@@ -745,6 +772,9 @@ internal object VueStringIds {
         this["tickets_find_result"] = R.string.tickets_find_result
         this["tickets_find_none"] = R.string.tickets_find_none
         this["tickets_find_clear"] = R.string.tickets_find_clear
+    }
+
+    private fun MutableMap<String, Int>.part3() {
         this["tickets_older"] = R.string.tickets_older
         this["reports_pc_action"] = R.string.reports_pc_action
         this["reports_pc_title"] = R.string.reports_pc_title
@@ -772,9 +802,6 @@ internal object VueStringIds {
         this["invoice_title"] = R.string.invoice_title
         this["invoice_step_customer"] = R.string.invoice_step_customer
         this["invoice_step_preview"] = R.string.invoice_step_preview
-    }
-
-    private fun MutableMap<String, Int>.part3() {
         this["invoice_step_done"] = R.string.invoice_step_done
         this["invoice_sales_chosen"] = R.string.invoice_sales_chosen
         this["invoice_vat_label"] = R.string.invoice_vat_label
@@ -998,6 +1025,9 @@ internal object VueStringIds {
         this["menu_ed_group_max"] = R.string.menu_ed_group_max
         this["menu_ed_options"] = R.string.menu_ed_options
         this["menu_ed_add_option"] = R.string.menu_ed_add_option
+    }
+
+    private fun MutableMap<String, Int>.part4() {
         this["menu_ed_new_option"] = R.string.menu_ed_new_option
         this["menu_ed_option"] = R.string.menu_ed_option
         this["menu_ed_save_first"] = R.string.menu_ed_save_first
@@ -1025,9 +1055,6 @@ internal object VueStringIds {
         this["menu_ed_field_vat_code"] = R.string.menu_ed_field_vat_code
         this["menu_ed_field_vat_code_takeaway"] = R.string.menu_ed_field_vat_code_takeaway
         this["menu_ed_field_kitchen_printer"] = R.string.menu_ed_field_kitchen_printer
-    }
-
-    private fun MutableMap<String, Int>.part4() {
         this["menu_ed_field_code"] = R.string.menu_ed_field_code
         this["menu_ed_field_open_price"] = R.string.menu_ed_field_open_price
         this["menu_ed_field_menu_item_id"] = R.string.menu_ed_field_menu_item_id
@@ -1054,6 +1081,23 @@ internal object VueStringIds {
         this["quick_notes_remove"] = R.string.quick_notes_remove
         this["quick_notes_save"] = R.string.quick_notes_save
         this["quick_notes_saved"] = R.string.quick_notes_saved
+        this["slip_printers_title"] = R.string.slip_printers_title
+        this["slip_printers_note"] = R.string.slip_printers_note
+        this["slip_printers_empty"] = R.string.slip_printers_empty
+        this["slip_printers_add"] = R.string.slip_printers_add
+        this["slip_printers_name"] = R.string.slip_printers_name
+        this["slip_printers_address"] = R.string.slip_printers_address
+        this["slip_printers_paper"] = R.string.slip_printers_paper
+        this["slip_printers_language"] = R.string.slip_printers_language
+        this["slip_language_both"] = R.string.slip_language_both
+        this["slip_language_chinese"] = R.string.slip_language_chinese
+        this["slip_language_ticket"] = R.string.slip_language_ticket
+        this["slip_printers_remove"] = R.string.slip_printers_remove
+        this["slip_printers_default"] = R.string.slip_printers_default
+        this["slip_printers_routes"] = R.string.slip_printers_routes
+        this["slip_printers_exceptions"] = R.string.slip_printers_exceptions
+        this["slip_printers_follow"] = R.string.slip_printers_follow
+        this["slip_printers_saved"] = R.string.slip_printers_saved
         this["alerts_title"] = R.string.alerts_title
         this["alerts_state_on"] = R.string.alerts_state_on
         this["alerts_state_off"] = R.string.alerts_state_off
@@ -1234,6 +1278,9 @@ internal object VueStringIds {
         this["err_hubrise_not_connected"] = R.string.err_hubrise_not_connected
         this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
         this["err_hubrise_status_not_allowed"] = R.string.err_hubrise_status_not_allowed
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["err_hubrise_time_invalid"] = R.string.err_hubrise_time_invalid
         this["err_webshop_training"] = R.string.err_webshop_training
         this["err_webshop_already_handled"] = R.string.err_webshop_already_handled
@@ -1278,9 +1325,6 @@ internal object VueStringIds {
         this["hubrise_channel_name"] = R.string.hubrise_channel_name
         this["hubrise_channel_saved"] = R.string.hubrise_channel_saved
         this["hubrise_health_outbox"] = R.string.hubrise_health_outbox
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["hubrise_health_parked"] = R.string.hubrise_health_parked
         this["webshop_stale_alarm"] = R.string.webshop_stale_alarm
         this["online_late_one"] = R.string.online_late_one

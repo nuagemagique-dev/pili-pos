@@ -2381,8 +2381,10 @@ shared and the Linux shell keeps the full command list (`change_line_modifiers` 
 - **UX-D3 "Annuler" after a removal.** For 5 s, on a line the till can order again as it was. It is a new order entry;
   the removal stays recorded. When the kitchen already had the dish, the next slip carries the removal and the dish.
 - **UX-D4 Code pad on the left edge.** Letters above the digits, OK at the bottom (owner, 2026-12-22): up to 12 letters
-  in four rows of three on the columns of the digits, 4 or 5 columns past that. It opens as each
-  user left it. "Chercher par nom" searches the whole menu without accents.
+  in four rows of three on the columns of the digits, 4 or 5 columns past that. The
+  letter keys are a shade lighter than the digits and a wider gap parts the two blocks. It opens as each user left it.
+  "Chercher par nom" searches the whole menu without accents.
+  A category name that is too long for its tab takes two lines (the tabs are narrower while the pad is open).
 - **UX-D5 A digit after an add.** It sets the quantity of that add, unless a menu code starts with a digit: then it
   starts the next code.
 - **UX-D6 Favourites keep their places.** The list is computed once per business day (hourly until it is full); a product
@@ -2406,3 +2408,23 @@ shared and the Linux shell keeps the full command list (`change_line_modifiers` 
 - **FT-D4 The bundle and the entered token.** The entered one wins, across restarts and when the same bundle is imported
   again. A bundle with another token wins over it: the file is deleted and the change logged. `fdm-token.replaced` holds
   the SHA-256 of the token of the bundle to tell the two cases apart.
+
+## Switching staff with one tap (2026-12-22)
+
+Owner's decision: once someone is on shift the PIN is no longer needed, managers included ("on fait confiance"). Android
+screens only; the engine rule is shared. To be confirmed with the SPF contact in January, with the badge question.
+
+- **SW-D1 An option, off by default.** `owner_settings` key `staff_switch`, set by a manager, logged. Off, nothing changes.
+- **SW-D2 PIN or badge at both ends of the shift.** In between, `login` without a PIN and `switch_user` open the session.
+  The identification lives in memory: a restart asks once more. It ends with the shift, the business day, a PIN set by a
+  manager or a badge removed. A clock-in registered by a manager for someone else is not an identification.
+- **SW-D3 No second PIN for a manager on shift** for a discount, an offered item, an unpaid sale, a payment correction and
+  the training mode. The commands take an optional PIN and answer `pin_required` when it is still needed, so a stale
+  screen falls back to the pad. A discount without a typed PIN is logged with `pin_reused`. The unpaid sale keeps a
+  confirmation button.
+- **SW-D4 What keeps the PIN.** Setting any PIN (one's own needs the current one), creating a manager, linking a badge,
+  ending a shift, the remote support, closing a refused sign request and settling a card payment by hand.
+- **SW-D5 The right person on each event.** The switch registers the order on screen first, in the name of the one who
+  leaves, and waits for a signature in progress; it is refused during a card payment and not offered at the checkout.
+  A refused registration keeps the session.
+- **SW-D6 The active name stands out**: large on a filled light badge in the header, never in Volt.

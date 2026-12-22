@@ -130,7 +130,8 @@ réglage « Connexion par badge » est actif, l'écran de connexion affiche
 par la tuile, et l'arrivée est pointée de la même façon (§3). Pour un
 **Gérant**, le badge ne fait que choisir son compte : le pavé "Code PIN"
 s'affiche pour lui et son PIN reste obligatoire (aucune action de Gérant
-n'est possible avec un badge seul). Un badge inconnu, retiré ou illisible
+n'est possible avec un badge seul), sauf si le restaurant a activé
+l'option du §2.4. Un badge inconnu, retiré ou illisible
 donne un message rouge (§14.1) et personne n'est connecté. Le PIN et la
 tuile restent toujours utilisables : un employé qui n'a pas de badge, qui
 l'a oublié ou qui refuse d'en porter un se connecte comme avant. Un
@@ -183,7 +184,7 @@ remet aussi à zéro. (capture A06 : verrou après des PIN erronés).
   de connexion. L'employé **reste en service** : sa tuile affiche "en
   service". Quand il se reconnecte, aucune nouvelle arrivée n'est
   pointée. (capture A08 : retour à la connexion, tuile "en service").
-- Après **115 minutes sans toucher l'écran**, la caisse se verrouille
+- Après **15 minutes sans toucher l'écran**, la caisse se verrouille
   d'elle-même, de la même façon. L'employé reste en service.
 - Le départ de l'employé se signe uniquement depuis l'écran de connexion
   ("Fin de service", §3).
@@ -195,6 +196,45 @@ Dans les deux cas de verrouillage, la commande en cours est d'abord
 enregistrée auprès du FDM (§6.1). Le terminal reste en mode caisse
 dédiée : verrouiller la session ne donne accès à aucune autre
 application ni aux réglages de l'appareil.
+
+### 2.4 Changer de personne d'un appui (option du restaurant)
+
+Cette option est **désactivée par défaut**. Un Gérant l'active dans
+"Config", panneau « Changer de personne d'un appui » (§12 ter.5). Tant
+qu'elle est désactivée, rien ne change : tout ce qui précède s'applique.
+
+Quand elle est activée :
+
+- **À l'arrivée et au départ**, chaque employé tape son PIN ou présente
+  son badge, comme d'habitude (§2.1, §3).
+- **Entre les deux**, un appui sur son nom suffit, Gérants compris :
+  - en haut de l'écran, toucher le nom affiché en grand, puis, sous
+    « Passer la main à », le nom de la personne qui prend la suite ;
+  - ou, après "Verrouiller" ou le verrouillage automatique, toucher sa
+    tuile sur l'écran de connexion.
+- **La personne active est toujours visible** : son nom s'affiche en
+  grand, sur fond clair, en haut de l'écran. Chaque événement envoyé au
+  FDM porte le numéro INSZ de cette personne. Avant de passer la main, la
+  commande en cours est enregistrée au nom de la personne qui l'a prise.
+- **Pendant un paiement**, on ne change pas de personne : la liste
+  n'apparaît pas sur l'écran de paiement, et le changement est refusé
+  tant qu'un paiement par carte n'est pas terminé.
+- **Le Gérant en service ne retape pas son PIN** pour une remise ou un
+  article offert (§5.3), un client parti sans payer (§7.5, un bouton de
+  confirmation remplace le PIN), une correction de paiement (§9 bis) ou
+  l'activation du mode formation. Un Serveur ou un Apprenti n'obtient
+  aucun droit de Gérant.
+
+Le PIN (ou le badge) reste demandé :
+
+- à une personne qui n'est pas en service, ou dont l'arrivée a été
+  enregistrée par un Gérant (une fois, à sa première connexion) ;
+- à une personne dont le service est resté ouvert depuis la veille ;
+- une fois après un redémarrage de l'appareil, ou quand un Gérant a changé
+  son PIN ou retiré son badge ;
+- pour terminer un service : « Fin de service » dans le menu du nom, ou
+  « Terminer un service » sous les tuiles de l'écran de connexion ;
+- pour changer un PIN, y compris le sien, créer un Gérant ou lier un badge.
 
 ## 3. Pointage d'arrivée et de départ (événement S)
 
@@ -1633,6 +1673,11 @@ allergènes : un toucher fait passer de « aucun » à « contient » puis à «
 distingue une liste vide déclarée d'une absence de déclaration. Le même bouton « Enregistrer » écrit la fiche puis
 la liste (un produit neuf s'enregistre d'abord). Le produit système « Bon cadeau » n'y apparaît jamais. (Captures : A185 allergènes d'une fiche ; A186 « Carte enregistrée ».)
 
+**12 ter.5 Changer de personne d'un appui.** Le panneau « Changer de personne d'un appui » a deux choix,
+« Désactivé » (par défaut) et « Activé ». Le changement s'applique tout de suite, sans redemander de PIN aux
+employés déjà identifiés aujourd'hui. Le fonctionnement est décrit au §2.4. Avec la « Connexion par badge »
+(§12.13), le badge d'un Gérant suffit alors aussi à ouvrir sa session.
+
 ### 12 bis. Carte et panneau Peppol
 
 **Carte.** Panneau "Carte" (Gérant) : "Édition de la carte". Le Gérant
@@ -1742,6 +1787,8 @@ Messages de la caisse elle-même :
 | La journée précédente n'est pas clôturée : son rapport Z automatique est en cours. Réessayez dans une minute. | Une journée restée ouverte est en cours de clôture | Attendre une minute |
 | La journée de cet enregistrement est déjà clôturée : rien n'a été enregistré. | Un enregistrement visait une journée déjà close | Refaire l'opération |
 | Une autre opération était en cours : rien n'a été enregistré, réessayez. | Deux opérations simultanées | Réessayer |
+| Le changement de personne d'un appui est désactivé dans les réglages. | L'option du §2.4 vient d'être désactivée | Se connecter avec le PIN |
+| Un paiement par carte n'est pas terminé : terminez-le avant de changer de personne. | Changement de personne pendant un paiement par carte (§2.4) | Terminer ou annuler le paiement, puis changer de personne |
 | Trop de PIN incorrects : réessayez dans {seconds} s. | Verrou après 5 PIN erronés (§2.2) | Attendre la fin du décompte |
 | Employé enregistré pour la présence seulement : pas de connexion à la caisse | Un employé du profil "Présence seule" a tenté de se connecter, de fixer un PIN ou de terminer son service | Le Gérant enregistre sa présence dans "Config" (§12.3) |
 | Mode formation : le pointage d'un employé est impossible. Quittez le mode formation. | Le Gérant a touché "Arrivée" ou "Départ", ou un badge a été présenté, en mode formation (un événement d'entraînement n'enregistre aucune présence) | Quitter le mode formation (§12.1), puis recommencer |

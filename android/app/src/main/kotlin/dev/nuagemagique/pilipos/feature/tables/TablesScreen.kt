@@ -538,6 +538,16 @@ private fun TakeawayPanel(
     }
 }
 
+/** "Payer au retrait 19:00": already in the kitchen, paid when the customer comes. */
+@Composable
+private fun PickupTag(takeaway: TakeawayInfo) {
+    if (!takeaway.payOnCollection) return
+    Tag(
+        listOfNotNull(vueText("pickup_list"), takeaway.pickupTime).joinToString(" · "),
+        Modifier.testTag("takeaway_${takeaway.orderId}_pickup"),
+    )
+}
+
 /** An amber card: a takeaway still waiting for its payment. */
 @Composable
 private fun TakeawayCard(
@@ -569,6 +579,7 @@ private fun TakeawayCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
+                PickupTag(takeaway)
                 if (takeaway.label != null) {
                     // The number of the day, big: it is what the customer is called by (UX audit T2).
                     Text(

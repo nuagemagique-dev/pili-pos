@@ -100,6 +100,11 @@ internal class LoginViewModel(
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             entry.session().idleLockedAfterMin.collect { minutes -> own.update { it.copy(idleLockedAfterMin = minutes) } }
         }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            entry.session().staffSwitch.collect { option ->
+                own.update { it.copy(staffSwitch = option.enabled, ready = option.ready.toSet()) }
+            }
+        }
         viewModelScope.launch { runChecks() }
         viewModelScope.launch { loadShifts() }
         viewModelScope.launch { loadUsers() }
@@ -211,6 +216,7 @@ internal class LoginViewModel(
     private suspend fun loadShifts() {
         val shifts = attempt { entry.gateway().call { engine -> engine.listOpenShifts() } }.getOrDefault(emptyList())
         own.update { it.copy(shifts = shifts, shiftsLoaded = true) }
+        entry.session().loadStaffSwitch()
     }
 
     private suspend fun loadUsers() {
@@ -253,12 +259,33 @@ internal class LoginViewModel(
     /** A tap on the tile of [user] (`quickLogin`). */
     fun onTile(user: User) {
         own.update { it.copy(error = null) }
+        val shown = own.value
         when {
+            shown.endShiftPick && shown.shiftStart(user.insz) != null ->
+                own.update { it.copy(pin = PinPanel(user, endShift = true)) }
+            shown.tapLogsIn(user) -> loginByTap(user)
             user.hasPin -> openPin(user)
             user.role == UserRole.ADMIN -> askFirstPin(user.insz, user.name)
             own.value.shiftStart(user.insz) != null -> openPin(user)
             else -> loginWithoutPin(user)
         }
+    }
+
+    /** Someone on shift whose name is enough; when the engine wants the PIN after all, their pad opens. */
+    private fun loginByTap(user: User) {
+        viewModelScope.launch {
+            attempt { entry.session().login(user.insz, null) }.fold(
+                onSuccess = { afterLogin() },
+                onFailure = { failure ->
+                    if (codeOf(failure) == PIN_REQUIRED) openPin(user) else own.update { it.copy(error = describeError(failure)) }
+                },
+            )
+        }
+    }
+
+    /** "Terminer un service" under the tiles, and back: the next tile tapped ends that shift with its PIN. */
+    fun toggleEndShiftPick() {
+        own.update { it.copy(endShiftPick = !it.endShiftPick, pin = null, error = null) }
     }
 
     private fun openPin(user: User) {
@@ -304,7 +331,7 @@ internal class LoginViewModel(
                     val reason = entry.errors().textRaw(result.error ?: "FDM error", language(), text("presence_failed"))
                     entry.toasts().show(reason, ToastVariant.Error, PRESENCE_TOAST_MS)
                 }
-                own.update { it.copy(pin = null) }
+                own.update { it.copy(pin = null, endShiftPick = false) }
                 loadShifts()
             },
             onFailure = { showPanelFailure(panel, describeError(it)) },
@@ -379,7 +406,7 @@ internal class LoginViewModel(
 
     /** The button under the tiles: swaps the people on shift and the list of the others. */
     fun togglePickList() {
-        own.update { it.copy(pickList = !it.pickList, pin = null, error = null) }
+        own.update { it.copy(pickList = !it.pickList, pin = null, error = null, endShiftPick = false) }
     }
 
     /** The "other person" / back button of the list: swaps the tiles and the INSZ entry (`toggleInsz`). */

@@ -180,6 +180,26 @@ pub fn order_reference(order: &Order) -> String {
     format!("O{}", order.id)
 }
 
+/// The cost center of a takeaway paid on collection: the number the customer
+/// gives ("E-61") under the order's reference, the same on its P events and
+/// on the N of its sale. `OTHER` is the type the POS description v2.2 gives
+/// for "every other way" the POS parks an order.
+pub fn build_pickup_cost_center(order: &Order, label: &str) -> CostCenterInput {
+    CostCenterInput {
+        id: label.to_string(),
+        cost_center_type: CostCenterType::Other,
+        reference: order_reference(order),
+        cost_center: None,
+    }
+}
+
+/// The cost center of one bill of a split table: the table itself, under the
+/// reference of the order its lines were registered with (`table_order_id`),
+/// as the table's other bills (Advanced Set `UC4103bis`).
+pub fn build_split_cost_center(table_number: i32, table_order_id: i64) -> CostCenterInput {
+    build_table_cost_center(table_number, &format!("O{table_order_id}"))
+}
+
 /// Build a `CostCenterInput` for a table.
 fn build_table_cost_center(table_number: i32, reference: &str) -> CostCenterInput {
     CostCenterInput {

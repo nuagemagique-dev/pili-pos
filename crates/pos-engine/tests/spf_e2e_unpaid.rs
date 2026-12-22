@@ -127,7 +127,7 @@ fn payment_rows(app: &TestApp) -> i64 {
 }
 
 async fn close_unpaid(app: &TestApp, order: i64) -> i64 {
-    let r = do_close_unpaid(&app.state, order, MANAGER, PIN)
+    let r = do_close_unpaid(&app.state, order, MANAGER, Some(PIN))
         .await
         .unwrap();
     assert!(r.success, "{:?}", r.error);
@@ -196,7 +196,9 @@ async fn a_refused_close_signs_nothing() {
     let refused = |order: i64, insz: &'static str, pin: &'static str| {
         let app = &app;
         async move {
-            let r = do_close_unpaid(&app.state, order, insz, pin).await.unwrap();
+            let r = do_close_unpaid(&app.state, order, insz, Some(pin))
+                .await
+                .unwrap();
             assert!(!r.success);
             r.error.unwrap()
         }
@@ -238,7 +240,7 @@ async fn a_manager_without_a_pin_must_choose_one_first() {
         )
         .unwrap();
     let table = order(&app, Some(5), &[BURGER]);
-    let r = do_close_unpaid(&app.state, table, MANAGER, PIN)
+    let r = do_close_unpaid(&app.state, table, MANAGER, Some(PIN))
         .await
         .unwrap();
     assert_eq!(r.error.as_deref(), Some(errors::PIN_SETUP_REQUIRED));
@@ -268,7 +270,7 @@ async fn an_unreachable_fdm_leaves_the_order_open() {
     let table = order(&app, Some(5), &[BURGER]);
     let fdm = app.state.config.lock().unwrap().fdm_url.clone();
     app.state.config.lock().unwrap().fdm_url = "http://127.0.0.1:1/graphql".into();
-    let r = do_close_unpaid(&app.state, table, MANAGER, PIN)
+    let r = do_close_unpaid(&app.state, table, MANAGER, Some(PIN))
         .await
         .unwrap();
     assert!(!r.success);
@@ -293,7 +295,7 @@ async fn an_inconsistent_fdm_answer_leaves_the_order_open() {
         read_response_envelope(&load_uc(&basic_set_root(), "M110")),
     )
     .await;
-    let r = do_close_unpaid(&app.state, table, MANAGER, PIN)
+    let r = do_close_unpaid(&app.state, table, MANAGER, Some(PIN))
         .await
         .unwrap();
     assert!(!r.success);

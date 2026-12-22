@@ -111,6 +111,8 @@ pub struct AppState {
     /// two concurrent calls from printing two originals. In memory on
     /// purpose, `original_prints` is append-only.
     pub originals_printing: Mutex<std::collections::HashSet<i64>>,
+    /// The bar / kitchen slips that did not come out, to print them again.
+    pub failed_slips: Mutex<crate::commands::slip_printers::FailedSlips>,
     /// What the owner alert worker remembers between passes
     /// (`crate::alerts`).
     pub owner_alerts: crate::alerts::AlertRuntime,

@@ -211,14 +211,14 @@ impl PosEngine {
     }
 
     /// Correct the method of one payment line of a sale signed today (event F), confirmed by the
-    /// manager's PIN.
+    /// manager's PIN (no PIN: the staff switch option stands in for it, else `pin_required`).
     pub async fn correct_payment(
         &self,
         fiscal_event_id: i64,
         line_index: i32,
         method: PaymentMethod,
         insz: String,
-        pin: String,
+        pin: Option<String>,
     ) -> Result<FinancialResult, PosError> {
         let method: pos_fiscal::payment::PaymentMethod = convert::inp(&method)?;
         let result = self

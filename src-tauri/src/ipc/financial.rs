@@ -60,7 +60,7 @@ pub async fn correct_payment(
     line_index: i32,
     method: PaymentMethod,
     insz: String,
-    pin: String,
+    pin: Option<String>,
 ) -> Result<FinancialResult, String> {
     pos_engine::commands::payment_correction::do_correct_payment(
         state.inner(),

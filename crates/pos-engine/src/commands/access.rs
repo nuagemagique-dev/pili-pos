@@ -86,6 +86,28 @@ pub fn confirmed_operator(
     Ok(user)
 }
 
+/// [`confirmed_operator`] with an optional `pin`: without one, the
+/// identification the manager gave when they started their shift stands
+/// in for it while the staff switch option is on
+/// ([`crate::commands::staff_switch::covers`]), else `pin_required`. The
+/// logged-in operator is checked first, so a waiter gets `forbidden`.
+pub fn trusted_operator(
+    state: &AppState,
+    insz: &str,
+    pin: Option<&str>,
+    access: Access,
+) -> Result<User, String> {
+    if let Some(pin) = pin {
+        return confirmed_operator(state, insz, pin, access);
+    }
+    let user = operator_named(state, insz, access)?;
+    if crate::commands::staff_switch::covers(state, insz)? {
+        Ok(user)
+    } else {
+        Err(errors::PIN_REQUIRED.to_string())
+    }
+}
+
 /// Wrong PINs before the first lockout.
 const FREE_FAILURES: u32 = 5;
 const FIRST_LOCKOUT: Duration = Duration::from_secs(30);
