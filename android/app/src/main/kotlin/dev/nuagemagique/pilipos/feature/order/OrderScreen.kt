@@ -336,20 +336,7 @@ internal fun BoxScope.OrderDialogs(
                 changes = dialog.changes,
             )
         is OrderDialog.CartMore -> CartMoreDialog(dialog, callbacks)
-        is OrderDialog.Covers ->
-            NumberKeypad(
-                spec =
-                    NumberKeypadSpec(
-                        tag = "covers",
-                        title = vueText("covers_title"),
-                        initial = dialog.initial,
-                        maxDigits = 2,
-                        min = 0L,
-                        max = COVERS_MAX.toLong(),
-                    ),
-                onConfirm = { callbacks.onCoversSaved(it.toIntOrNull() ?: 0) },
-                onCancel = callbacks.onDismiss,
-            )
+        is OrderDialog.Covers -> CoversDialog(dialog, callbacks)
         is OrderDialog.Pickup -> PickupDialog(dialog.initial, onConfirm = callbacks.onPickupSaved, onCancel = callbacks.onDismiss)
         is OrderDialog.TablePicker ->
             TablePickerDialog(dialog.fromLabel, dialog.tables, onPick = callbacks.onTransferTarget, onCancel = callbacks.onDismiss)
@@ -365,6 +352,27 @@ internal fun BoxScope.OrderDialogs(
         is OrderDialog.AllergenSheet ->
             AllergenSheetDialog(dialog, language, onPrint = callbacks.onAllergenPrint, onClose = callbacks.onDismiss)
     }
+}
+
+/** The covers of the table: 1 to [COVERS_MAX], an empty entry clears them. */
+@Composable
+private fun CoversDialog(
+    dialog: OrderDialog.Covers,
+    callbacks: OrderCallbacks,
+) {
+    NumberKeypad(
+        spec =
+            NumberKeypadSpec(
+                tag = "covers",
+                title = vueText("covers_title"),
+                initial = dialog.initial,
+                maxDigits = 2,
+                min = 0L,
+                max = COVERS_MAX.toLong(),
+            ),
+        onConfirm = { callbacks.onCoversSaved(it.toIntOrNull() ?: 0) },
+        onCancel = callbacks.onDismiss,
+    )
 }
 
 /** The manager PIN of a discount or of its removal (`PinDialog.vue` with `discount_hint` or `discount_remove_hint`). */
