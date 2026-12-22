@@ -15,36 +15,60 @@ class ModifierPicksTest {
     private val range = group(4, "Plage", min = 1, max = 2, modifier(9, "I"), modifier(10, "J"), modifier(11, "K"))
 
     @Test
-    fun aTapOnAPickedOptionRemovesIt() {
-        val picks = ModifierPicks().toggle(upToTwo, 3).toggle(upToTwo, 3)
+    fun aSecondTapPicksTheOptionTwiceAndTheMinusTakesOneBack() {
+        val picks = ModifierPicks().tap(upToTwo, 3).tap(upToTwo, 3)
 
-        assertEquals(emptySet<Long>(), picks.ids)
+        assertEquals(listOf(3L, 3L), picks.ids)
+        assertEquals(listOf(3L), picks.removeOne(3).ids)
+        assertEquals(emptyList<Long>(), picks.removeOne(3).removeOne(3).ids)
+    }
+
+    @Test
+    fun aSecondTapInAGroupOfOneClearsThePick() {
+        assertEquals(emptyList<Long>(), ModifierPicks().tap(single, 1).tap(single, 1).ids)
+    }
+
+    @Test
+    fun fourSoupsOutOfThreeOptions() {
+        val soups = group(5, "Soupes", min = 4, max = 4, modifier(12, "Miso"), modifier(13, "Piquante"), modifier(14, "Poulet"))
+        val three = ModifierPicks().tap(soups, 12).tap(soups, 12).tap(soups, 12)
+
+        assertFalse(three.isValid(listOf(soups)))
+        assertTrue(three.tap(soups, 13).isValid(listOf(soups)))
+        assertEquals(4, three.tap(soups, 13).tap(soups, 14).countIn(soups))
+    }
+
+    @Test
+    fun theOptionsOfAWeighedBowlToggle() {
+        val picks = ModifierPicks(forWeight = true).tap(unlimited, 6).tap(unlimited, 7).tap(unlimited, 6)
+
+        assertEquals(listOf(7L), picks.ids)
     }
 
     @Test
     fun aSingleChoiceReplacesTheOnePicked() {
-        val picks = ModifierPicks().toggle(single, 1).toggle(single, 2)
+        val picks = ModifierPicks().tap(single, 1).tap(single, 2)
 
-        assertEquals(setOf(2L), picks.ids)
+        assertEquals(listOf(2L), picks.ids)
     }
 
     @Test
     fun aSingleChoiceKeepsThePicksOfOtherGroups() {
-        val picks = ModifierPicks().toggle(upToTwo, 3).toggle(single, 1).toggle(single, 2)
+        val picks = ModifierPicks().tap(upToTwo, 3).tap(single, 1).tap(single, 2)
 
-        assertEquals(setOf(3L, 2L), picks.ids)
+        assertEquals(listOf(3L, 2L), picks.ids)
     }
 
     @Test
     fun aPickAboveTheMaximumIsRefused() {
-        val picks = ModifierPicks().toggle(upToTwo, 3).toggle(upToTwo, 4).toggle(upToTwo, 5)
+        val picks = ModifierPicks().tap(upToTwo, 3).tap(upToTwo, 4).tap(upToTwo, 5)
 
-        assertEquals(setOf(3L, 4L), picks.ids)
+        assertEquals(listOf(3L, 4L), picks.ids)
     }
 
     @Test
     fun aGroupWithoutMaximumTakesEveryOption() {
-        val picks = ModifierPicks().toggle(unlimited, 6).toggle(unlimited, 7).toggle(unlimited, 8)
+        val picks = ModifierPicks().tap(unlimited, 6).tap(unlimited, 7).tap(unlimited, 8)
 
         assertEquals(3, picks.countIn(unlimited))
     }
@@ -53,10 +77,10 @@ class ModifierPicksTest {
     fun validNeedsTheMinimumOfEveryGroupAndStaysWithinTheMaximum() {
         assertFalse(ModifierPicks().isValid(listOf(single)))
         assertTrue(ModifierPicks().isValid(listOf(upToTwo)))
-        assertFalse(ModifierPicks().toggle(unlimited, 6).isValid(listOf(unlimited)))
-        assertTrue(ModifierPicks().toggle(unlimited, 6).toggle(unlimited, 7).isValid(listOf(unlimited)))
-        assertTrue(ModifierPicks().toggle(range, 9).isValid(listOf(range)))
-        assertTrue(ModifierPicks().toggle(single, 1).toggle(upToTwo, 3).isValid(listOf(single, upToTwo)))
+        assertFalse(ModifierPicks().tap(unlimited, 6).isValid(listOf(unlimited)))
+        assertTrue(ModifierPicks().tap(unlimited, 6).tap(unlimited, 7).isValid(listOf(unlimited)))
+        assertTrue(ModifierPicks().tap(range, 9).isValid(listOf(range)))
+        assertTrue(ModifierPicks().tap(single, 1).tap(upToTwo, 3).isValid(listOf(single, upToTwo)))
     }
 
     @Test

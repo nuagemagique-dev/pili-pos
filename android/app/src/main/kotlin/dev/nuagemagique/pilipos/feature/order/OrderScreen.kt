@@ -138,6 +138,7 @@ internal fun OrderRoute(
                     onBackspace = model.codePad::backspace,
                     onClear = model.codePad::clear,
                     onSubmit = model.codePad::submit,
+                    onNameMode = model.codePad::toggleName,
                 ),
             onSellVoucher = model::askGiftVoucher,
             onVoucherAmount = model::confirmGiftVoucher,
@@ -175,6 +176,7 @@ internal fun OrderRoute(
             onOffer = { model.askDiscount(it) },
             onRemoveLineDiscount = { model.askRemoveDiscount(it) },
             onNote = model::askNote,
+            onEditOptions = model::askOptions,
         )
     PosScaffold(
         area = HeaderArea.ORDER,
@@ -187,8 +189,8 @@ internal fun OrderRoute(
 }
 
 /**
- * The order screen, stateless: the Z reminder, the category tabs, the toolbar row and the product grid (with the code pad
- * beside it) on the left and the cart column on the right, laid out for 1920 x 1080 dp. Without a user or without
+ * The order screen, stateless: the Z reminder, then the code pad when it is open, the category tabs, the toolbar row and
+ * the product grid, and the cart column on the right, laid out for 1920 x 1080 dp. Without a user or without
  * an order it shows an empty state instead. Test tags: `order_z_warning`, `order_empty` and those of [CategoryTabs],
  * [ModeToolbar], [MenuGrid], [CodePad] and [OrderCartColumn].
  */
@@ -212,6 +214,8 @@ internal fun OrderContent(
     Column(modifier.fillMaxSize().background(c.bgPrimary)) {
         if (state.zWarning) ZReportWarning()
         Row(Modifier.weight(1f).fillMaxWidth()) {
+            // On the left edge over the whole height, so letters, digits and OK all fit (owner request 2026-12-22).
+            if (menu.codePad.open) CodePad(menu.codePad, callbacks.codePad)
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 CategoryTabs(
                     menu.categories,
@@ -233,24 +237,19 @@ internal fun OrderContent(
                 // A code that finds nothing is said once, under the field near the finger; the grid keeps the
                 // category instead of an empty "no dish" page (UX review 2026-12-18 section 3.1).
                 val results = menu.codePad.results?.takeIf { it.isNotEmpty() }
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    MenuGrid(
-                        items = results ?: menu.items,
-                        categoryColor = if (results != null) null else parseCategoryColor(color),
-                        cartQuantities = menu.cartQuantities,
-                        language = menu.language,
-                        labelMode = menu.labelMode,
-                        loaded = menu.loaded,
-                        onAdd = callbacks.onItem,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        highlightId = menu.codePad.pick?.id,
-                        categoryColors = if (results == null) tileColors else null,
-                        columns = if (menu.codePad.open) GRID_COLUMNS_WITH_PAD else GRID_COLUMNS,
-                    )
-                    // A narrow keypad beside the grid, like the one of XudoX (owner request 2026-12-22; it replaces
-                    // the dock of UX audit C6): the hand stays in one place and the grid gets the whole height.
-                    if (menu.codePad.open) CodePad(menu.codePad, callbacks.codePad)
-                }
+                MenuGrid(
+                    items = results ?: menu.items,
+                    categoryColor = if (results != null) null else parseCategoryColor(color),
+                    cartQuantities = menu.cartQuantities,
+                    language = menu.language,
+                    labelMode = menu.labelMode,
+                    loaded = menu.loaded,
+                    onAdd = callbacks.onItem,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    highlightId = menu.codePad.pick?.id,
+                    categoryColors = if (results == null) tileColors else null,
+                    columns = if (menu.codePad.open) GRID_COLUMNS_WITH_PAD else GRID_COLUMNS,
+                )
             }
             OrderCartColumn(state.cart, cartActions, Modifier.width(PiliTheme.dimens.cartWidth).fillMaxHeight())
         }
@@ -321,6 +320,7 @@ internal fun BoxScope.OrderDialogs(
                 onConfirm = callbacks.onPicks,
                 onCancel = callbacks.onDismiss,
                 forWeight = dialog.forWeight,
+                changes = dialog.changes,
             )
         is OrderDialog.CartMore -> CartMoreDialog(dialog, callbacks)
         is OrderDialog.Covers ->

@@ -24,6 +24,7 @@ import dev.nuagemagique.pilipos.ui.scaffold.PosScaffoldContent
 import dev.nuagemagique.pilipos.ui.scaffold.StatusLights
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -171,6 +172,31 @@ class OrderScreenshotTest {
             group(2, "Extras", min = 0, max = 2, modifier(103, "Gingembre", 30), modifier(104, "Wasabi"), modifier(105, "Sésame", 20))
         val dialog = OrderDialog.Modifiers(items[1], listOf(sauces, extras))
         capture(OrderUiState(signedIn = true, menu = menu, cart = cart, dialog = dialog), "order_modifiers")
+    }
+
+    private val platter =
+        cartLine(
+            id = 9,
+            menuItemId = 16,
+            name = "Plateau Tokyo",
+            unitPriceCents = 2_300,
+            modifiersJson = """[{"id":7,"name":"Miso","price_cents":0,"quantity":2},{"id":8,"name":"Tofu","price_cents":100}]""",
+            unsent = 1,
+        )
+
+    // "Modifier" on a line with options, every action of the line on: the dialog opens on what the line has.
+    @Test
+    fun modifyLine() {
+        val row = CartRow(platter, LineAmount.Total(2_300), canOffer = true, canNote = true, canEditOptions = true)
+        val open = OrderUiState(signedIn = true, menu = menu, cart = cart.copy(rows = listOf(row)))
+        capture(open, "order_line_edit")
+    }
+
+    @Test
+    fun modifyLineDialog() {
+        val soups = group(1, "Soupes", min = 3, max = 3, modifier(7, "Miso"), modifier(8, "Tofu", 100), modifier(9, "Clair"))
+        val dialog = OrderDialog.Modifiers(items[6].copy(name = "Plateau Tokyo"), listOf(soups), changes = platter)
+        capture(OrderUiState(signedIn = true, menu = menu, cart = cart, dialog = dialog), "order_modifiers_change")
     }
 
     @Test
@@ -560,9 +586,40 @@ class OrderScreenshotTest {
         rule.onNodeWithTag("code_key_A").assertWidthIsAtLeast(60.dp).assertHeightIsAtLeast(64.dp)
         val ok = rule.onNodeWithTag("code_key_ok").getUnclippedBoundsInRoot()
         assertTrue("OK is below the screen: ${ok.bottom}", ok.bottom <= 1080.dp)
+        // Every letter is there without scrolling, whole, above the digits.
+        val first = rule.onNodeWithTag("code_key_A").getUnclippedBoundsInRoot()
+        val mode = rule.onNodeWithTag("code_pad_mode").getUnclippedBoundsInRoot()
+        assertTrue("the letters scroll: ${first.top} under ${mode.bottom}", first.top >= mode.bottom)
     }
 
-    // UX audit C6: a typed code filters the grid to a row or two above the docked pad.
+    // The 12 letters of the Tokyo Sushi Bar codes: four rows of three, on the columns of the digits.
+    @Test
+    fun codePadTwelveLetters() {
+        val coded = "ABCDEFGHIKMR".mapIndexed { i, l -> menuItem(100L + i, 1, "Produit $l", 500, code = "${l}1") }
+        val pad = CodePadState(open = true, items = coded)
+        capture(OrderUiState(signedIn = true, menu = menu.copy(codePad = pad, canSoldOut = true), cart = cart), "order_code_pad_12")
+
+        fun box(key: String) = rule.onNodeWithTag("code_key_$key").getUnclippedBoundsInRoot()
+        assertEquals(box("7").left, box("A").left)
+        assertEquals(box("9").right, box("C").right)
+        assertEquals("four rows of three", box("7").top - box("K").top, box("D").top - box("A").top)
+        assertTrue("the letters scroll", box("A").top >= rule.onNodeWithTag("code_pad_mode").getUnclippedBoundsInRoot().bottom)
+        assertTrue("OK is below the screen", box("ok").bottom <= 1080.dp)
+    }
+
+    @Test
+    fun theLettersTakeMoreColumnsPastTwelve() {
+        assertEquals(listOf(3, 3, 4, 4, 5, 5, 5), listOf(1, 12, 13, 16, 17, 20, 26).map(::letterColumns))
+    }
+
+    // "Chercher par nom": the alphabet takes the place of the letters and digits, OK stays where it was.
+    @Test
+    fun codePadByName() {
+        val pad = CodePadState(open = true, name = "sau", items = items)
+        capture(OrderUiState(signedIn = true, menu = menu.copy(codePad = pad, canSoldOut = true), cart = cart), "order_code_pad_name")
+    }
+
+    // UX audit C6: a typed code filters the grid to a row or two beside the pad.
     @Test
     fun codePadTyped() {
         val coded = "ABCDEGHJKMNPQRSTWZ".mapIndexed { i, l -> menuItem(100L + i, 1, "Produit $l", 500, code = "${l}1") }

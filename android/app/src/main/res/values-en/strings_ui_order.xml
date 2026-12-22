@@ -4,4 +4,24 @@
     <string name="ui_order_empty">No open order. Choose a table or a takeaway from the Tables screen.</string>
     <!-- Code pad on a menu without codes (UX review 2026-12-18 section 3.2). -->
     <string name="ui_order_code_none">No code in the menu · add them in the menu editor (Config, Menu)</string>
+    <!-- UX study 2026-12-22: search by name, options picked several times, "Modifier", undo of a removal. -->
+    <string name="ui_order_code_by_name">Search by name</string>
+    <string name="ui_order_code_by_code">Back to codes</string>
+    <string name="ui_order_name_placeholder">Dish name</string>
+    <string name="ui_order_name_hint">Type the start of a word of the name</string>
+    <string name="ui_order_name_none">No dish with this name</string>
+    <string name="ui_order_modifier_less">Remove one “{name}”</string>
+    <string name="ui_order_line_edit">Change</string>
+    <string name="ui_order_line_removed">{name} removed</string>
+    <string name="ui_order_line_removed_sent">{name} removed · already sent to the kitchen</string>
+    <!-- The usual quick notes in the language of the operator (the kitchen gets the note itself). -->
+    <string name="ui_order_quick_no_wasabi">No wasabi</string>
+    <string name="ui_order_quick_no_sesame">No sesame</string>
+    <string name="ui_order_quick_no_sauce">No sauce</string>
+    <string name="ui_order_quick_sauce_aside">Sauce on the side</string>
+    <string name="ui_order_quick_well_done">Well done</string>
+    <string name="ui_order_quick_spicy">Spicy</string>
+    <string name="ui_order_quick_not_spicy">Not spicy</string>
+    <string name="ui_order_quick_no_onion">No onion</string>
+    <string name="ui_order_quick_takeaway">To take away</string>
 </resources>

@@ -59,3 +59,13 @@ internal fun pickByCode(
     findByCode(items, code).takeIf { it != CodeMatch.Unknown }
         ?: searchByCode(items, code).singleOrNull()?.let { CodeMatch.Found(it) }
         ?: CodeMatch.Unknown
+
+private const val LETTER_ROWS = 4
+private const val FEWEST_COLUMNS = 3
+private const val MOST_COLUMNS = 5
+
+/**
+ * How many keys wide the letters of the pad are, so that they fit above the digits in four rows: up to 12 letters sit on
+ * the three columns of the digits (owner, 2026-12-22), more letters get narrower keys. Past 20 the letters scroll.
+ */
+internal fun letterColumns(letters: Int): Int = ((letters + LETTER_ROWS - 1) / LETTER_ROWS).coerceIn(FEWEST_COLUMNS, MOST_COLUMNS)

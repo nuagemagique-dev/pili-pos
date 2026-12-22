@@ -326,7 +326,7 @@ class OrderContentTest {
         showDialog(OrderDialog.Modifiers(maki, listOf(sauces, extras)))
 
         compose.onNodeWithTag("modifier_group_1_rule").assertTextEquals("Choisir 1")
-        compose.onNodeWithTag("modifier_group_2_rule").assertTextEquals("Jusqu'à 2")
+        compose.onNodeWithTag("modifier_group_2_rule").assertTextEquals("Jusqu'à 2 · 0 / 2")
     }
 
     @Test
@@ -352,16 +352,19 @@ class OrderContentTest {
     }
 
     @Test
-    fun aGroupStopsAtItsMaximum() {
+    fun aGroupStopsAtItsMaximumAndMinusTakesOneBack() {
         showDialog(OrderDialog.Modifiers(maki, listOf(extras)))
 
         compose.onNodeWithTag("modifier_option_102").performClick()
-        compose.onNodeWithTag("modifier_option_103").performClick()
-        compose.onNodeWithTag("modifier_option_104").performClick()
-
-        compose.onNodeWithTag("modifier_option_104").assertIsNotSelected()
         compose.onNodeWithTag("modifier_option_102").performClick()
-        compose.onNodeWithTag("modifier_option_102").assertIsNotSelected()
+        compose.onNodeWithTag("modifier_group_2_rule").assertTextEquals("Jusqu'à 2 · 2 / 2")
+        compose.onNodeWithTag("modifier_option_104").performClick()
+        compose.onNodeWithTag("modifier_option_104").assertIsNotSelected()
+
+        compose.onNodeWithTag("modifier_less_102").performClick()
+        compose.onNodeWithTag("modifier_option_104").performClick()
+        compose.onNodeWithTag("modifier_option_102").assertIsSelected()
+        compose.onNodeWithTag("modifier_option_104").assertIsSelected()
     }
 
     @Test
