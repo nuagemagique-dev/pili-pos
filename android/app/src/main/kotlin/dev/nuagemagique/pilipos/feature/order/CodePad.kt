@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -69,6 +70,10 @@ private const val NAMES_PER_ROW = 5
 private const val SPACE_WEIGHT = 3f
 
 private val PadPadding = 12.dp
+
+/** How far the letter keys go from Ardoise towards Brume, at rest and pressed: a shade lighter than the digits. */
+private const val LETTER_TINT = 0.12f
+private const val LETTER_TINT_PRESSED = 0.24f
 private val DigitRows = listOf(listOf("7", "8", "9"), listOf("4", "5", "6"), listOf("1", "2", "3"))
 
 /** What the pad can ask for. */
@@ -125,6 +130,8 @@ internal fun CodePad(
             NameKeys(actions)
         } else {
             CodeLetters(pad, actions)
+            // Letters and digits read as two blocks: the shade of the keys and this gap (owner, 2026-12-22).
+            Spacer(Modifier.height(d.spaceSm))
             DigitKeys(actions)
         }
         KeyRow(Modifier.height(OkHeight)) {
@@ -154,7 +161,7 @@ private fun ColumnScope.CodeLetters(
         val columns = letterColumns(pad.letters.size)
         pad.letters.chunked(columns).forEach { row ->
             KeyRow(Modifier.fillMaxWidth()) {
-                row.forEach { l -> PadKey(l, "code_key_$l", height = KeyHeight, small = true) { actions.onKey(l) } }
+                row.forEach { l -> PadKey(l, "code_key_$l", height = KeyHeight, small = true, letter = true) { actions.onKey(l) } }
                 repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
@@ -183,7 +190,7 @@ private fun NameKeys(actions: CodePadActions) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
         NameLetters.chunked(NAMES_PER_ROW).forEach { row ->
             KeyRow(Modifier.height(KeyHeight)) {
-                row.forEach { l -> PadKey(l, "code_key_$l", small = true) { actions.onKey(l) } }
+                row.forEach { l -> PadKey(l, "code_key_$l", small = true, letter = true) { actions.onKey(l) } }
                 if (row.size < NAMES_PER_ROW) {
                     PadKey("⌫", "code_key_back", c.textSecondary, small = true, description = vueText("code_pad_backspace")) {
                         actions.onBackspace()
@@ -265,6 +272,7 @@ private fun RowScope.PadKey(
     weight: Float = 1f,
     height: androidx.compose.ui.unit.Dp? = null,
     small: Boolean = false,
+    letter: Boolean = false,
     description: String? = null,
     sub: String? = null,
     onClick: () -> Unit,
@@ -273,13 +281,19 @@ private fun RowScope.PadKey(
     val t = PiliTheme.typography
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val face =
+        when {
+            fill != null -> fill
+            letter -> lerp(c.bgSurface, c.textPrimary, if (pressed) LETTER_TINT_PRESSED else LETTER_TINT)
+            else -> if (pressed) c.bgPressed else c.bgSurface
+        }
     Box(
         modifier =
             Modifier
                 .weight(weight)
                 .then(if (height != null) Modifier.height(height) else Modifier.fillMaxHeight())
                 .tapScale(source)
-                .background(fill ?: if (pressed) c.bgPressed else c.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusMd))
+                .background(face, RoundedCornerShape(PiliTheme.dimens.radiusMd))
                 .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
                 .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
                 .testTag(tag),
