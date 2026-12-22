@@ -15,6 +15,7 @@ pub mod errors;
 pub mod export;
 pub mod favourites;
 pub mod fdm_monitor;
+pub mod fdm_token;
 pub mod financial;
 pub mod gift_vouchers;
 #[cfg(feature = "hubrise")]

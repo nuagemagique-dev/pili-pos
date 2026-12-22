@@ -570,6 +570,11 @@ const coreMessages: Messages = {
     en: 'Too many favourites: {max} at most.',
     zh: '常用菜品太多：最多{max}个。',
   },
+  err_fdm_token_invalid: {
+    fr: 'Jeton du FDM refusé : 16 à 256 lettres, chiffres ou tirets, sans espace.',
+    en: 'FDM token refused: 16 to 256 letters, digits or dashes, no space.',
+    zh: 'FDM 令牌无效：16 到 256 个字母、数字或连字符，不含空格。',
+  },
   err_quick_notes_too_many: {
     fr: 'Trop de notes rapides : {max} au plus.',
     en: 'Too many quick notes: {max} at most.',

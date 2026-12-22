@@ -296,6 +296,8 @@ fn main() {
         ipc::favourites::list_favourites,
         ipc::kitchen_printing::get_kitchen_printing,
         ipc::kitchen_printing::set_kitchen_printing,
+        ipc::fdm_token::get_fdm_token_state,
+        ipc::fdm_token::set_fdm_token,
         ipc::quick_notes::get_quick_notes,
         ipc::quick_notes::set_quick_notes,
         ipc::takeaway::get_takeaway_numbering,

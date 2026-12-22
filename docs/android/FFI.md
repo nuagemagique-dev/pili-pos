@@ -187,6 +187,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_categories | menu::do_get_categories | blocking | posEngine.getCategories() |
 | get_current_user | auth::do_get_current_user | blocking | posEngine.getCurrentUser() |
 | get_favourites_settings | favourites::do_get_favourites_settings | blocking | posEngine.getFavouritesSettings() |
+| get_fdm_token_state | fdm_token::do_get_fdm_token_state | blocking | posEngine.getFdmTokenState() |
 | get_gift_voucher_settings | gift_vouchers::do_get_gift_voucher_settings | blocking | posEngine.getGiftVoucherSettings() |
 | get_integrations | integrations::do_get_integrations | blocking | posEngine.getIntegrations() |
 | get_item_modifiers | modifiers::do_get_item_modifiers_localized | blocking | posEngine.getItemModifiers() |
@@ -275,6 +276,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | set_badge_settings | badges::do_set_badge_settings | blocking | posEngine.setBadgeSettings() |
 | set_favourite | favourites::do_set_favourite | blocking | posEngine.setFavourite() |
 | set_favourites_settings | favourites::do_set_favourites_settings | blocking | posEngine.setFavouritesSettings() |
+| set_fdm_token | fdm_token::do_set_fdm_token | blocking | posEngine.setFdmToken() |
 | set_gift_voucher_settings | gift_vouchers::do_set_gift_voucher_settings | blocking | posEngine.setGiftVoucherSettings() |
 | set_hubrise_enabled | integrations::do_set_hubrise_enabled | blocking | posEngine.setHubriseEnabled() |
 | set_kitchen_printing | kitchen_printing::do_set_kitchen_printing | blocking | posEngine.setKitchenPrinting() |

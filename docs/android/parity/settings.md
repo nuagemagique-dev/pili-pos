@@ -31,6 +31,7 @@ screen only calls it through the shared stores and the gateway.
 | ui/src/components/QuickNotesSettings.vue (quick notes for the kitchen note: add, remove, reorder, save; managers; C11) | feature/settings/quicknotes/QuickNotesSection.kt, QuickNotesViewModel.kt, QuickNotesState.kt over feature/order/QuickNotes.kt | `get_quick_notes` `set_quick_notes` |
 | ui/src/components/GiftVoucherSettings.vue (gift vouchers: switch, validity, maximum amount; managers) | feature/settings/vouchers/GiftVoucherSection.kt, GiftVoucherViewModel.kt, GiftVoucherState.kt | `get_gift_voucher_settings` `set_gift_voucher_settings` |
 | ui/src/components/NumberEntryDialog.vue (chat id with a minus toggle, small numbers) | feature/settings/alerts/NumberEntryDialog.kt over ui/components/NumPad.kt | none |
+| none: Android only, no Vue screen (the FDM token: whether there is one, since when, by whom, and a keypad to enter it; managers; the token is never shown again; each change is a row of `owner_settings_log`; get_fdm_token_state and set_fdm_token) | feature/settings/fdmtoken/FdmTokenSection.kt, FdmTokenViewModel.kt, FdmTokenState.kt | none |
 
 ## Differences
 

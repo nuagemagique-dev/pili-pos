@@ -160,6 +160,10 @@ pub const NOTE_UNPRINTABLE: &str = "note_unprintable";
 /// More quick notes than the list holds (`quick_notes_too_many|max=<n>`).
 pub const QUICK_NOTES_TOO_MANY: &str = "quick_notes_too_many";
 
+// The bearer token of the FDM, entered in the settings.
+/// Not 16 to 256 characters an `Authorization` header can carry.
+pub const FDM_TOKEN_INVALID: &str = "fdm_token_invalid";
+
 // Favourites tab (local data).
 /// A favourite points to a product the menu does not know.
 pub const FAVOURITES_INVALID: &str = "favourites_invalid";
@@ -508,6 +512,7 @@ pub const ALL: &[&str] = &[
     NOTE_TOO_LONG,
     NOTE_UNPRINTABLE,
     QUICK_NOTES_TOO_MANY,
+    FDM_TOKEN_INVALID,
     FAVOURITES_INVALID,
     FAVOURITES_TOO_MANY,
     TAKEAWAY_NUMBER_INVALID,

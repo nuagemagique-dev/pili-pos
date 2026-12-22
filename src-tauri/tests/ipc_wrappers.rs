@@ -135,6 +135,8 @@ fn fixture(name: &str) -> Fixture {
             ipc::favourites::list_favourites,
             ipc::kitchen_printing::get_kitchen_printing,
             ipc::kitchen_printing::set_kitchen_printing,
+            ipc::fdm_token::get_fdm_token_state,
+            ipc::fdm_token::set_fdm_token,
             ipc::quick_notes::get_quick_notes,
             ipc::quick_notes::set_quick_notes,
             ipc::takeaway::get_takeaway_numbering,
@@ -471,6 +473,16 @@ fn refund_preview_takes_originalfiscaleventid_and_items() {
         wrong.to_string().contains("originalFiscalEventId"),
         "{wrong}"
     );
+}
+
+#[test]
+fn the_fdm_token_is_taken_and_only_its_state_comes_back() {
+    let f = fixture("fdm-token");
+    let token = "abcd-efgh-jkmn-pqrs";
+    let state = f.call("set_fdm_token", json!({"token": token})).unwrap();
+    assert_eq!(state["entered"], json!(true));
+    assert!(!state.to_string().contains(token));
+    assert_eq!(f.call("get_fdm_token_state", json!({})).unwrap(), state);
 }
 
 #[test]

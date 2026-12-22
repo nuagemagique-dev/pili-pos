@@ -57,6 +57,7 @@
 //! | `FdmHealth` | `pos_engine::commands::fdm_monitor::FdmHealth` | common | fdm_check_now, fdm_health; event fdm-status |
 //! | `FdmMessageDisplay` | `pos_fiscal::types::ShowPos` | common | event fdm-sign-messages |
 //! | `FdmReference` | `pos_fiscal::response::FdmReference` | common | checkout, close_unpaid, copy_ticket (+5 commands) |
+//! | `FdmTokenState` | `pos_engine::commands::fdm_token::FdmTokenState` | fdm_token | get_fdm_token_state, set_fdm_token |
 //! | `FdmSeverity` | `pos_engine::commands::fdm_monitor::FdmSeverity` | common | fdm_check_now, fdm_health; event fdm-status |
 //! | `FdmWarningCode` | `pos_fiscal::types::FdmWarningCode` | common | event fdm-sign-messages |
 //! | `FiscalTicket` | `pos_fiscal::ticket::FiscalTicket` | common | checkout, close_unpaid, copy_ticket (+5 commands) |
@@ -238,6 +239,7 @@ pub mod common;
 pub mod eft;
 pub mod export;
 pub mod favourites;
+pub mod fdm_token;
 pub mod gift_vouchers;
 pub mod hubrise;
 pub mod invoice;

@@ -2393,3 +2393,16 @@ shared and the Linux shell keeps the full command list (`change_line_modifiers` 
   stays as written in the settings, because the kitchen reads it.
 - **UX-D9 Merging two occupied tables stays out of v1.0.** It is a many-to-one `signCostCenterChange` (UC250 to UC252) and
   an optional function of the certification manual: V1F-D2 and V1F-D25 stand unless the owner decides otherwise.
+
+## FDM token in the settings (2026-12-22)
+
+- **FT-D1 A manager can enter the FDM's token.** Until now only the installation bundle brought it (`fdm_token_file`), so
+  a till in use could not follow an FDM that gets a token, or a new one. Settings, "Jeton du FDM", Android only: the
+  commands have their Tauri wrapper (parity), no Vue screen.
+- **FT-D2 Never shown again.** The token shows while it is typed, then goes to the engine. No command gives it back: the
+  screen learns whether there is one, since when and by whom.
+- **FT-D3 A file, not the database.** `fdm-token` in the data directory (mode 0600, inside the private storage of the
+  app), so it is in no backup and no export. `owner_settings_log` (key `fdm_token`) keeps who and when.
+- **FT-D4 The bundle and the entered token.** The entered one wins, across restarts and when the same bundle is imported
+  again. A bundle with another token wins over it: the file is deleted and the change logged. `fdm-token.replaced` holds
+  the SHA-256 of the token of the bundle to tell the two cases apart.

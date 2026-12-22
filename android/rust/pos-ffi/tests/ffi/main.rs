@@ -28,6 +28,7 @@ mod eft;
 mod events;
 mod export;
 mod favourites;
+mod fdm_token;
 mod gift_vouchers;
 mod helpers;
 mod hubrise;
