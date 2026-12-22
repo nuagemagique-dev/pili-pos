@@ -75,6 +75,33 @@ class WebshopRulesTest {
     }
 
     @Test
+    fun aDelayIsOnlyOfferedWhenTheCustomerCanHearOfIt() {
+        fun platform(
+            id: Long,
+            source: String,
+            hubrise: String,
+        ) = webshopOrder(id, hubrise = hubrise, state = webshopState(id, "signed_n").copy(channelKind = "platform"))
+            .copy(source = source)
+
+        assertTrue(WebshopRules.canDelay(platform(1, "Deliveroo", "accepted")))
+        assertFalse(WebshopRules.canDelay(platform(2, "Deliveroo", "in_preparation")))
+        assertFalse(WebshopRules.canDelay(platform(3, "Uber Eats", "accepted")))
+        assertFalse(WebshopRules.canDelay(platform(4, "Just Eat", "accepted")))
+        assertTrue(WebshopRules.canDelay(webshopOrder(5, hubrise = "in_preparation", fiscal = "signed_n")))
+    }
+
+    @Test
+    fun aPlatformOrderIsLateAfterTwoMinutesTheOwnWebshopAfterFive() {
+        val now = Instant.parse("2026-10-09T10:03:00Z")
+        val created = "2026-10-09T10:00:00Z"
+        val platform = webshopOrder(1, state = webshopState(1, "pending").copy(channelKind = "platform")).copy(createdAt = created)
+        val own = webshopOrder(2, state = webshopState(2, "pending").copy(channelKind = "webshop")).copy(createdAt = created)
+
+        assertTrue(WebshopRules.isLate(platform, now))
+        assertFalse(WebshopRules.isLate(own, now))
+    }
+
+    @Test
     fun theButtonsOfACardFollowItsState() {
         val new = webshopOrder(1)
         val kitchen = webshopOrder(2, hubrise = "accepted", fiscal = "signed_n")
@@ -261,12 +288,13 @@ class WebshopRulesTest {
     }
 
     @Test
-    fun theAddressIsOnlyForAnOwnWebshopDelivery() {
+    fun theAddressIsShownOnADeliveryThatHasOne() {
         val address = listOf("Rue Neuve 5", "bte 2", "4000", "Liège")
         val own = webshopOrder(1, source = "Webshop", service = "delivery", address = address)
 
         assertEquals("Rue Neuve 5 bte 2, 4000 Liège", WebshopRules.deliveryAddress(own))
-        assertNull(WebshopRules.deliveryAddress(own.copy(source = "ubereats")))
+        assertEquals("Rue Neuve 5 bte 2, 4000 Liège", WebshopRules.deliveryAddress(own.copy(source = "ubereats")))
+        assertNull(WebshopRules.deliveryAddress(webshopOrder(4, source = "ubereats", service = "delivery")))
         assertNull(WebshopRules.deliveryAddress(own.copy(serviceType = "collection")))
         assertNull(WebshopRules.deliveryAddress(webshopOrder(2, source = "Webshop", service = "delivery")))
         assertEquals(
@@ -275,6 +303,25 @@ class WebshopRulesTest {
                 webshopOrder(3, source = "Webshop", service = "delivery", address = listOf(null, " ", "4000", "Liège")),
             ),
         )
+    }
+
+    @Test
+    fun onlyTheRestaurantsOwnDriverGoesThroughOutForDelivery() {
+        val address = listOf("Rue Neuve 5", null, "4000", "Liège")
+
+        fun action(
+            source: String,
+            service: String,
+            address: List<String?> = listOf(null, null, null, null),
+        ) = WebshopRules.nextAction(
+            webshopOrder(1, hubrise = "awaiting_collection", fiscal = "signed_n", source = source, service = service, address = address),
+            isManager = false,
+        )
+
+        assertEquals(PrimaryAction.OUT_FOR_DELIVERY, action("Webshop", "delivery"))
+        assertEquals(PrimaryAction.OUT_FOR_DELIVERY, action("ubereats", "delivery", address))
+        assertEquals(PrimaryAction.COMPLETE, action("ubereats", "delivery"))
+        assertEquals(PrimaryAction.COMPLETE, action("ubereats", "collection", address))
     }
 
     @Test

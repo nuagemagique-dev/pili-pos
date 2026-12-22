@@ -256,6 +256,28 @@ test.describe('Webshop Orders View - stages', () => {
     await expect(card.locator('.chip-delay')).toHaveCount(0)
   })
 
+  test('a platform order with an address goes through "En livraison"', async ({ page }) => {
+    await board(page, [
+      at('awaiting_collection', {
+        id: 6,
+        hubrise_order_id: 'own-driver-1',
+        customer_address_1: 'Rue Léopold 12',
+        customer_postal_code: '4000',
+        customer_city: 'Liège',
+      }),
+    ])
+    const card = page.locator('.column-ready .card')
+    await expect(card.locator('.delivery-address')).toContainText('Rue Léopold 12, 4000 Liège')
+    await expect(card.locator('.btn-primary')).toContainText('En livraison')
+  })
+
+  test('a platform order without an address is delivered by its rider', async ({ page }) => {
+    await board(page, [at('awaiting_collection', { id: 6, hubrise_order_id: 'rider-1' })])
+    const card = page.locator('.column-ready .card')
+    await expect(card.locator('.delivery-address')).toHaveCount(0)
+    await expect(card.locator('.btn-primary')).not.toContainText('En livraison')
+  })
+
   test('Réimprimer reveals kitchen and customer tickets', async ({ page }) => {
     const card = page.locator('.column-kitchen .card')
     await expect(card.locator('.print-row')).toHaveCount(0)
@@ -560,6 +582,31 @@ test.describe('Webshop Orders View - signing', () => {
     await expect(page.locator('.key-time-alarm')).toHaveCount(1)
     await page.locator('.column-new .card').first().locator('.btn-primary').click()
     await expect(page.getByTestId('stale-alarm')).toHaveCount(0)
+  })
+
+  test('a platform order raises the alarm after 2 minutes, the own webshop after 5', async ({
+    page,
+  }) => {
+    const sqlite = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ')
+    const threeMinutesAgo = sqlite(new Date(Date.now() - 3 * 60_000))
+    await board(page, [
+      variant(10, { created_at: threeMinutesAgo }),
+      variant(11, { created_at: threeMinutesAgo, source: 'Website' }, { channel_kind: 'webshop' }),
+    ])
+    await expect(page.locator('.key-time-alarm')).toHaveCount(1)
+  })
+
+  test('the delay is only offered when the customer can hear of it', async ({ page }) => {
+    const signed = { fiscal_state: 'signed_n' }
+    const accepted = { hubrise_status: 'accepted' }
+    await board(page, [
+      variant(20, { ...accepted, source: 'Uber Eats' }, signed),
+      variant(21, { hubrise_status: 'in_preparation' }, signed),
+      variant(22, accepted, signed),
+      variant(23, { ...accepted, source: 'Website' }, { ...signed, channel_kind: 'webshop' }),
+    ])
+    await expect(page.locator('.column-kitchen .card')).toHaveCount(4)
+    await expect(page.locator('.column-kitchen .delay-row')).toHaveCount(2)
   })
 
   test('the pending badge counts cancelled orders waiting for staff', async ({ page }) => {
