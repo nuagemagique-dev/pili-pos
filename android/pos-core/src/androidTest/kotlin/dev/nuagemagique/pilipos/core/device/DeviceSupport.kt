@@ -98,7 +98,7 @@ fun printerJobsJson(): String = httpExchange(DeviceEnv.printerHttpPort, "GET", "
 
 /** The printed jobs of the printer mock (text of each job as the paper shows it). */
 fun printerJobTexts(): List<String> =
-    Regex("\"text\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(printerJobsJson())
+    Regex("\"text\"\\s*:\\s*\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"").findAll(printerJobsJson())
         .map { it.groupValues[1].replace("\\n", "\n").replace("\\\"", "\"") }.toList()
 
 /** Empties the printer mock (DELETE /jobs), so a test counts only its own jobs. */

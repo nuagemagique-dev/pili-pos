@@ -64,7 +64,7 @@ class EndToEnd private constructor(
 
     /** The printed jobs of the printer mock (text of each job as the paper shows it). */
     fun printerJobTexts(): List<String> =
-        Regex("\"text\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(printerJobsJson())
+        Regex("\"text\"\\s*:\\s*\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"").findAll(printerJobsJson())
             .map { it.groupValues[1].replace("\\n", "\n").replace("\\\"", "\"") }.toList()
 
     /** Waits until the printer mock holds at least [count] jobs and returns their texts. */
