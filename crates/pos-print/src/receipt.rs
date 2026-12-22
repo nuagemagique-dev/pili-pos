@@ -5,27 +5,48 @@ use pos_fiscal::types::EventLabel;
 use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle, wrap};
 use crate::labels::{Labels, labels, payment_label};
 
-/// The FDM control data of one event (POS description v2.2 §6.6), in
-/// the wording of the SPF example tickets of 2026-09-24.
-fn control_data(p: &mut EscPosBuilder, fdm_ref: &FdmReference, short_signature: Option<&str>) {
-    p.textln_wrapped(&format!("fdmId: {};", fdm_ref.fdm_id));
-    p.textln_wrapped(&format!("fdmDateTime: {};", fdm_ref.fdm_date_time));
-    p.textln_wrapped(&format!(
-        "Event: {:?}; eventCounter: {};",
-        fdm_ref.event_label, fdm_ref.event_counter
-    ));
-    match short_signature {
-        Some(sig) => {
-            p.textln_wrapped(&format!(
-                "totalCounter: {}; shortSignature:",
-                fdm_ref.total_counter
-            ));
-            p.textln_wrapped(&format!("{sig};"));
-        }
-        None => {
-            p.textln_wrapped(&format!("totalCounter: {};", fdm_ref.total_counter));
-        }
+/// The FDM control data of one event (POS description v2.2 §6.6), one
+/// labelled row each in the ticket language. The AM of 29 April 2024
+/// art. 20 o asks for the control data "imprimees de maniere lisible";
+/// no SPF text imposes the GraphQL field names, so the rows read
+/// "Identifiant FDM : ..." rather than "fdmId: ...;".
+fn control_data(
+    p: &mut EscPosBuilder,
+    l: &Labels,
+    fdm_ref: &FdmReference,
+    short_signature: Option<&str>,
+) {
+    p.textln_wrapped(&format!("{} {}", l.fdm_id, fdm_ref.fdm_id));
+    p.textln_wrapped(&format!("{} {}", l.fdm_date_time, fdm_ref.fdm_date_time));
+    p.textln_wrapped(&format!("{} {:?}", l.event_label, fdm_ref.event_label));
+    p.textln_wrapped(&format!("{} {}", l.event_counter, fdm_ref.event_counter));
+    p.textln_wrapped(&format!("{} {}", l.total_counter, fdm_ref.total_counter));
+    if let Some(sig) = short_signature {
+        p.textln_wrapped(l.short_signature);
+        p.textln_wrapped(sig);
     }
+}
+
+/// A footer line of the SPF (through the FDM) as the printer can show
+/// it: pictographs such as emoji have no CP858 glyph and would print
+/// as "?", so they are left out (with the joiners and variation
+/// selectors that build them) and the line is trimmed. The text itself
+/// is the SPF's and is printed as sent, never translated (POS
+/// description v2.2, `footer`: the information "obligatoirement
+/// devraient etre reprises dans le footer du ticket").
+pub(crate) fn printable_footer_line(line: &str) -> String {
+    let kept: String = line.chars().filter(|c| !is_pictograph(*c)).collect();
+    kept.trim().to_string()
+}
+
+fn is_pictograph(c: char) -> bool {
+    matches!(c as u32,
+        0x1F000..=0x1FAFF // emoji, pictographs, symbols and flags
+        | 0x2600..=0x27BF // misc symbols, dingbats
+        | 0x2B00..=0x2BFF // arrows and stars used as emoji
+        | 0xFE00..=0xFE0F // variation selectors
+        | 0x200D          // zero width joiner
+        | 0xE0020..=0xE007F) // tag characters
 }
 
 /// A boxed section title ("INFORMATIONS FDM").
@@ -197,7 +218,7 @@ pub fn format_receipt(ticket: &FiscalTicket, paper: PaperWidth) -> Vec<u8> {
             font_b: true,
             ..Default::default()
         });
-        control_data(&mut p, fdm_ref, ticket.short_signature.as_deref());
+        control_data(&mut p, l, fdm_ref, ticket.short_signature.as_deref());
         p.style_reset();
     }
     if let Some(ref url) = ticket.verification_url {
@@ -220,6 +241,7 @@ pub fn format_receipt(ticket: &FiscalTicket, paper: PaperWidth) -> Vec<u8> {
         p.textln(l.original_fdm);
         control_data(
             &mut p,
+            l,
             &original.fdm_ref,
             original.short_signature.as_deref(),
         );
@@ -247,7 +269,10 @@ pub fn format_receipt(ticket: &FiscalTicket, paper: PaperWidth) -> Vec<u8> {
             ..Default::default()
         });
         for line in &ticket.footer {
-            p.textln_wrapped(line);
+            let line = printable_footer_line(line);
+            if !line.is_empty() {
+                p.textln_wrapped(&line);
+            }
         }
         p.style_reset();
     }
@@ -479,6 +504,51 @@ mod tests {
         assert!(!text.contains("Non paye"));
     }
 
+    #[test]
+    fn the_spf_footer_prints_as_sent_without_emoji() {
+        let mut t = sample_ticket();
+        t.footer = vec![
+            "Thank you for your visit!".into(),
+            "See you next time! \u{1F609}".into(),
+            "\u{2764}\u{FE0F}".into(),
+        ];
+        let text = crate::render::render_plain_text(&format_receipt(&t, PaperWidth::Mm80));
+        assert!(text.contains("Thank you for your visit!"), "{text}");
+        assert!(text.contains("See you next time!"), "{text}");
+        assert!(!text.contains('?'), "{text}");
+        assert_eq!(printable_footer_line("  Merci \u{1F44D} "), "Merci");
+        assert_eq!(printable_footer_line("Bon appetit"), "Bon appetit");
+    }
+
+    #[test]
+    fn the_control_data_reads_in_the_ticket_language() {
+        for (lang, id, sig) in [
+            (
+                ReceiptLanguage::Fr,
+                "Identifiant FDM :",
+                "Signature courte :",
+            ),
+            (
+                ReceiptLanguage::Nl,
+                "FDM-identificatie :",
+                "Korte handtekening :",
+            ),
+            (ReceiptLanguage::De, "FDM-Kennung :", "Kurzsignatur :"),
+        ] {
+            let text = copy_of_sample(lang);
+            assert!(
+                text.contains(&format!("{id} CBX01000042")),
+                "{lang:?}\n{text}"
+            );
+            assert!(text.contains(sig), "{lang:?}\n{text}");
+            assert!(
+                text.contains("a3f9c2b1e8d4750616fb92c3a4e5d6f701234567"),
+                "{text}"
+            );
+            assert!(!text.contains("fdmId"), "{lang:?}\n{text}");
+        }
+    }
+
     fn copy_of_sample(lang: ReceiptLanguage) -> String {
         use pos_fiscal::response::FdmReference;
         use pos_fiscal::ticket::OriginalControlData;
@@ -528,12 +598,17 @@ mod tests {
             ),
         ] {
             let text = copy_of_sample(lang);
+            let l = labels(lang);
+            let event_n = format!("{} N", l.event_label);
+            let event_c = format!("{} C", l.event_label);
             for expected in [
                 copy,
                 made,
                 original,
-                "Event: N; eventCounter: 41;",
-                "Event: C; eventCounter: 3;",
+                event_n.as_str(),
+                event_c.as_str(),
+                &format!("{} 41", l.event_counter),
+                &format!("{} 3", l.event_counter),
             ] {
                 assert!(
                     text.contains(expected),
@@ -541,7 +616,7 @@ mod tests {
                 );
             }
             // The original's block comes after the copy's own.
-            assert!(text.find("Event: C;") < text.find("Event: N;"), "{text}");
+            assert!(text.find(&event_c) < text.find(&event_n), "{text}");
         }
     }
 

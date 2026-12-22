@@ -44,6 +44,14 @@ pub(crate) struct Labels {
     pub(crate) copy_made_at: &'static str,
     pub(crate) original_fdm: &'static str,
     pub(crate) copy_fdm: &'static str,
+    /// Control data rows (AM of 29 April 2024 art. 20 o: printed
+    /// "de maniere lisible"; no text imposes the FDM field names).
+    pub(crate) fdm_id: &'static str,
+    pub(crate) fdm_date_time: &'static str,
+    pub(crate) event_label: &'static str,
+    pub(crate) event_counter: &'static str,
+    pub(crate) total_counter: &'static str,
+    pub(crate) short_signature: &'static str,
 }
 
 pub(crate) fn labels(lang: ReceiptLanguage) -> &'static Labels {
@@ -73,6 +81,12 @@ pub(crate) fn labels(lang: ReceiptLanguage) -> &'static Labels {
             copy_made_at: "Copie etablie le",
             original_fdm: "Informations FDM d'origine :",
             copy_fdm: "Informations FDM de la copie :",
+            fdm_id: "Identifiant FDM :",
+            fdm_date_time: "Date et heure FDM :",
+            event_label: "Type d'evenement :",
+            event_counter: "Compteur d'evenement :",
+            total_counter: "Compteur total :",
+            short_signature: "Signature courte :",
         },
         ReceiptLanguage::Nl => &Labels {
             vat_no: "BTW",
@@ -99,6 +113,12 @@ pub(crate) fn labels(lang: ReceiptLanguage) -> &'static Labels {
             copy_made_at: "Kopie gemaakt op",
             original_fdm: "Oorspronkelijke FDM-gegevens :",
             copy_fdm: "FDM-gegevens van de kopie :",
+            fdm_id: "FDM-identificatie :",
+            fdm_date_time: "FDM-datum en -tijd :",
+            event_label: "Soort gebeurtenis :",
+            event_counter: "Teller gebeurtenis :",
+            total_counter: "Totaalteller :",
+            short_signature: "Korte handtekening :",
         },
         ReceiptLanguage::De => &Labels {
             vat_no: "MwSt",
@@ -125,6 +145,12 @@ pub(crate) fn labels(lang: ReceiptLanguage) -> &'static Labels {
             copy_made_at: "Kopie erstellt am",
             original_fdm: "Urspruengliche FDM-Daten :",
             copy_fdm: "FDM-Daten der Kopie :",
+            fdm_id: "FDM-Kennung :",
+            fdm_date_time: "FDM-Datum und -Uhrzeit :",
+            event_label: "Ereignisart :",
+            event_counter: "Ereigniszaehler :",
+            total_counter: "Gesamtzaehler :",
+            short_signature: "Kurzsignatur :",
         },
     }
 }
