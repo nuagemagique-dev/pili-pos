@@ -25,7 +25,7 @@ procédures sont dans `MANUEL_INSTALLATION_FR.md`.
       deviceId, imprimé sur chaque ticket
       (`PLATEFORME_ANDROID_FR.md` §4). Valeur de la machine de test :
       `EMULATOR37X2X12X0` pour le profil émulé (EV-16 : tickets et capture A82).
-- [ ] Imprimante thermique Epson TM-m30III raccordée au LAN (TCP 9100,
+- [ ] Imprimante thermique Epson TM-m30III raccordée au LAN (TCP 9143, 443 ou 9100,
       ni USB ni Bluetooth), tiroir-caisse RJ11 raccordé à l'imprimante.
 - [ ] Lecteur de badges (option, désactivé par défaut) : si
       l'établissement pointe ou se connecte par badge, lecteur USB HID de

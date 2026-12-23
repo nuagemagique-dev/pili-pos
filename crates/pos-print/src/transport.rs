@@ -2,14 +2,15 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use serde::Serialize;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+use crate::lane::{self, Lane, Opened, Ports};
 
 /// Default port for Epson TM-m30III raw TCP printing.
 pub const DEFAULT_PRINTER_PORT: u16 = 9100;
 
 /// Connection timeout for printer.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Write timeout for printer data.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -30,6 +31,9 @@ pub enum TransportError {
     ConnectTimeout,
     #[error("Write timeout")]
     WriteTimeout,
+    /// The printer took nothing: the job can be sent again.
+    #[error("Printer refused the job: {0}")]
+    Refused(String),
     #[error("Printer not configured")]
     NotConfigured,
 }
@@ -142,13 +146,21 @@ fn normalize_address(address: &str) -> String {
     }
 }
 
-/// TCP transport for sending ESC/POS data to a network printer.
+/// Forces the unencrypted port: `tcp://192.168.1.30`.
+const CLEAR_SCHEME: &str = "tcp://";
+
+/// Network transport for sending ESC/POS data to a printer.
 ///
-/// The Epson TM-m30III exposes a raw TCP socket on port 9100.
-/// Data sent to this port is printed directly with no protocol overhead.
+/// An address without a port, or with port 9100, takes the encrypted way in
+/// when the printer has one ([`crate::lane`]). Port 9143 (raw over TLS) or
+/// 443 (ePOS-Print over HTTPS) takes that one only. Any other port, and
+/// `tcp://` in front of an address, is raw TCP in clear.
 #[derive(Debug)]
 pub struct TcpPrinter {
     address: String,
+    /// `tcp://`: never look for an encrypted port.
+    clear: bool,
+    ports: Ports,
     status_timeout: Duration,
 }
 
@@ -156,8 +168,12 @@ impl TcpPrinter {
     /// Create a new TCP printer transport.
     /// `address` format: "ip:port" or just "ip" (defaults to port 9100).
     pub fn new(address: &str) -> Self {
+        let address = address.trim();
+        let stripped = address.strip_prefix(CLEAR_SCHEME);
         Self {
-            address: normalize_address(address),
+            address: normalize_address(stripped.unwrap_or(address)),
+            clear: stripped.is_some(),
+            ports: Ports::default(),
             status_timeout: DEFAULT_STATUS_READ_TIMEOUT,
         }
     }
@@ -170,18 +186,67 @@ impl TcpPrinter {
         self
     }
 
+    /// Use these ports instead of Epson's (a mock on free ports).
+    #[must_use]
+    pub fn with_ports(mut self, ports: Ports) -> Self {
+        self.ports = ports;
+        self
+    }
+
+    /// Host, ports and the only lane allowed (`None`: the best one).
+    fn route(&self) -> (&str, Ports, Option<Lane>) {
+        let mut ports = self.ports;
+        let Some((host, port)) = self.address.rsplit_once(':') else {
+            return (&self.address, ports, None);
+        };
+        // A port that does not parse fails to connect, as it always did.
+        let port = port.parse().unwrap_or(0);
+        let lane = if self.clear {
+            Some(Lane::Raw)
+        } else if port == ports.raw {
+            None
+        } else if port == ports.tls {
+            Some(Lane::Tls)
+        } else if port == ports.epos {
+            Some(Lane::Epos)
+        } else {
+            Some(Lane::Raw)
+        };
+        if lane == Some(Lane::Raw) {
+            ports.raw = port;
+        }
+        (host, ports, lane)
+    }
+
     /// Send raw ESC/POS bytes to the printer and query its health
     /// status via DLE EOT. The print data is sent first; if the
     /// status query fails or times out, an optimistic default is
     /// returned (print still happened, just no health feedback).
     pub async fn send(&self, data: &[u8]) -> Result<PrinterStatus, TransportError> {
-        let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(&self.address))
-            .await
-            .map_err(|_| TransportError::ConnectTimeout)?
-            .map_err(|e| TransportError::Connect(e.to_string()))?;
+        let (host, ports, only) = self.route();
+        let opened = match only {
+            Some(lane) => lane::open_lane(host, ports, lane).await?,
+            None => lane::open(host, ports).await?,
+        };
+        match opened {
+            Opened::Raw(stream) => self.send_raw(stream, data).await,
+            Opened::Tls(stream) => self.send_raw(stream, data).await,
+            Opened::Epos(authority) => {
+                let sent = crate::epos::send(&authority, data).await;
+                if sent.is_err() {
+                    lane::forget(host, ports);
+                }
+                sent
+            }
+        }
+    }
 
-        let mut stream = stream;
-
+    /// The raw protocol, in clear or inside TLS.
+    async fn send_raw(
+        &self,
+        mut stream: impl AsyncRead + AsyncWrite + Unpin,
+        data: &[u8],
+    ) -> Result<PrinterStatus, TransportError> {
         tokio::time::timeout(WRITE_TIMEOUT, stream.write_all(data))
             .await
             .map_err(|_| TransportError::WriteTimeout)?
@@ -203,11 +268,23 @@ impl TcpPrinter {
         Ok(status)
     }
 
-    /// Check if the printer is reachable by attempting a TCP connection.
+    /// Check if the printer is reachable by attempting a TCP connection
+    /// to the port its jobs go to.
     pub async fn ping(&self) -> bool {
-        tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(&self.address))
+        let (host, ports, only) = self.route();
+        let port = match only.or_else(|| lane::known(host, ports)) {
+            Some(Lane::Raw) => ports.raw,
+            Some(Lane::Tls) => ports.tls,
+            Some(Lane::Epos) => ports.epos,
+            None => return lane::open(host, ports).await.is_ok(),
+        };
+        let reached = lane::connect(host, port, Duration::from_secs(2))
             .await
-            .is_ok_and(|r| r.is_ok())
+            .is_ok();
+        if !reached {
+            lane::forget(host, ports);
+        }
+        reached
     }
 
     pub fn address(&self) -> &str {
@@ -238,7 +315,10 @@ pub async fn send_to_printer_with(
 /// offline cause (n = 2) and the roll paper sensor (n = 4).
 /// Returns a default (optimistic) status, `status_known` false, on
 /// timeout or read error; `status_known` is set only after both answers.
-async fn query_printer_status(stream: &mut TcpStream, read_timeout: Duration) -> PrinterStatus {
+async fn query_printer_status(
+    stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    read_timeout: Duration,
+) -> PrinterStatus {
     let mut status = PrinterStatus::default();
 
     for n in [2u8, 4] {
@@ -281,6 +361,24 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_port_of_an_address_picks_the_lane() {
+        let lane = |address: &str| TcpPrinter::new(address).route().2;
+        assert_eq!(lane("192.168.1.5"), None);
+        assert_eq!(lane("192.168.1.5:9100"), None);
+        assert_eq!(lane("192.168.1.5:9143"), Some(Lane::Tls));
+        assert_eq!(lane("[fe80::1]:443"), Some(Lane::Epos));
+        assert_eq!(lane("192.168.1.5:9101"), Some(Lane::Raw));
+
+        let printer = TcpPrinter::new("tcp://192.168.1.5");
+        let (host, ports, lane) = printer.route();
+        assert_eq!(
+            (host, ports.raw, lane),
+            ("192.168.1.5", 9100, Some(Lane::Raw))
+        );
+        assert_eq!(TcpPrinter::new("::1").route().0, "[::1]");
+    }
 
     #[test]
     fn address_default_port() {

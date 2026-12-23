@@ -21,7 +21,7 @@ dans `PLATEFORME_ANDROID_FR.md` §3, le stockage dans §5.
 |---|---|---|
 | Terminal POS | Sunmi D3 Pro avec services Google, Android 13, écran 1920 x 1080 en paysage (`PLATEFORME_ANDROID_FR.md` §1). Faits du vrai terminal : À effectuer (EV-15 : fiche mesurée d'un vrai D3 Pro) | 1 |
 | Boîtier FDM | FDM module2 (PRACSYS, certifié SCE 2.0) ou autre FDM certifié SCE 2.0 | 1 |
-| Imprimante thermique | Epson TM-m30III, raccordée au LAN (le POS imprime en TCP brut, port 9100), rouleau de 80 mm, ou de 58 mm avec les guides de rouleau livrés avec l'imprimante (`printer_paper_mm`, §4.2) | 1 |
+| Imprimante thermique | Epson TM-m30III, raccordée au LAN (le POS imprime en chiffré, port 9143 ou 443, sinon en TCP brut, port 9100 ; laisser « Secure Printing » activé), rouleau de 80 mm, ou de 58 mm avec les guides de rouleau livrés avec l'imprimante (`printer_paper_mm`, §4.2) | 1 |
 | Tiroir-caisse | Standard, connexion RJ11 vers l'imprimante | 1 |
 | Câbles Ethernet | RJ45 Cat-5e ou supérieur : FDM, imprimante et terminal (port RJ45 du D3 Pro ; sans câble, Wi-Fi) | 2 ou 3 |
 | Switch / box internet | 4 ports minimum | 1 |
@@ -277,7 +277,7 @@ on refait un lot signé et on le réimporte.
 | `fdm_token_file` | Fichier du lot contenant le seul jeton Bearer du FDM (page de paramètres du FDM ou portail module2) ; jamais le jeton dans `pos.json`. | Configuration FDM |
 | `fdm_ca_file` | Requis en `https://` : autorité du FDM (PEM, `ca.crt` de module2). | Configuration FDM |
 | `fdm_client_cert_file`, `fdm_client_key_file` | Ensemble ou pas du tout : `client.crt` et `client.key` de module2 pour un FDM en mTLS. | Configuration FDM |
-| `printer_address` | IP:port de l'imprimante du LAN (9100 par défaut) | Configuration imprimante |
+| `printer_address` | IP:port de l'imprimante du LAN (9100 par défaut : la caisse cherche d'abord l'impression chiffrée, ports 9143 puis 443) | Configuration imprimante |
 | `kitchen_printer_address` | Facultatif. Imprimante du bar ou de la cuisine (« BON DE COMMANDE » sans prix) ; absent : le bon sort sur `printer_address`. | Configuration imprimante |
 | `printer_paper_mm` | Facultatif. Largeur du rouleau de `printer_address`, en mm : `80` (défaut, 48 colonnes) ou `58` (35 colonnes) ; toute autre valeur refuse la configuration. Tous les documents de cette imprimante (ticket, rapports X et Z, facture, bon cadeau, fiche allergènes) sont mis en page pour cette largeur, sans rien couper : une ligne trop longue passe à la ligne suivante. L'imprimante doit être réglée sur la même largeur : guides de 58 mm posés et largeur du papier réglée à 58 mm dans l'utilitaire Epson ou la page web de l'imprimante. Epson déconseille de revenir au 80 mm après un long usage en 58 mm (usure de la tête). | Configuration imprimante |
 | `kitchen_printer_paper_mm` | Facultatif. Largeur du rouleau de `kitchen_printer_address` : `80` (défaut) ou `58`. Sans imprimante de cuisine, le bon de commande suit `printer_paper_mm`. | Configuration imprimante |
@@ -578,7 +578,7 @@ sauvegarde de `pos.db` est écrite après chaque rapport Z et avant chaque
 mise à jour (§8).
 
 **Réseau.** Sortant seulement : FDM (HTTPS 443 ou HTTP 80) et imprimante
-(TCP 9100) sur le LAN, `api.scaleway.com` si `digital_ticket`,
+(TCP 9143, 443 ou 9100) sur le LAN, `api.scaleway.com` si `digital_ticket`,
 le serveur Pili (`pili_api.url`) si `pili_api` et les commandes en ligne activées, `api.storecove.com` si `peppol`, le point de
 réception de l'export nocturne si `export`, et l'artefact public de mise
 à jour quand un Gérant la lance. Aucun port en entrée

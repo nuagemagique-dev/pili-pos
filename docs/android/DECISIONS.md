@@ -2428,3 +2428,25 @@ screens only; the engine rule is shared. To be confirmed with the SPF contact in
   leaves, and waits for a signature in progress; it is refused during a card payment and not offered at the checkout.
   A refused registration keeps the session.
 - **SW-D6 The active name stands out**: large on a filled light badge in the header, never in Volt.
+
+## Encrypted printing (2026-12-23)
+
+Owner's decision: leave Secure Printing on in the Epson and print encrypted. Epson printers sold in the EU since August
+2025 have it on (Radio Equipment Directive): they take a job on port 9100 and never print it. Sources: Epson, "For Users
+in Europe, the Middle East and Africa" (`eRED_POS`), "Security Guidebook Function List", "ePOS-Print XML User's Manual".
+
+- **EP-D1 The way in is found, not configured.** For an address without a port or with 9100: raw over TLS on 9143, else
+  ePOS-Print over HTTPS on 443, else raw TCP on 9100. Nothing prints while looking. An existing `pos.json` works
+  unchanged. `:9143` or `:443` takes that way only; any other port, or `tcp://` in front, is raw TCP in clear.
+- **EP-D2 A job never changes ways once sent**: it could print twice. The way found is kept in memory; the one in clear is
+  looked at again after 10 minutes, since a firmware update can switch Secure Printing on.
+- **EP-D3 The certificate is not checked.** The printer signs its own. The link is protected against listening, not against
+  a device posing as the printer; nor does port 9100, which stays for printers without an encrypted port.
+- **EP-D4 The same ESC/POS bytes** on every way; ePOS-Print carries them in hexadecimal in its `<command>` element.
+- **EP-D5 A stopped printer.** The raw protocol keeps the job in the printer's buffer: the original counts as printed, as
+  before. ePOS-Print drops it and says so: the print failed and the original is offered again.
+- **EP-D6 No answer after an ePOS-Print job was sent** is neither: the original counts as printed (never two originals, a
+  reprint is a copy, event C) and the screen says the printer needs a look.
+
+Open, needs a TM-m30III sold after August 2025: whether it has 9143 (Epson: "only for some models"), DLE EOT inside TLS,
+the drawer, the QR code and Chinese through `<command>`, a cover opened in the middle of a ticket.

@@ -561,7 +561,7 @@ The MVP is the minimum to run a single dine-in service at Tokyo Sushi Bar with f
 - Other certified FDMs are protocol-compatible, untested
 
 ### Printer
-- **Epson TM-m30III** - 80mm thermal, connected over LAN (raw TCP 9100; the POS does not print over USB)
+- **Epson TM-m30III** - 80mm thermal, connected over LAN (the POS does not print over USB). The way in is found per printer, encrypted first (`pos-print/src/lane.rs`): raw over TLS on 9143, else ePOS-Print over HTTPS on 443 (`epos.rs`), else raw TCP on 9100. Epson printers sold in the EU since August 2025 have "Secure Printing" on and never print a job sent to 9100. Not tried on a real printer yet (decisions EP-D1 to D6 in `docs/android/DECISIONS.md`)
 - ESC/POS protocol
 - RJ11 port for cash drawer
 
@@ -719,7 +719,7 @@ scripts/live_fdm.sh
 scripts/e2e_online_orders.sh             # in Docker
 scripts/e2e_online_orders.sh --native    # on a Linux host with Xvfb, WebKitWebDriver, tauri-driver, sqlite3
 
-# Mock peripherals: FDM + email API on :8081, printer on :9100 (jobs on :9180)
+# Mock peripherals: FDM + email API on :8081, printer on :9100, :9143 (TLS) and :9443 (ePOS-Print) (jobs on :9180)
 cargo run --package pos-fdm-mock
 cargo run --package pos-printer-mock
 
