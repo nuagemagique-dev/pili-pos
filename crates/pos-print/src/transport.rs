@@ -224,15 +224,16 @@ impl TcpPrinter {
     /// returned (print still happened, just no health feedback).
     pub async fn send(&self, data: &[u8]) -> Result<PrinterStatus, TransportError> {
         let (host, ports, only) = self.route();
+        // Boxed: the TLS and HTTPS state would weigh on every caller's future.
         let opened = match only {
-            Some(lane) => lane::open_lane(host, ports, lane).await?,
-            None => lane::open(host, ports).await?,
+            Some(lane) => Box::pin(lane::open_lane(host, ports, lane)).await?,
+            None => Box::pin(lane::open(host, ports)).await?,
         };
         match opened {
             Opened::Raw(stream) => self.send_raw(stream, data).await,
             Opened::Tls(stream) => self.send_raw(stream, data).await,
             Opened::Epos(authority) => {
-                let sent = crate::epos::send(&authority, data).await;
+                let sent = Box::pin(crate::epos::send(&authority, data)).await;
                 if sent.is_err() {
                     lane::forget(host, ports);
                 }
@@ -276,7 +277,7 @@ impl TcpPrinter {
             Some(Lane::Raw) => ports.raw,
             Some(Lane::Tls) => ports.tls,
             Some(Lane::Epos) => ports.epos,
-            None => return lane::open(host, ports).await.is_ok(),
+            None => return Box::pin(lane::open(host, ports)).await.is_ok(),
         };
         let reached = lane::connect(host, port, Duration::from_secs(2))
             .await
