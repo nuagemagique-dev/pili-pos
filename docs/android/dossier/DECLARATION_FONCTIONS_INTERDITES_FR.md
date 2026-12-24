@@ -184,8 +184,10 @@ utilisateur.
   ne quitte le terminal que par l'export pour le SPF, qui copie sans
   rien supprimer (`SECURITE_BD_FR.md` §8), et par l'export nocturne
   facultatif et chiffré (`EXPORT_NOCTURNE_FR.md`).
-- Aucun accès à distance : ni outil d'assistance, ni port en écoute
-  (`PLATEFORME_ANDROID_FR.md` §6 et §7).
+- Aucun accès à distance permanent, aucun port en écoute. Une session
+  d'assistance (RustDesk) n'existe qu'à la demande d'un Gérant (PIN) et
+  montre l'écran de la caisse : elle ne donne ni console, ni accès à la
+  base, ni droit que la caisse n'accorde pas à la personne connectée (`PLATEFORME_ANDROID_FR.md` §6 et §7).
 - Une sauvegarde de la base est faite après chaque Z, une fois le Z
   signé et archivé (`crates/pos-engine/src/commands/signing.rs`, suite
   `ReportZ`, puis `report.rs::backup_database_impl`) ; elle s'écrit

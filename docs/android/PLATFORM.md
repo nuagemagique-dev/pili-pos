@@ -17,6 +17,7 @@ Three screens are registered by one `PlatformEntry` (a `FeatureEntry` bound with
 | `platform/about` | `platform.about` | 900 | everyone (`managerOnly = false`) |
 | `platform/export` | `platform.export` | 910 | managers only |
 | `platform/update` | `platform.update` | 920 | managers only |
+| `platform/support` | `platform.support` | 905 | managers only |
 
 Packages under `platform/`: `backup` (the no-cloud-backup policy test), `policy` (device owner), `audit`, `watchdog`, `about`, `export`, `update`. Strings: `strings_plat_about.xml`, `strings_plat_policy.xml`, `strings_plat_watchdog.xml`, `strings_plat_export.xml`, `strings_plat_update.xml`; French in `values/`, English in `values-en/`, Chinese in `values-zh/`, the same names in all three (PD204). Strings that must not be translated carry `translatable="false"` and exist only in `values/`.
 
@@ -85,7 +86,7 @@ Status: as built (P6-T11 observed)
 - Every append is fsynced.
 - Rotation at 1 MiB keeps 5 files (`audit.jsonl.1` to `audit.jsonl.5`).
 - It is not the fiscal journal, it is never sent anywhere, and it is part of the SPF export (section 7).
-- Writers: the policies, the watchdog, the export and the updater.
+- Writers: the policies, the watchdog, the export, the updater and remote support (kind `support`).
 
 Observed on the emulator (`plat_e2e.sh`, section 13): the file survives the restarts and the package replacement (the same `audit.jsonl` carries rows of `versionCode` 10000 and 10001), and after one full run it holds `policy/applied`, `export/started`, `export/done`, `update/check_started`, `update/verified`, `update/refused` (`not_newer`, `sha256_mismatch`), `update/started`, `update/package_replaced`, `update/done`, `watchdog/fatal`, `watchdog/restart` and, written by the new process, `watchdog/restarted` (31 rows in the run with the update). The step `check_audit` asserts these rows.
 

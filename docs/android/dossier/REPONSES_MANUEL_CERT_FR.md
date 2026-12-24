@@ -86,7 +86,7 @@ Le producteur est également importateur et distributeur (configuration mono-act
 - Contrôle interne (enregistrement, plugins matériels)
 - Organisation interne (1 développeur, internalisation 100%)
 - Distributeurs (dispositions contractuelles à venir pour futurs clients)
-- Support technique (canal email cloud@nuagemagique.dev + assistance sur site, sans accès à distance)
+- Support technique (canal email cloud@nuagemagique.dev + assistance sur site ou par une session à distance que le Gérant démarre)
 - Analyse de risques (incl. RGPD - base légale article 6.1.c du RGPD pour l'INSZ employé)
 - Contrôle externe (aucun autre certificat à ce jour, pas d'assurance produit)
 
@@ -195,14 +195,14 @@ Toute modification du logiciel POS post-certification nécessite une nouvelle de
 
 **Solution d'accès à distance pour l'agent SPF :**
 
-Aucune solution d'accès à distance, ni permanente ni à la demande, n'existe sur `pili-pos-android` : ni sur la machine de test livrée à l'Intake, ni chez le client (la spec SCE 2.0 demande un appliance scellé, sans SSH ni service de gestion réseau, et aucun programme de prise de main à distance n'est installé). Pour les interventions techniques entre la soumission et le rendez-vous d'admission, comme en production :
+Aucun accès permanent n'existe sur `pili-pos-android` : ni SSH, ni service de gestion réseau, ni port en écoute. Une session d'assistance **RustDesk**, l'un des outils cités par le manuel, s'ouvre à la demande : un Gérant la démarre sur la caisse avec son PIN, un bandeau la signale sur tous les écrans, n'importe qui peut l'arrêter et elle finit après 2 heures au plus (*PLATEFORME_ANDROID_FR.md* §7). Sur demande du SPF Finances, une session est ouverte de la même façon sur la machine de test et ses identifiants sont fournis. En plus de cette session :
 
 - **Accès local au rendez-vous d'admission.** Lors de l'Intake, l'agent SPF accède physiquement à l'écran de la machine de test. Il n'y a pas de login système : l'agent utilise les écrans du Gérant protégés par PIN (profil du §III, Utilisateurs & Mots de Passe) et l'export vers une clé USB ou une carte SD (*SECURITE_BD_FR.md* §8, *FEUILLE_ACQUISITION_DONNEES_FR.md*). C'est suffisant pour vérifier la version (écran « À propos »), exécuter les tests et copier la DB.
 - **Assistance sur place.** Le producteur se déplace : écrans du Gérant, lot de provisionnement signé sur clé USB, export des journaux et des sauvegardes. Le débogage USB est coupé en production et aucun port n'écoute sur le terminal (*PLATEFORME_ANDROID_FR.md* §7). *Voir : GARANTIE_MAJ_LANGUES_FR.md* §2.2.
 - **Mises à jour du système Android.** Elles sont distinctes de celles de l'application et ne changent jamais l'APK déclaré. Comme construit, le propriétaire de l'appareil applique une fenêtre hors des heures de service (de 03:00 à 05:00) ; politique relevée sur le profil émulé avec services Google le 15.10.2026 (EV-13, `evidence/gms/EV13_2026-10-23.md`).
 
 
-Cette absence de solution d'accès à distance permanente est délibérée : pour un terminal de caisse fiscale, ouvrir un canal d'administration distante augmente la surface d'attaque sans bénéfice opérationnel.
+L'absence de canal permanent est délibérée : pour un terminal de caisse fiscale, il augmenterait la surface d'attaque sans bénéfice.
 
 **Liaison avec pili-api.** pili-api est le serveur de l'éditeur. Quand l'installateur configure la section `pili_api` de `pos.json`, la caisse l'interroge elle-même en HTTPS sortant ; aucun port n'écoute sur le terminal. Le compte du tableau de bord pili-api appartient au restaurant. Par ce compte, des modifications de la carte parviennent à la caisse : prix, codes de TVA sur place et à emporter, noms, catégorie, ordre, visibilité, présence à la caisse, envoi en cuisine, prix libre, vente au poids, code de produit, allergènes, groupes et options (*EDITEUR_CARTE_FR.md* §4 bis). Elles passent par les contrôles de l'éditeur de carte et sont journalisées en ajout seul (`menu_change_log`, `allergen_change_log`, `catalog_changes`), mais ne passent par aucun contrôle de droits de la caisse. Ce n'est pas une prise de main : une modification de la carte ne déclenche ni vente, ni événement signé, ni rapport, et ne change aucun réglage de la caisse en dehors de la carte. Les commandes en ligne, reçues par la même liaison, ne sont signées qu'à leur acceptation à la caisse (*COMMANDES_EN_LIGNE_FR.md*). Les personnes de l'éditeur qui peuvent utiliser le tableau de bord d'un restaurant, et sous quel contrôle : à confirmer.
 

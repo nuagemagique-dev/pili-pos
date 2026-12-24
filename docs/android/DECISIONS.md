@@ -28,7 +28,7 @@ what rested on it was marked PENDING-S4 in the draft and is now settled
 | 4 | TLS approach for `HttpTls` | DECIDED (S3 evidence) |
 | 5 | Pinned toolchain and library versions | DECIDED (S1, S2, S3, S5 evidence) |
 | 6 | Updater trigger policy | DECIDED (policy); install mechanics DECIDED (S4 emulator); real image HARDWARE RESIDUE |
-| 7 | No remote support in v1 | DECIDED |
+| 7 | No remote support in v1 | REPLACED 2026-12-24 (RS-D1 to D6) |
 | 8 | Admission FDM = module2 online simulator | DECIDED; test-machine questions PROPOSED |
 | 9 | Signing-key custody | PROPOSED (technical constraints DECIDED by S5) |
 | 10 | Linux filing: version 1.0.0, initial filing (Art. 99), no v1.1 | DECIDED (user, 2026-10-10) |
@@ -338,7 +338,9 @@ Rollback is not offered by the app: Android refuses a downgrade without an
 uninstall, and an uninstall deletes the fiscal DB. A faulty declared version is
 fixed by a newer declared version.
 
-## 7. No remote support in v1: DECIDED
+## 7. No remote support in v1: REPLACED
+
+Replaced on 2026-12-24 by "Remote support on Android" at the end of this file. Kept for the record:
 
 **Source:** the approved plan (`support_program: None` on Android, "no
 RustDesk").
@@ -2450,3 +2452,21 @@ in Europe, the Middle East and Africa" (`eRED_POS`), "Security Guidebook Functio
 
 Open, needs a TM-m30III sold after August 2025: whether it has 9143 (Epson: "only for some models"), DLE EOT inside TLS,
 the drawer, the QR code and Chinese through `<command>`, a cover opened in the middle of a ticket.
+
+## Remote support on Android (2026-12-24)
+
+Owner's request: repair a till from a Mac, "like AnyDesk", with something recent and free. This replaces "no remote support
+in v1" (section 7) and the `support_program: None` of PD53. How it works: `REMOTE_SUPPORT.md`.
+
+- **RS-D1 RustDesk.** Free for business use (client and server AGPL-3.0), a Mac client, already the tool of the Linux build,
+  named by the SPF's certification manual. Not kept: AnyDesk and TeamViewer (paid for business use), Sunmi Remote Assistance
+  (30 free minutes a month, needs a Sunmi account), scrcpy over Tailscale (needs adb, which is off; the free plan is not for
+  business), our own screen sharing (much code inside the certified app).
+- **RS-D2 A separate app, untouched.** The official APK, pinned (1.4.9, as on Linux), its signature checked before every
+  session. Nothing of it enters our APK.
+- **RS-D3 Hidden outside a session.** The device owner hides the package, which also stops it. No session therefore without the
+  device owner: a till out of the kiosk has no remote support.
+- **RS-D4 The engine keeps the rules** of Linux: manager and PIN, one session, 2 hours, anyone stops. `SupportProgram::Shell`
+  tells it that the shell runs the app; the shell asks every 5 s and closes RustDesk when the engine does not answer.
+- **RS-D5 Always someone on site.** Android asks to share the screen at every start and gives no way round it.
+- **RS-D6 Public RustDesk servers for now**; a server of our own later (TCP 21115 to 21117, UDP 21116).

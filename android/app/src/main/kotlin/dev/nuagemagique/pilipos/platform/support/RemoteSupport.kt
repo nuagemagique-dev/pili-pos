@@ -119,7 +119,7 @@ class RemoteSupport
             stop("over")
         }
 
-        private suspend fun engineRuns(): Boolean = quietly { gateway.call { it.remoteSupportRunning().running } } ?: false
+        private suspend fun engineRuns(): Boolean = quietly { gateway.call { it.remoteSupportRunning() } }?.running ?: false
 
         private suspend fun end(reason: String?) {
             follower?.cancel()

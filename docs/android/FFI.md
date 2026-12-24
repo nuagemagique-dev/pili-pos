@@ -58,7 +58,7 @@ EngineOptions(dataDir: String, configBundle: String, deviceId: String?, timers: 
 | start_bill_split | bill_split::do_start_bill_split | spawn | posEngine.startBillSplit() |
 | `timers` | `null`: `EngineTimers::default()` with `printer_status_read` at 2 s (PD37). Otherwise `EngineTimersMs { autoZMs, mailOutboxMs, printerStatusReadMs, idleLockMs, fdmPollMs }`; a value of 0 or less is refused. Tests use short ones. |
 
-Not passed by Kotlin, built in Rust: the software identity `pili-pos-android/<pos-ffi crate version>` (`posSwVersion()` returns it; `1.0.0-dev` during development), `HttpTls::RootsOnly` with the roots of `webpki-root-certs` 1.0.9, and `support_program = None` (the support commands answer "not available").
+Not passed by Kotlin, built in Rust: the software identity `pili-pos-android/<pos-ffi crate version>` (`posSwVersion()` returns it; `1.0.0-dev` during development), `HttpTls::RootsOnly` with the roots of `webpki-root-certs` 1.0.9, and `SupportProgram::Shell` (the app opens RustDesk itself, RS-D4).
 
 ## 4. Lifecycle (PD55)
 

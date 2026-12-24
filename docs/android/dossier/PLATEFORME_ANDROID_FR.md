@@ -7,7 +7,7 @@
 **Date :** À effectuer (EV-18 : date de dépôt)
 **Référence :** réponse aux §I.C, §II.C, §II.F et §II.G du manuel de certification pour la variante Android.
 
-Le présent document décrit la plateforme sur laquelle tourne `pili-pos-android` : le matériel, l'application, le verrouillage du terminal, l'identifiant de l'appareil, le stockage, le réseau, l'absence d'accès à distance et le comportement en cas de panne. Le moteur fiscal est décrit au `CADRE_DEMANDE_FR.md` §4.
+Le présent document décrit la plateforme sur laquelle tourne `pili-pos-android` : le matériel, l'application, le verrouillage du terminal, l'identifiant de l'appareil, le stockage, le réseau, l'assistance à distance et le comportement en cas de panne. Le moteur fiscal est décrit au `CADRE_DEMANDE_FR.md` §4.
 
 Convention de lecture. Une section « tel que construit » décrit ce que le code de la version 1.0.0 fait. Une section « cible » décrit ce que le produit doit faire sur le terminal avec services Google ; elle était signalée par `EV-13` tant que la preuve n'était pas produite ; les mesures de l'image avec services Google sont faites (`evidence/gms/EV13_2026-10-23.md`), il reste ce qu'un vrai terminal seul établit (`EV-15`). Tout fait matériel qui ne peut être établi qu'avec un vrai terminal est signalé par `EV-15`. Les mesures disponibles à ce jour ont été faites sur un profil émulé du terminal (§1).
 
@@ -283,11 +283,31 @@ Règles :
 
 ---
 
-## 7. Absence d'accès à distance
+## 7. Assistance à distance
 
-La version 1.0 ne comporte **aucun outil d'assistance à distance**. Le moteur est ouvert sans programme de support : la commande de session d'assistance répond « non disponible » et l'interface n'en propose pas l'entrée. Aucun port en écoute, aucun canal permanent, adb coupé sur un terminal provisionné (§3.5).
+Aucun accès permanent : aucun port en écoute, aucun agent actif, adb coupé sur un terminal provisionné (§3.5). Un technicien peut voir l'écran, et y agir, seulement pendant une **session ouverte par un Gérant sur la caisse**. L'outil est **RustDesk**, logiciel libre (AGPL-3.0) cité par le manuel de certification ; c'est une application distincte, dans la version publiée par son éditeur, et l'APK déclaré ne contient rien de RustDesk.
 
-Le support se fait **sur place** : écrans du gérant protégés par PIN, lot de provisionnement signé sur clé USB (configuration, jeton du FDM, certificats mTLS) et export SAF des journaux et des sauvegardes sur clé USB ou carte SD. Ajouter un jour une assistance à distance serait une nouvelle version Android et une modification du dossier.
+| Règle | Mise en œuvre |
+|---|---|
+| Hors session, RustDesk ne peut pas tourner | paquet masqué par le propriétaire de l'appareil (`setApplicationHidden`) : processus arrêté, aucun démarrage avec le terminal, aucune entrée |
+| Un Gérant démarre | utilisateur connecté de rôle Gérant, confirmé par son PIN, contrôlé par le moteur (`commands/support.rs`) |
+| Quelqu'un est présent | Android demande d'accepter le partage de l'écran à chaque session ; cette demande ne peut pas être évitée |
+| Le personnel le sait | bandeau rouge sur tous les écrans de la caisse, écran de connexion compris, avec le nom du Gérant |
+| N'importe qui arrête | bouton du bandeau, sans PIN ni connexion |
+| Durée limitée | 2 heures, tenue par le moteur ; un redémarrage ou un moteur qui ne répond plus met fin à la session |
+| Application authentique | certificat de signature de RustDesk vérifié avant chaque session ; une autre application du même nom reste masquée |
+| Pas de micro | permission `RECORD_AUDIO` refusée par le propriétaire de l'appareil |
+| Trace | lignes `support` (`started`, `start_failed`, `stopped`) du journal d'audit (§3.8), et journal du moteur |
+
+**Effet sur le volet fiscal : aucun droit de plus.** Le technicien agit comme une personne devant la caisse : chaque opération passe par les mêmes écrans, les mêmes PIN et le FDM, au nom de l'utilisateur connecté. La session ne donne ni console, ni accès aux fichiers de l'application (`pos.db` est dans son espace privé). Les mises à jour restent soumises à l'outil de mise à jour (§3.7), jamais installées par RustDesk.
+
+**Réseau.** Connexions sortantes chiffrées de bout en bout entre les deux postes, établies par les serveurs publics de RustDesk. Un serveur propre au producteur pourra les remplacer sans changer l'application.
+
+**Données personnelles.** Le technicien voit ce que l'écran affiche, y compris des noms du personnel et de clients. L'écran le dit avant le démarrage ; l'accord du restaurant et les obligations du producteur sont à inscrire dans le contrat de support.
+
+Sans session, le support se fait **sur place** : écrans du Gérant protégés par PIN, lot de provisionnement signé sur clé USB (configuration, jeton du FDM, certificats mTLS) et export SAF des journaux et des sauvegardes sur clé USB ou carte SD.
+
+Essai d'une session complète sur un vrai D3 Pro : À effectuer (EV-15).
 
 ---
 

@@ -74,7 +74,7 @@ Le moteur fiscal (`crates/pos-engine` et ses crates de la build de certification
 | Verrouillage | mode propriétaire de l'appareil, mode Lock Task, restrictions système | `PLATEFORME_ANDROID_FR.md` §3 |
 | Mise à jour | mise à jour lancée par le gérant, artefact déclaré seul, depuis un registre public ou une clé USB | `GARANTIE_MAJ_LANGUES_FR.md` §2.1 |
 | Accès du SPF aux données | export par le gérant sur clé USB ou carte SD (articles 16 et 102) | `SECURITE_BD_FR.md` §8 |
-| Assistance à distance | aucune ; assistance sur place | `PLATEFORME_ANDROID_FR.md` §7 |
+| Assistance à distance | session RustDesk à la demande, démarrée par le Gérant avec son PIN, bandeau permanent, 2 heures au plus ; aucun accès permanent | `PLATEFORME_ANDROID_FR.md` §7 |
 | Construction et empreinte | APK reproductible construit en conteneur, signé ensuite ; SHA-1 de l'APK signé, SHA-1 de la bibliothèque du moteur | `GARANTIE_MAJ_LANGUES_FR.md` §1 |
 | Configuration | paquet de configuration signé, importé depuis une clé USB | `MANUEL_INSTALLATION_FR.md` |
 

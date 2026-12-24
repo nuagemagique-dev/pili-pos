@@ -69,6 +69,7 @@ user. The unit must therefore reach the home screen without any Google or Sunmi 
 4. Install and make the app device owner (the exit code of `dpm` is 0 even when it refuses: read the text):
    ```sh
    adb install -r app-release.apk
+   scripts/android/install_remote_support.sh $S      # RustDesk, only possible now (REMOTE_SUPPORT.md)
    adb shell dpm set-device-owner dev.nuagemagique.pilipos/.provisioning.PiliAdminReceiver
    adb shell dpm list-owners
    ```

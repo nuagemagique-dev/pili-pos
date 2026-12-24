@@ -311,8 +311,9 @@ verrouillé par l'application elle-même (détails et limites :
   (kiosque) ; écran de verrouillage et barre d'état sont désactivés ;
 - aucun port n'écoute : toutes les connexions sont sortantes
   (`PLATEFORME_ANDROID_FR.md` §6) ;
-- **pas d'assistance à distance** : aucun programme de prise de main
-  n'existe sur Android, le support se fait sur site
+- **pas d'accès à distance permanent** : RustDesk est masqué, donc arrêté,
+  hors d'une session démarrée par un Gérant avec son PIN ; une session
+  montre l'écran, elle ne donne aucun accès aux fichiers de la base
   (`PLATEFORME_ANDROID_FR.md` §7) ;
 - l'image système est celle du constructeur, que le producteur ne
   reconstruit pas : ses surfaces propres (réglages, applications du
