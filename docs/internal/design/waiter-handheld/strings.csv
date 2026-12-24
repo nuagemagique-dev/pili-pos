@@ -1,0 +1,303 @@
+key,fr,en,zh
+hh_app_name,Pili Service,Pili Service,Pili 服务
+hh_back,Retour,Back,返回
+hh_close,Fermer,Close,关闭
+hh_cancel,Annuler,Cancel,取消
+hh_retry,Réessayer,Try again,重试
+hh_ok,OK,OK,好
+hh_loading,Chargement,Loading,加载中
+hh_table,Table %1$s,Table %1$s,%1$s 号桌
+hh_items_short,%1$s art.,%1$s items,%1$s 件
+hh_minutes,%1$s min,%1$s min,%1$s 分钟
+hh_reserved_role,Réservé au serveur ou au gérant,For servers and managers only,仅限服务员或经理
+hh_toast_dismiss,Touchez pour fermer,Tap to close,点击关闭
+hh_pair_title,Relier au POS,Link to the POS,连接到 POS
+hh_pair_step,Étape %1$s sur %2$s,Step %1$s of %2$s,第 %1$s 步，共 %2$s 步
+hh_pair_serial_title,Numéro de série,Serial number,序列号
+hh_pair_serial_help,"Recopiez le numéro imprimé sur l’étiquette, au dos de l’appareil.","Copy the number printed on the label, on the back of the device.",请输入设备背面标签上印的序列号。
+hh_pair_serial_hint,Ex. : VC12345678901,E.g. VC12345678901,例如：VC12345678901
+hh_pair_serial_format,"4 à 64 caractères : lettres, chiffres, point, tiret, deux-points","4 to 64 characters: letters, digits, dot, dash, colon",4 至 64 个字符：字母、数字、点、横线、冒号
+hh_pair_serial_check,Vérifiez bien : ce numéro part avec chaque vente.,Check it well: this number goes with every sale.,请仔细核对：每笔销售都会附带此号码。
+hh_pair_next,Continuer,Continue,继续
+hh_pair_scan_title,Scannez le code du POS,Scan the POS code,扫描 POS 上的二维码
+hh_pair_scan_help,"Sur le POS : Config, Terminaux serveur, « Relier un terminal ».","On the POS: Config, Waiter handhelds, “Link a handheld”.",在 POS 上：设置 → 服务员手持机 → “连接手持机”。
+hh_pair_camera_denied,L’appareil photo est bloqué. Autorisez-le pour scanner le code.,The camera is blocked. Allow it to scan the code.,相机已被禁用。请允许使用相机以扫描二维码。
+hh_pair_camera_allow,Autoriser,Allow,允许
+hh_pair_working,Liaison avec %1$s,Linking to %1$s,正在连接 %1$s
+hh_pair_refused_title,Liaison refusée,Link refused,连接被拒绝
+hh_pair_refused_help,"Affichez un nouveau code sur le POS, puis scannez-le.","Show a new code on the POS, then scan it.",请在 POS 上显示新的二维码，然后重新扫描。
+hh_pair_rescan,Scanner à nouveau,Scan again,重新扫描
+hh_pair_edit_serial,Corriger le numéro de série,Correct the serial number,更正序列号
+hh_pair_done,Relié à %1$s · %2$s,Linked to %1$s · %2$s,已连接 %1$s · %2$s
+hh_unpaired_notice,Ce terminal a été retiré du POS. Demandez au gérant de le relier.,This handheld was removed from the POS. Ask the manager to link it.,此手持机已从 POS 移除。请让经理重新连接。
+hh_update_title,Mise à jour nécessaire,Update needed,需要更新
+hh_update_text,Cette version ne parle plus avec le POS. Demandez au gérant de la mettre à jour.,This version no longer works with the POS. Ask the manager to update it.,此版本已无法与 POS 通信。请让经理更新。
+hh_login_title,Qui êtes-vous ?,Who are you?,请选择您的名字
+hh_login_empty,Aucun compte sur le POS. Le gérant les crée dans Config.,No account on the POS. The manager creates them in Config.,POS 上没有账户。请经理在设置中创建。
+hh_login_locked_idle,Terminal verrouillé après %1$s min d’inactivité,Handheld locked after %1$s min of inactivity,手持机因 %1$s 分钟无操作已锁定
+hh_login_drafts_kept,Articles à envoyer gardés · tables %1$s,Items to send kept · tables %1$s,待发送菜品已保留 · 桌号 %1$s
+hh_role_waiter,Apprenti,Apprentice,学徒
+hh_role_cashier,Serveur,Server,服务员
+hh_role_admin,Gérant,Manager,经理
+hh_pin_title,Code PIN,PIN code,PIN 码
+hh_pin_hint,connexion au 4ᵉ chiffre,logs in at the 4th digit,输入第 4 位数字即登录
+hh_pin_checking,Vérification,Checking,正在验证
+hh_pin_clear,Effacer tout,Clear all,全部清除
+hh_pin_backspace,Effacer le dernier chiffre,Delete last digit,删除上一位数字
+hh_idle_warning,Verrouillage dans %1$s s · touchez l’écran,Locking in %1$s s · touch the screen,%1$s 秒后锁定 · 请触摸屏幕
+hh_tables_title,Tables,Tables,桌位
+hh_tables_all,Toutes,All,全部
+hh_tables_zone,%1$s · %2$s,%1$s · %2$s,%1$s · %2$s
+hh_tables_free,Libre,Free,空桌
+hh_tables_empty,"Aucune table configurée. Le gérant les ajoute dans Config, Plan de salle.","No table configured. The manager adds them in Config, Table plan.",尚未设置桌位。请经理在设置的“桌位”中添加。
+hh_tables_pre_bill,Addition,Bill,账单
+hh_tables_draft,À envoyer,To send,待发送
+hh_tables_on_till,Sur le POS,On the POS,POS 使用中
+hh_tables_paying,Paiement,Paying,付款中
+hh_tables_payment_unknown,À vérifier,To check,待核实
+hh_tables_stale,Plan de %1$s,Plan at %1$s,%1$s 的桌位
+hh_menu_title,Menu,Menu,菜单
+hh_menu_empty,Aucun produit dans cette catégorie,No product in this category,此分类没有商品
+hh_menu_sold_out,Épuisé,Sold out,售罄
+hh_menu_sold_out_toast,%1$s est épuisé,%1$s is sold out,%1$s 已售罄
+hh_menu_search,Chercher un code ou un nom,Search a code or a name,按编号或名称查找
+hh_menu_search_none,Aucun produit pour « %1$s »,No product for “%1$s”,没有找到“%1$s”
+hh_menu_last_added,Dernier ajout,Last added,刚添加
+hh_menu_refresh_failed,"Menu du %1$s, pas encore actualisé","Menu of %1$s, not refreshed yet",菜单为 %1$s 的版本，尚未更新
+hh_menu_order,Commande,Order,订单
+hh_menu_review,Vérifier · %1$s art.,Review · %1$s items,核对 · %1$s 件
+hh_line_less,Retirer un,One less,减少一份
+hh_line_more,Ajouter un,One more,增加一份
+hh_options_required,Choisir %1$s,Pick %1$s,请选 %1$s 项
+hh_options_range,%1$s à %2$s,%1$s to %2$s,%1$s 至 %2$s 项
+hh_options_up_to,Jusqu’à %1$s,Up to %1$s,最多 %1$s 项
+hh_options_optional,Facultatif,Optional,可选
+hh_options_missing,Encore à choisir : %1$s,Still to pick: %1$s,还需选择：%1$s
+hh_options_less,Retirer un « %1$s »,Remove one “%1$s”,减少一份“%1$s”
+hh_options_quantity,Quantité,Quantity,数量
+hh_options_add,Ajouter,Add,添加
+hh_note_title,Note pour la cuisine,Kitchen note,厨房备注
+hh_note_button,Note,Note,备注
+hh_note_placeholder,Ex. : sans wasabi,E.g. no wasabi,例如：Sans wasabi
+hh_note_counter,%1$s / 60,%1$s / 60,%1$s / 60
+hh_note_latin,Lettres et chiffres latins seulement : l’imprimante ne sait pas imprimer le chinois saisi ici.,Latin letters and digits only: the printer cannot print Chinese typed here.,仅限拉丁字母和数字：打印机无法打印在此输入的中文。请用上方的常用备注。
+hh_note_save,Valider,Confirm,确认
+hh_note_clear,Effacer la note,Clear the note,清除备注
+hh_order_title,Commande,Order,订单
+hh_order_to_send,À envoyer · %1$s art.,To send · %1$s items,待发送 · %1$s 件
+hh_order_sent,Déjà envoyé · %1$s art.,Already sent · %1$s items,已发送 · %1$s 件
+hh_order_on_pos,Sur le POS · %1$s art.,On the POS · %1$s items,已在 POS 上 · %1$s 件
+hh_order_empty,Aucun article. Ajoutez depuis le menu.,No item. Add from the menu.,暂无菜品。请从菜单添加。
+hh_order_estimate,Estimation,Estimate,预估
+hh_order_total,Total,Total,合计
+hh_order_card_paid,Déjà payé par carte,Already paid by card,已刷卡支付
+hh_order_due,Reste à payer,Left to pay,待付
+hh_order_add,Ajouter,Add,加菜
+hh_order_pre_bill,Addition,Bill,账单
+hh_order_pay,Payer,Pay,结账
+hh_order_send,Envoyer · %1$s art.,Send · %1$s items,发送 · %1$s 件
+hh_order_delete,Supprimer,Delete,删除
+hh_order_clear,Tout retirer,Remove all,全部移除
+hh_order_clear_title,Retirer les %1$s articles à envoyer ?,Remove the %1$s items to send?,移除 %1$s 件待发送菜品？
+hh_order_clear_text,Ils ne sont pas encore en cuisine. Le reste de la table ne change pas.,They are not in the kitchen yet. The rest of the table does not change.,这些菜品尚未送厨房。本桌其他菜品不变。
+hh_order_sent_edit,"Pour corriger un article envoyé, allez au POS.","To correct a sent item, go to the POS.",如需更改已发送的菜品，请到 POS 操作。
+hh_order_on_till,Table ouverte sur le POS. Lecture seule ici.,Table open on the POS. Read only here.,此桌正在 POS 上操作，此处仅可查看。
+hh_order_paying_elsewhere,Paiement en cours sur un autre terminal.,Payment under way on another handheld.,另一台手持机正在收款。
+hh_order_payment_unknown,Paiement à vérifier. Ne pas encaisser à nouveau.,Payment to check. Do not charge again.,付款待核实。请勿再次收款。
+hh_order_payments_off,Paiement par carte désactivé : encaissez au POS.,Card payment is off: take the payment at the POS.,未启用刷卡收款：请到 POS 结账。
+hh_send_working,Envoi,Sending,正在发送
+hh_send_done_one,Table %1$s · envoyé en cuisine · 1 article,Table %1$s · sent to the kitchen · 1 item,%1$s 号桌 · 已送厨房 · 1 件
+hh_send_done_other,Table %1$s · envoyé en cuisine · %2$s articles,Table %1$s · sent to the kitchen · %2$s items,%1$s 号桌 · 已送厨房 · %2$s 件
+hh_send_done_no_slip,Table %1$s · ajouté · rien à imprimer en cuisine,Table %1$s · added · nothing to print in the kitchen,%1$s 号桌 · 已添加 · 厨房无需打印
+hh_send_no_printer,"Ajouté sur le POS, sans imprimante cuisine. Prévenez la cuisine.","Added on the POS, no kitchen printer. Tell the kitchen.",已加入 POS，但没有厨房打印机。请通知厨房。
+hh_send_slip_failed,"Bon de cuisine non imprimé. Prévenez la cuisine, puis réimprimez-le au POS.","Kitchen slip not printed. Tell the kitchen, then print it again at the POS.",厨房小票未打印。请通知厨房，然后在 POS 上重新打印。
+hh_send_understood,Compris,Got it,知道了
+hh_send_unconfirmed_title,Envoi non confirmé,Send not confirmed,发送未确认
+hh_send_unconfirmed_text,"Le POS n’a pas répondu. L’envoi repart seul, aucun article ne sera en double.","The POS did not answer. It is sent again by itself, no item will be doubled.",POS 没有响应。系统会自动重发，菜品不会重复。
+hh_send_resend,Renvoyer,Send again,重新发送
+hh_send_unlock,Modifier la commande,Edit the order,修改订单
+hh_send_unlock_refused,Le POS a bien reçu cet envoi : il ne peut plus être modifié ici.,The POS did get this order: it can no longer be edited here.,POS 已收到此订单，无法再在此修改。
+hh_send_pending_title,Pas encore en cuisine,Not in the kitchen yet,尚未送厨房
+hh_send_pending_text,"Les articles sont sur le POS, mais le FDM ne les a pas enregistrés.","The items are on the POS, but the FDM has not registered them.",菜品已在 POS 上，但 FDM 尚未登记。
+hh_bill_working,Addition en préparation,Preparing the bill,正在准备账单
+hh_bill_printing,Impression de l’addition,Printing the bill,正在打印账单
+hh_bill_done,Table %1$s · addition imprimée,Table %1$s · bill printed,%1$s 号桌 · 账单已打印
+hh_bill_again_title,Addition déjà imprimée,Bill already printed,账单已打印过
+hh_bill_again_text,Imprimer une nouvelle addition pour la table %1$s ?,Print a new bill for table %1$s?,为 %1$s 号桌打印新账单？
+hh_bill_again,Imprimer,Print,打印
+hh_pay_title,Paiement par carte,Card payment,刷卡付款
+hh_pay_amount,À encaisser,To charge,应收
+hh_pay_whole_table,Toute la table · %1$s art.,Whole table · %1$s items,整桌 · %1$s 件
+hh_pay_other_at_till,Espèces ou partage : au POS,Cash or split bill: at the POS,现金或分单：请到 POS
+hh_pay_charge,Encaisser %1$s,Charge %1$s,收款 %1$s
+hh_pay_checking,Vérification auprès du POS,Checking with the POS,正在与 POS 核对
+hh_pay_checking_help,La carte n’est pas encore demandée.,The card is not asked for yet.,尚未要求刷卡。
+hh_pay_in_app_title,Présentez la carte,Present the card,请出示银行卡
+hh_pay_in_app,Le paiement se passe dans l’app de paiement.,The payment takes place in the payment app.,正在支付应用中付款。
+hh_pay_recovering_title,Vérification du paiement,Checking the payment,正在核实付款
+hh_pay_recovering,Ne pas encaisser à nouveau. L’app de paiement est interrogée.,Do not charge again. The payment app is being asked.,请勿再次收款。正在向支付应用查询。
+hh_pay_reporting_title,Envoi du résultat au POS,Sending the result to the POS,正在把结果发送到 POS
+hh_pay_reporting,Ne pas encaisser à nouveau. Restez à portée du Wi-Fi.,Do not charge again. Stay within Wi-Fi range.,请勿再次收款。请留在 Wi-Fi 范围内。
+hh_pay_waiting_title,Carte acceptée,Card accepted,银行卡已付款
+hh_pay_waiting,Ne pas encaisser à nouveau. Le ticket TVA sortira dès que le POS et le FDM répondent.,Do not charge again. The VAT ticket prints as soon as the POS and the FDM answer.,请勿再次收款。POS 和 FDM 恢复响应后将打印增值税小票。
+hh_pay_waiting_leave,Continuer le service,Carry on serving,继续服务
+hh_pay_declined_title,Paiement refusé,Payment declined,付款被拒绝
+hh_pay_cancelled_title,Paiement annulé,Payment cancelled,付款已取消
+hh_pay_not_charged_title,Paiement non lancé,Payment not started,付款未开始
+hh_pay_not_charged,Rien n’a été débité.,Nothing was charged.,未扣款。
+hh_pay_retry,Réessayer,Try again,重试
+hh_pay_remaining_title,Reste à payer,Left to pay,待付余额
+hh_pay_remaining,%1$s déjà payés. Des articles ont été ajoutés au POS pendant le paiement.,%1$s already paid. Items were added at the POS during the payment.,已付 %1$s。付款期间 POS 上添加了菜品。
+hh_pay_unknown_title,Ne pas encaisser à nouveau,Do not charge again,请勿再次收款
+hh_pay_unknown,"La carte a peut-être été débitée de %1$s. Vérifiez le paiement. Sans réponse, appelez le gérant.","The card may have been charged %1$s. Check the payment. If there is no answer, call the manager.",银行卡可能已被扣款 %1$s。请核实付款。如无结果，请叫经理。
+hh_pay_unknown_client,Le client garde sa carte et ne paie pas une seconde fois.,The customer keeps the card and does not pay a second time.,请顾客收好银行卡，不要再付第二次。
+hh_pay_check,Vérifier,Check,核实
+hh_pay_checked_at,Vérifié à %1$s · toujours sans réponse,Checked at %1$s · still no answer,%1$s 已核实 · 仍无结果
+hh_pay_finish_title,À terminer au POS,Finish at the POS,请到 POS 完成
+hh_pay_finish,Carte débitée de %1$s. Ne pas encaisser à nouveau. Le gérant termine la vente au POS.,Card charged %1$s. Do not charge again. The manager finishes the sale at the POS.,银行卡已扣款 %1$s。请勿再次收款。由经理在 POS 上完成销售。
+hh_pay_open_list,Paiements à terminer,Payments to finish,待完成的付款
+hh_pay_open_banner,Paiement à terminer · table %1$s · %2$s,Payment to finish · table %1$s · %2$s,付款待完成 · %1$s 号桌 · %2$s
+hh_pay_view,Voir,View,查看
+hh_ticket_paid,Payé,Paid,已付款
+hh_ticket_printing,Impression du ticket TVA,Printing the VAT ticket,正在打印增值税小票
+hh_ticket_done,Ticket imprimé · donnez-le au client,Ticket printed · give it to the customer,小票已打印 · 请交给顾客
+hh_ticket_finish,Terminer,Done,完成
+hh_ticket_not_printed,Ticket non imprimé,Ticket not printed,小票未打印
+hh_ticket_print,Imprimer,Print,打印
+hh_ticket_later,Plus tard,Later,稍后
+hh_ticket_unsure_title,Le ticket est-il sorti ?,Did the ticket come out?,小票打印出来了吗？
+hh_ticket_unsure_bill_title,L’addition est-elle sortie ?,Did the bill come out?,账单打印出来了吗？
+hh_ticket_unsure,L’appareil s’est arrêté pendant l’impression. Regardez le papier.,The device stopped while printing. Look at the paper.,打印时设备中断。请查看出纸口。
+hh_ticket_unsure_yes,"Oui, il est complet","Yes, it is complete",是，已完整打印
+hh_ticket_unsure_no,"Non, imprimer","No, print it",否，请打印
+hh_ticket_waiting_banner,Ticket à imprimer,Ticket to print,有小票待打印
+hh_banner_offline,"POS injoignable. Rien ne part, vos ajouts sont gardés.","POS out of reach. Nothing is sent, your items are kept.",无法连接 POS。暂不发送，您添加的菜品已保留。
+hh_banner_offline_short,POS injoignable,POS out of reach,无法连接 POS
+hh_banner_fdm,Le FDM ne répond pas. Prévenez le gérant.,The FDM does not answer. Tell the manager.,FDM 没有响应。请通知经理。
+hh_banner_training,MODE FORMATION sur le POS · consultation seule,TRAINING MODE on the POS · view only,POS 处于培训模式 · 仅可查看
+hh_banner_simulator,SIMULATEUR · aucune carte n’est débitée,SIMULATOR · no card is charged,模拟器 · 不会扣款
+hh_status_title,État du terminal,Handheld status,手持机状态
+hh_status_pos,POS,POS,POS
+hh_status_fdm,FDM,FDM,FDM
+hh_status_printer,Imprimante,Printer,打印机
+hh_status_payment,Paiement par carte,Card payment,刷卡付款
+hh_status_ok,Connecté,Connected,已连接
+hh_status_down,Ne répond pas,No answer,无响应
+hh_status_paper_ok,Papier en place,Paper loaded,纸张正常
+hh_status_payment_none,Désactivé sur le POS,Turned off on the POS,已在 POS 上关闭
+hh_status_payment_worldline,Worldline Tap on Mobile,Worldline Tap on Mobile,Worldline Tap on Mobile
+hh_status_payment_simulator,Simulateur,Simulator,模拟器
+hh_status_checked,Vérifié à %1$s,Checked at %1$s,%1$s 已检查
+hh_account_language,Langue,Language,语言
+hh_account_lock,Verrouiller,Lock,锁定
+hh_account_device,Terminal,Handheld,手持机
+hh_account_version,Version %1$s,Version %1$s,版本 %1$s
+hh_account_forget,Détacher du POS,Unlink from the POS,与 POS 断开
+hh_account_forget_title,Détacher ce terminal ?,Unlink this handheld?,断开此手持机？
+hh_account_forget_text,Il faudra scanner un nouveau code sur le POS. Les articles à envoyer seront perdus.,A new code from the POS will be needed. Items to send will be lost.,之后需要重新扫描 POS 上的二维码。待发送的菜品将丢失。
+hh_account_forget_blocked,Impossible : un paiement n’est pas terminé.,Not possible: a payment is not finished.,无法断开：有一笔付款尚未完成。
+hh_err_protocol_unsupported,Version trop ancienne pour ce POS. Demandez au gérant de la mettre à jour.,Version too old for this POS. Ask the manager to update it.,此版本对 POS 来说过旧。请让经理更新。
+hh_err_not_found,Introuvable sur le POS. Revenez aux tables.,Not found on the POS. Go back to the tables.,POS 上找不到。请返回桌位。
+hh_err_bad_request,Le POS n’a pas compris la demande. Réessayez.,The POS did not understand the request. Try again.,POS 无法识别请求。请重试。
+hh_err_too_large,Trop d’articles en une fois. Envoyez en deux parties.,Too many items at once. Send them in two parts.,一次发送的菜品过多。请分两次发送。
+hh_err_rate_limited,Trop de demandes. Attendez une seconde.,Too many requests. Wait a second.,请求过于频繁。请稍等一秒。
+hh_err_pairing_invalid,Ce code n’est plus valable. Affichez-en un nouveau sur le POS.,This code is no longer valid. Show a new one on the POS.,此二维码已失效。请在 POS 上显示新的二维码。
+hh_err_hardware_id_invalid,Numéro de série refusé. Vérifiez-le sur l’étiquette.,Serial number refused. Check it on the label.,序列号无效。请核对标签。
+hh_err_hardware_id_in_use,"Ce numéro de série est déjà utilisé. Vérifiez l’étiquette, ou retirez l’ancien terminal au POS.","This serial number is already in use. Check the label, or remove the old handheld at the POS.",此序列号已被使用。请核对标签，或在 POS 上移除旧手持机。
+hh_err_too_many_devices,5 terminaux sont déjà reliés. Retirez-en un au POS.,5 handhelds are already linked. Remove one at the POS.,已连接 5 台手持机。请在 POS 上移除一台。
+hh_err_device_unknown,Ce terminal n’est plus relié au POS. Appelez le gérant.,This handheld is no longer linked to the POS. Call the manager.,此手持机已不再与 POS 连接。请叫经理。
+hh_err_session_expired,"Session terminée. Entrez votre PIN, vos ajouts sont gardés.","Session ended. Enter your PIN, your items are kept.",会话已结束。请输入 PIN，您添加的菜品已保留。
+hh_err_handheld_training,Le POS est en mode formation : rien ne part d’ici.,The POS is in training mode: nothing is sent from here.,POS 处于培训模式：无法从此处发送。
+hh_err_table_in_use_on_till,La table %1$s est ouverte sur le POS. Réessayez quand elle y est fermée.,Table %1$s is open on the POS. Try again once it is closed there.,%1$s 号桌正在 POS 上操作。请在其关闭后重试。
+hh_err_payment_disabled,Paiement par carte désactivé. Encaissez au POS.,Card payment is off. Take the payment at the POS.,未启用刷卡收款。请到 POS 结账。
+hh_err_softpos_unvalidated,L’app de paiement n’est pas encore validée. Encaissez au POS.,The payment app is not validated yet. Take the payment at the POS.,支付应用尚未通过验证。请到 POS 结账。
+hh_err_amount_changed,"Le montant a changé : %1$s. Vérifiez, puis encaissez. Rien n’a été débité.","The amount changed: %1$s. Check it, then charge. Nothing was charged.",金额已变为 %1$s。请核对后再收款。未扣款。
+hh_err_device_payment_open,Un autre paiement de ce terminal n’est pas terminé. Terminez-le d’abord.,Another payment on this handheld is not finished. Finish it first.,此手持机有另一笔付款尚未完成。请先完成。
+hh_err_payment_void,"Ce paiement a été abandonné. Rien n’a été débité, recommencez.","This payment was given up. Nothing was charged, start again.",此付款已放弃。未扣款，请重新开始。
+hh_err_payment_conflict,"Carte débitée, mais paiement refusé à la main au POS. Ne pas encaisser à nouveau. Le gérant rembourse dans l’app de paiement.","Card charged, but the payment was declined by hand at the POS. Do not charge again. The manager refunds it in the payment app.",银行卡已扣款，但 POS 上已手动拒绝。请勿再次收款。由经理在支付应用中退款。
+hh_err_request_reused,"Demande incohérente. Rien n’a été ajouté, prévenez le support.","Inconsistent request. Nothing was added, tell support.",请求不一致。未添加任何内容，请联系技术支持。
+hh_err_internal,"Le POS a eu une erreur. Réessayez, puis appelez le gérant.","The POS had an error. Try again, then call the manager.",POS 出错。请重试，仍有问题请叫经理。
+hh_err_forbidden,Action réservée à un autre profil.,This action is reserved for another role.,此操作仅限其他角色。
+hh_err_pin_wrong,PIN incorrect,Wrong PIN,PIN 错误
+hh_err_pin_locked,Trop de PIN incorrects : réessayez dans %1$s s.,Too many wrong PINs: try again in %1$s s.,PIN 错误次数过多：请 %1$s 秒后重试。
+hh_err_pin_required,Ce compte n’a pas de PIN. Le gérant en choisit un au POS.,This account has no PIN. The manager sets one at the POS.,此账户没有 PIN。请经理在 POS 上设置。
+hh_err_pin_setup_required,Un gérant doit choisir un PIN au POS.,A manager must choose a PIN at the POS.,经理必须在 POS 上设置 PIN。
+hh_err_user_unknown,Utilisateur inconnu. Rechargez la liste.,Unknown user. Reload the list.,未知用户。请刷新列表。
+hh_err_presence_only_user,Compte de présence seulement : pas de connexion ici.,Presence-only account: no login here.,该账户仅用于考勤，不能在此登录。
+hh_err_operator_invalid,Ce compte n’est pas complet. Le gérant le corrige au POS.,This account is not complete. The manager corrects it at the POS.,此账户信息不完整。请经理在 POS 上更正。
+hh_err_order_not_open,Cette commande est déjà clôturée.,This order is already closed.,该订单已结束。
+hh_err_order_no_lines,La commande est vide.,The order is empty.,订单为空。
+hh_err_dine_in_needs_table,Choisissez une table.,Pick a table.,请选择桌位。
+hh_err_takeaway_has_no_table,Une commande à emporter se prend au POS.,Takeaway orders are taken at the POS.,外带订单请在 POS 上操作。
+hh_err_product_unavailable,Le produit %1$s n’est plus au menu. Retirez-le.,Product %1$s is no longer on the menu. Remove it.,商品 %1$s 已不在菜单上。请移除。
+hh_err_product_sold_out,"Un produit vient d’être épuisé. Retirez-le, puis renvoyez.","A product has just sold out. Remove it, then send again.",有商品刚刚售罄。请移除后重新发送。
+hh_err_modifier_unknown,"Une option n’existe plus. Retirez l’article, puis ajoutez-le à nouveau.","An option no longer exists. Remove the item, then add it again.",有选项已不存在。请移除该菜品后重新添加。
+hh_err_modifier_count,« %1$s » : choisir entre %2$s et %3$s.,“%1$s”: pick between %2$s and %3$s.,“%1$s”：请选 %2$s 至 %3$s 项。
+hh_err_quantity_positive,La quantité doit être d’au moins 1.,The quantity must be at least 1.,数量至少为 1。
+hh_err_note_too_long,Note trop longue : 60 caractères au plus.,Note too long: 60 characters at most.,备注太长：最多 60 个字符。
+hh_err_note_unprintable,"La cuisine ne peut pas imprimer cette note : lettres latines, chiffres et accents seulement.","The kitchen cannot print this note: Latin letters, digits and accents only.",厨房无法打印此备注：仅限拉丁字母、数字和重音符号。
+hh_err_eft_pending,Un paiement par carte attend sa réponse sur cette table. Ne pas encaisser à nouveau.,A card payment is waiting for its answer on this table. Do not charge again.,此桌有一笔刷卡付款等待结果。请勿再次收款。
+hh_err_eft_amount_invalid,Montant refusé par le POS. Rien n’a été débité.,Amount refused by the POS. Nothing was charged.,POS 拒绝了该金额。未扣款。
+hh_err_payment_incomplete,Il reste un montant à payer.,An amount is still to be paid.,仍有金额未付。
+hh_err_previous_day_open,La journée précédente se clôture. Réessayez dans une minute.,The previous day is being closed. Try again in a minute.,前一天正在结账。请一分钟后重试。
+hh_err_print_original_unsupported,Ce ticket ne s’imprime pas ici. Demandez-le au POS.,This ticket cannot be printed here. Ask for it at the POS.,此小票无法在此打印。请到 POS 打印。
+hh_err_fdm,Le FDM ne répond pas ou refuse l’opération. Prévenez le gérant.,The FDM does not answer or refuses the operation. Tell the manager.,FDM 没有响应或拒绝了操作。请通知经理。
+hh_err_offline,"POS injoignable. Vérifiez le Wi-Fi, puis réessayez.","POS out of reach. Check the Wi-Fi, then try again.",无法连接 POS。请检查 Wi-Fi 后重试。
+hh_err_qr_invalid,Ce n’est pas un code de liaison Pili.,This is not a Pili link code.,这不是 Pili 连接二维码。
+hh_err_qr_version,Ce code vient d’une autre version du POS. Mettez les deux à jour.,This code comes from another POS version. Update both.,此二维码来自其他版本的 POS。请同时更新两者。
+hh_err_draft_locked,Envoi en cours : la commande ne peut pas changer maintenant.,Sending: the order cannot change now.,正在发送：暂时无法更改订单。
+hh_err_payment_open,Un paiement de ce terminal n’est pas terminé. Terminez-le d’abord.,A payment on this handheld is not finished. Finish it first.,此手持机有一笔付款尚未完成。请先完成。
+hh_err_payment_app_missing,"L’app de paiement n’est pas installée. Rien n’a été débité, encaissez au POS.","The payment app is not installed. Nothing was charged, take the payment at the POS.",未安装支付应用。未扣款，请到 POS 结账。
+hh_err_print_no_paper,"Plus de papier. Mettez un rouleau, puis imprimez.","Out of paper. Load a roll, then print.",缺纸。请装入纸卷后打印。
+hh_err_print_cover_open,"Le capot de l’imprimante est ouvert. Fermez-le, puis imprimez.","The printer cover is open. Close it, then print.",打印机盖已打开。请合上后打印。
+hh_err_print_overheated,"L’imprimante est trop chaude. Attendez une minute, puis imprimez.","The printer is too hot. Wait a minute, then print.",打印机过热。请等一分钟后打印。
+hh_err_print_unavailable,L’imprimante ne répond pas. Redémarrez le terminal.,The printer does not answer. Restart the handheld.,打印机无响应。请重启手持机。
+hh_err_storage,"Le terminal ne peut pas enregistrer. Redémarrez-le, puis appelez le support.","The handheld cannot save. Restart it, then call support.",手持机无法保存数据。请重启，仍有问题请联系技术支持。
+hht_title,Terminaux serveur,Waiter handhelds,服务员手持机
+hht_intro,"Les serveurs commandent et encaissent par carte en salle, sur le même Wi-Fi que le POS.","Servers take orders and card payments in the room, on the same Wi-Fi as the POS.",服务员可在店内点单和刷卡收款，需与 POS 使用同一 Wi-Fi。
+hht_switch,Accepter les terminaux,Accept handhelds,允许手持机连接
+hht_on,Actif,On,已开启
+hht_off,Inactif,Off,未开启
+hht_listening,Écoute sur %1$s,Listening on %1$s,监听地址 %1$s
+hht_not_listening,Le réseau n’est pas disponible. Vérifiez le Wi-Fi ou le câble du POS.,The network is not available. Check the POS Wi-Fi or cable.,网络不可用。请检查 POS 的 Wi-Fi 或网线。
+hht_off_title,Arrêter les terminaux ?,Stop the handhelds?,停止手持机？
+hht_off_text,Les terminaux ne pourront plus commander ni encaisser. Les commandes restent sur le POS.,The handhelds can no longer order or charge. The orders stay on the POS.,手持机将无法点单和收款。订单保留在 POS 上。
+hht_off_action,Arrêter,Stop,停止
+hht_off_refused_payment,Impossible : un paiement d’un terminal attend sa réponse. Terminez-le d’abord.,Not possible: a handheld payment is waiting for its answer. Finish it first.,无法停止：有一笔手持机付款等待结果。请先完成。
+hht_off_refused_fdm,Impossible : une demande au FDM attend sa réponse. Réessayez dans un instant.,Not possible: a request to the FDM is waiting for its answer. Try again shortly.,无法停止：有一个 FDM 请求等待响应。请稍后重试。
+hht_provider_title,Paiement par carte,Card payment,刷卡付款
+hht_provider_none,Désactivé,Off,关闭
+hht_provider_simulator,Simulateur,Simulator,模拟器
+hht_provider_worldline_tap,Worldline Tap on Mobile,Worldline Tap on Mobile,Worldline Tap on Mobile
+hht_provider_none_note,Les terminaux prennent les commandes. L’encaissement reste au POS.,Handhelds take orders. Payment stays at the POS.,手持机只点单。结账仍在 POS 上进行。
+hht_provider_simulator_note,Version de test : aucune carte n’est débitée.,Test version: no card is charged.,测试版本：不会扣款。
+hht_unvalidated_title,Pas encore validé par Worldline,Not validated by Worldline yet,尚未通过 Worldline 验证
+hht_unvalidated_text,Utilisez-le seulement pour un essai suivi avec Worldline. Comparez chaque jour les paiements avec le relevé Worldline.,Use it only for a trial followed with Worldline. Compare the payments with the Worldline statement every day.,仅用于与 Worldline 共同跟进的试用。请每天将付款与 Worldline 对账单核对。
+hht_unvalidated_accept,J’accepte l’essai,I accept the trial,我接受试用
+hht_devices_title,Terminaux reliés · %1$s sur 5,Linked handhelds · %1$s of 5,已连接手持机 · %1$s / 5
+hht_devices_empty,Aucun terminal relié. Reliez le premier avec un code à scanner.,No handheld linked. Link the first one with a code to scan.,尚未连接手持机。请用二维码连接第一台。
+hht_device_serial,N° %1$s,No. %1$s,序列号 %1$s
+hht_device_serial_typed,N° %1$s · saisi à la main,No. %1$s · typed by hand,序列号 %1$s · 手动输入
+hht_device_paired,Relié le %1$s,Linked on %1$s,%1$s 连接
+hht_device_seen,Vu à %1$s,Seen at %1$s,最近连接 %1$s
+hht_device_online,Connecté,Connected,已连接
+hht_device_never,Jamais vu,Never seen,从未连接
+hht_device_revoked,Retiré,Removed,已移除
+hht_devices_show_revoked,Voir les terminaux retirés,Show removed handhelds,显示已移除的手持机
+hht_revoke,Retirer,Remove,移除
+hht_revoke_title,Retirer « %1$s » ?,Remove “%1$s”?,移除“%1$s”？
+hht_revoke_text,"Il ne pourra plus rien faire, tout de suite. Un paiement en cours sera à vérifier au POS.","It can no longer do anything, at once. A payment under way will have to be checked at the POS.",该手持机将立即失效。进行中的付款需在 POS 上核实。
+hht_pair,Relier un terminal,Link a handheld,连接手持机
+hht_pair_limit,5 terminaux sont déjà reliés. Retirez-en un d’abord.,5 handhelds are already linked. Remove one first.,已连接 5 台手持机。请先移除一台。
+hht_pair_name,Nom du terminal,Handheld name,手持机名称
+hht_pair_name_hint,Ex. : Terrasse 1,E.g. Terrace 1,例如：露台 1
+hht_pair_show,Afficher le code,Show the code,显示二维码
+hht_pair_scan,Scannez ce code avec « %1$s »,Scan this code with “%1$s”,用“%1$s”扫描此二维码
+hht_pair_scan_help,"Sur le terminal, ouvrez Pili Service. Le code sert une seule fois.","On the handheld, open Pili Service. The code works once.",在手持机上打开 Pili 服务。二维码只能使用一次。
+hht_pair_expires,Valable encore %1$s,Valid for %1$s more,剩余有效时间 %1$s
+hht_pair_expired,Code expiré,Code expired,二维码已过期
+hht_pair_new,Nouveau code,New code,新二维码
+hht_pair_cancel,Annuler,Cancel,取消
+hht_pair_done,« %1$s » est relié,“%1$s” is linked,“%1$s”已连接
+hht_simulator_banner,SIMULATEUR DE PAIEMENT · aucune carte n’est débitée,PAYMENT SIMULATOR · no card is charged,付款模拟器 · 不会扣款
+hht_payment_open,%1$s · table %2$s · paiement à vérifier,%1$s · table %2$s · payment to check,%1$s · %2$s 号桌 · 付款待核实
