@@ -67,4 +67,4 @@ on_till shell appops set "$RUSTDESK" SYSTEM_ALERT_WINDOW allow
 
 on_till shell dumpsys package "$TILL" | grep -q "WRITE_SECURE_SETTINGS: granted=true" ||
     fail "WRITE_SECURE_SETTINGS was not granted to $TILL"
-echo "RustDesk $VERSION is on $SERIAL, ready for $TILL. Next: dpm set-device-owner."
+echo "RustDesk $VERSION is on $SERIAL, ready for $TILL. Next: dpm set-device-owner, then restart the till."

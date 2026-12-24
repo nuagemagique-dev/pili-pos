@@ -13,6 +13,9 @@ After `adb install` of the till app and before `dpm set-device-owner` (`RUNBOOK_
 scripts/android/install_remote_support.sh $S
 ```
 
+If the till app was already open when it became device owner, restart the till: only a start of the app blocks installs and
+hides RustDesk.
+
 A till that is already in the kiosk refuses installs and has adb off. RustDesk goes on it only by taking it out of the kiosk
 (Settings, "Quitter le mode kiosque") and then through the bench procedure again.
 
@@ -21,7 +24,9 @@ On the Mac: RustDesk from <https://rustdesk.com>, any version from 1.4.9.
 ## A session
 
 1. The manager: Settings, "Assistance à distance", "Démarrer", their PIN. RustDesk opens.
-2. In RustDesk: "Démarrer le service", then accept Android's screen sharing question.
+2. In RustDesk, tab "Share screen": "Start service", then accept Android's screen sharing question (whole screen). RustDesk
+   follows the language of Android, so its labels may be in English. The tab "Connection" and its "Remote ID"
+   field are not for this. The pink "Download new version" is to be left alone; the kiosk blocks it.
 3. They read out the ID and the one-time password; the technician types them in RustDesk on the Mac.
 4. The Home button goes back to the till. A red band stays on every till screen.
 5. "Arrêter la session" on the band or the screen; else a restart, or two hours.

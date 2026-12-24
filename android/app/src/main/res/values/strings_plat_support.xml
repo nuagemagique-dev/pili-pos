@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="plat_support_steps">1. Appelez le support Pili. 2. Touchez « Démarrer » et tapez votre PIN : RustDesk s’ouvre. 3. Dans RustDesk, touchez « Démarrer le service », puis acceptez le partage de l’écran. 4. Lisez au technicien l’ID et le mot de passe affichés. 5. Le bouton Accueil d’Android ramène au POS.</string>
+    <string name="plat_support_steps">1. Appelez le support Pili. 2. Touchez « Démarrer » et tapez votre PIN : RustDesk s’ouvre. 3. Dans RustDesk, onglet « Partage d’écran » (Share screen), touchez « Démarrer le service » (Start service), puis acceptez le partage de tout l’écran. Ne touchez pas à « Download new version ». 4. Lisez au technicien l’ID et le mot de passe affichés. 5. Le bouton Accueil d’Android ramène au POS.</string>
     <string name="plat_support_privacy">Le technicien voit tout l’écran, y compris les noms du personnel et des clients. La session s’arrête quand vous le décidez, au redémarrage, ou après 2 heures.</string>
     <string name="plat_support_show">Afficher l’ID et le mot de passe</string>
     <string name="plat_support_view_only">Le technicien voit l’écran mais ne peut pas le toucher.</string>

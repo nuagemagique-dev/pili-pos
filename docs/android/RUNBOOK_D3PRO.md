@@ -80,6 +80,10 @@ user. The unit must therefore reach the home screen without any Google or Sunmi 
    is not provisioned (`PiliShell state=NotProvisioned` in logcat) and shows the bundle import screen.
 6. Flush before you call it done: `adb shell sync`, wait about 12 s, or reboot (S4: a policy write within about
    10 s of an owner change is lost on an abrupt stop).
+7. When the app was already running before step 4, restart the unit now. An app that was open does not apply the
+   policies again, and adb can no longer stop a device owner: until the restart installs are not blocked and
+   RustDesk is not hidden (seen on the D3 Pro, 2026-12-24). The restart may switch wireless debugging off. Then
+   check that RustDesk is not among the apps.
 
 Evidence to keep: the text of the `set-device-owner` answer, `dpm list-owners`, `pm list users`, the
 `ro.*` properties above, a photo of the screen after step 5.
