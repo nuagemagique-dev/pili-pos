@@ -354,6 +354,7 @@ internal fun TestScope.checkoutFixture(
     coEvery { f.engine.setActiveOrder(any()) } returns Unit
     coEvery { f.engine.checkMailStatus() } returns mail
     coEvery { f.engine.getOpenBillSplit(any()) } returns null
+    coEvery { f.engine.listEftPayments(any()) } returns emptyList()
     return f
 }
 

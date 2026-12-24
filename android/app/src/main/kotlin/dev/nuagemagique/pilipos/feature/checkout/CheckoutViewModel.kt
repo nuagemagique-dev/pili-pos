@@ -778,8 +778,12 @@ internal class CheckoutViewModel(
         recompute(prefill = true)
     }
 
+    /**
+     * The order's card payments, also on a till without a linked terminal: the sale must use an approved one whoever
+     * took it. A till that has none reads an empty list, which changes nothing.
+     */
     private suspend fun refreshEft() {
-        if (gateway.ready.value && routeOrderId >= 0L && eft.linked()) eft.load(routeOrderId)
+        if (gateway.ready.value && routeOrderId >= 0L) eft.load(routeOrderId)
     }
 
     private fun startCheckout(

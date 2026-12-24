@@ -403,8 +403,25 @@ class CheckoutEftViewModelTest {
             runCurrent()
 
             coVerify(exactly = 0) { r.f.engine.eftPay(any(), any()) }
-            coVerify(exactly = 0) { r.f.engine.listEftPayments(any()) }
+            assertFalse(r.state.eftBlocked)
             coVerify(exactly = 1) { r.f.engine.checkout(ORDER_ID, listOf(PaymentPart(PaymentMethod.CARD, 1_152L)), null) }
+            assertEquals(CheckoutStep.DONE, r.state.step)
+        }
+
+    /** A waiter handheld charged it: the till has no terminal of its own, the sale must still use the payment. */
+    @Test
+    fun withoutALinkedTerminalAnApprovedCardPaymentIsUsedByTheSale() =
+        runTest {
+            val r = started(1_152, terminal = null, listed = listOf(eftPayment(31, EFT_APPROVED, 1_152)))
+
+            assertFalse(r.state.eftActive)
+            assertEquals(listOf(31L), r.state.taken.map { it.eftPaymentId })
+            r.model.validate()
+            runCurrent()
+            coVerify(exactly = 0) { r.f.engine.eftPay(any(), any()) }
+            coVerify(exactly = 1) {
+                r.f.engine.checkout(ORDER_ID, listOf(PaymentPart(PaymentMethod.CARD, 1_152L, 31L)), null)
+            }
         }
 
     @Test
