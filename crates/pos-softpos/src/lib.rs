@@ -4,14 +4,15 @@
 //! back; [`next`] is the state machine of one charge. No Android code and no
 //! network. Contract: `docs/internal/design/WAITER_HANDHELD_PLAN.md`,
 //! section 2.5.
-//!
-//! Stub: the signatures are final, [`provider`] and [`next`] refuse
-//! everything until work package WP2.
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use serde::{Deserialize, Serialize};
+
+mod state;
+
+pub use state::next;
 
 /// One charge, always in EUR.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,16 +204,4 @@ impl Event {
             Self::Restarted => "restarted",
         }
     }
-}
-
-/// The state after `event`. Pure.
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "stub: the real transitions move the outcome out of the event"
-)]
-pub fn next(state: &ChargeState, event: Event) -> Result<ChargeState, InvalidTransition> {
-    Err(InvalidTransition {
-        state: state.name(),
-        event: event.name(),
-    })
 }
