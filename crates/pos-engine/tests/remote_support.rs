@@ -22,8 +22,8 @@ use pos_engine::commands::access::{ERR_FORBIDDEN, ERR_NOT_LOGGED_IN, ERR_NOT_THE
 use pos_engine::commands::auth::{do_logout, do_set_pin};
 use pos_engine::commands::errors;
 use pos_engine::commands::support::{
-    MAX_SESSION, do_remote_support_running, do_remote_support_status, do_start_remote_support,
-    do_stop_remote_support,
+    MAX_SESSION, SupportProgram, do_remote_support_running, do_remote_support_status,
+    do_start_remote_support, do_stop_remote_support,
 };
 
 const MANAGER: &str = "94060242576";
@@ -44,7 +44,7 @@ async fn app_with(script: &str) -> (TestApp, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     app.state
         .support
-        .set_program(Some(fake_program(&dir, script)));
+        .set_program(Some(SupportProgram::Process(fake_program(&dir, script))));
     app.login_as(MANAGER, UserRole::Admin);
     do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
     (app, dir)
@@ -84,7 +84,9 @@ async fn a_manager_without_pin_cannot_start_it() {
     let dir = tempfile::tempdir().unwrap();
     app.state
         .support
-        .set_program(Some(fake_program(&dir, "sleep 30")));
+        .set_program(Some(SupportProgram::Process(fake_program(
+            &dir, "sleep 30",
+        ))));
     app.login_as(MANAGER, UserRole::Admin);
     assert_eq!(
         do_start_remote_support(&app.state, MANAGER.into(), "1234".into()).unwrap_err(),
@@ -209,7 +211,9 @@ async fn a_program_that_cannot_run_is_reported() {
     let app = TestApp::new().await;
     app.state
         .support
-        .set_program(Some(PathBuf::from("/nonexistent/AppRun")));
+        .set_program(Some(SupportProgram::Process(PathBuf::from(
+            "/nonexistent/AppRun",
+        ))));
     app.login_as(MANAGER, UserRole::Admin);
     do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
     let err = do_start_remote_support(&app.state, MANAGER.into(), PIN.into()).unwrap_err();
@@ -273,4 +277,31 @@ async fn the_reaper_ends_an_expired_session_without_anyone_asking() {
     assert!(app.state.support.holds_session(), "nobody asked");
     pos_engine::commands::support::reap_expired(&app.state);
     assert!(!app.state.support.holds_session());
+}
+
+/// Android: `RustDesk` is another app, which the shell opens and closes. The
+/// engine keeps the same rules and the session, and starts nothing.
+#[tokio::test]
+async fn a_session_run_by_the_shell_follows_the_same_rules() {
+    let app = TestApp::new().await;
+    app.state.support.set_program(Some(SupportProgram::Shell));
+    app.login_as(MANAGER, UserRole::Admin);
+    do_set_pin(&app.state, MANAGER.into(), PIN.into(), None).unwrap();
+    assert!(do_remote_support_status(&app.state).unwrap().available);
+    assert_eq!(
+        do_start_remote_support(&app.state, MANAGER.into(), "0000".into()).unwrap_err(),
+        errors::PIN_WRONG
+    );
+
+    let running = do_start_remote_support(&app.state, MANAGER.into(), PIN.into()).unwrap();
+    assert!(running.running);
+    // No program to watch: the session stays until someone or the limit ends it.
+    assert!(do_remote_support_running(&app.state).unwrap().running);
+    assert_eq!(
+        do_start_remote_support(&app.state, MANAGER.into(), PIN.into()).unwrap_err(),
+        errors::SUPPORT_RUNNING
+    );
+    do_logout(&app.state).unwrap();
+    assert!(!do_stop_remote_support(&app.state).unwrap().running);
+    assert!(!do_remote_support_running(&app.state).unwrap().running);
 }

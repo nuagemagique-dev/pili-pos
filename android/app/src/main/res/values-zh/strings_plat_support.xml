@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plat_support_steps">1. 致电 Pili 技术支持。2. 点按“启动”并输入您的 PIN：RustDesk 会打开。3. 在 RustDesk 中点按“启动服务”，然后同意共享屏幕。4. 将显示的 ID 和密码告诉技术人员。5. 按 Android 主屏幕键返回收银机。</string>
+    <string name="plat_support_privacy">技术人员可以看到整个屏幕，包括员工和顾客的姓名。您可以随时结束会话；重启或 2 小时后会话也会结束。</string>
+    <string name="plat_support_show">显示 ID 和密码</string>
+    <string name="plat_support_view_only">技术人员只能查看屏幕，不能操作。</string>
+    <string name="plat_support_unavailable">不可用：此收银机未安装 RustDesk，或信息亭模式已关闭。</string>
+    <string name="plat_support_not_owner">信息亭模式已关闭：无法启动远程协助。</string>
+    <string name="plat_support_not_installed">此收银机未安装 RustDesk。</string>
+    <string name="plat_support_not_genuine">已安装的 RustDesk 不是官方应用，已被阻止。</string>
+    <string name="plat_support_not_opened">RustDesk 未能打开。请重试。</string>
+</resources>

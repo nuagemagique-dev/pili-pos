@@ -35,7 +35,7 @@ class PlatformModuleTest {
 
     @Test
     fun platformEntryRegistersTheExportRoute() {
-        assertEquals(listOf("platform/about", "platform/export", "platform/update", "platform/kiosk"), PlatformEntry().routes)
+        assertEquals(listOf("platform/about", "platform/export", "platform/update", "platform/kiosk", "platform/support"), PlatformEntry().routes)
     }
 
     @Test
@@ -72,6 +72,15 @@ class PlatformModuleTest {
             listOf("platform.about", "platform.export", "platform.update"),
             rows.sortedBy { it.order }.map { it.id },
         )
+    }
+
+    @Test
+    fun supportSettingsRowIsDeclaredForManagersOnly() {
+        val row = PlatformModule.provideSupportSettings()
+        assertEquals("platform.support", row.id)
+        assertEquals(R.string.support_title, row.titleRes)
+        assertTrue(row.managerOnly)
+        assertTrue(row.route in PlatformEntry().routes)
     }
 
     @Test

@@ -136,7 +136,9 @@ async fn the_support_reaper_ends_an_expired_session_on_its_own() {
         identity: pos_engine::SoftwareIdentity::new("pili-pos/1.0.0").unwrap(),
         http_tls: pos_engine::HttpTls::Platform,
         device_id_override: None,
-        support_program: Some(program),
+        support_program: Some(pos_engine::commands::support::SupportProgram::Process(
+            program,
+        )),
         allow_newer_db: false,
     })
     .expect("open the engine");

@@ -14,11 +14,16 @@
 //! staff know someone is connected. The log records the role of who
 //! stopped it, never a name or an INSZ.
 //!
+//! On Android the shell starts `RustDesk` itself, because it is another
+//! app ([`SupportProgram::Shell`]): the engine checks the PIN, keeps the
+//! session and its time limit, and the shell opens the app when a
+//! session starts and closes it when the session is over.
+//!
 //! Only one session at a time. The program is started with a private
 //! `HOME` under the service's runtime directory, so nothing it writes
 //! survives a restart.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
@@ -34,17 +39,30 @@ use crate::state::AppState;
 /// A session is ended this long after it started.
 pub const MAX_SESSION: TimeDelta = TimeDelta::hours(2);
 
+/// How remote support is started on this terminal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SupportProgram {
+    /// A program the engine starts and stops (Linux).
+    Process(PathBuf),
+    /// An app the shell opens and closes (Android). The engine only
+    /// keeps the session; the shell follows it.
+    Shell,
+}
+
 #[derive(Debug)]
 struct Session {
-    child: Child,
+    /// `None` when the shell runs the app.
+    child: Option<Child>,
     started_by: String,
     started_at: DateTime<Utc>,
 }
 
 impl Session {
     fn end(mut self, reason: &str, by: Option<UserRole>) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(child) = self.child.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
         tracing::warn!(reason, by = ?by, "remote support session stopped");
     }
 }
@@ -52,7 +70,7 @@ impl Session {
 /// The remote support program and its running session, if any.
 #[derive(Debug)]
 pub struct SupportState {
-    program: Mutex<Option<PathBuf>>,
+    program: Mutex<Option<SupportProgram>>,
     session: Mutex<Option<Session>>,
 }
 
@@ -64,7 +82,7 @@ impl SupportState {
 
     /// The given program, when the shell found one (`None`: no remote
     /// support on this terminal).
-    pub fn with_program(program: Option<PathBuf>) -> Self {
+    pub fn with_program(program: Option<SupportProgram>) -> Self {
         Self {
             program: Mutex::new(program),
             session: Mutex::new(None),
@@ -72,12 +90,12 @@ impl SupportState {
     }
 
     /// The program a session would start, when there is one.
-    pub fn program(&self) -> Option<PathBuf> {
+    pub fn program(&self) -> Option<SupportProgram> {
         self.program.lock().ok().and_then(|p| p.clone())
     }
 
     /// Replace the program (tests).
-    pub fn set_program(&self, program: Option<PathBuf>) {
+    pub fn set_program(&self, program: Option<SupportProgram>) {
         if let Ok(mut current) = self.program.lock() {
             *current = program;
         }
@@ -136,7 +154,10 @@ fn support_home() -> PathBuf {
 /// [`MAX_SESSION`].
 fn reap(session: &mut Option<Session>) {
     let Some(s) = session.as_mut() else { return };
-    let exited = !matches!(s.child.try_wait(), Ok(None));
+    let exited = s
+        .child
+        .as_mut()
+        .is_some_and(|child| !matches!(child.try_wait(), Ok(None)));
     let expired = Utc::now() - s.started_at >= MAX_SESSION;
     if !(exited || expired) {
         return;
@@ -218,22 +239,13 @@ pub fn do_start_remote_support(
     if session.is_some() {
         return Err(errors::SUPPORT_RUNNING.to_string());
     }
-    let home = support_home();
-    std::fs::create_dir_all(&home)
-        .map_err(|e| errors::coded(errors::SUPPORT_START_FAILED, &[("detail", &e)]))?;
-    let child = Command::new(&program)
-        .env("HOME", &home)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| {
-            tracing::error!(%e, program = %program.display(), "remote support did not start");
-            errors::coded(errors::SUPPORT_START_FAILED, &[("detail", &e)])
-        })?;
+    let child = match program {
+        SupportProgram::Process(program) => Some(spawn(&program)?),
+        SupportProgram::Shell => None,
+    };
     tracing::warn!(
         role = ?operator.role,
-        pid = child.id(),
+        pid = child.as_ref().map(Child::id),
         "remote support session started"
     );
     *session = Some(Session {
@@ -242,6 +254,23 @@ pub fn do_start_remote_support(
         started_at: Utc::now(),
     });
     Ok(status_of(&state.support, session.as_ref()))
+}
+
+/// Start `program` with a private `HOME`.
+fn spawn(program: &Path) -> Result<Child, String> {
+    let home = support_home();
+    std::fs::create_dir_all(&home)
+        .map_err(|e| errors::coded(errors::SUPPORT_START_FAILED, &[("detail", &e)]))?;
+    Command::new(program)
+        .env("HOME", &home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| {
+            tracing::error!(%e, program = %program.display(), "remote support did not start");
+            errors::coded(errors::SUPPORT_START_FAILED, &[("detail", &e)])
+        })
 }
 
 /// End the session. Anyone may, logged in or not: stopping is always

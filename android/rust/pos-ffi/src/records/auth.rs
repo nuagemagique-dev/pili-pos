@@ -83,7 +83,7 @@ pub struct Integrations {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SupportStatus {
-    /// Remote support is installed on this terminal (never on Android, PD53).
+    /// Remote support is installed on this terminal (on Android: always true, the app knows whether `RustDesk` is there).
     pub available: bool,
     pub running: bool,
     /// Name of the manager who started the running session.
