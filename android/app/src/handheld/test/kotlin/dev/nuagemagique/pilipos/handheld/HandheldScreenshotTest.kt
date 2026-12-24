@@ -2,6 +2,9 @@ package dev.nuagemagique.pilipos.handheld
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.i18n.AppLanguage
@@ -22,7 +25,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Goldens of the waiter handhelds page at 1920 x 1080 dp, in the frame of the till. */
+/**
+ * Pictures of the waiter handhelds page at 1920 x 1080 dp, in the frame of the till. Always recorded, with the test
+ * reports: this source set is only built in CI, which has no goldens to compare with.
+ */
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
 class HandheldScreenshotTest {
@@ -57,7 +64,7 @@ class HandheldScreenshotTest {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("src/handheld/screenshots/$file")
+        rule.onRoot().captureRoboImage("build/reports/handheld-screenshots/$file", RoborazziOptions(taskType = RoborazziTaskType.Record))
     }
 
     private val page = HandheldUiState(manager = true, status = handheldStatus(), now = NOW)
