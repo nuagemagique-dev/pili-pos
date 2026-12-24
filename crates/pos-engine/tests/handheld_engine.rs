@@ -16,6 +16,8 @@ mod crashes;
 mod orders;
 #[path = "handheld_engine/payments.rs"]
 mod payments;
+#[path = "handheld_engine/races.rs"]
+mod races;
 #[path = "handheld_engine/support.rs"]
 mod support;
 #[path = "handheld_engine/till.rs"]

@@ -357,12 +357,23 @@ async fn the_till_stops_between_the_lines_and_their_signature() {
         };
         let task =
             tokio::spawn(async move { handheld::send_order(&engine, &caller, &request).await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(till.count("SELECT COUNT(*) FROM order_lines"), 1);
+        // The next event is in line behind the lines, before their own.
+        let engine = till.engine();
+        let next = tokio::spawn(async move {
+            let _lock = signing::acquire(&engine).await.unwrap();
+            std::future::pending::<()>().await;
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(lock);
         until(|| till.count("SELECT COUNT(*) FROM order_lines") == 2).await;
         let running = handheld::request_status(&till, &till.caller(&h), &id).unwrap();
         assert_eq!(running.state, pos_lan_types::RequestState::InProgress);
         task.abort();
         assert!(task.await.unwrap_err().is_cancelled());
-        drop(lock);
+        next.abort();
+        assert!(next.await.unwrap_err().is_cancelled());
     }
     till.crash();
     assert_eq!(till.fdm.sent_op("signOrder").len(), 1);

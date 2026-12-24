@@ -24,7 +24,7 @@ use crate::commands::access::Access;
 use crate::commands::bar_slip::SlipOutcome;
 use crate::commands::order::{CreateOrderInput, clean_note, do_create_order};
 use crate::commands::tables::{do_sign_pre_bill, do_sign_table_order};
-use crate::commands::{errors, table_plan};
+use crate::commands::{errors, signing, table_plan};
 use crate::state::AppState;
 
 /// The most pieces of one line, and the most options: above, the request
@@ -65,12 +65,12 @@ pub async fn send_order(
         body_hash: &body_hash,
     };
 
-    let order_id = match store_lines(state, &actor, request, &new) {
+    let order_id = match store_lines_locked(state, &actor, request, &new).await {
         Ok(order_id) => order_id,
         // The till closed or voided the order between our two steps.
-        Err(e) if e == errors::ORDER_NOT_OPEN => {
-            store_lines(state, &actor, request, &new).map_err(|e| refusal(&e))?
-        }
+        Err(e) if e == errors::ORDER_NOT_OPEN => store_lines_locked(state, &actor, request, &new)
+            .await
+            .map_err(|e| refusal(&e))?,
         // The FDM owes an answer for this order: ask it again first.
         Err(e) if e == errors::ORDER_SIGN_PENDING => {
             let waiting = {
@@ -82,7 +82,9 @@ pub async fn send_order(
                     .await
                     .map_err(|e| refusal(&e))?;
             }
-            store_lines(state, &actor, request, &new).map_err(|e| refusal(&e))?
+            store_lines_locked(state, &actor, request, &new)
+                .await
+                .map_err(|e| refusal(&e))?
         }
         Err(e) => return Err(refusal(&e)),
     };
@@ -138,6 +140,18 @@ fn stored_order(db: &Connection, new: &NewRequest<'_>) -> Result<Option<i64>, St
         Some(row) if row.repeats(new) => Ok(row.order_id),
         Some(_) => Err(codes::REQUEST_REUSED.into()),
     }
+}
+
+/// [`store_lines`] between two events: while a sale is being signed, a new
+/// line waits for it to end.
+async fn store_lines_locked(
+    state: &AppState,
+    actor: &Arc<Actor>,
+    request: &SendRequest,
+    new: &NewRequest<'_>,
+) -> Result<i64, String> {
+    let _signing = signing::acquire(state).await?;
+    store_lines(state, actor, request, new)
 }
 
 /// Store the lines and the request in one transaction and return the order.
