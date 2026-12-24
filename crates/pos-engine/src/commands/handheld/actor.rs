@@ -96,3 +96,45 @@ pub(crate) fn keep_pre_bill(device_id: i64, ticket: FiscalTicket) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn actor() -> Arc<Actor> {
+        let user = User {
+            insz: "12345678958".into(),
+            name: "Test".into(),
+            role: pos_core::user::UserRole::Waiter,
+            active: true,
+            has_pin: true,
+            presence_only: false,
+        };
+        let device = DeviceRow {
+            id: 7,
+            name: "Terrasse".into(),
+            hardware_id: "V3H-1".into(),
+            hardware_id_source: "device".into(),
+            model: "V3H".into(),
+            paired_at: String::new(),
+            last_seen_at: None,
+            revoked_at: None,
+        };
+        Actor::new(user, &device)
+    }
+
+    /// Slips, retries and pushes run in tasks spawned by a command: none of
+    /// them inherits the handheld's rights or its device.
+    #[tokio::test]
+    async fn a_task_spawned_by_an_operation_has_no_actor() {
+        assert!(current().is_none());
+        let spawned = run(&actor(), async {
+            assert_eq!(origin(), Some(7));
+            tokio::spawn(async { current().is_none() }).await
+        });
+        assert!(spawned.await.unwrap());
+        assert!(current().is_none());
+        run_sync(&actor(), || assert_eq!(origin(), Some(7)));
+        assert!(current().is_none());
+    }
+}
