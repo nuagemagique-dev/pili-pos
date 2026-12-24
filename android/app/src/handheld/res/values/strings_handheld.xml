@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hht_* texts of docs/internal/design/waiter-handheld/strings.csv. -->
+<resources>
+    <string name="hht_title">Terminaux serveur</string>
+    <string name="hht_intro">Les serveurs commandent et encaissent par carte en salle, sur le même Wi-Fi que le POS.</string>
+    <string name="hht_switch">Accepter les terminaux</string>
+    <string name="hht_on">Actif</string>
+    <string name="hht_off">Inactif</string>
+    <string name="hht_listening">Écoute sur %1$s</string>
+    <string name="hht_not_listening">Le réseau n’est pas disponible. Vérifiez le Wi-Fi ou le câble du POS.</string>
+    <string name="hht_off_title">Arrêter les terminaux ?</string>
+    <string name="hht_off_text">Les terminaux ne pourront plus commander ni encaisser. Les commandes restent sur le POS.</string>
+    <string name="hht_off_action">Arrêter</string>
+    <string name="hht_off_refused_payment">Impossible : un paiement d’un terminal attend sa réponse. Terminez-le d’abord.</string>
+    <string name="hht_off_refused_fdm">Impossible : une demande au FDM attend sa réponse. Réessayez dans un instant.</string>
+    <string name="hht_provider_title">Paiement par carte</string>
+    <string name="hht_provider_none">Désactivé</string>
+    <string name="hht_provider_simulator">Simulateur</string>
+    <string name="hht_provider_worldline_tap">Worldline Tap on Mobile</string>
+    <string name="hht_provider_none_note">Les terminaux prennent les commandes. L’encaissement reste au POS.</string>
+    <string name="hht_provider_simulator_note">Version de test : aucune carte n’est débitée.</string>
+    <string name="hht_unvalidated_title">Pas encore validé par Worldline</string>
+    <string name="hht_unvalidated_text">Utilisez-le seulement pour un essai suivi avec Worldline. Comparez chaque jour les paiements avec le relevé Worldline.</string>
+    <string name="hht_unvalidated_accept">J’accepte l’essai</string>
+    <string name="hht_devices_title">Terminaux reliés · %1$s sur 5</string>
+    <string name="hht_devices_empty">Aucun terminal relié. Reliez le premier avec un code à scanner.</string>
+    <string name="hht_device_serial">N° %1$s</string>
+    <string name="hht_device_serial_typed">N° %1$s · saisi à la main</string>
+    <string name="hht_device_paired">Relié le %1$s</string>
+    <string name="hht_device_seen">Vu à %1$s</string>
+    <string name="hht_device_online">Connecté</string>
+    <string name="hht_device_never">Jamais vu</string>
+    <string name="hht_device_revoked">Retiré</string>
+    <string name="hht_devices_show_revoked">Voir les terminaux retirés</string>
+    <string name="hht_revoke">Retirer</string>
+    <string name="hht_revoke_title">Retirer « %1$s » ?</string>
+    <string name="hht_revoke_text">Il ne pourra plus rien faire, tout de suite. Un paiement en cours sera à vérifier au POS.</string>
+    <string name="hht_pair">Relier un terminal</string>
+    <string name="hht_pair_limit">5 terminaux sont déjà reliés. Retirez-en un d’abord.</string>
+    <string name="hht_pair_name">Nom du terminal</string>
+    <string name="hht_pair_name_hint">Ex. : Terrasse 1</string>
+    <string name="hht_pair_show">Afficher le code</string>
+    <string name="hht_pair_scan">Scannez ce code avec « %1$s »</string>
+    <string name="hht_pair_scan_help">Sur le terminal, ouvrez Pili Service. Le code sert une seule fois.</string>
+    <string name="hht_pair_expires">Valable encore %1$s</string>
+    <string name="hht_pair_expired">Code expiré</string>
+    <string name="hht_pair_new">Nouveau code</string>
+    <string name="hht_pair_cancel">Annuler</string>
+    <string name="hht_pair_done">« %1$s » est relié</string>
+    <string name="hht_simulator_banner">SIMULATEUR DE PAIEMENT · aucune carte n’est débitée</string>
+    <string name="hht_back">Retour</string>
+    <string name="hht_retry">Réessayer</string>
+    <string name="hht_device_seen_on">Vu le %1$s</string>
+    <string name="hht_err_handheld_disabled">Activez d’abord les terminaux.</string>
+    <string name="hht_err_handheld_name_invalid">Donnez un nom au terminal, 24 caractères au plus.</string>
+    <string name="hht_err_handheld_provider_invalid">Ce mode de paiement n’existe pas dans cette version.</string>
+</resources>

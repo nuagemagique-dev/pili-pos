@@ -301,3 +301,9 @@ hht_pair_cancel,Annuler,Cancel,取消
 hht_pair_done,« %1$s » est relié,“%1$s” is linked,“%1$s”已连接
 hht_simulator_banner,SIMULATEUR DE PAIEMENT · aucune carte n’est débitée,PAYMENT SIMULATOR · no card is charged,付款模拟器 · 不会扣款
 hht_payment_open,%1$s · table %2$s · paiement à vérifier,%1$s · table %2$s · payment to check,%1$s · %2$s 号桌 · 付款待核实
+hht_back,Retour,Back,返回
+hht_retry,Réessayer,Try again,重试
+hht_device_seen_on,Vu le %1$s,Seen on %1$s,最近连接 %1$s
+hht_err_handheld_disabled,Activez d’abord les terminaux.,Switch the handhelds on first.,请先开启手持机连接。
+hht_err_handheld_name_invalid,"Donnez un nom au terminal, 24 caractères au plus.","Give the handheld a name, 24 characters at most.",请输入手持机名称，最多 24 个字符。
+hht_err_handheld_provider_invalid,Ce mode de paiement n’existe pas dans cette version.,This payment mode does not exist in this version.,此版本不支持该付款方式。

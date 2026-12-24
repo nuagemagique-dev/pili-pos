@@ -40,6 +40,28 @@ val unstrippedSo = File(rustTarget, "aarch64-linux-android/android-release/libpo
 val cargoNdkJniLibs = layout.buildDirectory.dir("generated/cargo-ndk/jniLibs")
 val uniffiAndroidDir = layout.buildDirectory.dir("generated/uniffi-android")
 
+// The waiter handheld (docs/internal/design/WAITER_HANDHELD_PLAN.md, D13): -PpiliHandheld=true builds pos-ffi with
+// its `handheld` feature, for the host library, the arm64 one and the mismatch one alike, since the bindings come
+// from the arm64 one. -PpiliHandheldSimulator=true adds the simulated card payments, never in a release build.
+// Without the properties the cargo arguments are those of the certified build.
+val handheld = (findProperty("piliHandheld") as String?)?.trim() == "true"
+val handheldSimulator = (findProperty("piliHandheldSimulator") as String?)?.trim() == "true"
+if (handheldSimulator && !handheld) {
+    throw GradleException("piliHandheldSimulator needs -PpiliHandheld=true")
+}
+val handheldFeatures: List<String> =
+    listOfNotNull("handheld".takeIf { handheld }, "handheld-simulator".takeIf { handheldSimulator })
+
+// The `--features` argument for [features], or no argument at all when there is none.
+fun featureArgs(features: List<String>): List<String> =
+    if (features.isEmpty()) emptyList() else listOf("--features", features.joinToString(","))
+
+if (handheldSimulator) {
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst { throw GradleException("A release build cannot hold the handheld payment simulator (plan D20)") }
+    }
+}
+
 // DECISIONS 11.4: rustup's cargo must come first on PATH (Homebrew's has no Android std).
 // RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS, SOURCE_DATE_EPOCH and CFLAGS_* are never set here; whatever the
 // caller exports reaches cargo unchanged (a later container build uses them).
@@ -116,7 +138,7 @@ val cargoBuildHost =
         cargoEnv(rustDir)
         inputs.files(rustInputs)
         outputs.file(hostLib)
-        commandLine("cargo", "build", "--locked", "-p", "pos-ffi")
+        commandLine(listOf("cargo", "build", "--locked", "-p", "pos-ffi") + featureArgs(handheldFeatures))
     }
 
 val cargoNdkBuild =
@@ -133,8 +155,10 @@ val cargoNdkBuild =
             cargoNdkJniLibs.get().asFile.deleteRecursively()
         }
         commandLine(
-            "cargo", "ndk", "-t", "arm64-v8a", "--platform", "33", "-o", cargoNdkJniLibs.get().asFile.absolutePath,
-            "build", "--locked", "--profile", "android-release", "-p", "pos-ffi",
+            listOf(
+                "cargo", "ndk", "-t", "arm64-v8a", "--platform", "33", "-o", cargoNdkJniLibs.get().asFile.absolutePath,
+                "build", "--locked", "--profile", "android-release", "-p", "pos-ffi",
+            ) + featureArgs(handheldFeatures),
         )
     }
 
@@ -163,7 +187,8 @@ val cargoBuildMismatch =
         inputs.files(rustInputs)
         outputs.file(File(mismatchLibDir, dylibName))
         commandLine(
-            "cargo", "build", "--locked", "-p", "pos-ffi", "--features", "abi-mismatch",
+            "cargo", "build", "--locked", "-p", "pos-ffi", "--features",
+            (listOf("abi-mismatch") + handheldFeatures).joinToString(","),
             "--target-dir", mismatchTarget.absolutePath,
         )
     }
@@ -284,6 +309,11 @@ detekt {
     buildUponDefaultConfig = true
     allRules = false
     config.setFrom(File(rootDir, "config/detekt/detekt.yml"))
+}
+
+// The API snapshot is the one of the certified build: a handheld build adds the types of HandheldAdmin.
+if (handheld) {
+    apiValidation { validationDisabled = true }
 }
 
 // The UniFFI bindings are generated into build/ and are never scanned.

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hht_* texts of docs/internal/design/waiter-handheld/strings.csv. -->
+<resources>
+    <string name="hht_title">Waiter handhelds</string>
+    <string name="hht_intro">Servers take orders and card payments in the room, on the same Wi-Fi as the POS.</string>
+    <string name="hht_switch">Accept handhelds</string>
+    <string name="hht_on">On</string>
+    <string name="hht_off">Off</string>
+    <string name="hht_listening">Listening on %1$s</string>
+    <string name="hht_not_listening">The network is not available. Check the POS Wi-Fi or cable.</string>
+    <string name="hht_off_title">Stop the handhelds?</string>
+    <string name="hht_off_text">The handhelds can no longer order or charge. The orders stay on the POS.</string>
+    <string name="hht_off_action">Stop</string>
+    <string name="hht_off_refused_payment">Not possible: a handheld payment is waiting for its answer. Finish it first.</string>
+    <string name="hht_off_refused_fdm">Not possible: a request to the FDM is waiting for its answer. Try again shortly.</string>
+    <string name="hht_provider_title">Card payment</string>
+    <string name="hht_provider_none">Off</string>
+    <string name="hht_provider_simulator">Simulator</string>
+    <string name="hht_provider_worldline_tap">Worldline Tap on Mobile</string>
+    <string name="hht_provider_none_note">Handhelds take orders. Payment stays at the POS.</string>
+    <string name="hht_provider_simulator_note">Test version: no card is charged.</string>
+    <string name="hht_unvalidated_title">Not validated by Worldline yet</string>
+    <string name="hht_unvalidated_text">Use it only for a trial followed with Worldline. Compare the payments with the Worldline statement every day.</string>
+    <string name="hht_unvalidated_accept">I accept the trial</string>
+    <string name="hht_devices_title">Linked handhelds · %1$s of 5</string>
+    <string name="hht_devices_empty">No handheld linked. Link the first one with a code to scan.</string>
+    <string name="hht_device_serial">No. %1$s</string>
+    <string name="hht_device_serial_typed">No. %1$s · typed by hand</string>
+    <string name="hht_device_paired">Linked on %1$s</string>
+    <string name="hht_device_seen">Seen at %1$s</string>
+    <string name="hht_device_online">Connected</string>
+    <string name="hht_device_never">Never seen</string>
+    <string name="hht_device_revoked">Removed</string>
+    <string name="hht_devices_show_revoked">Show removed handhelds</string>
+    <string name="hht_revoke">Remove</string>
+    <string name="hht_revoke_title">Remove “%1$s”?</string>
+    <string name="hht_revoke_text">It can no longer do anything, at once. A payment under way will have to be checked at the POS.</string>
+    <string name="hht_pair">Link a handheld</string>
+    <string name="hht_pair_limit">5 handhelds are already linked. Remove one first.</string>
+    <string name="hht_pair_name">Handheld name</string>
+    <string name="hht_pair_name_hint">E.g. Terrace 1</string>
+    <string name="hht_pair_show">Show the code</string>
+    <string name="hht_pair_scan">Scan this code with “%1$s”</string>
+    <string name="hht_pair_scan_help">On the handheld, open Pili Service. The code works once.</string>
+    <string name="hht_pair_expires">Valid for %1$s more</string>
+    <string name="hht_pair_expired">Code expired</string>
+    <string name="hht_pair_new">New code</string>
+    <string name="hht_pair_cancel">Cancel</string>
+    <string name="hht_pair_done">“%1$s” is linked</string>
+    <string name="hht_simulator_banner">PAYMENT SIMULATOR · no card is charged</string>
+    <string name="hht_back">Back</string>
+    <string name="hht_retry">Try again</string>
+    <string name="hht_device_seen_on">Seen on %1$s</string>
+    <string name="hht_err_handheld_disabled">Switch the handhelds on first.</string>
+    <string name="hht_err_handheld_name_invalid">Give the handheld a name, 24 characters at most.</string>
+    <string name="hht_err_handheld_provider_invalid">This payment mode does not exist in this version.</string>
+</resources>

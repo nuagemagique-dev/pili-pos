@@ -84,6 +84,11 @@ if ((findProperty("piliReleaseKeysRequired") as String?)?.trim() == "true") {
     tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseKeys) }
 }
 
+// The waiter handheld (docs/internal/design/WAITER_HANDHELD_PLAN.md, D13): -PpiliHandheld=true adds the source set
+// src/handheld (the settings page and the start of the server) and :pos-core builds the engine with the feature.
+// Without the property nothing below changes: src/handheld is not compiled, merged, linted or tested.
+val handheld = (findProperty("piliHandheld") as String?)?.trim() == "true"
+
 fun javaStringLiteral(value: String): String =
     buildString {
         append('"')
@@ -161,6 +166,11 @@ android {
         getByName("test").java.srcDirs("src/test/kotlin")
         getByName("androidTest").java.srcDirs("src/androidTest/kotlin")
         getByName("debug").java.srcDirs("src/debug/kotlin")
+        if (handheld) {
+            getByName("main").java.srcDirs("src/handheld/kotlin")
+            getByName("main").res.srcDirs("src/handheld/res")
+            getByName("test").java.srcDirs("src/handheld/test/kotlin")
+        }
     }
 
     packaging {
@@ -187,6 +197,13 @@ android {
                 test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 // The tests read the version from the pos-ffi manifest of this checkout.
                 test.systemProperty("piliRepoRoot", rootDir.parentFile.absolutePath)
+                if (handheld) {
+                    // These count the routes of the certified build; HandheldNavigationTest does it for this one.
+                    val entries = "dev.nuagemagique.pilipos.nav.FeatureEntriesTest"
+                    test.filter.excludeTestsMatching("$entries.theSetHoldsSevenFeaturesAndThePlatform")
+                    test.filter.excludeTestsMatching("$entries.allRoutesAreUnique")
+                    test.filter.excludeTestsMatching("$entries.theAboutSettingsRowIsPresentAndTheRegistryConstructs")
+                }
             }
         }
     }
@@ -280,6 +297,7 @@ detekt {
     buildUponDefaultConfig = true
     allRules = false
     config.setFrom(File(rootDir, "config/detekt/detekt.yml"))
+    if (handheld) source.from(files("src/handheld/kotlin", "src/handheld/test/kotlin"))
 }
 
 // Generated sources (Hilt, KSP, bindings) are never scanned.

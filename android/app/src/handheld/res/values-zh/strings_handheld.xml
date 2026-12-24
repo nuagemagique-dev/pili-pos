@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hht_* texts of docs/internal/design/waiter-handheld/strings.csv. -->
+<resources>
+    <string name="hht_title">服务员手持机</string>
+    <string name="hht_intro">服务员可在店内点单和刷卡收款，需与 POS 使用同一 Wi-Fi。</string>
+    <string name="hht_switch">允许手持机连接</string>
+    <string name="hht_on">已开启</string>
+    <string name="hht_off">未开启</string>
+    <string name="hht_listening">监听地址 %1$s</string>
+    <string name="hht_not_listening">网络不可用。请检查 POS 的 Wi-Fi 或网线。</string>
+    <string name="hht_off_title">停止手持机？</string>
+    <string name="hht_off_text">手持机将无法点单和收款。订单保留在 POS 上。</string>
+    <string name="hht_off_action">停止</string>
+    <string name="hht_off_refused_payment">无法停止：有一笔手持机付款等待结果。请先完成。</string>
+    <string name="hht_off_refused_fdm">无法停止：有一个 FDM 请求等待响应。请稍后重试。</string>
+    <string name="hht_provider_title">刷卡付款</string>
+    <string name="hht_provider_none">关闭</string>
+    <string name="hht_provider_simulator">模拟器</string>
+    <string name="hht_provider_worldline_tap">Worldline Tap on Mobile</string>
+    <string name="hht_provider_none_note">手持机只点单。结账仍在 POS 上进行。</string>
+    <string name="hht_provider_simulator_note">测试版本：不会扣款。</string>
+    <string name="hht_unvalidated_title">尚未通过 Worldline 验证</string>
+    <string name="hht_unvalidated_text">仅用于与 Worldline 共同跟进的试用。请每天将付款与 Worldline 对账单核对。</string>
+    <string name="hht_unvalidated_accept">我接受试用</string>
+    <string name="hht_devices_title">已连接手持机 · %1$s / 5</string>
+    <string name="hht_devices_empty">尚未连接手持机。请用二维码连接第一台。</string>
+    <string name="hht_device_serial">序列号 %1$s</string>
+    <string name="hht_device_serial_typed">序列号 %1$s · 手动输入</string>
+    <string name="hht_device_paired">%1$s 连接</string>
+    <string name="hht_device_seen">最近连接 %1$s</string>
+    <string name="hht_device_online">已连接</string>
+    <string name="hht_device_never">从未连接</string>
+    <string name="hht_device_revoked">已移除</string>
+    <string name="hht_devices_show_revoked">显示已移除的手持机</string>
+    <string name="hht_revoke">移除</string>
+    <string name="hht_revoke_title">移除“%1$s”？</string>
+    <string name="hht_revoke_text">该手持机将立即失效。进行中的付款需在 POS 上核实。</string>
+    <string name="hht_pair">连接手持机</string>
+    <string name="hht_pair_limit">已连接 5 台手持机。请先移除一台。</string>
+    <string name="hht_pair_name">手持机名称</string>
+    <string name="hht_pair_name_hint">例如：露台 1</string>
+    <string name="hht_pair_show">显示二维码</string>
+    <string name="hht_pair_scan">用“%1$s”扫描此二维码</string>
+    <string name="hht_pair_scan_help">在手持机上打开 Pili 服务。二维码只能使用一次。</string>
+    <string name="hht_pair_expires">剩余有效时间 %1$s</string>
+    <string name="hht_pair_expired">二维码已过期</string>
+    <string name="hht_pair_new">新二维码</string>
+    <string name="hht_pair_cancel">取消</string>
+    <string name="hht_pair_done">“%1$s”已连接</string>
+    <string name="hht_simulator_banner">付款模拟器 · 不会扣款</string>
+    <string name="hht_back">返回</string>
+    <string name="hht_retry">重试</string>
+    <string name="hht_device_seen_on">最近连接 %1$s</string>
+    <string name="hht_err_handheld_disabled">请先开启手持机连接。</string>
+    <string name="hht_err_handheld_name_invalid">请输入手持机名称，最多 24 个字符。</string>
+    <string name="hht_err_handheld_provider_invalid">此版本不支持该付款方式。</string>
+</resources>
