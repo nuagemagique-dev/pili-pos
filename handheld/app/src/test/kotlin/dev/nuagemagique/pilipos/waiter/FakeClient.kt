@@ -55,6 +55,9 @@ class FakeClient : HandheldClientInterface {
     /** The next answers that the disk refuses. */
     var failedAnswers = 0
 
+    /** The till closed the payment before it was launched. */
+    var tooOld = false
+
     /** What the till makes of an answer of the payment app. */
     var result: (Map<String, String>?) -> PaymentStep = { if (it == null) PaymentStep.NeedsRecovery else PaymentStep.Signed }
 
@@ -198,6 +201,10 @@ class FakeClient : HandheldClientInterface {
     override suspend fun paymentLaunch(reference: String): AppLaunch {
         if (payments.getValue(reference).step != PaymentStep.ReadyToLaunch) throw HandheldException.Local("payment_state")
         calls += "launch"
+        if (tooOld) {
+            keep(payments.getValue(reference).copy(step = PaymentStep.Reporting(false)))
+            throw HandheldException.Local("payment_void")
+        }
         keep(payments.getValue(reference).copy(step = PaymentStep.InPaymentApp))
         return Samples.launch("charge", reference)
     }

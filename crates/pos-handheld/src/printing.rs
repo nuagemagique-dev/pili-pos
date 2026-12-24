@@ -117,7 +117,7 @@ impl Core {
         match self.call::<TicketClaimReply>(request).await {
             Ok(reply) => Ok(reply.already_printed),
             Err(error) if error.code() == Some(codes::NOT_FOUND) => {
-                // Another till, or paired again: nobody else has the ticket.
+                // Another till: nobody else has the ticket.
                 tracing::error!(event_id, "the till does not know this ticket");
                 Ok(false)
             }

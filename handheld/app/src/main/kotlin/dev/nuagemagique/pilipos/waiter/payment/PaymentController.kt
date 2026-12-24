@@ -259,6 +259,8 @@ class PaymentController
                     checking = false,
                     recovering = false,
                     error = error,
+                    // Nothing was opened: the till hears of it in the background.
+                    canLeave = now.canLeave || view?.step is PaymentStep.Reporting,
                 ) ?: now
             }
         }

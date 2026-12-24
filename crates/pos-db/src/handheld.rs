@@ -516,7 +516,8 @@ pub fn acknowledge_conflict(
     Ok(conflict)
 }
 
-/// Whether the sale `event_id` settled a payment of this device.
+/// Whether the sale `event_id` settled a payment of this device, also when it
+/// was paired again since (see [`request`]).
 pub fn is_sale_of_device(
     conn: &Connection,
     event_id: i64,
@@ -524,7 +525,10 @@ pub fn is_sale_of_device(
 ) -> rusqlite::Result<bool> {
     conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM handheld_payments h JOIN eft_payments p ON p.id = h.payment_id
-                        WHERE h.device_id = ?2 AND p.used_event_id = ?1)",
+                        JOIN handheld_devices maker ON maker.id = h.device_id
+                        JOIN handheld_devices now
+                          ON now.hardware_id = maker.hardware_id COLLATE NOCASE
+                        WHERE now.id = ?2 AND p.used_event_id = ?1)",
         [event_id, device_id],
         |r| r.get(0),
     )

@@ -232,6 +232,17 @@ class PaymentControllerTest {
     }
 
     @Test
+    fun `a payment too old to be launched can be left while the till is away`() {
+        client.tooOld = true
+        charge()
+        assertEquals(PaymentFrame.REPORTING, frame)
+        assertEquals(emptyList<Any>(), rig.host.opened)
+        rig.payments.close()
+        rig.settle()
+        assertNull(state)
+    }
+
+    @Test
     fun `an answer the disk refuses is kept for the button, which never charges`() {
         charge()
         client.failedAnswers = 4

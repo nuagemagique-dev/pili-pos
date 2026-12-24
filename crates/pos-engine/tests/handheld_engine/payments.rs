@@ -187,6 +187,41 @@ async fn an_original_is_printed_at_one_place() {
     assert_eq!(at_till().await, Err("already_printed".into()));
 }
 
+/// A handheld paired again still owns its sales: it hears that the till
+/// printed the original, and its own late print is recorded (R5).
+#[tokio::test]
+async fn a_handheld_paired_again_keeps_its_originals() {
+    let (till, h) = Till::charging().await;
+    let mut events = Vec::new();
+    for number in [5, 6] {
+        let order = table(&till, &h, number).await;
+        let reference = uuid();
+        till.intent(&h, &reference, order, 650).await.unwrap();
+        events.push(signed(till.result(&h, &reference, approved(650)).await.unwrap()).0);
+    }
+    let printer = pos_engine_testkit::PrinterSink::start().await;
+    till.config().printer_address = Some(printer.addr.clone());
+    till.at_till(MANAGER);
+    handheld::revoke(&till, h.id).unwrap();
+    do_print_missing_original(&till, events[0]).await.unwrap();
+
+    let again = till.handheld(&HARDWARE.to_lowercase(), MANAGER);
+    assert_ne!(again.id, h.id);
+    let caller = till.caller(&again);
+    let claim = handheld::claim_ticket(&till, &caller, events[0]).unwrap();
+    assert!(claim.already_printed);
+    let late = PrintedRequest {
+        printed_at: "2026-12-24T10:00:00Z".into(),
+    };
+    handheld::ticket_printed(&till, &caller, events[1], &late).unwrap();
+    till.at_till(MANAGER);
+    let refused = do_print_missing_original(&till, events[1]).await;
+    assert_eq!(refused, Err("already_printed".into()));
+    let other = till.handheld("V3H-SN:0002", MANAGER);
+    let foreign = handheld::claim_ticket(&till, &till.caller(&other), events[0]);
+    assert_eq!(foreign.unwrap_err().code, "not_found");
+}
+
 /// A card charged after a manager closed the payment as not charged: listed
 /// until a manager takes note, whatever is cleaned up (R6).
 #[tokio::test]
