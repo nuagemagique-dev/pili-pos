@@ -7,7 +7,8 @@ name: Handheld
 #   app    the waiter app of the Sunmi V3H (handheld/): debug and unsigned release APK, lint, ktlint, detekt, unit
 #          tests, texts, and the proof that a release holds no simulated payment. Uploads the debug APK and the
 #          screenshots of the screens.
-#   till   the till app (android/) with and without -PpiliHandheld=true.
+#   till   the till app (android/) with and without -PpiliHandheld=true. Uploads a debug APK of the first one for the
+#          test till, with simulated card payments.
 #
 # The workflow needs no secret and signs nothing (the debug APK carries the throwaway debug key of the runner).
 on:
@@ -222,6 +223,22 @@ jobs:
         if: ${{ !cancelled() && matrix.property == 'true' }}
         working-directory: android
         run: ./gradlew --no-daemon --console=plain -PpiliHandheld=true :app:testDebugUnitTest --tests "dev.nuagemagique.pilipos.handheld.*" --tests "dev.nuagemagique.pilipos.feature.checkout.*"
+
+      # For the test till only: it accepts simulated card payments. An installed till signed with another debug key
+      # refuses it as an update, so sign it again with that key first.
+      - name: Test APK of the till, with simulated payments
+        if: ${{ matrix.property == 'true' }}
+        working-directory: android
+        run: ./gradlew --no-daemon --console=plain -PpiliHandheld=true -PpiliHandheldSimulator=true :app:assembleDebug
+
+      - name: Upload the test APK of the till
+        if: ${{ matrix.property == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pili-pos-till-handheld-simulator-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload reports
         if: always()
