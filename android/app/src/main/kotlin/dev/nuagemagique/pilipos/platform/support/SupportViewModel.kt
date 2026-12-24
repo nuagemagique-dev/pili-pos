@@ -22,6 +22,17 @@ data class SupportUiState(
     @param:StringRes val problem: Int? = null,
 )
 
+/** What the operator can do on the remote support screen. */
+internal data class SupportCallbacks(
+    val onBack: () -> Unit = {},
+    val onStart: () -> Unit = {},
+    val onShow: () -> Unit = {},
+    val onStop: () -> Unit = {},
+    val onPin: suspend (String) -> Unit = {},
+    val onPinClose: () -> Unit = {},
+    val describeError: (Throwable) -> String = { it.message.orEmpty() },
+)
+
 /** The text of [problem]. */
 @StringRes
 internal fun problemText(problem: SupportProblem): Int =

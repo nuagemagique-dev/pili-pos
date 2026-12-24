@@ -35,7 +35,10 @@ class PlatformModuleTest {
 
     @Test
     fun platformEntryRegistersTheExportRoute() {
-        assertEquals(listOf("platform/about", "platform/export", "platform/update", "platform/kiosk", "platform/support"), PlatformEntry().routes)
+        assertEquals(
+            listOf("platform/about", "platform/export", "platform/update", "platform/kiosk", "platform/support"),
+            PlatformEntry().routes,
+        )
     }
 
     @Test

@@ -40,6 +40,7 @@ sealed interface KioskExitResult {
  * busy do not block it. Audit rows, kind `kiosk`: `exit_refused` (`code`), `exit_started`, then `exited`
  * (`policy_failed`) or `exit_failed` (`detail`).
  */
+@Suppress("LongParameterList") // One function per step, so that the order is tested without a device.
 @Singleton
 class KioskExit internal constructor(
     private val isManager: suspend () -> Boolean,

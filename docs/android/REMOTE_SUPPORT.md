@@ -35,7 +35,7 @@ Never ask for a manager's PIN by phone: they type it. Start a session only for a
 | `pos-engine` `commands/support.rs` | manager, PIN, one session, two hours; `SupportProgram::Shell` = the app runs the program |
 | `platform/support/RemoteSupport.kt` | keeps RustDesk open only while the engine says a session runs (asked every 5 s); audit rows `support` |
 | `platform/support/SupportTool.kt` | `RustDeskTool`: hide and show, signature check, Lock Task packages, accessibility service |
-| `platform/support/SupportBanner.kt` | the band, a `ShellOverlay` with `ownRow` |
+| `platform/support/SupportBannerOverlay.kt` | the band, a `ShellOverlay` with `ownRow` |
 | `kiosk/KioskController.kt` | `admitGuests` / `dismissGuests`: RustDesk and SystemUI (the sharing question) in Lock Task, Home button on |
 
 Outside a session the package is hidden. Android then stops it and drops its accessibility service, so both are set again at

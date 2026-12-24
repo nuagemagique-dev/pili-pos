@@ -61,8 +61,7 @@ class RustDeskToolTest {
         )
     }
 
-    private fun services(): String? =
-        Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+    private fun services(): String? = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
 
     @Test
     fun itIsAvailableOnlyInTheKioskWithTheAppInstalled() {
@@ -109,8 +108,7 @@ class RustDeskToolTest {
         )
     }
 
-    private fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     @Test
     fun showLetsTheAppInAndCloseTakesItOutAndHidesIt() {

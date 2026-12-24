@@ -31,17 +31,6 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
-/** What the operator can do on the remote support screen. */
-internal data class SupportCallbacks(
-    val onBack: () -> Unit = {},
-    val onStart: () -> Unit = {},
-    val onShow: () -> Unit = {},
-    val onStop: () -> Unit = {},
-    val onPin: suspend (String) -> Unit = {},
-    val onPinClose: () -> Unit = {},
-    val describeError: (Throwable) -> String = { it.message.orEmpty() },
-)
-
 /** The remote support screen (route `platform/support`, managers). */
 @Composable
 internal fun SupportScreen(

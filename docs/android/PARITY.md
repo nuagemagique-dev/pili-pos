@@ -90,7 +90,7 @@ Run A (P5) and the P5b ui-common pieces (FDM, scaffold, delivery, webshop orders
 | components/WeighDialog.vue and OrderView.vue (`weigh`) | feature/order/WeighDialog.kt, MenuViewModel.kt (weigh, cancelWeighing) | `scale_start_weighing` `scale_cancel_weighing` |
 | components/StatusLights.vue (scale light) | ui/scaffold/StatusLights.kt (scaleLight) | `get_scale_status` |
 | composables/useBadgeCue.ts | ui/badge/BadgeCue.kt (AudioTrackBadgeCue) | - |
-| components/SupportBanner.vue and stores/support.ts | platform/support/ (RemoteSupport.kt, SupportScreen.kt, SupportBanner.kt) | `start_remote_support` `stop_remote_support` `remote_support_running` |
+| components/SupportBanner.vue and stores/support.ts | platform/support/ (RemoteSupport.kt, SupportScreen.kt, SupportBannerOverlay.kt) | `start_remote_support` `stop_remote_support` `remote_support_running` |
 | (Android only: built-in NFC reader, lane 5-nfc) | ui/badge/NfcBadgeSource.kt (NfcBadgeSource, NfcSupport), wired in MainActivity.onResume and onPause | - |
 
 ## Declarations

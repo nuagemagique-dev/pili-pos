@@ -37,6 +37,7 @@ sealed interface KioskState {
  * Only the device owner may do any of it; without the role every call is a no-op and the state is
  * [KioskState.NotOwner]. The restrictions (`DISALLOW_*`), the time policy and adb stay in P6.
  */
+@Suppress("TooManyFunctions") // Every use of the device owner for the kiosk: prepare, lock, guests, maintenance, release.
 @Singleton
 class KioskController
     @Inject
