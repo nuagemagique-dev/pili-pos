@@ -143,19 +143,15 @@ impl Core {
     }
 
     pub(crate) async fn draft_send(&self, table: i32) -> Result<SendView, HandheldError> {
-        let request_of = |core: &Self| {
-            core.store
-                .read(|db| Ok(store::draft(db, table)?.request_id))
-        };
-        let waiting_for = request_of(self)?;
+        let last_sent = |core: &Self| lock(&core.last_sent).get(&table).cloned();
+        let before = last_sent(self);
         let one_at_a_time = self.send_lock(table);
         let _guard = one_at_a_time.lock().await;
-        // The send this caller saw pending may have ended while it waited.
-        if let Some(request_id) = waiting_for
-            && let Some((sent, view)) = lock(&self.last_sent).get(&table)
-            && *sent == request_id
+        // A second tap: the send it waited for took the draft with it.
+        if let Some((request_id, view)) = last_sent(self)
+            && before.is_none_or(|(before, _)| before != request_id)
         {
-            return Ok(view.clone());
+            return Ok(view);
         }
         let result = self.send_once(table).await;
         if result.is_err() {

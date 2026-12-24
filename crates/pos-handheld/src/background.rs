@@ -72,7 +72,10 @@ async fn changes(core: Arc<Core>) {
         }
         let started = Instant::now();
         let mut request = Request::get("/changes").patience(Patience::Changes);
-        if let Some(last) = &last {
+        // The till holds a poll whose revisions are its own. After a failure
+        // ask without them: the answer comes at once and tells that the till
+        // is back, with what a lost answer said.
+        if let Some(last) = last.as_ref().filter(|_| online == Some(true)) {
             request = request
                 .query("tables", &last.tables_rev)
                 .query("menu", &last.menu_rev);

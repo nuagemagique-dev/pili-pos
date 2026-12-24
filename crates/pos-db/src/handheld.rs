@@ -290,10 +290,18 @@ pub struct NewRequest<'a> {
     pub body_hash: &'a str,
 }
 
+/// A request belongs to the handheld that made it, also after it was paired
+/// again: `device_id` is the live device of the same hardware, if any.
+/// Otherwise the draft of a lost answer could never be confirmed.
 pub fn request(conn: &Connection, request_id: &str) -> rusqlite::Result<Option<RequestRow>> {
     conn.query_row(
-        "SELECT device_id, kind, body_hash, order_id, reply_json
-         FROM handheld_requests WHERE request_id = ?1",
+        "SELECT COALESCE(
+                  (SELECT now.id FROM handheld_devices now
+                   JOIN handheld_devices maker ON maker.hardware_id = now.hardware_id COLLATE NOCASE
+                   WHERE maker.id = r.device_id AND now.revoked_at IS NULL),
+                  r.device_id),
+                r.kind, r.body_hash, r.order_id, r.reply_json
+         FROM handheld_requests r WHERE r.request_id = ?1",
         [request_id],
         |r| {
             Ok(RequestRow {

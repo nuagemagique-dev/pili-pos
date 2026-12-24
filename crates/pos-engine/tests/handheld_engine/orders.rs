@@ -59,6 +59,28 @@ async fn the_same_request_adds_its_lines_once() {
     assert_eq!(till.fdm.sent_op("signOrder").len(), 1);
 }
 
+#[tokio::test]
+async fn a_request_stays_the_handhelds_after_pairing_again() {
+    let (till, h) = Till::charging().await;
+    let (id, lines) = (uuid(), [line(SAKE, 2)]);
+    let first = till.send_as(&h, &id, 5, &lines).await.unwrap();
+    till.at_till(MANAGER);
+    handheld::revoke(&till, h.id).unwrap();
+    till.lock_till();
+
+    let stranger = till.handheld("V3H-OTHER", CASHIER);
+    let taken = till.send_as(&stranger, &id, 5, &lines).await;
+    assert_eq!(code(taken), "request_reused");
+    let again = till.handheld(HARDWARE, CASHIER);
+    let status = |h| handheld::request_status(&till, &till.caller(h), &id);
+    assert_eq!(code(status(&stranger)), "not_found");
+    assert_eq!(status(&again).unwrap().state, RequestState::Done);
+    let repeat = till.send_as(&again, &id, 5, &lines).await.unwrap();
+    assert_eq!(first.order, repeat.order);
+    assert_eq!(till.count("SELECT COUNT(*) FROM order_lines"), 1);
+    assert_eq!(till.fdm.sent_op("signOrder").len(), 1);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_same_request_twice_at_once_adds_its_lines_once() {
     let (till, h) = Till::charging().await;
