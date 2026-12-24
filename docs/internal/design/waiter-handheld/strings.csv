@@ -23,7 +23,7 @@ hh_pair_scan_title,Scannez le code du POS,Scan the POS code,扫描 POS 上的二
 hh_pair_scan_help,"Sur le POS : Config, Terminaux serveur, « Relier un terminal ».","On the POS: Config, Waiter handhelds, “Link a handheld”.",在 POS 上：设置 → 服务员手持机 → “连接手持机”。
 hh_pair_camera_denied,L’appareil photo est bloqué. Autorisez-le pour scanner le code.,The camera is blocked. Allow it to scan the code.,相机已被禁用。请允许使用相机以扫描二维码。
 hh_pair_camera_allow,Autoriser,Allow,允许
-hh_pair_working,Liaison avec %1$s,Linking to %1$s,正在连接 %1$s
+hh_pair_working,Liaison avec le POS,Linking to the POS,正在连接 POS
 hh_pair_refused_title,Liaison refusée,Link refused,连接被拒绝
 hh_pair_refused_help,"Affichez un nouveau code sur le POS, puis scannez-le.","Show a new code on the POS, then scan it.",请在 POS 上显示新的二维码，然后重新扫描。
 hh_pair_rescan,Scanner à nouveau,Scan again,重新扫描
@@ -122,6 +122,8 @@ hh_send_pending_text,"Les articles sont sur le POS, mais le FDM ne les a pas enr
 hh_bill_working,Addition en préparation,Preparing the bill,正在准备账单
 hh_bill_printing,Impression de l’addition,Printing the bill,正在打印账单
 hh_bill_done,Table %1$s · addition imprimée,Table %1$s · bill printed,%1$s 号桌 · 账单已打印
+hh_bill_no_printer,Table %1$s · addition imprimée. Articles sans bon de cuisine : prévenez la cuisine.,Table %1$s · bill printed. Items without a kitchen slip: tell the kitchen.,%1$s 号桌 · 账单已打印。有菜品没有厨房小票：请通知厨房。
+hh_bill_slip_failed,"Table %1$s · addition imprimée. Bon de cuisine non imprimé : prévenez la cuisine, puis réimprimez-le au POS.","Table %1$s · bill printed. Kitchen slip not printed: tell the kitchen, then print it again at the POS.",%1$s 号桌 · 账单已打印。厨房小票未打印：请通知厨房，然后在 POS 上重新打印。
 hh_bill_again_title,Addition déjà imprimée,Bill already printed,账单已打印过
 hh_bill_again_text,Imprimer une nouvelle addition pour la table %1$s ?,Print a new bill for table %1$s?,为 %1$s 号桌打印新账单？
 hh_bill_again,Imprimer,Print,打印
@@ -184,6 +186,10 @@ hh_status_payment,Paiement par carte,Card payment,刷卡付款
 hh_status_ok,Connecté,Connected,已连接
 hh_status_down,Ne répond pas,No answer,无响应
 hh_status_paper_ok,Papier en place,Paper loaded,纸张正常
+hh_status_no_paper,Plus de papier,Out of paper,缺纸
+hh_status_cover_open,Capot ouvert,Cover open,机盖已打开
+hh_status_overheated,Trop chaude,Too hot,过热
+hh_status_payment_missing,App non installée,App not installed,应用未安装
 hh_status_payment_none,Désactivé sur le POS,Turned off on the POS,已在 POS 上关闭
 hh_status_payment_worldline,Worldline Tap on Mobile,Worldline Tap on Mobile,Worldline Tap on Mobile
 hh_status_payment_simulator,Simulateur,Simulator,模拟器
@@ -224,7 +230,6 @@ hh_err_pin_required,Ce compte n’a pas de PIN. Le gérant en choisit un au POS.
 hh_err_pin_setup_required,Un gérant doit choisir un PIN au POS.,A manager must choose a PIN at the POS.,经理必须在 POS 上设置 PIN。
 hh_err_user_unknown,Utilisateur inconnu. Rechargez la liste.,Unknown user. Reload the list.,未知用户。请刷新列表。
 hh_err_presence_only_user,Compte de présence seulement : pas de connexion ici.,Presence-only account: no login here.,该账户仅用于考勤，不能在此登录。
-hh_err_operator_invalid,Ce compte n’est pas complet. Le gérant le corrige au POS.,This account is not complete. The manager corrects it at the POS.,此账户信息不完整。请经理在 POS 上更正。
 hh_err_order_not_open,Cette commande est déjà clôturée.,This order is already closed.,该订单已结束。
 hh_err_order_no_lines,La commande est vide.,The order is empty.,订单为空。
 hh_err_dine_in_needs_table,Choisissez une table.,Pick a table.,请选择桌位。
@@ -246,13 +251,18 @@ hh_err_offline,"POS injoignable. Vérifiez le Wi-Fi, puis réessayez.","POS out 
 hh_err_qr_invalid,Ce n’est pas un code de liaison Pili.,This is not a Pili link code.,这不是 Pili 连接二维码。
 hh_err_qr_version,Ce code vient d’une autre version du POS. Mettez les deux à jour.,This code comes from another POS version. Update both.,此二维码来自其他版本的 POS。请同时更新两者。
 hh_err_draft_locked,Envoi en cours : la commande ne peut pas changer maintenant.,Sending: the order cannot change now.,正在发送：暂时无法更改订单。
+hh_err_draft_empty,Aucun article à envoyer.,No item to send.,没有待发送的菜品。
 hh_err_payment_open,Un paiement de ce terminal n’est pas terminé. Terminez-le d’abord.,A payment on this handheld is not finished. Finish it first.,此手持机有一笔付款尚未完成。请先完成。
 hh_err_payment_app_missing,"L’app de paiement n’est pas installée. Rien n’a été débité, encaissez au POS.","The payment app is not installed. Nothing was charged, take the payment at the POS.",未安装支付应用。未扣款，请到 POS 结账。
+hh_err_payment_declined,Refusé par l’app de paiement : %1$s,Declined by the payment app: %1$s,支付应用拒绝：%1$s
+hh_err_payment_state,Ce paiement a déjà avancé. Vérifiez son état avant toute autre action.,This payment has already moved on. Check its state before anything else.,此付款状态已变化。请先查看状态，再进行其他操作。
 hh_err_print_no_paper,"Plus de papier. Mettez un rouleau, puis imprimez.","Out of paper. Load a roll, then print.",缺纸。请装入纸卷后打印。
 hh_err_print_cover_open,"Le capot de l’imprimante est ouvert. Fermez-le, puis imprimez.","The printer cover is open. Close it, then print.",打印机盖已打开。请合上后打印。
 hh_err_print_overheated,"L’imprimante est trop chaude. Attendez une minute, puis imprimez.","The printer is too hot. Wait a minute, then print.",打印机过热。请等一分钟后打印。
 hh_err_print_unavailable,L’imprimante ne répond pas. Redémarrez le terminal.,The printer does not answer. Restart the handheld.,打印机无响应。请重启手持机。
 hh_err_storage,"Le terminal ne peut pas enregistrer. Redémarrez-le, puis appelez le support.","The handheld cannot save. Restart it, then call support.",手持机无法保存数据。请重启，仍有问题请联系技术支持。
+hh_err_not_paired,Ce terminal n’est pas relié au POS. Demandez au gérant de le relier.,This handheld is not linked to the POS. Ask the manager to link it.,此手持机尚未连接 POS。请让经理连接。
+hh_err_login_required,Entrez votre PIN pour continuer.,Enter your PIN to carry on.,请输入 PIN 以继续。
 hht_title,Terminaux serveur,Waiter handhelds,服务员手持机
 hht_intro,"Les serveurs commandent et encaissent par carte en salle, sur le même Wi-Fi que le POS.","Servers take orders and card payments in the room, on the same Wi-Fi as the POS.",服务员可在店内点单和刷卡收款，需与 POS 使用同一 Wi-Fi。
 hht_switch,Accepter les terminaux,Accept handhelds,允许手持机连接

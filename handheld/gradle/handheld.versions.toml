@@ -1,0 +1,16 @@
+# What the waiter app needs beyond the catalog of the till app (../android/gradle/libs.versions.toml,
+# read only from here). Everything both apps use has its version there.
+[versions]
+# The Sunmi built-in printer, same version as pili-handheld.
+sunmiPrinter = "1.0.24"
+# Scan of the pairing code.
+camerax = "1.4.2"
+zxing = "3.5.3"
+
+[libraries]
+sunmi-printer = { module = "com.sunmi:printerlibrary", version.ref = "sunmiPrinter" }
+camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }

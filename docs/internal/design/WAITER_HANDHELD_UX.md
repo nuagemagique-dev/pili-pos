@@ -208,8 +208,14 @@ refused with `hh_account_forget_blocked`.
 | `hh_err_amount_changed` | amount |
 | `hh_err_product_unavailable` | product |
 | `hh_err_modifier_count` | group, min, max |
+| `hh_err_payment_declined` | reason, the payment app's own text |
 
 A missing parameter, or an unknown code, falls back to `hh_err_internal`. Raw details go to the log. Keys ending in `_one` / `_other` pick by count.
+
+**Added when the app was built** (the core as built has more codes than 2.6): `hh_err_payment_declined`, `hh_err_payment_state`, `hh_err_draft_empty`,
+`hh_err_not_paired`, `hh_err_login_required`; `hh_bill_no_printer` and `hh_bill_slip_failed` for a bill that also sent lines to the kitchen;
+`hh_status_no_paper`, `hh_status_cover_open`, `hh_status_overheated`, `hh_status_payment_missing` for the account sheet.
+`hh_pair_working` lost its placeholder: the name of the till is only known once paired. `scripts/handheld/check_strings.py` fails when a code has no text.
 
 **Local codes proposed** (2.6 names none): `offline`, `qr_invalid`, `qr_version`, `draft_locked`, `payment_open`, `payment_app_missing`, `print_no_paper`,
 `print_cover_open`, `print_overheated`, `print_unavailable`, `storage`.

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the window and the launcher icon. The screens use ui/theme/PiliColors.kt. -->
+<resources>
+    <color name="pili_ink">#0B0D0E</color>
+    <color name="pili_volt">#D7FF3A</color>
+</resources>
