@@ -143,14 +143,19 @@ class KioskController
         val hasGuest: Boolean get() = guests.isNotEmpty()
 
         /**
-         * Lets [packageNames] run in Lock Task beside the till (the remote support app, only while a session runs) and
-         * enables the Home button, the way back to the till, which is the persistent home. The till's own screens
-         * take the button away again when they resume (`PolicyHook`).
+         * Lets [packageNames] run in Lock Task beside the till (the remote support app, only while a session runs).
+         * With [homeButton], for a guest that covers the till, the Home button is the way back to it; the till's own
+         * screens take the button away again when they resume (`PolicyHook`).
          */
-        fun admitGuests(packageNames: List<String>) {
+        fun admitGuests(
+            packageNames: List<String>,
+            homeButton: Boolean,
+        ) {
             guests = packageNames
             policyManager.setLockTaskPackages(deviceOwner.adminComponent, lockTaskPackages())
-            policyManager.setLockTaskFeatures(deviceOwner.adminComponent, DevicePolicyManager.LOCK_TASK_FEATURE_HOME)
+            if (homeButton) {
+                policyManager.setLockTaskFeatures(deviceOwner.adminComponent, DevicePolicyManager.LOCK_TASK_FEATURE_HOME)
+            }
         }
 
         /** Ends [admitGuests]: Android closes the guest's screens and the Home button is off again. */

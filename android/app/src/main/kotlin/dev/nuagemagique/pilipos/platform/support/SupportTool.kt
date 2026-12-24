@@ -8,8 +8,8 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.provider.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.nuagemagique.pilipos.MainActivity
 import dev.nuagemagique.pilipos.kiosk.KioskController
+import dev.nuagemagique.pilipos.kiosk.TillTask
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import timber.log.Timber
 import java.security.MessageDigest
@@ -106,7 +106,7 @@ class RustDeskTool
         @Suppress("TooGenericExceptionCaught")
         private fun startSharing() {
             try {
-                kiosk.admitGuests(listOf(PACKAGE, SYSTEM_UI))
+                kiosk.admitGuests(listOf(PACKAGE, SYSTEM_UI), homeButton = false)
                 context.sendBroadcast(
                     Intent(START_ACTION)
                         .setClassName(PACKAGE, START_RECEIVER)
@@ -121,7 +121,7 @@ class RustDeskTool
         override fun show() {
             try {
                 val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(PACKAGE)) { "no launch activity" }
-                kiosk.admitGuests(listOf(PACKAGE, SYSTEM_UI))
+                kiosk.admitGuests(listOf(PACKAGE, SYSTEM_UI), homeButton = true)
                 context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (e: Exception) {
                 throw SupportToolException(SupportProblem.NOT_OPENED, e)
@@ -133,12 +133,7 @@ class RustDeskTool
             if (!deviceOwner.isDeviceOwner() || !isInstalled()) return
             if (kiosk.hasGuest) {
                 // RustDesk may be in front: the till comes back before its window goes.
-                step("till to front") {
-                    context.startActivity(
-                        Intent(context, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                    )
-                }
+                step("till to front") { TillTask.show(context) }
                 step("leave the kiosk") { kiosk.dismissGuests() }
             }
             step("hide") {

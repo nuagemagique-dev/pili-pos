@@ -47,7 +47,8 @@ Never ask for a manager's PIN by phone: they type it. Start a session only for a
 | `platform/support/RemoteSupport.kt` | keeps RustDesk open only while the engine says a session runs (asked every 5 s); audit rows `support` |
 | `platform/support/SupportTool.kt` | `RustDeskTool`: hide and show, signature check, Lock Task packages, accessibility service |
 | `platform/support/SupportBannerOverlay.kt` | the band, a `ShellOverlay` with `ownRow` |
-| `kiosk/KioskController.kt` | `admitGuests` / `dismissGuests`: RustDesk and SystemUI (the sharing question) in Lock Task, Home button on |
+| `kiosk/KioskController.kt` | `admitGuests` / `dismissGuests`: RustDesk and SystemUI in Lock Task, Home button on while RustDesk covers the till |
+| `kiosk/TillTask.kt` | one copy of the till only: Android opens a second one when the Home button meets a till started by its name |
 
 Outside a session the package is hidden. Android then stops it and drops its accessibility service, so both are set again at
 each start. If `WRITE_SECURE_SETTINGS` is missing, the session is view only and the screen says so.
