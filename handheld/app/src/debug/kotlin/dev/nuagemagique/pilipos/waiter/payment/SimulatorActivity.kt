@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,6 +23,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
+import dev.nuagemagique.pilipos.waiter.ui.components.InputGuard
+import dev.nuagemagique.pilipos.waiter.ui.components.LocalInputGuard
 import dev.nuagemagique.pilipos.waiter.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.waiter.ui.components.SideButton
 import dev.nuagemagique.pilipos.waiter.ui.format.formatEuro
@@ -75,7 +78,13 @@ class SimulatorActivity : ComponentActivity() {
             return
         }
         val amount = intent.getStringExtra("SIM_AMOUNT").orEmpty()
-        setContent { PiliTheme { Choices(amount.toLongOrNull() ?: 0L) { end(session, amount, it) } } }
+        // A guard of its own: the shared default would remember the last sheet of the app.
+        val guard = InputGuard()
+        setContent {
+            CompositionLocalProvider(LocalInputGuard provides guard) {
+                PiliTheme { Choices(amount.toLongOrNull() ?: 0L) { end(session, amount, it) } }
+            }
+        }
     }
 
     private fun end(
