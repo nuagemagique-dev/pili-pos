@@ -63,8 +63,9 @@ async fn the_loops_tick_and_stop_on_shutdown() {
     let tasks = engine.take_background_tasks();
     // Automatic Z, mail outbox, presence worker, idle lock, FDM
     // monitor, owner alerts, remote support reaper, HubRise poller,
-    // HubRise outbox.
-    assert_eq!(tasks.len(), 9);
+    // HubRise outbox. With the waiter handhelds, their sweep.
+    let loops = if cfg!(feature = "handheld") { 10 } else { 9 };
+    assert_eq!(tasks.len(), loops);
     let finished = tokio::time::timeout(Duration::from_secs(2), async {
         for task in tasks {
             task.await.expect("a loop panicked");
