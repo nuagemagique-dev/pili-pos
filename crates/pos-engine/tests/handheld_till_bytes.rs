@@ -176,9 +176,9 @@ async fn the_till_signs_the_recorded_bytes() {
 
     // P: an order with options, a note and a correction.
     let table = table_order(&app, 5);
-    let sake = add(&app, table, 1, 2);
+    let sake_line = add(&app, table, 1, 2);
     add(&app, table, 2, 1);
-    do_set_line_note(&app.state, sake, Some("Sans glaçons".into()))
+    do_set_line_note(&app.state, sake_line, Some("Sans glaçons".into()))
         .await
         .unwrap();
     do_add_order_line_with_modifiers(
@@ -192,7 +192,7 @@ async fn the_till_signs_the_recorded_bytes() {
     )
     .unwrap();
     do_sign_table_order(&app.state, table).await.unwrap();
-    do_remove_order_line(&app.state, sake).unwrap();
+    do_remove_order_line(&app.state, sake_line).unwrap();
     add(&app, table, 1, 1);
 
     // P then the provisional bill, then the sale by card.

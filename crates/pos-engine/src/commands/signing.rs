@@ -956,12 +956,14 @@ pub(crate) async fn follow_up(
     // the till prints no ticket and opens no drawer. The bar and kitchen
     // slips keep the till's printers (`config`).
     #[cfg(feature = "handheld")]
-    let away = context.handheld().map(|_| PosConfig {
-        printer_address: None,
-        ..config.clone()
+    let away = context.handheld().map(|_| {
+        Box::new(PosConfig {
+            printer_address: None,
+            ..config.clone()
+        })
     });
     #[cfg(feature = "handheld")]
-    let ticket_config = away.as_ref().unwrap_or(config);
+    let ticket_config = away.as_deref().unwrap_or(config);
     #[cfg(not(feature = "handheld"))]
     let ticket_config = config;
     let kick = |open: bool| async move {

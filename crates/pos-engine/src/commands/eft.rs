@@ -546,12 +546,10 @@ pub async fn do_eft_check(state: &AppState, id: i64) -> Result<EftPayment, Strin
         return Ok(EftPayment::of(row));
     }
     // Taken on a waiter handheld: the till's terminal knows nothing of it.
-    // The handheld reports it, or a manager resolves it by hand.
-    #[cfg(feature = "handheld")]
-    if row
-        .terminal_kind
-        .starts_with(pos_db::handheld::TERMINAL_KIND_PREFIX)
-    {
+    // The handheld reports it, or a manager resolves it by hand. The same
+    // in a build without the handhelds, which never makes such a payment
+    // but may find one.
+    if row.terminal_kind.starts_with(eft::HANDHELD_KIND_PREFIX) {
         return Ok(EftPayment::of(row));
     }
     let terminal_config = terminal_config(state)?;

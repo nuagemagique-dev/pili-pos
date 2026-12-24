@@ -71,7 +71,7 @@ async fn an_approved_payment_signs_the_sale_and_returns_its_ticket() {
         "****1234"
     );
     // Not at the till: no ticket, no drawer; the slip was the send's.
-    assert!(printer.settle(1).await.is_empty());
+    assert_eq!(printer.settle(1).await, Vec::<String>::new());
     assert_eq!(printer.drawer_kicks(), 0);
     assert!(!till_printed(&till, event));
 
@@ -102,7 +102,7 @@ async fn the_print_is_recorded_once_or_done_at_the_till() {
         events.push((reference, signed(reply).0));
     }
     till.config().printer_address = Some(printer.addr.clone());
-    let printed = |h: &Handheld, event: i64, at: &str| {
+    let report_print = |h: &Handheld, event: i64, at: &str| {
         let printed_at = at.to_string();
         handheld::ticket_printed(
             &till,
@@ -112,11 +112,11 @@ async fn the_print_is_recorded_once_or_done_at_the_till() {
         )
     };
     let at = "2026-12-24T10:00:00Z";
-    assert_eq!(code(printed(&other, events[0].1, at)), "not_found");
-    assert_eq!(code(printed(&h, 9999, at)), "not_found");
-    assert_eq!(code(printed(&h, events[0].1, "noon")), "bad_request");
-    printed(&h, events[0].1, at).unwrap();
-    printed(&h, events[0].1, at).unwrap();
+    assert_eq!(code(report_print(&other, events[0].1, at)), "not_found");
+    assert_eq!(code(report_print(&h, 9999, at)), "not_found");
+    assert_eq!(code(report_print(&h, events[0].1, "noon")), "bad_request");
+    report_print(&h, events[0].1, at).unwrap();
+    report_print(&h, events[0].1, at).unwrap();
     let reply = handheld::payment(&till, &till.caller(&h), &events[0].0).unwrap();
     assert!(matches!(
         reply.sale,
@@ -314,12 +314,12 @@ async fn lines_added_at_the_till_during_the_tap_need_a_second_payment() {
     // The till can add, not take away, not cash.
     till.till_adds(5, MAKI, 1);
     till.at_till(MANAGER);
-    let sake = till.count("SELECT id FROM order_lines WHERE menu_item_id = 1");
+    let sake_line = till.count("SELECT id FROM order_lines WHERE menu_item_id = 1");
     assert_eq!(
-        do_remove_order_line(&till, sake),
+        do_remove_order_line(&till, sake_line),
         Err("eft_edit_pending".into())
     );
-    assert!(do_update_order_line_quantity(&till, sake, 2).is_err());
+    assert!(do_update_order_line_quantity(&till, sake_line, 2).is_err());
     let cash = do_checkout(&till, order, CheckoutPaymentMethod::Cash)
         .await
         .unwrap();
@@ -347,11 +347,11 @@ async fn lines_added_at_the_till_during_the_tap_need_a_second_payment() {
     let waiting = till.result(&h, &first, approved(650)).await.unwrap();
     assert!(matches!(waiting.sale, SaleState::Pending { code } if code.code == "eft_pending"));
     let (event, _) = signed(till.result(&h, &second, approved(1202)).await.unwrap());
-    let (same, _) = signed(till.result(&h, &first, approved(650)).await.unwrap());
-    assert_eq!(event, same);
+    let (repeated, _) = signed(till.result(&h, &first, approved(650)).await.unwrap());
+    assert_eq!(event, repeated);
     assert_eq!(till.sales(), 1);
-    let sale = &till.requests("signSale")[0];
-    assert_eq!(sale["financials"].as_array().unwrap().len(), 2);
+    let sent = &till.requests("signSale")[0];
+    assert_eq!(sent["financials"].as_array().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -436,7 +436,7 @@ async fn a_payment_approved_by_hand_is_sold_from_either_side() {
         },
     );
     let (_, ticket) = signed(till.result(&h, &reference, approved(650)).await.unwrap());
-    assert!(!ticket.is_empty());
+    assert_ne!(ticket, Vec::<u8>::new());
     // The first stored answer wins: the manager's.
     assert_eq!(
         till.requests("signSale")[0]["financials"][0]["reference"],

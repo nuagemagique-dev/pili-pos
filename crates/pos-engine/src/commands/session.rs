@@ -154,7 +154,7 @@ pub struct SessionRules {
     /// The waiter handhelds: the pairing, their sessions
     /// ([`crate::commands::handheld`]).
     #[cfg(feature = "handheld")]
-    handheld: crate::commands::handheld::HandheldState,
+    handheld: Box<crate::commands::handheld::HandheldState>,
 }
 
 impl Default for SessionRules {
@@ -170,7 +170,7 @@ impl Default for SessionRules {
             pin_grants: PinGrants::default(),
             identifications: Identifications::default(),
             #[cfg(feature = "handheld")]
-            handheld: crate::commands::handheld::HandheldState::default(),
+            handheld: Box::default(),
         }
     }
 }

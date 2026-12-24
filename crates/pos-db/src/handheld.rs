@@ -11,9 +11,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehav
 
 use crate::queries::eft::{self, EftPaymentRow, NewPayment, Status};
 
-/// `eft_payments.terminal_kind` of a card presented on a handheld:
-/// `handheld:<provider>`.
-pub const TERMINAL_KIND_PREFIX: &str = "handheld:";
+pub use crate::queries::eft::HANDHELD_KIND_PREFIX as TERMINAL_KIND_PREFIX;
 
 /// Most devices paired at once.
 pub const MAX_DEVICES: usize = 5;

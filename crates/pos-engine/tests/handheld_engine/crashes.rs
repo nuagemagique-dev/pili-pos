@@ -241,7 +241,7 @@ async fn the_till_stops_while_the_fdm_signs() {
         Ok(false)
     );
     assert_eq!(till.sales(), 1);
-    assert!(printer.settle(1).await.is_empty());
+    assert_eq!(printer.settle(1).await, Vec::<String>::new());
     assert_eq!(printer.drawer_kicks(), 0);
     signed(till.result(&h, &reference, approved(650)).await.unwrap());
     assert_eq!(till.sales(), 1);

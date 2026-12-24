@@ -412,6 +412,7 @@ impl Till {
         .unwrap();
     }
 
+    #[expect(clippy::fn_params_excessive_bools, reason = "a switch of the till")]
     pub(crate) fn set_training(&self, training_mode: bool) {
         self.config().training_mode = training_mode;
     }
@@ -421,6 +422,7 @@ impl Till {
     }
 
     /// The FDM is unreachable, or back.
+    #[expect(clippy::fn_params_excessive_bools, reason = "a switch of the till")]
     pub(crate) fn fdm_up(&self, up: bool) {
         self.config().fdm_url = if up {
             self.fdm.url.clone()

@@ -73,7 +73,7 @@ async fn a_kitchen_slip_comes_out_at_the_tills_printer() {
     till.intent(&h, &reference, order, 1852).await.unwrap();
     signed(till.result(&h, &reference, approved(1852)).await.unwrap());
     assert_eq!(printer.settle_slips(2).await.len(), 2);
-    assert!(printer.receipts().is_empty());
+    assert_eq!(printer.receipts(), Vec::<String>::new());
 }
 
 /// The scripted terminal of the till exists only in the test harness's app.

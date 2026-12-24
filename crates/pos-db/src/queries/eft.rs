@@ -4,6 +4,11 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+/// `terminal_kind` of a card presented on a waiter handheld:
+/// `handheld:<provider>`. Known in every build: a till that went back to a
+/// build without the feature `handheld` may hold such a payment.
+pub const HANDHELD_KIND_PREFIX: &str = "handheld:";
+
 /// Where a payment stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {

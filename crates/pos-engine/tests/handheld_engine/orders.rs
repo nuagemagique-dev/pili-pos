@@ -253,7 +253,7 @@ async fn a_provisional_bill_whose_answer_was_lost_comes_with_the_next_try() {
     let id = uuid();
     assert!(code(till.pre_bill(&h, &id, order).await).starts_with("fdm|"));
     let bill = till.pre_bill(&h, &id, order).await.unwrap();
-    assert!(!bill.document.escpos().unwrap().is_empty());
+    assert_ne!(bill.document.escpos().unwrap(), Vec::<u8>::new());
     let sent = till.fdm.sent_op("signPreBill");
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[0].body, sent[1].body);
@@ -270,7 +270,7 @@ async fn a_provisional_bill_whose_answer_was_lost_comes_with_the_next_try() {
     pos_engine::commands::tables::do_sign_table_order(&till, other)
         .await
         .unwrap();
-    assert!(printer.settle(1).await.is_empty());
+    assert_eq!(printer.settle(1).await, Vec::<String>::new());
     till.pre_bill(&h, &id, order).await.unwrap();
     assert_eq!(till.fdm.sent_op("signPreBill").len(), 5);
 }
