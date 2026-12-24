@@ -15,6 +15,8 @@ pub mod convert;
 pub mod core;
 pub mod error;
 pub mod events;
+#[cfg(feature = "handheld")]
+pub mod handheld;
 pub mod helpers;
 pub mod install;
 pub mod logging;
