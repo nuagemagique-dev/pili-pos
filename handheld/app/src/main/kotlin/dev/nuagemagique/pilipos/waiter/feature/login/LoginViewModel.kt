@@ -10,6 +10,7 @@ import dev.nuagemagique.pilipos.waiter.data.Answer
 import dev.nuagemagique.pilipos.waiter.data.AppStore
 import dev.nuagemagique.pilipos.waiter.i18n.Codes
 import dev.nuagemagique.pilipos.waiter.ui.components.NumPadKey
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +59,9 @@ class LoginViewModel
         private val state = MutableStateFlow(LoginState())
         private var typed = ""
 
+        /** The countdown of a locked PIN: it belongs to the person on the screen. */
+        private var countdown: Job? = null
+
         val login: StateFlow<LoginState> = state.asStateFlow()
 
         init {
@@ -69,6 +73,7 @@ class LoginViewModel
         }
 
         private fun forget() {
+            countdown?.cancel()
             typed = ""
             state.update { it.copy(pin = null) }
         }
@@ -88,6 +93,7 @@ class LoginViewModel
         }
 
         fun choose(member: StaffMember) {
+            countdown?.cancel()
             typed = ""
             state.update { it.copy(pin = PinState(member)) }
         }
@@ -125,7 +131,10 @@ class LoginViewModel
             val pin = state.value.pin ?: return
             state.update { it.copy(pin = pin.copy(digits = 0, checking = false, error = error, refusals = pin.refusals + 1)) }
             when (error.code) {
-                Codes.PIN_LOCKED -> countDown(error)
+                Codes.PIN_LOCKED -> {
+                    countdown?.cancel()
+                    countdown = viewModelScope.launch { countDown(error) }
+                }
                 // The till restarted: its list has new numbers.
                 "user_unknown" -> {
                     forget()

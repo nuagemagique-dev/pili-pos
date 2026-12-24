@@ -1,6 +1,5 @@
 package dev.nuagemagique.pilipos.waiter
 
-import android.content.ActivityNotFoundException
 import android.os.Bundle
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
@@ -73,12 +72,17 @@ class MainActivity :
         return super.dispatchTouchEvent(event)
     }
 
+    /**
+     * Whatever Android refuses the launch with (no such app, an activity that is not exported, a permission) means that
+     * the payment app did not open. Left uncaught it would end the app, which asks again at its next start.
+     */
+    @Suppress("TooGenericExceptionCaught")
     override fun open(launch: AppLaunch): Boolean =
         try {
             paymentApp.launch(launch)
             true
-        } catch (e: ActivityNotFoundException) {
-            Timber.e(e, "payment app not found")
+        } catch (e: RuntimeException) {
+            Timber.e(e, "payment app not opened")
             false
         }
 }

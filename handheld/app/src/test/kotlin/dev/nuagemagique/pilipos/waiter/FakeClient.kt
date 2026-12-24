@@ -49,6 +49,9 @@ class FakeClient : HandheldClientInterface {
     /** What `payment_start` refuses with. */
     var startError: HandheldException? = null
 
+    /** The till printed the original already. */
+    var printedAtTill = false
+
     /** The next answers that the disk refuses. */
     var failedAnswers = 0
 
@@ -101,6 +104,7 @@ class FakeClient : HandheldClientInterface {
             card = plan.tables.first { it.number == number },
             order = order?.takeIf { it.tableNumber == number },
             draft = draft.copy(table = number),
+            tableEstimateCents = (order?.takeIf { it.tableNumber == number }?.totalCents ?: 0) + draft.estimateCents,
             payment = payments.values.firstOrNull { it.table == number && it.step in Unfinished },
             stale = false,
         )
@@ -191,7 +195,7 @@ class FakeClient : HandheldClientInterface {
         return keep(Samples.payment(PaymentStep.ReadyToLaunch, "PAY-${payments.size + 1}", expectedCents))
     }
 
-    override fun paymentLaunch(reference: String): AppLaunch {
+    override suspend fun paymentLaunch(reference: String): AppLaunch {
         if (payments.getValue(reference).step != PaymentStep.ReadyToLaunch) throw HandheldException.Local("payment_state")
         calls += "launch"
         keep(payments.getValue(reference).copy(step = PaymentStep.InPaymentApp))
@@ -213,6 +217,18 @@ class FakeClient : HandheldClientInterface {
         }
         calls += "answer"
         answers += extras
+        return moved(reference, extras)
+    }
+
+    override suspend fun paymentNotOpened(reference: String): PaymentView {
+        calls += "not_opened"
+        return moved(reference, null)
+    }
+
+    private fun moved(
+        reference: String,
+        extras: Map<String, String>?,
+    ): PaymentView {
         val step = result(extras)
         val job = if (step == PaymentStep.Signed) job("ticket-$reference").id else null
         return keep(payments.getValue(reference).copy(step = step, ticketJob = job))
@@ -236,8 +252,12 @@ class FakeClient : HandheldClientInterface {
 
     override fun printJobs(): List<PrintJob> = jobs.values.toList()
 
-    override fun printStarting(jobId: String) {
+    override suspend fun printStarting(jobId: String) {
         calls += "print_starting"
+        if (printedAtTill) {
+            jobs -= jobId
+            throw HandheldException.Local("print_already_done")
+        }
         jobs[jobId] = jobs.getValue(jobId).copy(state = PrintState.UNSURE)
     }
 

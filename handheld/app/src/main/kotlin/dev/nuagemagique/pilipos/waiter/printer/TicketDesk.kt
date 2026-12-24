@@ -51,9 +51,14 @@ private sealed interface Printed {
         val error: ErrorView,
     ) : Printed
 
+    /** The original came out of the printer of the till meanwhile; the core dropped the job. */
+    data object AtTill : Printed
+
     /** The question K3 is open for this job. */
     data object Unsure : Printed
 }
+
+private val AtTillText = UiText(R.string.hh_err_print_already_done)
 
 private fun PrintJob.ticket() =
     TicketState(id, kind, tableLabel, amountCents, unsent = kitchenSlip?.takeIf { it == SlipState.NO_PRINTER || it == SlipState.FAILED })
@@ -117,7 +122,13 @@ class TicketDesk
 
         /** A payment that was signed later prints without a screen; a problem shows in the banner. */
         fun printQuietly(jobId: String) {
-            scope.launch { if (print(jobId) == Printed.Yes) toasts.success(UiText(R.string.hh_ticket_done)) }
+            scope.launch {
+                when (print(jobId)) {
+                    Printed.Yes -> toasts.success(UiText(R.string.hh_ticket_done))
+                    Printed.AtTill -> toasts.success(AtTillText)
+                    else -> Unit
+                }
+            }
         }
 
         /** The answer to [unsure]. */
@@ -142,6 +153,10 @@ class TicketDesk
                     Printed.Yes -> done(ticket)
                     is Printed.No -> state.update { it?.copy(printing = false, problem = result.error) }
                     Printed.Unsure -> state.value = null
+                    Printed.AtTill -> {
+                        state.value = null
+                        toasts.success(AtTillText)
+                    }
                 }
             }
         }
@@ -179,7 +194,9 @@ class TicketDesk
             printer.state().code?.let { return Printed.No(errorOf(it)) }
             // Written down before the first byte: a stop from here on is a question, never a second ticket.
             val starting = store.ask { it.printStarting(job.id) }
-            if (starting is Answer.Failed) return Printed.No(starting.error)
+            if (starting is Answer.Failed) {
+                return if (starting.error.code == Codes.PRINT_ALREADY_DONE) Printed.AtTill else Printed.No(starting.error)
+            }
             return when (printer.print(job.escpos)) {
                 PrintOutcome.PRINTED -> {
                     store.ask { it.printDone(job.id) }

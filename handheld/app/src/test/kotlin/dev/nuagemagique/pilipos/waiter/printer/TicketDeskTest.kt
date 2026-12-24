@@ -95,6 +95,22 @@ class TicketDeskTest {
     }
 
     @Test
+    fun `a ticket the till printed already is not printed again`() {
+        ticket()
+        rig.client.printedAtTill = true
+        desk.showTicket("t1", Samples.LABEL, Samples.TOTAL)
+        rig.settle()
+        assertEquals(0, paper)
+        assertNull(desk.ticket.value)
+        assertTrue(desk.toPrint.value.isEmpty())
+        assertEquals(
+            UiText(R.string.hh_err_print_already_done),
+            rig.toasts.toast.value!!
+                .text,
+        )
+    }
+
+    @Test
     fun `a bill says when its new lines have no kitchen slip`() {
         rig.begin()
         val job = rig.client.job("b1", PrintKind.PRE_BILL).copy(kitchenSlip = SlipState.NO_PRINTER)

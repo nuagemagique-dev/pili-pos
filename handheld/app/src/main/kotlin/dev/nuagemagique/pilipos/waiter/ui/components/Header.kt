@@ -199,7 +199,7 @@ fun PiliLogo(
     height: Dp = 26.dp,
 ) {
     val colors = PiliTheme.colors
-    Box(modifier.height(height).width(height * LOGO_ASPECT)) {
+    Box(modifier.height(height).width(height * LOGO_ASPECT).testTag("logo")) {
         listOf(
             R.drawable.ui_logo to colors.textPrimary,
             R.drawable.ui_logo_bolt to colors.bgSecondary,

@@ -28,6 +28,7 @@ import dev.nuagemagique.pilipos.waiter.core.TableCard
 import dev.nuagemagique.pilipos.waiter.i18n.UiText
 import dev.nuagemagique.pilipos.waiter.i18n.txt
 import dev.nuagemagique.pilipos.waiter.ui.components.Avatar
+import dev.nuagemagique.pilipos.waiter.ui.components.FitText
 import dev.nuagemagique.pilipos.waiter.ui.components.tapScale
 import dev.nuagemagique.pilipos.waiter.ui.format.formatEuro
 import dev.nuagemagique.pilipos.waiter.ui.format.minutesSince
@@ -127,7 +128,7 @@ internal fun Tag(
             .padding(horizontal = if (plain) 0.dp else 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(
+        FitText(
             text,
             style = type.body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = if (plain) type.weightNormal else type.weightBold),
             color =
@@ -136,8 +137,7 @@ internal fun Tag(
                     TagTone.QUIET -> colors.textPrimary
                     else -> colors.textOnAccent
                 },
-            maxLines = 1,
-            softWrap = false,
+            minSize = 12.sp,
         )
     }
 }

@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.waiter.R
@@ -39,6 +38,7 @@ import dev.nuagemagique.pilipos.waiter.i18n.errorText
 import dev.nuagemagique.pilipos.waiter.i18n.txt
 import dev.nuagemagique.pilipos.waiter.ui.components.CenterState
 import dev.nuagemagique.pilipos.waiter.ui.components.CenterText
+import dev.nuagemagique.pilipos.waiter.ui.components.FitText
 import dev.nuagemagique.pilipos.waiter.ui.components.Lead
 import dev.nuagemagique.pilipos.waiter.ui.components.Screen
 import dev.nuagemagique.pilipos.waiter.ui.components.Shell
@@ -188,13 +188,6 @@ private fun ZoneButton(
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            style = type.label,
-            color = if (chosen) colors.selectedFg else colors.textPrimary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
+        FitText(text, type.label, if (chosen) colors.selectedFg else colors.textPrimary, minSize = 13.sp)
     }
 }

@@ -62,10 +62,11 @@ private fun frameOf(state: PaymentState): PaymentFrame {
         state.checking -> PaymentFrame.CHECKING
         else ->
             when (step) {
-                null, PaymentStep.Requested -> PaymentFrame.CONFIRM
-                PaymentStep.ReadyToLaunch -> PaymentFrame.CHECKING
-                PaymentStep.InPaymentApp -> PaymentFrame.IN_APP
-                PaymentStep.NeedsRecovery -> PaymentFrame.RECOVERING
+                // Ready without a launch under way: nothing was opened, so the person decides again.
+                null, PaymentStep.Requested, PaymentStep.ReadyToLaunch -> PaymentFrame.CONFIRM
+                // An error here leaves the result unknown: the frame that checks and never charges.
+                PaymentStep.InPaymentApp -> if (state.error == null) PaymentFrame.IN_APP else PaymentFrame.UNKNOWN
+                PaymentStep.NeedsRecovery -> if (state.error == null) PaymentFrame.RECOVERING else PaymentFrame.UNKNOWN
                 is PaymentStep.Reporting -> PaymentFrame.REPORTING
                 PaymentStep.WaitingForSale -> PaymentFrame.WAITING
                 PaymentStep.Signed -> PaymentFrame.DONE

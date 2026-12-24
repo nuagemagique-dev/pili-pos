@@ -67,8 +67,7 @@ private fun DraftFooter(
     rights: OrderRights,
     actions: OrderActions,
 ) {
-    // The core gives an estimate of the draft only: no sum with what is on the till is made here.
-    if (view.draft.lines.isNotEmpty()) AmountRow(txt(R.string.hh_order_estimate), view.draft.estimateCents)
+    if (view.draft.lines.isNotEmpty()) AmountRow(txt(R.string.hh_order_estimate), view.tableEstimateCents)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SideButton(
             txt(R.string.hh_order_add),

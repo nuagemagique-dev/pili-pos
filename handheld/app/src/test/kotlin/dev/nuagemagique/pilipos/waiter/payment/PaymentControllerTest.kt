@@ -8,6 +8,7 @@ import dev.nuagemagique.pilipos.waiter.core.HandheldException
 import dev.nuagemagique.pilipos.waiter.core.PaymentStep
 import dev.nuagemagique.pilipos.waiter.core.Provider
 import dev.nuagemagique.pilipos.waiter.nav.Place
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -225,8 +226,56 @@ class PaymentControllerTest {
         rig.payments.confirm(Request)
         rig.payments.charge()
         rig.settle()
-        assertEquals(listOf<Map<String, String>?>(null), client.answers)
+        assertEquals(listOf("start", "launch", "not_opened"), client.calls)
+        assertEquals(emptyList<Map<String, String>?>(), client.answers)
         assertEquals(PaymentFrame.UNKNOWN, frame)
+    }
+
+    @Test
+    fun `an answer the disk refuses is kept for the button, which never charges`() {
+        charge()
+        client.failedAnswers = 4
+        rig.answer(Approved)
+        rig.after(5_000)
+        assertEquals(PaymentFrame.UNKNOWN, frame)
+        assertEquals("storage", state!!.error!!.code)
+        rig.payments.charge()
+        rig.payments.retry()
+        rig.settle()
+        assertEquals(1, client.launches)
+        rig.payments.check()
+        rig.settle()
+        assertEquals("the answer itself, not a second question", listOf<Map<String, String>?>(Approved), client.answers)
+        assertEquals(1, rig.host.opened.size)
+        assertEquals(1, client.launches)
+        assertNull(state)
+    }
+
+    @Test
+    fun `a payment left with a disk error is handed over when it is shown again`() {
+        charge()
+        client.failedAnswers = 4
+        rig.answer(Approved)
+        rig.after(5_000)
+        rig.payments.close()
+        rig.settle()
+        assertNull(state)
+        assertEquals("never given up", listOf("start", "launch"), client.calls)
+        rig.payments.show("PAY-1")
+        rig.settle()
+        assertEquals(listOf<Map<String, String>?>(Approved), client.answers)
+        assertEquals(1, rig.host.opened.size)
+    }
+
+    @Test
+    fun `a payment that is ready is not charged by looking at it`() {
+        rig.begin()
+        client.keep(Samples.payment(PaymentStep.ReadyToLaunch))
+        rig.event(ClientEvent.PaymentChanged("PAY-1"))
+        rig.payments.show("PAY-1")
+        rig.settle()
+        assertEquals(PaymentFrame.CONFIRM, frame)
+        assertEquals(0, client.launches)
     }
 
     @Test
@@ -296,10 +345,11 @@ class PaymentControllerTest {
     }
 
     @Test
-    fun `the fake core refuses a second launch like the real one`() {
-        val core = FakeClient()
-        core.keep(Samples.payment(PaymentStep.ReadyToLaunch))
-        core.paymentLaunch("PAY-1")
-        assertTrue(runCatching { core.paymentLaunch("PAY-1") }.exceptionOrNull() is HandheldException.Local)
-    }
+    fun `the fake core refuses a second launch like the real one`() =
+        runTest {
+            val core = FakeClient()
+            core.keep(Samples.payment(PaymentStep.ReadyToLaunch))
+            core.paymentLaunch("PAY-1")
+            assertTrue(runCatching { core.paymentLaunch("PAY-1") }.exceptionOrNull() is HandheldException.Local)
+        }
 }

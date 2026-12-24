@@ -24,6 +24,7 @@ internal object Codes {
     const val PAYMENT_APP_MISSING = "payment_app_missing"
     const val DRAFT_LOCKED = "draft_locked"
     const val PRINT_UNAVAILABLE = "print_unavailable"
+    const val PRINT_ALREADY_DONE = "print_already_done"
 }
 
 /** The parameters of a text in the order of its placeholders (UX section 10). */
@@ -34,7 +35,6 @@ private val ParameterNames: Map<String, List<String>> =
         Codes.AMOUNT_CHANGED to listOf("amount"),
         Codes.PRODUCT_UNAVAILABLE to listOf("product"),
         "modifier_count" to listOf("group", "min", "max"),
-        "payment_declined" to listOf("reason"),
     )
 
 /** An error of a [code] without parameters. */

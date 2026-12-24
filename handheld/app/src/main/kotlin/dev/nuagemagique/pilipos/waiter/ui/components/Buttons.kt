@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +23,9 @@ val SideButtonHeight = 56.dp
 
 /** Height of the small ones: line actions, chips, icons. */
 val SmallButtonHeight = 48.dp
+
+private val CaptionMinSize = 14.sp
+private val SmallButtonPadding = 12.dp
 
 /** The one main action, in Volt, at the bottom of the screen. */
 @Composable
@@ -79,6 +80,7 @@ fun SmallButton(
         onClick = onClick,
         modifier = modifier.height(SmallButtonHeight).defaultMinSize(minWidth = SmallButtonHeight),
         variant = variant,
+        sidePadding = SmallButtonPadding,
     ) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         ButtonText(text, 16.sp)
@@ -92,12 +94,5 @@ internal fun ButtonText(
     size: TextUnit,
 ) {
     val style: TextStyle = PiliTheme.typography.body.copy(fontSize = size, fontWeight = PiliTheme.typography.weightBold)
-    Text(
-        text,
-        style = style,
-        color = LocalContentColor.current,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    FitText(text, style, LocalContentColor.current, minSize = CaptionMinSize, textAlign = TextAlign.Center)
 }

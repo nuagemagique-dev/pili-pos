@@ -14,7 +14,7 @@ import javax.inject.Singleton
 
 /** The activity in front, the only one that can open another app and get its answer. */
 fun interface PaymentHost {
-    /** Opens the payment app; false when Android finds none. */
+    /** Opens the payment app; false when it did not open, for whatever reason. */
     fun open(launch: AppLaunch): Boolean
 }
 
@@ -39,6 +39,9 @@ class PaymentLauncher
         /** Gets every answer, once: the reference and the extras, null when nothing came back. */
         var onAnswer: (String, Map<String, String>?) -> Unit = { _, _ -> }
 
+        /** Gets the reference of a payment whose app did not open. */
+        var onNotOpened: (String) -> Unit = {}
+
         fun isAwaiting(reference: String): Boolean = awaiting == reference
 
         /** Returns when an activity is in front. */
@@ -53,8 +56,10 @@ class PaymentLauncher
         ) {
             val front = host.filterNotNull().first()
             awaiting = reference
-            // Not found although it was there before: the core asks again, then says that the result is unknown.
-            if (!front.open(launch)) answer(null)
+            if (!front.open(launch)) {
+                awaiting = null
+                onNotOpened(reference)
+            }
         }
 
         /** The payment app returned [extras]. Nothing when no payment waits: an answer counts once. */

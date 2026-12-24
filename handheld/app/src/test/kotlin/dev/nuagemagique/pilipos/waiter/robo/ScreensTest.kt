@@ -122,7 +122,8 @@ class ScreensTest {
         val card = Samples.plan(draftCount = 3).tables.first { it.number == Samples.TABLE }
         val lines = if (draft == null) Samples.emptyDraft() else Samples.draft(draft)
         val order = if (draft == null) Samples.fullOrder() else Samples.sentOrder()
-        return TableState(Samples.TABLE, Samples.LABEL, TableView(card.copy(busy = busy), order, lines, null, false), touchedKey = "6")
+        val view = TableView(card.copy(busy = busy), order, lines, order.totalCents + lines.estimateCents, payment = null, stale = false)
+        return TableState(Samples.TABLE, Samples.LABEL, view, touchedKey = "6")
     }
 
     private fun tables(
@@ -220,11 +221,14 @@ class ScreensTest {
     @Test
     fun c5Declined() =
         payment("C5", PaymentStep.Declined) {
-            it.copy(view = it.view?.copy(message = Samples.error("payment_declined", "reason" to "05")))
+            it.copy(view = it.view?.copy(message = Samples.error("payment_declined")))
         }
 
     @Test
     fun c6Unknown() = payment("C6", PaymentStep.Unknown) { it.copy(checkedAt = "19:44") }
+
+    @Test
+    fun c6Storage() = payment("C6-storage", PaymentStep.InPaymentApp) { it.copy(error = Samples.error("storage")) }
 
     @Test
     fun c7Recovering() = payment("C7", PaymentStep.NeedsRecovery)

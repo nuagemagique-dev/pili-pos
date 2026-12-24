@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.waiter.ui.theme.PiliColors
 import dev.nuagemagique.pilipos.waiter.ui.theme.PiliTheme
@@ -106,6 +107,7 @@ fun PiliButton(
     modifier: Modifier = Modifier,
     variant: PiliButtonVariant = PiliButtonVariant.Primary,
     enabled: Boolean = true,
+    sidePadding: Dp = PiliTheme.dimens.spaceMd,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = PiliTheme.colors
@@ -130,7 +132,7 @@ fun PiliButton(
                     enabled = enabled,
                     role = Role.Button,
                     onClick = onClick,
-                ).padding(horizontal = dimens.spaceMd, vertical = dimens.spaceSm),
+                ).padding(horizontal = sidePadding, vertical = dimens.spaceSm),
         horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

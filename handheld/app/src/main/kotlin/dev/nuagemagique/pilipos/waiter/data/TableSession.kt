@@ -38,6 +38,10 @@ data class TableState(
 /** The number of articles of a draft. */
 val DraftView.articles: Int get() = lines.sumOf { it.quantity }
 
+/** The view with a newer [draft]: the estimate of the table moves by what the draft moved. */
+internal fun TableView.withDraft(draft: DraftView): TableView =
+    copy(draft = draft, tableEstimateCents = tableEstimateCents - this.draft.estimateCents + draft.estimateCents)
+
 /** Reads the open table, again when the till says that something changed, and edits its draft. */
 @Singleton
 class TableSession
@@ -76,7 +80,7 @@ class TableSession
                         val view = (answer as Answer.Ok).value
                         // A line added meanwhile is newer than the answer.
                         val draft = now.draft?.takeIf { changes != before } ?: view.draft
-                        now.copy(label = view.card.label, view = view.copy(draft = draft), error = null)
+                        now.copy(label = view.card.label, view = view.withDraft(draft), error = null)
                     }
                 }
             }
@@ -108,7 +112,7 @@ class TableSession
                 val view = now.view
                 if (now.number != number || view == null) return@update now
                 val touched = touchedIn(now.draft, draft) ?: now.touchedKey?.takeIf { key -> draft.lines.any { it.key == key } }
-                now.copy(view = view.copy(draft = draft), touchedKey = touched ?: draft.lines.lastOrNull()?.key, touches = now.touches + 1)
+                now.copy(view = view.withDraft(draft), touchedKey = touched ?: draft.lines.lastOrNull()?.key, touches = now.touches + 1)
             }
             plan.draftChanged(number, draft.articles)
         }

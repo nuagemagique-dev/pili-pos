@@ -16,6 +16,7 @@ import dev.nuagemagique.pilipos.waiter.payment.PaymentFrame
 import dev.nuagemagique.pilipos.waiter.payment.PaymentLauncher
 import dev.nuagemagique.pilipos.waiter.payment.SimulatorAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -154,6 +155,17 @@ class MainActivityPaymentTest {
         controller.get().gets(code, null)
         assertEquals(listOf<Map<String, String>?>(null), client.answers)
         assertEquals(PaymentFrame.UNKNOWN, payments.payment.value!!.frame)
+    }
+
+    /** Not only a missing app: any refusal of the launch (here IllegalStateException, like SecurityException) is caught. */
+    @Test
+    fun `a launch that Android refuses is an app that did not open`() {
+        val controller = open()
+        controller
+            .pause()
+            .stop()
+            .destroy()
+        assertFalse(controller.get().open(Samples.launch("charge", "PAY-1")))
     }
 
     @Test

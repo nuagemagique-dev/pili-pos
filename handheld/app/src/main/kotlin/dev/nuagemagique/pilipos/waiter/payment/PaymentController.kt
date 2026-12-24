@@ -34,6 +34,9 @@ import javax.inject.Singleton
 /** After this the waiter may go on serving while a result is still on its way (UX section 8). */
 private const val LEAVE_AFTER_MS = 10_000L
 
+/** Tells the core what the payment app did. */
+private typealias Handover = suspend (HandheldClientInterface) -> PaymentView
+
 /**
  * The card payment, from Encaisser to the ticket.
  *
@@ -62,6 +65,12 @@ class PaymentController
         /** True from an accepted tap until its work has ended: the second tap of a double tap does nothing. */
         private var busy = false
 
+        /**
+         * What the payment app did, not written down by the core yet, by reference. It exists only here: it is handed
+         * over again until the core has it.
+         */
+        private val untold = mutableMapOf<String, Handover>()
+
         /** The last payment that went to the ticket screen: it goes there once. */
         private var paid: String? = null
 
@@ -72,7 +81,8 @@ class PaymentController
         val unfinished: StateFlow<List<PaymentView>> = open.asStateFlow()
 
         init {
-            launcher.onAnswer = ::answered
+            launcher.onAnswer = { reference, extras -> tell(reference) { it.paymentAnswer(reference, extras) } }
+            launcher.onNotOpened = { reference -> tell(reference) { it.paymentNotOpened(reference) } }
             scope.launch { store.paymentChanges.collect(::changed) }
         }
 
@@ -117,13 +127,22 @@ class PaymentController
                     ?.takeIf { it.frame == PaymentFrame.UNKNOWN }
                     ?.view
                     ?.reference ?: return
-            once { recover(reference) }
+            once { if (reference in untold) handOver(reference) else recover(reference) }
         }
 
         /** Shows an unfinished payment again. */
         fun show(reference: String) {
             val view = open.value.firstOrNull { it.reference == reference } ?: return
-            if (state.value == null) scope.launch { shown(view) }
+            if (state.value != null) return
+            when {
+                reference in untold -> {
+                    state.value = PaymentState(view.request(), view = view, recovering = true)
+                    scope.launch { handOver(reference) }
+                }
+                // Looking at it is no order to charge.
+                view.step == PaymentStep.ReadyToLaunch -> state.value = PaymentState(view.request(), view = view)
+                else -> scope.launch { shown(view) }
+            }
         }
 
         /** Fermer, and back where the frame allows it. A payment the till never confirmed is given up. */
@@ -133,7 +152,7 @@ class PaymentController
             if (busy || !now.closable()) return
             state.value = null
             scope.launch {
-                if (view?.step == PaymentStep.Requested) store.ask { it.paymentGiveUp(view.reference) }
+                if (view != null && view.step in NotOpenedYet) store.ask { it.paymentGiveUp(view.reference) }
                 val rest = open.value.filterNot { it.reference == view?.reference }
                 refreshOpen()
                 if (store.app.value.user == null) showNextUnfinished(rest)
@@ -212,12 +231,13 @@ class PaymentController
         /** Opens the payment app with what [intent] returns; a refusal of the core shows the payment as it is. */
         private suspend fun launch(
             reference: String,
-            intent: (HandheldClientInterface) -> AppLaunch,
+            intent: suspend (HandheldClientInterface) -> AppLaunch,
         ) {
             launcher.awaitHost()
             when (val launch = store.ask { intent(it) }) {
                 is Answer.Ok -> {
-                    if (state.value?.recovering != true) reread(reference)
+                    // From here on the card may be charged, whatever can still be read.
+                    state.update { if (it?.recovering == false) it.copy(view = it.view?.opened(), checking = false) else it }
                     launcher.open(reference, launch.value)
                 }
                 is Answer.Failed -> {
@@ -227,32 +247,51 @@ class PaymentController
             }
         }
 
-        /** The frame of the payment as the core has it, without acting on it. */
+        /** The payment as the core has it with [error], without acting on it; as last seen when it cannot be read. */
         private suspend fun reread(
             reference: String,
-            error: ErrorView? = null,
+            error: ErrorView,
         ) {
-            val view = store.ask { it.payment(reference) }.valueOrNull() ?: return
-            state.update { it?.copy(view = view, checking = false, recovering = false, error = error) }
+            val view = store.ask { it.payment(reference) }.valueOrNull()
+            state.update { now ->
+                now?.takeIf { it.view?.reference == reference }?.copy(
+                    view = view ?: now.view,
+                    checking = false,
+                    recovering = false,
+                    error = error,
+                ) ?: now
+            }
         }
 
-        /** What the payment app returned for [reference], null when nothing came back. */
-        private fun answered(
+        /** Something came back for [reference], or its app did not open: the core must know. */
+        private fun tell(
             reference: String,
-            extras: Map<String, String>?,
+            handover: Handover,
         ) {
-            scope.launch {
-                var answer = store.ask { it.paymentAnswer(reference, extras) }
-                // The answer exists only here: a disk that fails once must not lose it.
-                repeat(ANSWER_TRIES) {
-                    if (answer is Answer.Failed) {
-                        delay(ANSWER_RETRY_MS)
-                        answer = store.ask { it.paymentAnswer(reference, extras) }
-                    }
+            untold[reference] = handover
+            scope.launch { handOver(reference) }
+        }
+
+        /** Hands over what is untold about [reference]; what the disk refuses stays, for the Vérifier button. */
+        private suspend fun handOver(reference: String) {
+            val handover = untold[reference] ?: return
+            state.update { if (it?.error == null) it else it.copy(recovering = true, error = null) }
+            var answer = store.ask(handover)
+            repeat(ANSWER_TRIES) {
+                if (answer is Answer.Failed) {
+                    delay(ANSWER_RETRY_MS)
+                    answer = store.ask(handover)
                 }
-                when (val last = answer) {
-                    is Answer.Ok -> shown(last.value)
-                    is Answer.Failed -> reread(reference, last.error)
+            }
+            when (val last = answer) {
+                is Answer.Ok -> {
+                    untold.remove(reference)
+                    shown(last.value)
+                }
+                is Answer.Failed -> {
+                    Timber.e("answer of the payment app not kept: %s", last.error.code)
+                    reread(reference, last.error)
+                    refreshOpen()
                 }
             }
         }
@@ -261,7 +300,9 @@ class PaymentController
         private suspend fun changed(reference: String) {
             val view = store.ask { it.payment(reference) }.valueOrNull() ?: return
             if (state.value?.view?.reference == reference) {
-                if (state.value?.recovering != true && !launcher.isAwaiting(reference)) shown(view)
+                // Only a tap charges, and what is untold is newer than what the core has.
+                val busyHere = state.value?.recovering == true || launcher.isAwaiting(reference) || reference in untold
+                if (!busyHere && view.step != PaymentStep.ReadyToLaunch) shown(view)
                 return
             }
             view.ticketJob?.takeIf { view.step == PaymentStep.Signed }?.let { tickets.printQuietly(it) }
@@ -302,7 +343,12 @@ class PaymentController
 
         private fun PaymentView.request() = ChargeRequest(table, plan.labelOf(table), orderId, amountCents, articles = null)
 
+        private fun PaymentView.opened() = if (step == PaymentStep.ReadyToLaunch) copy(step = PaymentStep.InPaymentApp) else this
+
         private companion object {
+            /** Nothing was opened for these: closing gives them up. */
+            val NotOpenedYet = setOf<PaymentStep>(PaymentStep.Requested, PaymentStep.ReadyToLaunch)
+
             /** Where the button of the frame charges. */
             val Chargeable = setOf(PaymentFrame.CONFIRM, PaymentFrame.REMAINING)
 

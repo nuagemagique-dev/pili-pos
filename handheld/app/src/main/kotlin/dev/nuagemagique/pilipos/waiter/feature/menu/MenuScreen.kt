@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.waiter.R
@@ -39,6 +38,7 @@ import dev.nuagemagique.pilipos.waiter.i18n.txt
 import dev.nuagemagique.pilipos.waiter.ui.components.ButtonText
 import dev.nuagemagique.pilipos.waiter.ui.components.CenterState
 import dev.nuagemagique.pilipos.waiter.ui.components.CenterText
+import dev.nuagemagique.pilipos.waiter.ui.components.FitText
 import dev.nuagemagique.pilipos.waiter.ui.components.Hairline
 import dev.nuagemagique.pilipos.waiter.ui.components.IconSquare
 import dev.nuagemagique.pilipos.waiter.ui.components.Lead
@@ -205,13 +205,13 @@ private fun CategoryItem(
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(StripeWidth).fillMaxHeight().background(stripeColor(category)))
-            Text(
+            FitText(
                 category.names.shown(),
-                modifier = Modifier.padding(start = 7.dp, end = 4.dp),
                 style = type.body.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = type.weightBold),
                 color = if (chosen) colors.selectedFg else colors.textPrimary,
+                minSize = 13.sp,
+                modifier = Modifier.padding(start = 7.dp, end = 4.dp),
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Hairline()
@@ -232,8 +232,8 @@ private fun MenuFooter(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ButtonText(txt(R.string.hh_menu_order), 16.sp)
-                order.draft?.let { draft ->
-                    val total = if (hasDraft) draft.estimateCents else order.view?.order?.totalCents
+                order.view?.let { view ->
+                    val total = if (hasDraft) view.tableEstimateCents else view.order?.totalCents
                     if (total != null) {
                         Text(
                             formatEuro(total),

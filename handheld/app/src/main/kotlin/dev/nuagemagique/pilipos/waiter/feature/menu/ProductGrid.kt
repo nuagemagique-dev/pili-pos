@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.waiter.R
@@ -39,6 +38,7 @@ import dev.nuagemagique.pilipos.waiter.feature.tables.Tag
 import dev.nuagemagique.pilipos.waiter.feature.tables.TagTone
 import dev.nuagemagique.pilipos.waiter.i18n.shown
 import dev.nuagemagique.pilipos.waiter.i18n.txt
+import dev.nuagemagique.pilipos.waiter.ui.components.FitText
 import dev.nuagemagique.pilipos.waiter.ui.components.tapScale
 import dev.nuagemagique.pilipos.waiter.ui.format.formatEuro
 import dev.nuagemagique.pilipos.waiter.ui.theme.PiliTheme
@@ -111,13 +111,13 @@ private fun ProductTile(
             Modifier.fillMaxSize().padding(start = 14.dp, top = 8.dp, end = 8.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
+            FitText(
                 product.names.shown(),
-                modifier = Modifier.padding(end = if (quantity > 0) 26.dp else 2.dp),
                 style = type.body.copy(fontSize = 16.sp, lineHeight = 19.sp, fontWeight = type.weightBold),
                 color = if (product.soldOut) colors.textSecondary else colors.textPrimary,
+                minSize = 14.sp,
+                modifier = Modifier.padding(end = if (quantity > 0) 26.dp else 2.dp),
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             ProductFoot(entry)
         }

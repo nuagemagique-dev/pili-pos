@@ -62,12 +62,14 @@ class Rig(
     val client: FakeClient = FakeClient(),
     installed: Boolean = true,
     val printer: FakePrinter = FakePrinter(),
+    /** What the app talks to, when it is not [client] itself. */
+    opened: HandheldClientInterface = client,
 ) {
     private val scheduler = TestCoroutineScheduler()
-    private val dispatcher = UnconfinedTestDispatcher(scheduler)
+    val dispatcher = UnconfinedTestDispatcher(scheduler)
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
-    val store = AppStore(FakeOpener(client), scope, dispatcher)
+    val store = AppStore(FakeOpener(opened), scope, dispatcher)
     val plan = PlanStore(store, scope)
     val toasts = ToastStore(scope)
     val tickets = TicketDesk(store, printer, toasts, scope)
