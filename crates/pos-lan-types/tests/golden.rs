@@ -534,6 +534,12 @@ fn payment_reply() {
         printed.clone(),
     );
     strict::<PrintedRequest>(printed);
+    golden(
+        TicketClaimReply {
+            already_printed: true,
+        },
+        json!({ "already_printed": true }),
+    );
 }
 
 #[test]

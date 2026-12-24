@@ -530,6 +530,45 @@ pub fn is_sale_of_device(
     )
 }
 
+/// A claim is over after this many seconds: the handheld died with it.
+const CLAIM_SECONDS: i64 = 120;
+
+/// Reserve the original ticket of the sale `event_id` for the printer of this
+/// device, or renew its own claim. `false`: another device has it.
+pub fn claim_ticket(conn: &Connection, event_id: i64, device_id: i64) -> rusqlite::Result<bool> {
+    if let Some(holder) = ticket_claimed_by(conn, event_id)?
+        && holder != device_id
+    {
+        return Ok(false);
+    }
+    conn.execute(
+        "INSERT OR REPLACE INTO handheld_ticket_claims (event_id, device_id) VALUES (?1, ?2)",
+        [event_id, device_id],
+    )?;
+    Ok(true)
+}
+
+/// The device printing the original of the sale `event_id` right now. A claim
+/// from the future (the clock was set back) is over too.
+pub fn ticket_claimed_by(conn: &Connection, event_id: i64) -> rusqlite::Result<Option<i64>> {
+    conn.query_row(
+        "SELECT device_id FROM handheld_ticket_claims
+         WHERE event_id = ?1 AND unixepoch() - unixepoch(claimed_at) BETWEEN 0 AND ?2",
+        [event_id, CLAIM_SECONDS],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
+/// The device did not print it after all.
+pub fn release_ticket(conn: &Connection, event_id: i64, device_id: i64) -> rusqlite::Result<()> {
+    conn.execute(
+        "DELETE FROM handheld_ticket_claims WHERE event_id = ?1 AND device_id = ?2",
+        [event_id, device_id],
+    )?;
+    Ok(())
+}
+
 /// The handheld payments `sent` for more than 10 minutes become `unknown`:
 /// the device is lost or broken, a manager decides. A late result is still
 /// taken from there.

@@ -21,9 +21,6 @@ use crate::state::AppState;
 
 // ── Pairing ────────────────────────────────────────────────────
 
-/// Tries of one QR code before it is void.
-const PAIRING_TRIES: u32 = 5;
-
 /// The QR code on the till's screen.
 pub(super) struct Pairing {
     /// The hash of its secret.
@@ -31,7 +28,6 @@ pub(super) struct Pairing {
     pub device_name: String,
     pub manager_insz: String,
     pub expires: Instant,
-    pub tries: u32,
 }
 
 /// Pair the device that read the QR code. One answer for every wrong code:
@@ -105,23 +101,20 @@ pub fn pair(state: &AppState, request: &PairRequest) -> Result<PairReply, ErrorB
     })
 }
 
-/// The name and the manager of the live code whose secret is `secret`.
+/// The name and the manager of the live code whose secret is `secret`. A
+/// wrong one does not void the code, or anyone on the network could: it has
+/// 128 random bits and the server limits the tries of an address.
 fn check_secret(state: &AppState, secret: &str) -> Result<(String, String), ErrorBody> {
     let invalid = || ErrorBody::new(codes::PAIRING_INVALID);
     let mut slot = hub(state).pairing.lock().map_err(internal)?;
-    let pairing = slot.as_mut().ok_or_else(invalid)?;
-    pairing.tries += 1;
-    if pairing.expires <= Instant::now() || pairing.tries > PAIRING_TRIES {
+    let pairing = slot.as_ref().ok_or_else(invalid)?;
+    if pairing.expires <= Instant::now() {
         *slot = None;
         return Err(invalid());
     }
     // Hashes are compared, so the time taken says nothing of the secret.
     let right = decode_token(secret).is_some_and(|bytes| sha256(&bytes) == pairing.secret);
     if !right {
-        if pairing.tries == PAIRING_TRIES {
-            tracing::warn!("handheld pairing code void after {PAIRING_TRIES} wrong tries");
-            *slot = None;
-        }
         return Err(invalid());
     }
     Ok((pairing.device_name.clone(), pairing.manager_insz.clone()))
@@ -237,9 +230,20 @@ pub fn logout(state: &AppState, caller: &Caller) -> Result<Ack, ErrorBody> {
     Ok(Ack {})
 }
 
+/// End every session of `insz` and forget the clock-in it queued: their shift
+/// is over, their PIN is another one or their account is closed.
+pub(crate) fn end_user(state: &AppState, insz: &str) {
+    let hub = hub(state);
+    hub.end_sessions(|session| session.insz == insz);
+    if let Ok(mut jobs) = hub.clock_ins.lock() {
+        jobs.retain(|job| job.actor.user.insz != insz);
+    }
+}
+
 // ── Clock-in ───────────────────────────────────────────────────
 
 /// A clock-in a login asked for, until it is signed.
+#[derive(Clone)]
 pub(super) struct ClockInJob {
     actor: Arc<Actor>,
     queued_at: String,
@@ -269,19 +273,25 @@ pub async fn sign_clock_ins(state: &AppState) {
         return;
     }
     let jobs = match hub(state).clock_ins.lock() {
-        Ok(mut jobs) => std::mem::take(&mut *jobs),
+        Ok(jobs) => jobs.clone(),
         Err(_) => return,
     };
     for job in jobs {
         let insz = &job.actor.user.insz;
+        let same = |j: &ClockInJob| Arc::ptr_eq(&j.actor, &job.actor);
+        // Their session ended while the others were signed.
+        if !hub(state)
+            .clock_ins
+            .lock()
+            .is_ok_and(|jobs| jobs.iter().any(same))
+        {
+            continue;
+        }
         let clock_in = social::clock_in_if_off_shift(state, insz, &job.queued_at);
         if let ClockIn::Failed(error) = actor::run(&job.actor, clock_in).await {
             tracing::warn!(%error, "clock-in of a handheld login not registered: tried again at the next send");
-            if let Ok(mut jobs) = hub(state).clock_ins.lock()
-                && !jobs.iter().any(|j| j.actor.user.insz == *insz)
-            {
-                jobs.push(job);
-            }
+        } else if let Ok(mut jobs) = hub(state).clock_ins.lock() {
+            jobs.retain(|j| !same(j));
         }
     }
 }

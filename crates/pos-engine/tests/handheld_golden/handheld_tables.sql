@@ -35,6 +35,19 @@ CREATE TABLE IF NOT EXISTS handheld_payments (
   conflict_json TEXT);
 INSERT OR IGNORE INTO handheld_schema (version) VALUES (1);
 
+CREATE TABLE IF NOT EXISTS handheld_conflict_acks (
+  payment_id INTEGER PRIMARY KEY REFERENCES handheld_payments(payment_id),
+  acknowledged_by_insz TEXT NOT NULL,
+  acknowledged_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TRIGGER IF NOT EXISTS handheld_conflict_acks_no_delete BEFORE DELETE ON handheld_conflict_acks
+BEGIN SELECT RAISE(ABORT, 'handheld_conflict_acks rows are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS handheld_conflict_acks_no_update BEFORE UPDATE ON handheld_conflict_acks
+BEGIN SELECT RAISE(ABORT, 'handheld_conflict_acks rows never change'); END;
+
+CREATE TABLE IF NOT EXISTS handheld_ticket_claims (
+  event_id INTEGER PRIMARY KEY, device_id INTEGER NOT NULL REFERENCES handheld_devices(id),
+  claimed_at TEXT NOT NULL DEFAULT (datetime('now')));
+
 -- Rows of a till in use: its last order has a card on a handheld.
 UPDATE handheld_settings SET enabled = 1, provider = 'worldline_tap', accept_unvalidated = 1;
 INSERT INTO handheld_devices (id, name, hardware_id, hardware_id_source, model, token_hash, paired_by_insz)
@@ -44,3 +57,5 @@ SELECT '7d9f8e4a-0000-4000-8000-000000000001', 1, 'send', 'bb', MAX(id), '{}' FR
 INSERT INTO eft_payments (reference, order_id, terminal_kind, amount_cents, user_insz)
 SELECT '7d9f8e4a-0000-4000-8000-000000000002', MAX(id), 'handheld:worldline_tap', 650, '12345678958' FROM orders;
 INSERT INTO handheld_payments (payment_id, device_id) SELECT MAX(id), 1 FROM eft_payments;
+INSERT INTO handheld_ticket_claims (event_id, device_id) VALUES (1, 1);
+INSERT INTO handheld_conflict_acks (payment_id, acknowledged_by_insz) SELECT MAX(id), '12345678958' FROM eft_payments;

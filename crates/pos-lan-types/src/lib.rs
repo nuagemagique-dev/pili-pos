@@ -511,6 +511,12 @@ pub struct PrintedRequest {
     pub printed_at: String,
 }
 
+/// `already_printed`: the original came out at the till, drop the job.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketClaimReply {
+    pub already_printed: bool,
+}
+
 // ── Errors ──
 
 /// The body of every refusal. Shown, its text is `code|k=v|k=v`.

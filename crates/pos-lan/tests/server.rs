@@ -235,6 +235,8 @@ fn routes() -> Vec<(Method, String, Auth)> {
         ("POST", "/payments", Auth::User),
         ("GET", "/payments/{id}", Auth::Device),
         ("POST", "/payments/{id}/result", Auth::Device),
+        ("POST", "/tickets/1/claim", Auth::Device),
+        ("POST", "/tickets/1/release", Auth::Device),
         ("POST", "/tickets/1/printed", Auth::Device),
     ]
     .map(|(method, path, auth)| {

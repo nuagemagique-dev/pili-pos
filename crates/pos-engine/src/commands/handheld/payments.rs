@@ -72,9 +72,11 @@ fn known_reference(
         {
             refuse(codes::REQUEST_REUSED)
         }
-        // Closed meanwhile (given up, or settled by a manager): no card may
-        // be presented for it any more.
-        Some(known) if !known.payment.status.is_open() => refuse(codes::PAYMENT_VOID),
+        // Closed meanwhile (given up, or settled by a manager), or nobody
+        // knew any more whether the card was presented (the till restarted,
+        // ten minutes went by) and a manager may be settling it right now: no
+        // card may be presented for it.
+        Some(known) if known.payment.status != Status::Sent => refuse(codes::PAYMENT_VOID),
         Some(known) => Ok(Some(known.payment)),
         None if store::reference_taken(db, &request.reference).map_err(internal)? => {
             refuse(codes::REQUEST_REUSED)

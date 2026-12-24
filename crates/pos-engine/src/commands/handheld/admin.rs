@@ -272,7 +272,6 @@ pub fn begin_pairing(state: &AppState, device_name: &str) -> Result<PairingStart
         device_name: device_name.clone(),
         manager_insz: manager.insz,
         expires: Instant::now() + lifetime,
-        tries: 0,
     });
     Ok(PairingStarted {
         secret: encode_token(&secret),
@@ -282,13 +281,14 @@ pub fn begin_pairing(state: &AppState, device_name: &str) -> Result<PairingStart
     })
 }
 
-/// Give up the pairing code on screen, if there is one.
+/// Give up the pairing code on screen, if there is one. No role: it only
+/// closes a door, also when the till locked itself with the code on screen.
 pub fn cancel_pairing(state: &AppState) -> Result<(), String> {
-    access::operator(state, Access::Admin)?;
     void_pairing(state)
 }
 
-fn void_pairing(state: &AppState) -> Result<(), String> {
+/// The code belongs to the manager's session at the till: it ends with it.
+pub(crate) fn void_pairing(state: &AppState) -> Result<(), String> {
     *hub(state).pairing.lock().map_err(errors::internal)? = None;
     Ok(())
 }

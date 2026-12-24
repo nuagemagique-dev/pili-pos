@@ -72,6 +72,8 @@ enum Route {
     Intent,
     Payment(String),
     PaymentResult(String),
+    TicketClaim(i64),
+    TicketRelease(i64),
     TicketPrinted(i64),
 }
 
@@ -96,6 +98,8 @@ impl Route {
             ["payments"] if post => Self::Intent,
             ["payments", reference] if get => Self::Payment(reference.to_owned()),
             ["payments", reference, "result"] if post => Self::PaymentResult(reference.to_owned()),
+            ["tickets", id, "claim"] if post => Self::TicketClaim(id.parse().ok()?),
+            ["tickets", id, "release"] if post => Self::TicketRelease(id.parse().ok()?),
             ["tickets", id, "printed"] if post => Self::TicketPrinted(id.parse().ok()?),
             _ => return None,
         })
@@ -120,6 +124,8 @@ impl Route {
             // No user on purpose: after a restart of the till the result
             // must still arrive.
             | Self::PaymentResult(_)
+            | Self::TicketClaim(_)
+            | Self::TicketRelease(_)
             | Self::TicketPrinted(_) => false,
         }
     }
@@ -222,6 +228,12 @@ async fn dispatch(engine: Arc<Engine>, caller: Caller, route: Route, request: Re
         }
         Route::Payment(reference) => {
             read(engine, move |e| handheld::payment(e, &caller, &reference)).await
+        }
+        Route::TicketClaim(event) => {
+            read(engine, move |e| handheld::claim_ticket(e, &caller, event)).await
+        }
+        Route::TicketRelease(event) => {
+            read(engine, move |e| handheld::release_ticket(e, &caller, event)).await
         }
         Route::TicketPrinted(event) => {
             let body = body(request).await?;
