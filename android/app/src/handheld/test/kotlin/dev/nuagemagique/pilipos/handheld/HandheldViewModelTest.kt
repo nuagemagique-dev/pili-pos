@@ -405,7 +405,10 @@ class HandheldViewModelTest {
         runTest {
             val r = open()
             val charged = ManualEftOutcome.Approved("WL-55", ManualCardKind.DEBIT, "Bancontact")
-            coEvery { r.env.f.engine.eftResolveByHand(7, charged, RESOLUTION_REASON, admin.insz, "1234") } returns
+            coEvery {
+                r.env.f.engine
+                    .eftResolveByHand(7, charged, RESOLUTION_REASON, admin.insz, "1234")
+            } returns
                 eftPayment(7, EFT_APPROVED, 4_130)
             r.model.resolving(HandheldResolving.Pin(handheldPayment(), HandheldOutcome.Charged("WL-55", HandheldCard.BANCONTACT)))
             r.over()
@@ -422,7 +425,10 @@ class HandheldViewModelTest {
     fun aPaymentWithoutAChargeIsDeclined() =
         runTest {
             val r = open()
-            coEvery { r.env.f.engine.eftResolveByHand(any(), any(), any(), any(), any()) } returns eftPayment(7, "declined", 4_130)
+            coEvery {
+                r.env.f.engine
+                    .eftResolveByHand(any(), any(), any(), any(), any())
+            } returns eftPayment(7, "declined", 4_130)
             r.model.resolving(HandheldResolving.Pin(handheldPayment(), HandheldOutcome.NotCharged))
             r.model.confirmResolving("1234")
             coVerify(exactly = 1) {
@@ -454,7 +460,10 @@ class HandheldViewModelTest {
             r.model.resolved()
             runCurrent()
             assertEquals(R.string.hht_resolve_done_refunded, r.state.resolved?.text)
-            coVerify(exactly = 0) { r.env.f.engine.eftResolveByHand(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) {
+                r.env.f.engine
+                    .eftResolveByHand(any(), any(), any(), any(), any())
+            }
         }
 
     @Test
@@ -467,7 +476,10 @@ class HandheldViewModelTest {
             runCurrent()
             assertNull(r.state.resolving)
             assertEquals(1, r.state.payments.size)
-            coVerify(exactly = 0) { r.env.f.engine.eftResolveByHand(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) {
+                r.env.f.engine
+                    .eftResolveByHand(any(), any(), any(), any(), any())
+            }
         }
 
     @Test
