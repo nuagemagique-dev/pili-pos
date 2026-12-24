@@ -458,6 +458,7 @@ pub struct PaymentToSettle {
 /// settled, and the conflicts no manager acknowledged. Oldest first. No
 /// clock and no revocation takes one off the list.
 pub fn payments_to_settle(conn: &Connection) -> rusqlite::Result<Vec<PaymentToSettle>> {
+    #[expect(clippy::type_complexity, reason = "one row of the query, read once")]
     let found: Vec<(i64, Option<i32>, String, Option<String>, Option<String>)> = conn
         .prepare(
             "SELECT p.id, o.table_number, d.name, u.name, h.conflict_json
