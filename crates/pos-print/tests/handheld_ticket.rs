@@ -104,7 +104,7 @@ fn check(name: &str, golden: &str, label: EventLabel) {
     let text = render_plain_text_for(&bytes, PaperWidth::Handheld);
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
-        std::fs::write(format!("{dir}/{name}.txt"), text).unwrap();
+        std::fs::write(format!("{dir}/{name}.txt"), text).expect("write the golden file");
         return;
     }
     assert_eq!(text, golden, "{name}");
