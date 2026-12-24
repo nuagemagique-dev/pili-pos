@@ -40,7 +40,7 @@
 //!
 //! # Admin
 //!
-//! [`status_for_admin`], [`set_enabled`], [`set_provider`], [`begin_pairing`],
+//! [`status_for_admin`], [`open_payments`], [`acknowledge_conflict`], [`set_enabled`], [`set_provider`], [`begin_pairing`],
 //! [`cancel_pairing`] and [`revoke`] are for the till's screen: a manager logged
 //! in at the till, `Err` an engine code. They must never be routed.
 //!
@@ -75,8 +75,9 @@ mod views;
 
 pub use admin::{
     AdminStatus, HANDHELD_DISABLED, HANDHELD_NAME_INVALID, HANDHELD_PAYMENT_OPEN,
-    HANDHELD_PROVIDER_INVALID, HANDHELD_SIGN_PENDING, PairingStarted, begin_pairing,
-    cancel_pairing, revoke, set_enabled, set_provider, settings, status_for_admin,
+    HANDHELD_PROVIDER_INVALID, HANDHELD_SIGN_PENDING, OpenPayment, OpenPaymentState,
+    PairingStarted, acknowledge_conflict, begin_pairing, cancel_pairing, open_payments, revoke,
+    set_enabled, set_provider, settings, status_for_admin,
 };
 pub use login::{login, logout, pair, sign_clock_ins, staff};
 pub use orders::{pre_bill, request_status, send_order};

@@ -485,10 +485,16 @@ impl Core {
             .into_iter()
             .rev()
             .find(|payment| payment.table == number);
+        let sent_cents = order
+            .as_ref()
+            .map_or(card.total_cents, |order| order.total_cents);
+        let articles = draft.articles();
+        let draft = self.draft_view(draft);
         Ok(TableView {
-            card: TableCard::new(card, draft.articles()),
+            card: TableCard::new(card, articles),
             order: order.map(Into::into),
-            draft: self.draft_view(draft),
+            table_estimate_cents: sent_cents.saturating_add(draft.estimate_cents),
+            draft,
             payment,
             stale,
         })

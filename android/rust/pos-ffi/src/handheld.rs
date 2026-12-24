@@ -21,12 +21,13 @@ use crate::core::PosEngine;
 use crate::error::PosError;
 
 /// The codes of the engine's handheld commands that are in none of its code lists.
-const CODES: [&str; 7] = [
+const CODES: [&str; 8] = [
     engine::HANDHELD_DISABLED,
     engine::HANDHELD_NAME_INVALID,
     engine::HANDHELD_PAYMENT_OPEN,
     engine::HANDHELD_PROVIDER_INVALID,
     engine::HANDHELD_SIGN_PENDING,
+    codes::NOT_FOUND,
     codes::SOFTPOS_UNVALIDATED,
     codes::TOO_MANY_DEVICES,
 ];
@@ -44,6 +45,60 @@ pub struct HandheldStatus {
     pub simulator_build: bool,
     /// The latest first, revoked ones included. Empty from `start_if_enabled`.
     pub devices: Vec<PairedDevice>,
+    /// How many payments `open_payments` lists. 0 from `start_if_enabled`.
+    pub open_payments: u32,
+}
+
+/// A handheld payment a person has to look at.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HandheldPayment {
+    /// For `PosEngine.eft_resolve_by_hand` (`Unknown`) and `acknowledge_conflict` (`Conflict`).
+    pub payment_id: i64,
+    pub order_id: i64,
+    pub table_label: String,
+    /// What the card was charged, for a `Conflict`.
+    pub amount_cents: i64,
+    pub device_name: String,
+    pub user_name: String,
+    /// UTC, as the database has it (`2026-12-24 18:42:00`).
+    pub created_at: String,
+    pub state: HandheldPaymentState,
+    pub reference: String,
+    pub provider_reference: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum HandheldPaymentState {
+    /// On the handheld now, or its result is on its way.
+    InProgress,
+    /// Nobody knows: read the payment app's journal, then resolve by hand.
+    Unknown,
+    /// The card was charged, no sale settled it yet: finish the table at the till.
+    ApprovedUnsold,
+    /// Charged after a manager declined it: refund it on the payment app, then acknowledge.
+    Conflict,
+}
+
+impl From<engine::OpenPayment> for HandheldPayment {
+    fn from(payment: engine::OpenPayment) -> Self {
+        Self {
+            payment_id: payment.payment_id,
+            order_id: payment.order_id,
+            table_label: payment.table_label,
+            amount_cents: payment.amount_cents,
+            device_name: payment.device_name,
+            user_name: payment.user_name,
+            created_at: payment.created_at,
+            state: match payment.state {
+                engine::OpenPaymentState::InProgress => HandheldPaymentState::InProgress,
+                engine::OpenPaymentState::Unknown => HandheldPaymentState::Unknown,
+                engine::OpenPaymentState::ApprovedUnsold => HandheldPaymentState::ApprovedUnsold,
+                engine::OpenPaymentState::Conflict => HandheldPaymentState::Conflict,
+            },
+            reference: payment.reference,
+            provider_reference: payment.provider_reference,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -102,6 +157,7 @@ impl From<pos_lan::Status> for HandheldStatus {
                     revoked: device.revoked_at.is_some(),
                 })
                 .collect(),
+            open_payments: status.admin.open_payments,
         }
     }
 }
@@ -239,5 +295,25 @@ impl HandheldAdmin {
         self.run(move |handhelds, engine| async move { handhelds.revoke(&engine, device_id).await })
             .await
             .map(Into::into)
+    }
+
+    /// The payments that are not over, oldest first: without a final answer, approved but not
+    /// sold, or in conflict. Resolve an `Unknown` one with `PosEngine.eft_resolve_by_hand`.
+    pub async fn open_payments(&self) -> Result<Vec<HandheldPayment>, PosError> {
+        let payments = self
+            .run(|handhelds, engine| async move { handhelds.open_payments(&engine).await })
+            .await?;
+        Ok(payments.into_iter().map(Into::into).collect())
+    }
+
+    /// The manager took note of a `Conflict` and gives the money back on the payment app. `pin` is
+    /// theirs. `not_found` for a payment without a conflict.
+    pub async fn acknowledge_conflict(&self, payment_id: i64, pin: String) -> Result<(), PosError> {
+        self.run(move |handhelds, engine| async move {
+            handhelds
+                .acknowledge_conflict(&engine, payment_id, pin)
+                .await
+        })
+        .await
     }
 }

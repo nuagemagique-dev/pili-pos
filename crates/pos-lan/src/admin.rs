@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use pos_engine::Engine;
 use pos_engine::commands::errors;
-use pos_engine::commands::handheld::{self, AdminStatus};
+use pos_engine::commands::handheld::{self, AdminStatus, OpenPayment};
 use pos_lan_types::{PROTOCOL, PairingCode};
 use tokio::sync::Mutex;
 
@@ -95,6 +95,7 @@ impl Handhelds {
             settings,
             simulator_build: cfg!(feature = "simulator"),
             devices: Vec::new(),
+            open_payments: 0,
         };
         self.reconciled(engine, admin).await
     }
@@ -175,6 +176,23 @@ impl Handhelds {
 
     pub async fn cancel_pairing(&self, engine: &Arc<Engine>) -> Result<(), String> {
         blocking(engine, |engine| handheld::cancel_pairing(engine)).await
+    }
+
+    /// The payments of the handhelds a person has to look at.
+    pub async fn open_payments(&self, engine: &Arc<Engine>) -> Result<Vec<OpenPayment>, String> {
+        blocking(engine, |engine| handheld::open_payments(engine)).await
+    }
+
+    pub async fn acknowledge_conflict(
+        &self,
+        engine: &Arc<Engine>,
+        payment_id: i64,
+        pin: String,
+    ) -> Result<(), String> {
+        blocking(engine, move |e| {
+            handheld::acknowledge_conflict(e, payment_id, &pin)
+        })
+        .await
     }
 
     /// Stop listening, whatever the setting says. The engine's own shutdown

@@ -2,13 +2,14 @@
 //! pairing code and the revocation of a device. Never routed.
 
 use pos_db::handheld::{self as store, DeviceRow, MAX_DEVICES, SettingsRow};
-use pos_lan_types::{codes, encode_token};
+use pos_db::queries::eft::Status;
+use pos_lan_types::{CardResult, codes, encode_token};
 use tokio::time::Instant;
 
 use super::login::Pairing;
 use super::{hub, random, sha256, short};
 use crate::commands::access::{self, Access};
-use crate::commands::errors;
+use crate::commands::{errors, table_plan};
 use crate::state::AppState;
 
 /// A handheld payment has no final answer: not switched off before a manager
@@ -34,6 +35,39 @@ pub struct AdminStatus {
     pub simulator_build: bool,
     /// Every device ever paired, revoked ones included, the latest first.
     pub devices: Vec<DeviceRow>,
+    /// How many payments [`open_payments`] lists.
+    pub open_payments: u32,
+}
+
+/// Where a payment of [`open_payments`] stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenPaymentState {
+    /// On the handheld now, or its result is on its way.
+    InProgress,
+    /// Nobody knows: a manager reads the payment app's journal.
+    Unknown,
+    /// The card was charged, no sale settled it yet.
+    ApprovedUnsold,
+    /// Charged after it was closed as not charged: money to give back.
+    Conflict,
+}
+
+/// A handheld payment a person has to look at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenPayment {
+    /// For `do_eft_resolve_by_hand` and [`acknowledge_conflict`].
+    pub payment_id: i64,
+    pub order_id: i64,
+    pub table_label: String,
+    /// What the card was charged, for a conflict.
+    pub amount_cents: i64,
+    pub device_name: String,
+    pub user_name: String,
+    /// UTC, as the database has it.
+    pub created_at: String,
+    pub state: OpenPaymentState,
+    pub reference: String,
+    pub provider_reference: Option<String>,
 }
 
 /// A pairing code to show. The server adds its address and fingerprint.
@@ -69,7 +103,76 @@ pub fn status_for_admin(state: &AppState) -> Result<AdminStatus, String> {
         settings: store::settings(&db).map_err(errors::internal)?,
         simulator_build: cfg!(feature = "handheld-simulator"),
         devices: store::devices(&db).map_err(errors::internal)?,
+        open_payments: u32::try_from(
+            store::payments_to_settle(&db)
+                .map_err(errors::internal)?
+                .len(),
+        )
+        .unwrap_or(u32::MAX),
     })
+}
+
+/// The handheld payments that are not over: without a final answer, approved
+/// but not sold, or in conflict. Oldest first.
+pub fn open_payments(state: &AppState) -> Result<Vec<OpenPayment>, String> {
+    access::operator(state, Access::Admin)?;
+    let zones = table_plan::zone_by_table(state)?;
+    let rows = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        store::payments_to_settle(&db).map_err(errors::internal)?
+    };
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let payment = row.payment;
+            let charged = row
+                .conflict_json
+                .as_deref()
+                .and_then(|json| serde_json::from_str::<CardResult>(json).ok());
+            let (amount_cents, provider_reference) = match charged {
+                Some(CardResult::Approved {
+                    amount_cents,
+                    provider_reference,
+                    ..
+                }) => (amount_cents, provider_reference),
+                _ => (payment.amount_cents, payment.terminal_reference),
+            };
+            OpenPayment {
+                payment_id: payment.id,
+                order_id: payment.order_id,
+                table_label: row.table_number.map_or_else(String::new, |table| {
+                    let zone = zones.get(&table).map(String::as_str);
+                    pos_core::table_plan::label(zone, i64::from(table))
+                }),
+                amount_cents,
+                device_name: row.device_name,
+                user_name: row.user_name.unwrap_or_default(),
+                created_at: payment.created_at,
+                state: match payment.status {
+                    _ if row.conflict_json.is_some() => OpenPaymentState::Conflict,
+                    Status::Sent => OpenPaymentState::InProgress,
+                    Status::Approved => OpenPaymentState::ApprovedUnsold,
+                    _ => OpenPaymentState::Unknown,
+                },
+                reference: payment.reference,
+                provider_reference,
+            }
+        })
+        .collect())
+}
+
+/// A manager, with their PIN, takes note of a conflict: they give the money
+/// back on the payment app. The payment leaves the list; who and when stay
+/// in the database. `not_found` for a payment without a conflict.
+pub fn acknowledge_conflict(state: &AppState, payment_id: i64, pin: &str) -> Result<(), String> {
+    let manager = access::operator(state, Access::Admin)?;
+    let manager = access::confirmed_operator(state, &manager.insz, pin, Access::Admin)?;
+    let db = state.db.lock().map_err(errors::internal)?;
+    if !store::acknowledge_conflict(&db, payment_id, &manager.insz).map_err(errors::internal)? {
+        return Err(codes::NOT_FOUND.into());
+    }
+    tracing::warn!(payment_id, "conflict of a handheld payment acknowledged");
+    Ok(())
 }
 
 /// Switch the handhelds on or off. Off is refused while a handheld payment

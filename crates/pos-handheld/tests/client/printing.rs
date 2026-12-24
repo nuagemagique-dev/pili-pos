@@ -16,7 +16,7 @@ async fn a_printed_ticket_is_confirmed_until_the_till_knows() {
     assert_eq!((job.escpos.as_slice(), job.amount_cents), (TICKET, 1000));
     assert_eq!(job.table_label, "A-4");
 
-    rig.client().print_starting(job.id.clone()).unwrap();
+    rig.client().print_starting(job.id.clone()).await.unwrap();
     rig.client()
         .print_failed(job.id.clone(), "print_no_paper".into())
         .unwrap();
@@ -26,10 +26,10 @@ async fn a_printed_ticket_is_confirmed_until_the_till_knows() {
     );
 
     rig.till.go_offline();
-    rig.client().print_starting(job.id.clone()).unwrap();
+    rig.client().print_starting(job.id.clone()).await.unwrap();
     rig.client().print_done(job.id.clone()).unwrap();
     assert!(rig.client().print_jobs().unwrap().is_empty());
-    assert_eq!(code(rig.client().print_starting(job.id)), "not_found");
+    assert_eq!(code(rig.client().print_starting(job.id).await), "not_found");
     rig.restart();
     rig.till.fault("POST /tickets/*/printed", Fault::LoseReply);
     rig.till.go_online();
@@ -47,12 +47,12 @@ async fn killed_while_printing_the_waiter_is_asked() {
     let mut rig = Rig::ready().await;
     pay(&rig, 1000).await;
     let id = rig.client().print_jobs().unwrap()[0].id.clone();
-    rig.client().print_starting(id.clone()).unwrap();
+    rig.client().print_starting(id.clone()).await.unwrap();
     rig.restart();
     let job = rig.client().print_jobs().unwrap().remove(0);
     assert_eq!(job.state, PrintState::Unsure);
     // "No": print again; then "yes".
-    rig.client().print_starting(id.clone()).unwrap();
+    rig.client().print_starting(id.clone()).await.unwrap();
     rig.restart();
     rig.client().print_done(id).unwrap();
     assert!(rig.client().print_jobs().unwrap().is_empty());

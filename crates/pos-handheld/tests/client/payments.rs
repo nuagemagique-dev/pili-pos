@@ -22,7 +22,11 @@ async fn reaches(rig: &Rig, reference: &str, wanted: PaymentStep) {
 pub(crate) async fn pay(rig: &Rig, cents: i64) -> PaymentView {
     let payment = rig.client().payment_start(ORDER, cents).await.unwrap();
     let reference = payment.reference.clone();
-    let launch = rig.client().payment_launch(reference.clone()).unwrap();
+    let launch = rig
+        .client()
+        .payment_launch(reference.clone())
+        .await
+        .unwrap();
     let extras = PaymentApp::default().charge(&launch, Tap::Approve);
     rig.client()
         .payment_answer(reference.clone(), extras)
@@ -49,10 +53,10 @@ async fn a_payment_from_the_table_to_the_ticket() {
     assert_eq!(again.reference, payment.reference);
 
     let reference = payment.reference;
-    let launch = client.payment_launch(reference.clone()).unwrap();
+    let launch = client.payment_launch(reference.clone()).await.unwrap();
     assert_eq!(launch.extras["SIM_AMOUNT"], "1000");
     assert_eq!(
-        code(client.payment_launch(reference.clone())),
+        code(client.payment_launch(reference.clone()).await),
         "payment_state"
     );
     assert_eq!(
@@ -102,7 +106,10 @@ async fn a_declined_and_a_cancelled_card_free_the_table() {
     ] {
         // At once after the last one: its result is flushed first.
         let payment = client.payment_start(ORDER, 1000).await.unwrap();
-        let launch = client.payment_launch(payment.reference.clone()).unwrap();
+        let launch = client
+            .payment_launch(payment.reference.clone())
+            .await
+            .unwrap();
         let extras = app.charge(&launch, tap);
         client
             .payment_answer(payment.reference.clone(), extras)
@@ -127,7 +134,7 @@ async fn a_lost_intent_is_asked_again_with_the_same_reference() {
         assert_eq!(lost.step, PaymentStep::Requested);
         assert_eq!(lost.message.unwrap().code, "offline");
         assert_eq!(
-            code(client.payment_launch(lost.reference.clone())),
+            code(client.payment_launch(lost.reference.clone()).await),
             "payment_state"
         );
         let ready = client.payment_start(ORDER, 1000).await.unwrap();
@@ -269,7 +276,11 @@ async fn killed_in(kill: Kill) {
         .reference;
     let mut extras = None;
     if !matches!(kill, Kill::Requested | Kill::Ready) {
-        let launch = rig.client().payment_launch(reference.clone()).unwrap();
+        let launch = rig
+            .client()
+            .payment_launch(reference.clone())
+            .await
+            .unwrap();
         if kill != Kill::BeforeTheApp {
             extras = app.charge(&launch, Tap::Approve);
         }
@@ -313,7 +324,7 @@ async fn killed_in(kill: Kill) {
     rig.restart();
     // Whatever happened, no second launch.
     assert_eq!(
-        code(rig.client().payment_launch(reference.clone())),
+        code(rig.client().payment_launch(reference.clone()).await),
         "payment_state"
     );
     rig.till.go_online();
@@ -379,7 +390,11 @@ async fn the_charges_own_answer_may_come_after_the_restart() {
         .await
         .unwrap()
         .reference;
-    let launch = rig.client().payment_launch(reference.clone()).unwrap();
+    let launch = rig
+        .client()
+        .payment_launch(reference.clone())
+        .await
+        .unwrap();
     let extras = PaymentApp::default().charge(&launch, Tap::Approve);
     rig.restart();
     // Android first answers "nothing": that is not a failed recovery.
@@ -405,7 +420,7 @@ async fn unknown(rig: &Rig) -> (String, PaymentApp) {
     let reference = client.payment_start(ORDER, 1000).await.unwrap().reference;
     let mut app = PaymentApp::default();
     app.charge(
-        &client.payment_launch(reference.clone()).unwrap(),
+        &client.payment_launch(reference.clone()).await.unwrap(),
         Tap::Approve,
     );
     client
@@ -468,7 +483,10 @@ async fn lines_added_during_the_tap_are_paid_by_a_second_payment() {
     let client = rig.client();
     let mut app = PaymentApp::default();
     let first = client.payment_start(ORDER, 1000).await.unwrap().reference;
-    let extras = app.charge(&client.payment_launch(first.clone()).unwrap(), Tap::Approve);
+    let extras = app.charge(
+        &client.payment_launch(first.clone()).await.unwrap(),
+        Tap::Approve,
+    );
     rig.till
         .data()
         .orders
@@ -492,7 +510,7 @@ async fn a_sale_the_till_cannot_finish_is_for_the_manager() {
         code: ErrorBody::new("payment_conflict"),
     });
     let reference = client.payment_start(ORDER, 1000).await.unwrap().reference;
-    let launch = client.payment_launch(reference.clone()).unwrap();
+    let launch = client.payment_launch(reference.clone()).await.unwrap();
     let extras = PaymentApp::default().charge(&launch, Tap::Approve);
     rig.till.data().fdm_down = true;
     client
@@ -531,7 +549,7 @@ async fn one_payment_at_a_time_on_this_device() {
         code(client.payment_start(other, 1000).await),
         "payment_open"
     );
-    client.payment_launch(first.clone()).unwrap();
+    client.payment_launch(first.clone()).await.unwrap();
     assert_eq!(
         code(client.payment_start(other, 1000).await),
         "payment_open"
@@ -549,7 +567,7 @@ async fn the_till_is_not_forgotten_with_a_payment_open() {
     let client = rig.client();
     let reference = client.payment_start(ORDER, 1000).await.unwrap().reference;
     assert_eq!(code(client.forget_till().await), "payment_open");
-    let launch = client.payment_launch(reference.clone()).unwrap();
+    let launch = client.payment_launch(reference.clone()).await.unwrap();
     assert_eq!(code(client.forget_till().await), "payment_open");
     let qr = rig.till.qr();
     assert_eq!(code(client.pair(qr, None).await), "payment_open");
@@ -579,7 +597,11 @@ async fn a_payment_of_a_revoked_device_is_never_lost() {
         .await
         .unwrap()
         .reference;
-    let launch = rig.client().payment_launch(reference.clone()).unwrap();
+    let launch = rig
+        .client()
+        .payment_launch(reference.clone())
+        .await
+        .unwrap();
     rig.till.touch(|data| data.revoked = true);
     event(rig.client(), |e| *e == ClientEvent::Unpaired).await;
     let extras = PaymentApp::default().charge(&launch, Tap::Approve);
@@ -614,7 +636,7 @@ async fn a_reply_to_an_older_result_does_not_end_the_payment() {
     let reference = client.payment_start(ORDER, 1000).await.unwrap().reference;
     let mut app = PaymentApp::default();
     app.charge(
-        &client.payment_launch(reference.clone()).unwrap(),
+        &client.payment_launch(reference.clone()).await.unwrap(),
         Tap::Approve,
     );
     client

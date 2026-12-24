@@ -424,6 +424,10 @@ impl Core {
         }
     }
 
+    pub(crate) fn payment_not_opened(&self, reference: &str) -> Result<PaymentView, HandheldError> {
+        self.payment_answer(reference, None)
+    }
+
     /// What the payment app returned, for the launch or for the recovery.
     pub(crate) fn payment_answer(
         &self,

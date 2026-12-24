@@ -306,6 +306,9 @@ pub struct TableView {
     pub card: TableCard,
     pub order: Option<OrderView>,
     pub draft: DraftView,
+    /// What is on the table with the draft: the till's total and the draft's
+    /// estimate.
+    pub table_estimate_cents: i64,
     /// The payment of this table that is not finished.
     pub payment: Option<PaymentView>,
     /// The till did not answer: `card` is the last known, `order` is empty.

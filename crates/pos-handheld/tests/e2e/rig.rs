@@ -147,7 +147,11 @@ impl Rig {
 
     /// Open the payment app, tap, and hand its answer over.
     pub(crate) async fn tap(&mut self, reference: &str, tap: Tap) {
-        let launch = self.client().payment_launch(reference.into()).unwrap();
+        let launch = self
+            .client()
+            .payment_launch(reference.into())
+            .await
+            .unwrap();
         let extras = self.app.charge(&launch, tap);
         self.answer(reference, extras).await;
     }
@@ -161,7 +165,11 @@ impl Rig {
 
     /// The payment app was opened and nobody can tell what became of it.
     pub(crate) async fn lose_sight(&mut self, reference: &str) {
-        let launch = self.client().payment_launch(reference.into()).unwrap();
+        let launch = self
+            .client()
+            .payment_launch(reference.into())
+            .await
+            .unwrap();
         self.app.charge(&launch, Tap::Approve);
         self.answer(reference, None).await;
         for _ in 0..3 {

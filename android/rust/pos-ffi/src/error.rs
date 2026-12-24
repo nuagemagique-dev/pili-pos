@@ -61,6 +61,11 @@ fn is_code_shape(code: &str) -> bool {
 }
 
 fn is_known_code(code: &str) -> bool {
+    // `print_missing_original` while a waiter handheld prints the ticket.
+    #[cfg(feature = "handheld")]
+    if code == pos_lan::types::codes::HANDHELD_TICKET_CLAIMED {
+        return true;
+    }
     errors::ALL.contains(&code) || errors::hubrise::ALL.contains(&code)
 }
 

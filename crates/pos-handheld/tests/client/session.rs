@@ -252,7 +252,10 @@ async fn no_secret_is_logged() {
     client.draft_send(4).await.unwrap();
     let mut app = PaymentApp::default();
     let payment = client.payment_start(ORDER, 2000).await.unwrap();
-    let launch = client.payment_launch(payment.reference.clone()).unwrap();
+    let launch = client
+        .payment_launch(payment.reference.clone())
+        .await
+        .unwrap();
     let mut extras = app.charge(&launch, Tap::Approve).unwrap();
     extras.insert("RECEIPT".into(), "card-receipt-very-secret".into());
     client

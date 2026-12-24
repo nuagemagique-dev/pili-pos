@@ -38,6 +38,8 @@ pub const DEVICE_PAYMENT_OPEN: &str = "device_payment_open";
 pub const PAYMENT_VOID: &str = "payment_void";
 /// Approved on the handheld, declined by hand at the till: refund it.
 pub const PAYMENT_CONFLICT: &str = "payment_conflict";
+/// Another device prints the original of this ticket right now.
+pub const HANDHELD_TICKET_CLAIMED: &str = "handheld_ticket_claimed";
 /// The same `request_id` with another content.
 pub const REQUEST_REUSED: &str = "request_reused";
 pub const INTERNAL: &str = "internal";
@@ -66,6 +68,7 @@ pub const ALL: &[&str] = &[
     DEVICE_PAYMENT_OPEN,
     PAYMENT_VOID,
     PAYMENT_CONFLICT,
+    HANDHELD_TICKET_CLAIMED,
     REQUEST_REUSED,
     INTERNAL,
 ];
@@ -114,9 +117,17 @@ pub fn http_status(code: &str) -> Option<u16> {
         DEVICE_UNKNOWN | SESSION_EXPIRED => 401,
         PAIRING_INVALID => 403,
         NOT_FOUND => 404,
-        HARDWARE_ID_IN_USE | TOO_MANY_DEVICES | HANDHELD_TRAINING | TABLE_IN_USE_ON_TILL
-        | PAYMENT_DISABLED | SOFTPOS_UNVALIDATED | AMOUNT_CHANGED | DEVICE_PAYMENT_OPEN
-        | PAYMENT_VOID | REQUEST_REUSED => 409,
+        HARDWARE_ID_IN_USE
+        | TOO_MANY_DEVICES
+        | HANDHELD_TRAINING
+        | TABLE_IN_USE_ON_TILL
+        | PAYMENT_DISABLED
+        | SOFTPOS_UNVALIDATED
+        | AMOUNT_CHANGED
+        | DEVICE_PAYMENT_OPEN
+        | PAYMENT_VOID
+        | HANDHELD_TICKET_CLAIMED
+        | REQUEST_REUSED => 409,
         TOO_LARGE => 413,
         PROTOCOL_UNSUPPORTED => 426,
         RATE_LIMITED => 429,

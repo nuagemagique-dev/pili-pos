@@ -26,6 +26,8 @@ pub mod local {
     pub const PRINT_COVER_OPEN: &str = "print_cover_open";
     pub const PRINT_OVERHEATED: &str = "print_overheated";
     pub const PRINT_UNAVAILABLE: &str = "print_unavailable";
+    /// The till printed this ticket already: the job is gone.
+    pub const PRINT_ALREADY_DONE: &str = "print_already_done";
     /// The database or the key store of the device failed.
     pub const STORAGE: &str = "storage";
     pub const NOT_PAIRED: &str = "not_paired";
@@ -44,6 +46,7 @@ pub mod local {
         PRINT_COVER_OPEN,
         PRINT_OVERHEATED,
         PRINT_UNAVAILABLE,
+        PRINT_ALREADY_DONE,
         STORAGE,
         NOT_PAIRED,
         LOGIN_REQUIRED,

@@ -49,6 +49,19 @@ CREATE TABLE IF NOT EXISTS handheld_payments (
   device_id INTEGER NOT NULL REFERENCES handheld_devices(id),
   conflict_json TEXT);
 INSERT OR IGNORE INTO handheld_schema (version) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS handheld_conflict_acks (
+  payment_id INTEGER PRIMARY KEY REFERENCES handheld_payments(payment_id),
+  acknowledged_by_insz TEXT NOT NULL,
+  acknowledged_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TRIGGER IF NOT EXISTS handheld_conflict_acks_no_delete BEFORE DELETE ON handheld_conflict_acks
+BEGIN SELECT RAISE(ABORT, 'handheld_conflict_acks rows are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS handheld_conflict_acks_no_update BEFORE UPDATE ON handheld_conflict_acks
+BEGIN SELECT RAISE(ABORT, 'handheld_conflict_acks rows never change'); END;
+
+CREATE TABLE IF NOT EXISTS handheld_ticket_claims (
+  event_id INTEGER PRIMARY KEY, device_id INTEGER NOT NULL REFERENCES handheld_devices(id),
+  claimed_at TEXT NOT NULL DEFAULT (datetime('now')));
 ";
 
 /// Make the tables that are missing, in one transaction. Safe to run again.
@@ -427,6 +440,79 @@ pub fn set_conflict(conn: &Connection, payment_id: i64, json: &str) -> rusqlite:
         params![payment_id, json],
     )
     .map(drop)
+}
+
+/// A handheld payment a person at the till has to look at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaymentToSettle {
+    pub payment: EftPaymentRow,
+    pub table_number: Option<i32>,
+    pub device_name: String,
+    /// `None` when the account no longer exists.
+    pub user_name: Option<String>,
+    /// The approval reported after the payment was closed without a charge.
+    pub conflict_json: Option<String>,
+}
+
+/// The handheld payments without a final answer, those approved that no sale
+/// settled, and the conflicts no manager acknowledged. Oldest first. No
+/// clock and no revocation takes one off the list.
+pub fn payments_to_settle(conn: &Connection) -> rusqlite::Result<Vec<PaymentToSettle>> {
+    let found: Vec<(i64, Option<i32>, String, Option<String>, Option<String>)> = conn
+        .prepare(
+            "SELECT p.id, o.table_number, d.name, u.name, h.conflict_json
+             FROM handheld_payments h
+             JOIN eft_payments p ON p.id = h.payment_id
+             JOIN handheld_devices d ON d.id = h.device_id
+             LEFT JOIN orders o ON o.id = p.order_id
+             LEFT JOIN users u ON u.insz = p.user_insz
+             WHERE p.status IN ('sent', 'unknown')
+                OR (p.status = 'approved' AND p.used_event_id IS NULL)
+                OR (h.conflict_json IS NOT NULL AND NOT EXISTS (
+                      SELECT 1 FROM handheld_conflict_acks a WHERE a.payment_id = p.id))
+             ORDER BY p.id",
+        )?
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    found
+        .into_iter()
+        .map(
+            |(id, table_number, device_name, user_name, conflict_json)| {
+                Ok(PaymentToSettle {
+                    payment: eft::get(conn, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?,
+                    table_number,
+                    device_name,
+                    user_name,
+                    conflict_json,
+                })
+            },
+        )
+        .collect()
+}
+
+/// Record that a manager took note of a conflict: the money goes back on the
+/// payment app. `false` when the payment has none. The first one is kept.
+pub fn acknowledge_conflict(
+    conn: &Connection,
+    payment_id: i64,
+    by_insz: &str,
+) -> rusqlite::Result<bool> {
+    let conflict: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM handheld_payments
+                        WHERE payment_id = ?1 AND conflict_json IS NOT NULL)",
+        [payment_id],
+        |r| r.get(0),
+    )?;
+    if conflict {
+        conn.execute(
+            "INSERT OR IGNORE INTO handheld_conflict_acks (payment_id, acknowledged_by_insz)
+             VALUES (?1, ?2)",
+            params![payment_id, by_insz],
+        )?;
+    }
+    Ok(conflict)
 }
 
 /// Whether the sale `event_id` settled a payment of this device.

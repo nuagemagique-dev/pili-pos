@@ -297,9 +297,22 @@ impl HandheldClient {
     }
 
     /// Writes `Launched` down, then returns the launch: once per payment.
-    /// Check first that the payment app is installed.
-    pub fn payment_launch(&self, reference: String) -> Result<AppLaunch, HandheldError> {
-        self.now(|core| core.payment_launch(&reference))
+    /// Check first that the payment app is installed. When the till accepted
+    /// more than a minute ago it is asked again before; on an error nothing
+    /// was launched.
+    pub async fn payment_launch(&self, reference: String) -> Result<AppLaunch, HandheldError> {
+        self.run(move |core| async move { core.payment_launch(&reference) })
+            .await
+    }
+
+    /// The launch just handed out never opened. The charge goes to the
+    /// recovery, never back to a new charge; a recovery uses up a try.
+    pub async fn payment_not_opened(
+        &self,
+        reference: String,
+    ) -> Result<PaymentView, HandheldError> {
+        self.run(move |core| async move { core.payment_not_opened(&reference) })
+            .await
     }
 
     /// The extras of the returned intent, `None` when there are none.
@@ -341,9 +354,13 @@ impl HandheldClient {
         self.now(Core::print_jobs)
     }
 
-    /// Before the first byte goes to the printer.
-    pub fn print_starting(&self, job_id: String) -> Result<(), HandheldError> {
-        self.now(|core| core.print_starting(&job_id))
+    /// Before the first byte goes to the printer: print only after `Ok`. For
+    /// a VAT ticket the till is asked first, so that it does not print the
+    /// same original. `print_already_done`: the till printed it, the job is
+    /// gone. `Offline`: the job waits.
+    pub async fn print_starting(&self, job_id: String) -> Result<(), HandheldError> {
+        self.run(move |core| async move { core.print_starting(&job_id) })
+            .await
     }
 
     /// The paper came out. The till is told about a VAT ticket.

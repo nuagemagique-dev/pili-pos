@@ -16,9 +16,9 @@ const RESULT: &str = "payments/*/result";
 const PRINTED: &str = "tickets/*/printed";
 
 /// Print the one ticket.
-fn print(rig: &Rig) -> Vec<u8> {
+async fn print(rig: &Rig) -> Vec<u8> {
     let job = rig.tickets().remove(0);
-    rig.client().print_starting(job.id.clone()).unwrap();
+    rig.client().print_starting(job.id.clone()).await.unwrap();
     rig.client().print_done(job.id).unwrap();
     job.escpos
 }
@@ -32,7 +32,7 @@ async fn a_table_is_served_billed_and_paid_by_card() {
     rig.tap(&reference, Tap::Approve).await;
     rig.reaches(&reference, &PaymentStep::Signed).await;
     rig.check(1, 1).await;
-    let ticket = print(&rig);
+    let ticket = print(&rig).await;
     assert_ne!(ticket, bill.escpos);
     eventually("the till hears of the ticket", || {
         rig.proxy.seen(PRINTED).len() == 1
@@ -102,7 +102,11 @@ async fn a_result_survives_the_restart_of_the_till_and_of_the_app() {
         // The till restarts during the tap: the payment is unknown there.
         rig.till.restart().await;
         assert_eq!(rig.status(&reference), "unknown");
-        let launch = rig.client().payment_launch(reference.clone()).unwrap();
+        let launch = rig
+            .client()
+            .payment_launch(reference.clone())
+            .await
+            .unwrap();
         let extras = rig.app.charge(&launch, Tap::Approve);
         rig.proxy.fault(RESULT, fault);
         rig.answer(&reference, extras).await;
@@ -119,7 +123,11 @@ async fn a_result_survives_the_restart_of_the_till_and_of_the_app() {
 async fn the_app_killed_during_the_charge_asks_what_became_of_it() {
     let (mut rig, order) = Rig::served().await;
     let reference = rig.start(order, TOTAL).await;
-    let launch = rig.client().payment_launch(reference.clone()).unwrap();
+    let launch = rig
+        .client()
+        .payment_launch(reference.clone())
+        .await
+        .unwrap();
     rig.app.charge(&launch, Tap::Approve);
     rig.restart_app();
     assert_eq!(rig.step(&reference), PaymentStep::NeedsRecovery);
@@ -139,7 +147,7 @@ async fn a_lost_print_confirmation_is_sent_again() {
         rig.tap(&reference, Tap::Approve).await;
         rig.reaches(&reference, &PaymentStep::Signed).await;
         rig.check(1, 1).await;
-        print(&rig);
+        print(&rig).await;
         let calls = if fault == Fault::Twice { 1 } else { 2 };
         eventually("confirmed", || rig.proxy.seen(PRINTED).len() == calls).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -326,7 +334,11 @@ async fn a_manager_who_finds_the_charge_ends_the_payment() {
 async fn after_pairing_again_an_old_payment_is_for_the_manager() {
     let (mut rig, order) = Rig::served().await;
     let reference = rig.start(order, TOTAL).await;
-    let launch = rig.client().payment_launch(reference.clone()).unwrap();
+    let launch = rig
+        .client()
+        .payment_launch(reference.clone())
+        .await
+        .unwrap();
     let extras = rig.app.charge(&launch, Tap::Approve);
     rig.pair_again().await;
     assert_eq!(rig.status(&reference), "unknown");
