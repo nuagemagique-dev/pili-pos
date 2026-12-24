@@ -214,10 +214,16 @@ jobs:
 
       - name: Build, lint, ktlint and detekt
         working-directory: android
-        run: >-
-          ./gradlew --no-daemon --console=plain -PpiliHandheld=${{ matrix.property }}
-          :app:assembleDebug :app:lintDebug :app:ktlintCheck :app:detekt
-          --continue
+        shell: bash # with pipefail
+        # Maven Central answers 429 to a shared runner now and then: only that is tried again.
+        run: |
+          for wait in 120 240 0; do
+            if ./gradlew --no-daemon --console=plain -PpiliHandheld=${{ matrix.property }} \
+              :app:assembleDebug :app:lintDebug :app:ktlintCheck :app:detekt \
+              --continue 2>&1 | tee "$RUNNER_TEMP/build.log"; then exit 0; fi
+            if [ "$wait" = 0 ] || ! grep -q 'status code 429' "$RUNNER_TEMP/build.log"; then exit 1; fi
+            sleep "$wait"
+          done
 
       - name: Unit tests of the handheld package and the checkout
         if: ${{ !cancelled() && matrix.property == 'true' }}
@@ -227,12 +233,12 @@ jobs:
       # For the test till only: it accepts simulated card payments. An installed till signed with another debug key
       # refuses it as an update, so sign it again with that key first.
       - name: Test APK of the till, with simulated payments
-        if: ${{ matrix.property == 'true' }}
+        if: ${{ !cancelled() && matrix.property == 'true' }}
         working-directory: android
         run: ./gradlew --no-daemon --console=plain -PpiliHandheld=true -PpiliHandheldSimulator=true :app:assembleDebug
 
       - name: Upload the test APK of the till
-        if: ${{ matrix.property == 'true' }}
+        if: ${{ !cancelled() && matrix.property == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pili-pos-till-handheld-simulator-debug
