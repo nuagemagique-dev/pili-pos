@@ -97,7 +97,7 @@ pub enum HandheldError {
     /// A code of [`local`], or `internal` for a bug.
     #[error("{code}")]
     Local { code: String },
-    /// [`crate::HandheldClient::close`] was called.
+    /// [`crate::HandheldClient::shutdown`] was called.
     #[error("client closed")]
     Closed,
 }

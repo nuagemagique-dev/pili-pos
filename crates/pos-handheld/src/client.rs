@@ -150,7 +150,7 @@ impl HandheldClient {
 
     /// End the loops and `next_event` (`Closed`); every later call is
     /// `Closed`. The directory can be opened again once the object is gone.
-    pub fn close(&self) {
+    pub fn shutdown(&self) {
         self.core.closed.cancel();
     }
 
