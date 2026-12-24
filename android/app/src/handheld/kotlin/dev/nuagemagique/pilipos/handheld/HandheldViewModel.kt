@@ -150,6 +150,50 @@ internal class HandheldViewModel(
     /** Shows or hides the revoked handhelds. */
     fun toggleRevoked() = own.update { it.copy(showRevoked = !it.showRevoked) }
 
+    /** The next step of settling a payment; null gives up, and the page reads where it stands. */
+    fun resolving(step: HandheldResolving?) {
+        own.update { it.copy(resolving = step, resolved = null, refusal = null) }
+        if (step == null) viewModelScope.launch { read() }
+    }
+
+    /** Settles the payment in the name of the manager, whose PIN is [pin]. Throws the refusal, for the PIN pad. */
+    suspend fun confirmResolving(pin: String) {
+        val step = own.value.resolving as? HandheldResolving.Pin ?: return
+        val id = step.payment.paymentId
+        val outcome = step.outcome.manual()
+        if (outcome == null) {
+            calls.withLock { entry.admins().call { it.acknowledgeConflict(id, pin) } }
+            return
+        }
+        val insz =
+            entry
+                .session()
+                .currentUser.value
+                ?.insz
+                .orEmpty()
+        entry.gateway().call { engine -> engine.eftResolveByHand(id, outcome, RESOLUTION_REASON, insz, pin) }
+    }
+
+    /** The engine took it: says what follows. */
+    fun resolved() {
+        val step = own.value.resolving as? HandheldResolving.Pin ?: return
+        own.update {
+            it.copy(
+                resolving = null,
+                resolved = HandheldResolved(step.outcome.done, step.payment.tableLabel),
+                payments = it.payments.filter { payment -> payment.paymentId != step.payment.paymentId },
+            )
+        }
+        viewModelScope.launch { read() }
+    }
+
+    /** The text of a refusal in the language of the till. */
+    fun textOf(failure: Throwable): String {
+        val lang = entry.settings().language.value
+        val refusal = handheldRefusalText(handheldCode(failure))
+        return if (refusal != null) entry.catalog().text(refusal, lang) else entry.errors().text(failure, lang)
+    }
+
     override fun onCleared() = giveUpCode()
 
     private fun ask(question: HandheldQuestion) = own.update { if (it.busy) it else it.copy(question = question, refusal = null) }
@@ -196,10 +240,13 @@ internal class HandheldViewModel(
         block: suspend (HandheldAdminInterface) -> HandheldStatus,
     ) {
         if (own.value.busy) return
-        own.update { it.copy(busy = true, refusal = null, linked = null) }
+        own.update { it.copy(busy = true, refusal = null, linked = null, resolved = null) }
         viewModelScope.launch {
             attempt(block).fold(
-                onSuccess = { status -> own.update { after(it.copy(status = status, now = clock())) } },
+                onSuccess = { status ->
+                    own.update { after(it.copy(status = status, now = clock())) }
+                    readPayments()
+                },
                 onFailure = { failure -> own.update { it.copy(refusal = panel to textOf(failure)) } },
             )
             own.update { it.copy(busy = false) }
@@ -214,6 +261,17 @@ internal class HandheldViewModel(
                 // Once shown, the page keeps its last status: one missed read is no news.
                 own.update { if (it.status == null && it.manager) it.copy(loadError = textOf(failure)) else it }
             },
+        )
+        readPayments()
+    }
+
+    /** The payments to look at, when the status counts some; a missed read keeps the last ones. */
+    private suspend fun readPayments() {
+        val status = own.value.status ?: return
+        if (status.openPayments == 0u) return own.update { it.copy(payments = emptyList()) }
+        attempt { it.openPayments() }.fold(
+            onSuccess = { payments -> own.update { if (it.manager) it.copy(payments = payments) else it } },
+            onFailure = ::log,
         )
     }
 
@@ -239,12 +297,6 @@ internal class HandheldViewModel(
         }
 
     private fun left(until: Instant): Long = Duration.between(clock(), until).seconds.coerceAtLeast(0L)
-
-    private fun textOf(failure: Throwable): String {
-        val lang = entry.settings().language.value
-        val refusal = handheldRefusalText(handheldCode(failure))
-        return if (refusal != null) entry.catalog().text(refusal, lang) else entry.errors().text(failure, lang)
-    }
 
     private fun log(failure: Throwable) = Timber.w("Handheld page: %s", logKind(failure))
 

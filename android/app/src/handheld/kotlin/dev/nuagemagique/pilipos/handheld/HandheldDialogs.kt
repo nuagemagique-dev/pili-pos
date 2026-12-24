@@ -62,6 +62,7 @@ internal fun HandheldDialogs(
                 onAnswer = callbacks.onAnswer,
             )
     }
+    state.resolving?.let { ResolvingDialogs(it, state.now, callbacks) }
     val pairing = state.pairing ?: return
     BackHandler(onBack = callbacks.onCancelPairing)
     if (pairing == HandheldPairing.Naming) {

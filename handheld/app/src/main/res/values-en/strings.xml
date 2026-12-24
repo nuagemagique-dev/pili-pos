@@ -223,6 +223,7 @@
     <string name="hh_err_device_payment_open">Another payment on this handheld is not finished. Finish it first.</string>
     <string name="hh_err_payment_void">This payment was given up. Nothing was charged, start again.</string>
     <string name="hh_err_payment_conflict">Card charged, but the payment was declined by hand at the POS. Do not charge again. The manager refunds it in the payment app.</string>
+    <string name="hh_err_handheld_ticket_claimed">Another device is printing this ticket. Try again in two minutes.</string>
     <string name="hh_err_request_reused">Inconsistent request. Nothing was added, tell support.</string>
     <string name="hh_err_internal">The POS had an error. Try again, then call the manager.</string>
     <string name="hh_err_forbidden">This action is reserved for another role.</string>
@@ -256,12 +257,13 @@
     <string name="hh_err_draft_empty">No item to send.</string>
     <string name="hh_err_payment_open">A payment on this handheld is not finished. Finish it first.</string>
     <string name="hh_err_payment_app_missing">The payment app is not installed. Nothing was charged, take the payment at the POS.</string>
-    <string name="hh_err_payment_declined">Declined by the payment app: %1$s</string>
+    <string name="hh_err_payment_declined">Payment declined by the payment app. Nothing was charged.</string>
     <string name="hh_err_payment_state">This payment has already moved on. Check its state before anything else.</string>
     <string name="hh_err_print_no_paper">Out of paper. Load a roll, then print.</string>
     <string name="hh_err_print_cover_open">The printer cover is open. Close it, then print.</string>
     <string name="hh_err_print_overheated">The printer is too hot. Wait a minute, then print.</string>
     <string name="hh_err_print_unavailable">The printer does not answer. Restart the handheld.</string>
+    <string name="hh_err_print_already_done">This ticket is already printed at the POS.</string>
     <string name="hh_err_storage">The handheld cannot save. Restart it, then call support.</string>
     <string name="hh_err_not_paired">This handheld is not linked to the POS. Ask the manager to link it.</string>
     <string name="hh_err_login_required">Enter your PIN to carry on.</string>

@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.HandheldPaymentState
 
 /**
  * Pictures of the waiter handhelds page at 1920 x 1080 dp, in the frame of the till. Always recorded, with the test
@@ -87,6 +88,23 @@ class HandheldScreenshotTest {
 
     @Test
     fun revoke() = shoot(page.copy(question = HandheldQuestion.Revoke(device(2, "Terrasse 1"))), "handheld_revoke.png")
+
+    @Test
+    fun payments() =
+        shoot(
+            page.copy(payments = HandheldPaymentState.entries.mapIndexed { at, state -> handheldPayment(at + 1L, state) }),
+            "handheld_payments.png",
+        )
+
+    @Test
+    fun resolve() = shoot(page.copy(resolving = HandheldResolving.Asking(handheldPayment())), "handheld_resolve.png")
+
+    @Test
+    fun resolvePin() =
+        shoot(
+            page.copy(resolving = HandheldResolving.Pin(handheldPayment(), HandheldOutcome.Charged("WL-55", HandheldCard.VISA))),
+            "handheld_resolve_pin.png",
+        )
 
     @Test
     fun simulatorInChinese() =

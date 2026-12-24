@@ -2,6 +2,7 @@ package dev.nuagemagique.pilipos.handheld
 
 import androidx.annotation.StringRes
 import dev.nuagemagique.pilipos.R
+import uniffi.pos_ffi.HandheldPayment
 import uniffi.pos_ffi.HandheldStatus
 import uniffi.pos_ffi.PairedDevice
 import uniffi.pos_ffi.PosException
@@ -54,6 +55,12 @@ internal sealed interface HandheldPairing {
     }
 }
 
+/** The payment of [table] was settled: [text] says what follows. */
+internal data class HandheldResolved(
+    @StringRes val text: Int,
+    val table: String,
+)
+
 /** What the waiter handhelds page shows. */
 internal data class HandheldUiState(
     val manager: Boolean = false,
@@ -71,6 +78,11 @@ internal data class HandheldUiState(
     /** The name of the handheld that was just linked. */
     val linked: String? = null,
     val showRevoked: Boolean = false,
+    /** The payments a person has to look at. */
+    val payments: List<HandheldPayment> = emptyList(),
+    val resolving: HandheldResolving? = null,
+    /** What became of the payment that was just settled. */
+    val resolved: HandheldResolved? = null,
     val now: Instant = Instant.EPOCH,
 ) {
     val live: List<PairedDevice> get() = status?.devices.orEmpty().filter { !it.revoked }
@@ -104,6 +116,12 @@ internal data class HandheldCallbacks(
     val onRevoke: (PairedDevice) -> Unit = {},
     val onShowRevoked: () -> Unit = {},
     val onAnswer: (Boolean) -> Unit = {},
+    /** The next step of settling a payment, null to give up. */
+    val onResolving: (HandheldResolving?) -> Unit = {},
+    /** The PIN that confirms it; throws the refusal. */
+    val onPin: suspend (String) -> Unit = {},
+    val describeRefusal: (Throwable) -> String = { "" },
+    val onResolved: () -> Unit = {},
 )
 
 /** True when a device last seen at [seen] counts as connected at [now]. */
@@ -139,5 +157,6 @@ internal fun handheldRefusalText(code: String?): Int? =
         "handheld_provider_invalid" -> R.string.hht_err_handheld_provider_invalid
         "too_many_devices" -> R.string.hht_pair_limit
         "softpos_unvalidated" -> R.string.hht_unvalidated_title
+        "handheld_ticket_claimed" -> R.string.hht_err_handheld_ticket_claimed
         else -> null
     }

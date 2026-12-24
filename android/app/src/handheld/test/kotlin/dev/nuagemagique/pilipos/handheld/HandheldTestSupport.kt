@@ -3,6 +3,7 @@
 package dev.nuagemagique.pilipos.handheld
 
 import android.content.Context
+import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.engine.EngineHelpers
 import dev.nuagemagique.pilipos.engine.HandheldAdminFactory
 import dev.nuagemagique.pilipos.feature.settings.SettingsEnv
@@ -21,6 +22,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import uniffi.pos_ffi.HandheldAdminInterface
+import uniffi.pos_ffi.HandheldPayment
+import uniffi.pos_ffi.HandheldPaymentState
 import uniffi.pos_ffi.HandheldStatus
 import uniffi.pos_ffi.PairedDevice
 import uniffi.pos_ffi.User
@@ -55,6 +58,7 @@ internal fun handheldStatus(
     accepted: Boolean = false,
     simulator: Boolean = false,
     devices: List<PairedDevice> = listOf(device(1), device(2, "Terrasse 1", typed = true, seen = "2026-12-24T18:36:00Z")),
+    openPayments: UInt = 0u,
 ): HandheldStatus =
     HandheldStatus(
         enabled = enabled,
@@ -63,6 +67,25 @@ internal fun handheldStatus(
         acceptUnvalidated = accepted,
         simulatorBuild = simulator,
         devices = devices,
+        openPayments = openPayments,
+    )
+
+/** A payment of table A-12, started at 19:40 in Brussels. */
+internal fun handheldPayment(
+    id: Long = 7,
+    state: HandheldPaymentState = HandheldPaymentState.UNKNOWN,
+): HandheldPayment =
+    HandheldPayment(
+        paymentId = id,
+        orderId = 70,
+        tableLabel = "A-12",
+        amountCents = 4_130,
+        deviceName = "Terrasse 1",
+        userName = "Chen",
+        createdAt = "2026-12-24 18:40:00",
+        state = state,
+        reference = "PILI-7",
+        providerReference = "WL-55",
     )
 
 /** A square of [side] modules with some dark ones: not a real code, only something to draw. */
@@ -75,6 +98,8 @@ internal class TestHandheldEntryPoint(
     private val scope: CoroutineScope,
 ) : HandheldFeatureEntryPoint {
     override fun admins(): HandheldAdmins = admins
+
+    override fun gateway(): EngineGateway = env.entry.gateway()
 
     override fun helpers(): EngineHelpers = env.entry.helpers()
 

@@ -31,7 +31,7 @@ hh_pair_edit_serial,Corriger le numéro de série,Correct the serial number,更�
 hh_pair_done,Relié à %1$s · %2$s,Linked to %1$s · %2$s,已连接 %1$s · %2$s
 hh_unpaired_notice,Ce terminal a été retiré du POS. Demandez au gérant de le relier.,This handheld was removed from the POS. Ask the manager to link it.,此手持机已从 POS 移除。请让经理重新连接。
 hh_update_title,Mise à jour nécessaire,Update needed,需要更新
-hh_update_text,Cette version ne parle plus avec le POS. Demandez au gérant de la mettre à jour.,This version no longer works with the POS. Ask the manager to update it.,此版本已无法与 POS 通信。请让经理更新。
+hh_update_text,Cette version ne communique plus avec le POS. Demandez au gérant de la mettre à jour.,This version no longer works with the POS. Ask the manager to update it.,此版本已无法与 POS 通信。请让经理更新。
 hh_login_title,Qui êtes-vous ?,Who are you?,请选择您的名字
 hh_login_empty,Aucun compte sur le POS. Le gérant les crée dans Config.,No account on the POS. The manager creates them in Config.,POS 上没有账户。请经理在设置中创建。
 hh_login_locked_idle,Terminal verrouillé après %1$s min d’inactivité,Handheld locked after %1$s min of inactivity,手持机因 %1$s 分钟无操作已锁定
@@ -312,7 +312,31 @@ hht_pair_new,Nouveau code,New code,新二维码
 hht_pair_cancel,Annuler,Cancel,取消
 hht_pair_done,« %1$s » est relié,“%1$s” is linked,“%1$s”已连接
 hht_simulator_banner,SIMULATEUR DE PAIEMENT · aucune carte n’est débitée,PAYMENT SIMULATOR · no card is charged,付款模拟器 · 不会扣款
-hht_payment_open,%1$s · table %2$s · paiement à vérifier,%1$s · table %2$s · payment to check,%1$s · %2$s 号桌 · 付款待核实
+hht_open_title,Paiements à terminer,Payments to finish,待完成的付款
+hht_open_table,Table %1$s · %2$s,Table %1$s · %2$s,%1$s 号桌 · %2$s
+hht_open_who,%1$s · %2$s · %3$s,%1$s · %2$s · %3$s,%1$s · %2$s · %3$s
+hht_open_in_progress,Paiement en cours sur le terminal. Attendez son résultat.,Payment under way on the handheld. Wait for its result.,手持机正在付款。请等待结果。
+hht_open_unknown,Résultat inconnu : la carte a peut-être été débitée. La table reste bloquée.,Unknown result: the card may have been charged. The table stays blocked.,结果不明：银行卡可能已被扣款。该桌暂时锁定。
+hht_open_approved,Carte débitée. Il reste à encaisser la vente au POS : ouvrez la table et sa page Encaissement.,Card charged. The sale still has to be cashed at the POS: open the table and its checkout.,银行卡已扣款。仍需在 POS 上结账：请打开该桌的结账页面。
+hht_open_conflict,"Carte débitée, mais le paiement avait été noté comme non débité. Remboursez le client dans l’app de paiement.","Card charged, but the payment had been recorded as not charged. Refund the customer in the payment app.",银行卡已扣款，但该付款曾被记为未扣款。请在支付应用中退款给顾客。
+hht_open_resolve,Résoudre,Resolve,处理
+hht_open_refunded,C’est remboursé,It is refunded,已退款
+hht_resolve_title,La carte a-t-elle été débitée ?,Was the card charged?,银行卡是否已扣款？
+hht_resolve_text,"Cherchez ce paiement dans l’app de paiement du terminal, ou dans le journal du prestataire.","Look for this payment in the payment app of the handheld, or in the provider’s journal.",请在手持机的支付应用或支付服务商的记录中查找这笔付款。
+hht_resolve_find,%1$s · %2$s · référence %3$s,%1$s · %2$s · reference %3$s,%1$s · %2$s · 参考号 %3$s
+hht_resolve_other_amount,"Débité d’un autre montant ? Remboursez-le dans l’app de paiement, puis choisissez « n’a pas été débité ».","Charged another amount? Refund it in the payment app, then choose “was not charged”.",扣款金额不同？请先在支付应用中退款，然后选择“未被扣款”。
+hht_resolve_charged,Le client a été débité,The customer was charged,顾客已被扣款
+hht_resolve_not_charged,Le client n’a pas été débité,The customer was not charged,顾客未被扣款
+hht_resolve_reference,Référence dans le journal,Reference in the journal,记录中的参考号
+hht_resolve_reference_hint,"Obligatoire, comme dans le journal","Required, as in the journal",必填，与记录一致
+hht_resolve_brand,Quelle carte ?,Which card?,哪种银行卡？
+hht_resolve_brand_other,Autre carte,Another card,其他银行卡
+hht_resolve_pin_charged,"Table %1$s : %2$s débités. La vente restera à encaisser au POS.","Table %1$s: %2$s charged. The sale will still have to be cashed at the POS.",%1$s 号桌：已扣款 %2$s。仍需在 POS 上结账。
+hht_resolve_pin_not_charged,Table %1$s : %2$s non débités. La table sera libérée.,Table %1$s: %2$s not charged. The table will be freed.,%1$s 号桌：%2$s 未扣款。该桌将解锁。
+hht_resolve_pin_refunded,Table %1$s : %2$s remboursés au client.,Table %1$s: %2$s refunded to the customer.,%1$s 号桌：已向顾客退款 %2$s。
+hht_resolve_done_charged,Paiement confirmé. La vente reste à encaisser au POS : ouvrez la table %1$s et sa page Encaissement.,Payment confirmed. The sale still has to be cashed at the POS: open table %1$s and its checkout.,付款已确认。仍需在 POS 上结账：请打开 %1$s 号桌的结账页面。
+hht_resolve_done_not_charged,"Table %1$s libérée. Elle peut être encaissée à nouveau.",Table %1$s is free again. It can be charged again.,%1$s 号桌已解锁，可以重新收款。
+hht_resolve_done_refunded,Remboursement noté pour la table %1$s.,Refund recorded for table %1$s.,已记录 %1$s 号桌的退款。
 hht_back,Retour,Back,返回
 hht_retry,Réessayer,Try again,重试
 hht_device_seen_on,Vu le %1$s,Seen on %1$s,最近连接 %1$s

@@ -19,9 +19,8 @@ class HandheldStringsTest {
     fun theResourcesAreTheRowsOfTheTable() {
         val catalog = I18nTestSupport.catalog()
         val rows = table.readLines().filter { it.startsWith("hht_") }.map(::cells)
-        val used = rows.filter { it.first() !in NOT_ON_THE_PAGE }
-        assertTrue(used.size > 40)
-        for (row in used) {
+        assertTrue(rows.size > 40)
+        for (row in rows) {
             val id =
                 R.string::class.java
                     .getField(row.first())
@@ -34,9 +33,4 @@ class HandheldStringsTest {
     /** The cells of one line: quotes surround a cell with a comma, no cell holds a line break. */
     private fun cells(line: String): List<String> =
         Regex("""(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))""").findAll(line).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.toList()
-
-    private companion object {
-        /** The status does not carry the open payments yet, so the page has no line for them. */
-        val NOT_ON_THE_PAGE = setOf("hht_payment_open")
-    }
 }

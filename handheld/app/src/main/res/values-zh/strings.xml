@@ -223,6 +223,7 @@
     <string name="hh_err_device_payment_open">此手持机有另一笔付款尚未完成。请先完成。</string>
     <string name="hh_err_payment_void">此付款已放弃。未扣款，请重新开始。</string>
     <string name="hh_err_payment_conflict">银行卡已扣款，但 POS 上已手动拒绝。请勿再次收款。由经理在支付应用中退款。</string>
+    <string name="hh_err_handheld_ticket_claimed">另一台设备正在打印此小票。请两分钟后重试。</string>
     <string name="hh_err_request_reused">请求不一致。未添加任何内容，请联系技术支持。</string>
     <string name="hh_err_internal">POS 出错。请重试，仍有问题请叫经理。</string>
     <string name="hh_err_forbidden">此操作仅限其他角色。</string>
@@ -256,12 +257,13 @@
     <string name="hh_err_draft_empty">没有待发送的菜品。</string>
     <string name="hh_err_payment_open">此手持机有一笔付款尚未完成。请先完成。</string>
     <string name="hh_err_payment_app_missing">未安装支付应用。未扣款，请到 POS 结账。</string>
-    <string name="hh_err_payment_declined">支付应用拒绝：%1$s</string>
+    <string name="hh_err_payment_declined">支付应用已拒绝此付款。未扣款。</string>
     <string name="hh_err_payment_state">此付款状态已变化。请先查看状态，再进行其他操作。</string>
     <string name="hh_err_print_no_paper">缺纸。请装入纸卷后打印。</string>
     <string name="hh_err_print_cover_open">打印机盖已打开。请合上后打印。</string>
     <string name="hh_err_print_overheated">打印机过热。请等一分钟后打印。</string>
     <string name="hh_err_print_unavailable">打印机无响应。请重启手持机。</string>
+    <string name="hh_err_print_already_done">此小票已在 POS 上打印。</string>
     <string name="hh_err_storage">手持机无法保存数据。请重启，仍有问题请联系技术支持。</string>
     <string name="hh_err_not_paired">此手持机尚未连接 POS。请让经理连接。</string>
     <string name="hh_err_login_required">请输入 PIN 以继续。</string>

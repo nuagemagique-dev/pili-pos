@@ -102,6 +102,10 @@ private fun callbacksOf(
         onRevoke = { model.revoke(it) },
         onShowRevoked = { model.toggleRevoked() },
         onAnswer = model::answer,
+        onResolving = model::resolving,
+        onPin = model::confirmResolving,
+        describeRefusal = model::textOf,
+        onResolved = model::resolved,
     )
 
 /**
@@ -183,7 +187,14 @@ private fun DevicesSlot(
     state: HandheldUiState,
     callbacks: HandheldCallbacks,
 ) {
-    if (state.status == null) LoadingPanel() else DevicesPanel(state, callbacks)
+    if (state.status == null) {
+        LoadingPanel()
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceLg)) {
+            PaymentsPanel(state, callbacks)
+            DevicesPanel(state, callbacks)
+        }
+    }
 }
 
 /** The grey place of a panel whose answer is not here yet. */

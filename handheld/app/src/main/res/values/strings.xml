@@ -33,7 +33,7 @@
     <string name="hh_pair_done">Relié à %1$s · %2$s</string>
     <string name="hh_unpaired_notice">Ce terminal a été retiré du POS. Demandez au gérant de le relier.</string>
     <string name="hh_update_title">Mise à jour nécessaire</string>
-    <string name="hh_update_text">Cette version ne parle plus avec le POS. Demandez au gérant de la mettre à jour.</string>
+    <string name="hh_update_text">Cette version ne communique plus avec le POS. Demandez au gérant de la mettre à jour.</string>
     <string name="hh_login_title">Qui êtes-vous ?</string>
     <string name="hh_login_empty">Aucun compte sur le POS. Le gérant les crée dans Config.</string>
     <string name="hh_login_locked_idle">Terminal verrouillé après %1$s min d’inactivité</string>
@@ -223,6 +223,7 @@
     <string name="hh_err_device_payment_open">Un autre paiement de ce terminal n’est pas terminé. Terminez-le d’abord.</string>
     <string name="hh_err_payment_void">Ce paiement a été abandonné. Rien n’a été débité, recommencez.</string>
     <string name="hh_err_payment_conflict">Carte débitée, mais paiement refusé à la main au POS. Ne pas encaisser à nouveau. Le gérant rembourse dans l’app de paiement.</string>
+    <string name="hh_err_handheld_ticket_claimed">Un autre appareil imprime ce ticket. Réessayez dans deux minutes.</string>
     <string name="hh_err_request_reused">Demande incohérente. Rien n’a été ajouté, prévenez le support.</string>
     <string name="hh_err_internal">Le POS a eu une erreur. Réessayez, puis appelez le gérant.</string>
     <string name="hh_err_forbidden">Action réservée à un autre profil.</string>
@@ -256,12 +257,13 @@
     <string name="hh_err_draft_empty">Aucun article à envoyer.</string>
     <string name="hh_err_payment_open">Un paiement de ce terminal n’est pas terminé. Terminez-le d’abord.</string>
     <string name="hh_err_payment_app_missing">L’app de paiement n’est pas installée. Rien n’a été débité, encaissez au POS.</string>
-    <string name="hh_err_payment_declined">Refusé par l’app de paiement : %1$s</string>
+    <string name="hh_err_payment_declined">Paiement refusé par l’app de paiement. Rien n’a été débité.</string>
     <string name="hh_err_payment_state">Ce paiement a déjà avancé. Vérifiez son état avant toute autre action.</string>
     <string name="hh_err_print_no_paper">Plus de papier. Mettez un rouleau, puis imprimez.</string>
     <string name="hh_err_print_cover_open">Le capot de l’imprimante est ouvert. Fermez-le, puis imprimez.</string>
     <string name="hh_err_print_overheated">L’imprimante est trop chaude. Attendez une minute, puis imprimez.</string>
     <string name="hh_err_print_unavailable">L’imprimante ne répond pas. Redémarrez le terminal.</string>
+    <string name="hh_err_print_already_done">Ce ticket est déjà imprimé au POS.</string>
     <string name="hh_err_storage">Le terminal ne peut pas enregistrer. Redémarrez-le, puis appelez le support.</string>
     <string name="hh_err_not_paired">Ce terminal n’est pas relié au POS. Demandez au gérant de le relier.</string>
     <string name="hh_err_login_required">Entrez votre PIN pour continuer.</string>

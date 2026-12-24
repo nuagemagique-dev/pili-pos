@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.feature.settings.admin
 import dev.nuagemagique.pilipos.feature.settings.cashier
+import dev.nuagemagique.pilipos.ui.state.EFT_APPROVED
+import dev.nuagemagique.pilipos.ui.state.eftPayment
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.CompletableDeferred
@@ -27,7 +29,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import uniffi.pos_ffi.HandheldPayment
+import uniffi.pos_ffi.HandheldPaymentState
 import uniffi.pos_ffi.HandheldStatus
+import uniffi.pos_ffi.ManualCardKind
+import uniffi.pos_ffi.ManualEftOutcome
 import uniffi.pos_ffi.PairingView
 import uniffi.pos_ffi.PosException
 import uniffi.pos_ffi.User
@@ -361,6 +367,109 @@ class HandheldViewModelTest {
             coVerify(exactly = 1) { r.admin.cancelPairing() }
         }
 
+    /** A rig with [payment] on the page. */
+    private suspend fun TestScope.open(payment: HandheldPayment = handheldPayment()): HandheldRig {
+        val r = rig(who = null)
+        coEvery { r.admin.status() } returns handheldStatus(openPayments = 1u)
+        coEvery { r.admin.openPayments() } returns listOf(payment)
+        with(r.env) { loginAs(admin) }
+        assertEquals(listOf(payment), r.state.payments)
+        return r
+    }
+
+    /** The engine has no open payment any more. */
+    private fun HandheldRig.over() = coEvery { admin.status() } returns handheldStatus()
+
+    @Test
+    fun withoutAnOpenPaymentTheListIsNotAskedFor() =
+        runTest {
+            val r = rig()
+            assertTrue(r.state.payments.isEmpty())
+            coVerify(exactly = 0) { r.admin.openPayments() }
+        }
+
+    @Test
+    fun aMissedReadOfThePaymentsKeepsThem() =
+        runTest {
+            val r = open()
+            coEvery { r.admin.openPayments() } throws PosException.Internal("busy")
+            r.model.startPolling()
+            pass(r, HANDHELD_POLL_TICKS)
+            r.model.stopPolling()
+            assertEquals(1, r.state.payments.size)
+            assertNull(r.state.loadError)
+        }
+
+    @Test
+    fun aChargedPaymentIsSettledWithItsReferenceCardAndPin() =
+        runTest {
+            val r = open()
+            val charged = ManualEftOutcome.Approved("WL-55", ManualCardKind.DEBIT, "Bancontact")
+            coEvery { r.env.f.engine.eftResolveByHand(7, charged, RESOLUTION_REASON, admin.insz, "1234") } returns
+                eftPayment(7, EFT_APPROVED, 4_130)
+            r.model.resolving(HandheldResolving.Pin(handheldPayment(), HandheldOutcome.Charged("WL-55", HandheldCard.BANCONTACT)))
+            r.over()
+            r.model.confirmResolving("1234")
+            r.model.resolved()
+            runCurrent()
+            assertNull(r.state.resolving)
+            assertTrue(r.state.payments.isEmpty())
+            assertEquals(HandheldResolved(R.string.hht_resolve_done_charged, "A-12"), r.state.resolved)
+            coVerify(exactly = 0) { r.admin.acknowledgeConflict(any(), any()) }
+        }
+
+    @Test
+    fun aPaymentWithoutAChargeIsDeclined() =
+        runTest {
+            val r = open()
+            coEvery { r.env.f.engine.eftResolveByHand(any(), any(), any(), any(), any()) } returns eftPayment(7, "declined", 4_130)
+            r.model.resolving(HandheldResolving.Pin(handheldPayment(), HandheldOutcome.NotCharged))
+            r.model.confirmResolving("1234")
+            coVerify(exactly = 1) {
+                r.env.f.engine
+                    .eftResolveByHand(7, ManualEftOutcome.Declined, RESOLUTION_REASON, admin.insz, "1234")
+            }
+        }
+
+    @Test
+    fun aWrongPinLeavesThePaymentOpen() =
+        runTest {
+            val r = open(handheldPayment(state = HandheldPaymentState.CONFLICT))
+            coEvery { r.admin.acknowledgeConflict(7, "9999") } throws PosException.Coded("pin_wrong", emptyMap())
+            r.model.resolving(HandheldResolving.Pin(handheldPayment(), HandheldOutcome.Refunded))
+            val refusal = runCatching { r.model.confirmResolving("9999") }.exceptionOrNull()
+            assertTrue(refusal is PosException.Coded)
+            assertTrue(r.state.resolving is HandheldResolving.Pin)
+            assertEquals(1, r.state.payments.size)
+        }
+
+    @Test
+    fun aRefundedConflictIsAcknowledged() =
+        runTest {
+            val r = open(handheldPayment(state = HandheldPaymentState.CONFLICT))
+            coEvery { r.admin.acknowledgeConflict(7, "1234") } returns Unit
+            r.model.resolving(HandheldResolving.Pin(handheldPayment(), HandheldOutcome.Refunded))
+            r.over()
+            r.model.confirmResolving("1234")
+            r.model.resolved()
+            runCurrent()
+            assertEquals(R.string.hht_resolve_done_refunded, r.state.resolved?.text)
+            coVerify(exactly = 0) { r.env.f.engine.eftResolveByHand(any(), any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun givingUpSettlesNothing() =
+        runTest {
+            val r = open()
+            r.model.resolving(HandheldResolving.Asking(handheldPayment()))
+            r.model.confirmResolving("1234")
+            r.model.resolving(null)
+            runCurrent()
+            assertNull(r.state.resolving)
+            assertEquals(1, r.state.payments.size)
+            coVerify(exactly = 0) { r.env.f.engine.eftResolveByHand(any(), any(), any(), any(), any()) }
+        }
+
     @Test
     fun everyRefusalOfTheAdministrationHasItsText() {
         val codes =
@@ -372,6 +481,7 @@ class HandheldViewModelTest {
                 "handheld_provider_invalid",
                 "too_many_devices",
                 "softpos_unvalidated",
+                "handheld_ticket_claimed",
             )
         assertTrue(codes.all { handheldRefusalText(it) != null })
         assertNull(handheldRefusalText("something else"))

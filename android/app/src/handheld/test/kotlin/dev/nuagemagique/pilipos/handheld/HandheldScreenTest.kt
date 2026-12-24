@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
@@ -25,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.HandheldPaymentState
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
@@ -33,6 +35,7 @@ class HandheldScreenTest {
     val compose = createComposeRule()
 
     private val taps = mutableListOf<String>()
+    private val steps = mutableListOf<HandheldResolving?>()
     private val callbacks =
         HandheldCallbacks(
             onBack = { taps += "back" },
@@ -47,6 +50,7 @@ class HandheldScreenTest {
             onRevoke = { taps += "revoke:${it.id}" },
             onShowRevoked = { taps += "revoked" },
             onAnswer = { taps += "answer:$it" },
+            onResolving = { steps += it },
         )
 
     private fun show(
@@ -90,6 +94,87 @@ class HandheldScreenTest {
         compose.onNodeWithTag("handheld_provider_simulator").assertDoesNotExist()
         listOf("handheld_back", "handheld_switch", "handheld_pair", "handheld_revoke_2").forEach(::tap)
         assertEquals(listOf("back", "switch", "pair", "revoke:2"), taps)
+    }
+
+    private fun inPayment(
+        id: Long,
+        text: String,
+    ) = compose
+        .onNode(hasText(text, substring = true) and hasAnyAncestor(hasTestTag("handheld_payment_$id")))
+        .performScrollTo()
+        .assertIsDisplayed()
+
+    @Test
+    fun openPaymentsSayWhatToDo() {
+        val payments = HandheldPaymentState.entries.mapIndexed { at, state -> handheldPayment(at + 1L, state) }
+        show(page { copy(payments = payments) })
+        inPayment(1, "Table A-12 · 41,30")
+        inPayment(1, "Chen · Terrasse 1 · 19:40")
+        inPayment(1, "Paiement en cours")
+        inPayment(2, "Résultat inconnu")
+        inPayment(3, "encaisser la vente au POS")
+        inPayment(4, "Remboursez le client")
+        compose.onNodeWithTag("handheld_resolve_1").assertDoesNotExist()
+        compose.onNodeWithTag("handheld_resolve_3").assertDoesNotExist()
+        compose.onNodeWithTag("handheld_resolve_2").performScrollTo().performClick()
+        compose.onNodeWithTag("handheld_refunded_4").performScrollTo().performClick()
+        val expected = listOf(HandheldResolving.Asking(payments[1]), HandheldResolving.Pin(payments[3], HandheldOutcome.Refunded))
+        assertEquals(expected, steps)
+    }
+
+    @Test
+    fun withoutAnOpenPaymentThereIsNoPanel() {
+        show(page())
+        compose.onNodeWithTag("handheld_payments").assertDoesNotExist()
+    }
+
+    @Test
+    fun theManagerSaysWhatTheJournalShows() {
+        val payment = handheldPayment()
+        show(page { copy(resolving = HandheldResolving.Asking(payment)) })
+        compose.onNode(hasText("PILI-7", substring = true)).assertIsDisplayed()
+        listOf("handheld_charged", "handheld_not_charged", "handheld_resolve_cancel").forEach(::tap)
+        val expected =
+            listOf(HandheldResolving.Reference(payment), HandheldResolving.Pin(payment, HandheldOutcome.NotCharged), null)
+        assertEquals(expected, steps)
+    }
+
+    @Test
+    fun theReferenceOfTheProviderIsProposed() {
+        val payment = handheldPayment()
+        show(page { copy(resolving = HandheldResolving.Reference(payment)) })
+        tap("handheld_reference_confirm")
+        assertEquals(listOf<HandheldResolving?>(HandheldResolving.Card(payment, "WL-55")), steps)
+    }
+
+    @Test
+    fun aChargeNeedsItsReference() {
+        show(page { copy(resolving = HandheldResolving.Reference(handheldPayment().copy(providerReference = null))) })
+        tap("handheld_reference_confirm")
+        assertEquals(emptyList<HandheldResolving?>(), steps)
+    }
+
+    @Test
+    fun theCardIsChosenBeforeThePin() {
+        val payment = handheldPayment()
+        show(page { copy(resolving = HandheldResolving.Card(payment, "WL-55")) })
+        tap("handheld_card_visa")
+        val charged = HandheldOutcome.Charged("WL-55", HandheldCard.VISA)
+        assertEquals(listOf<HandheldResolving?>(HandheldResolving.Pin(payment, charged)), steps)
+    }
+
+    @Test
+    fun thePinConfirmsAndTheSaleIsStillToBeCashed() {
+        val charged = HandheldOutcome.Charged("WL-55", HandheldCard.VISA)
+        show(page { copy(resolving = HandheldResolving.Pin(handheldPayment(), charged)) })
+        compose.onNodeWithTag("pin_pad").assertIsDisplayed()
+        compose.onNode(hasText("La vente restera à encaisser au POS", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun afterwardsThePanelSaysWhatFollows() {
+        show(page { copy(resolved = HandheldResolved(HandheldOutcome.Charged("1", HandheldCard.VISA).done, "A-12")) })
+        compose.onNodeWithTag("handheld_resolved").assertTextContains("reste à encaisser au POS", substring = true)
     }
 
     @Test

@@ -4,6 +4,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.nuagemagique.pilipos.di.ApplicationScope
+import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.engine.EngineHelpers
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
@@ -17,6 +18,9 @@ import kotlinx.coroutines.CoroutineScope
 internal interface HandheldFeatureEntryPoint {
     /** The handheld administration of the engine. */
     fun admins(): HandheldAdmins
+
+    /** The engine itself: a payment without an answer is settled there. */
+    fun gateway(): EngineGateway
 
     /** The QR matrix of the pairing code. */
     fun helpers(): EngineHelpers
