@@ -1,6 +1,6 @@
 //! Every ticket type (N sale, N refund, P, C, T) in every ticket
 //! language (FR/NL/DE), rendered through the real `format_receipt`
-//! pipeline: each must fit the 80 mm and the 58 mm paper, carry the labels of its
+//! pipeline: each must fit every paper, carry the labels of its
 //! language, and print the §VI mentions of its type - no more, no less.
 
 use pos_fiscal::response::{FdmReference, VatCalcItem};
@@ -236,25 +236,27 @@ fn ink(text: &str) -> String {
 }
 
 #[test]
-fn every_ticket_fits_58_mm_paper_and_prints_the_same_text() {
-    for kind in KINDS {
-        for lang in LANGS {
-            let narrow = render_on(kind, lang, PaperWidth::Mm58);
-            for l in narrow
-                .lines()
-                .filter(|l| !l.trim_start().starts_with("[QR: "))
-            {
-                assert!(
-                    l.chars().count() <= 35,
-                    "{kind:?}/{lang:?}: {} columns: {l:?}",
-                    l.chars().count()
+fn every_ticket_fits_narrow_paper_and_prints_the_same_text() {
+    for (paper, columns) in [(PaperWidth::Mm58, 35), (PaperWidth::Handheld, 32)] {
+        for kind in KINDS {
+            for lang in LANGS {
+                let narrow = render_on(kind, lang, paper);
+                for l in narrow
+                    .lines()
+                    .filter(|l| !l.trim_start().starts_with("[QR: "))
+                {
+                    assert!(
+                        l.chars().count() <= columns,
+                        "{paper:?}/{kind:?}/{lang:?}: {} columns: {l:?}",
+                        l.chars().count()
+                    );
+                }
+                assert_eq!(
+                    ink(&narrow),
+                    ink(&render(kind, lang)),
+                    "{paper:?}/{kind:?}/{lang:?}: text lost or reordered"
                 );
             }
-            assert_eq!(
-                ink(&narrow),
-                ink(&render(kind, lang)),
-                "{kind:?}/{lang:?}: the 58 mm ticket lost or reordered text"
-            );
         }
     }
 }

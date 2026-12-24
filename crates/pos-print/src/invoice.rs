@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle, wrap};
 use crate::labels::{Labels, labels};
+use crate::receipt::vat_row;
 
 /// The customer as printed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,20 +217,6 @@ fn section_title(p: &mut EscPosBuilder, title: &str) {
     p.textln(title);
     p.style_reset();
     p.separator('-');
-}
-
-fn vat_row(
-    paper: PaperWidth,
-    rate: &str,
-    code: &str,
-    base: &str,
-    vat: &str,
-    gross: &str,
-) -> String {
-    match paper {
-        PaperWidth::Mm80 => format!("{rate:<8}{code:<6}{base:>10}{vat:>10}{gross:>10}"),
-        PaperWidth::Mm58 => format!("{rate:<7}{code:<5}{base:>7}{vat:>8}{gross:>8}"),
-    }
 }
 
 /// Format an invoice (or its copy) into ESC/POS commands.

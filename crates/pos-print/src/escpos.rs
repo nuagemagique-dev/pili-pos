@@ -1,7 +1,8 @@
 //! ESC/POS binary command builder for thermal printers.
 //! Reference: Epson ESC/POS Application Programming Guide.
 //! Target: Epson TM-m30III at 203 DPI, on 80 mm paper (576 dots, 48
-//! Font A columns) or 58 mm paper (420 dots, 35 columns).
+//! Font A columns) or 58 mm paper (420 dots, 35 columns); and the built-in
+//! printer of a waiter handheld, Sunmi V3H (384 dots, 32 columns).
 
 pub use pos_core::config::PaperWidth;
 
@@ -10,6 +11,7 @@ fn dots_per_line(paper: PaperWidth) -> u16 {
     match paper {
         PaperWidth::Mm80 => 576,
         PaperWidth::Mm58 => 420,
+        PaperWidth::Handheld => 384,
     }
 }
 
@@ -18,6 +20,23 @@ pub(crate) fn chars_per_line(paper: PaperWidth) -> u8 {
     match paper {
         PaperWidth::Mm80 => 48,
         PaperWidth::Mm58 => 35,
+        PaperWidth::Handheld => 32,
+    }
+}
+
+/// The commands that start a job on `paper`.
+///
+/// ESC @: initialize the printer (reset to defaults), then ESC t 19: select
+/// code page CP858 (Latin-1 + €) so French accents on product names and
+/// addresses print correctly. A Sunmi printer starts in double-byte Chinese
+/// (GB18030), where `é` and the byte after it would be one Chinese
+/// character: FS . leaves that mode, and Sunmi wants it before the code page
+/// ("Sunmi built-in printer developer documentation": `1C 2E`, `1B 74 n`,
+/// n = 19 is CP858).
+fn prologue(paper: PaperWidth) -> &'static [u8] {
+    match paper {
+        PaperWidth::Mm80 | PaperWidth::Mm58 => &[ESC, b'@', ESC, b't', 19],
+        PaperWidth::Handheld => &[ESC, b'@', FS, b'.', ESC, b't', 19],
     }
 }
 
@@ -43,7 +62,8 @@ const UTF8_OFF: [u8; 7] = [FS, b'(', b'C', 2, 0, 48, 1];
 const BARCODE_HEIGHT_DOTS: u8 = 80;
 /// Barcode module width in dots.
 const BARCODE_MODULE_DOTS: u8 = 2;
-/// Most digits a CODE128 barcode takes: 15 are 400 dots, the 420 of 58 mm paper.
+/// Most digits a CODE128 barcode takes: 15 are 400 dots, the 420 of 58 mm
+/// paper (14 fit a handheld's 384).
 const BARCODE_MAX_DIGITS: usize = 15;
 
 /// Builder that accumulates ESC/POS binary commands.
@@ -93,12 +113,9 @@ impl EscPosBuilder {
         builder
     }
 
-    /// ESC @: initialize the printer (reset to defaults), then ESC t 19:
-    /// select code page CP858 (Latin-1 + €) so French accents on
-    /// product names/addresses print correctly.
+    /// Reset the printer and select CP858, see [`prologue`].
     pub fn init(&mut self) -> &mut Self {
-        self.buf.extend_from_slice(&[ESC, b'@']);
-        self.buf.extend_from_slice(&[ESC, b't', 19]);
+        self.buf.extend_from_slice(prologue(self.paper));
         self
     }
 
@@ -335,6 +352,7 @@ impl EscPosBuilder {
     pub fn barcode_code128_digits(&mut self, digits: &str) -> &mut Self {
         if digits.is_empty()
             || digits.len() > BARCODE_MAX_DIGITS
+            || (35 + 11 * digits.len()) * 2 > usize::from(self.dots_per_line())
             || !digits.bytes().all(|b| b.is_ascii_digit())
         {
             return self.textln_wrapped(digits);
@@ -373,9 +391,13 @@ impl EscPosBuilder {
 
     // ── Cut ────────────────────────────────────────────────────
 
-    /// GS V m - Partial cut (leave small bridge).
+    /// GS V m - Partial cut (leave small bridge). Nothing on a handheld: it
+    /// has a tear bar, and Sunmi documents the command for its desktop
+    /// printers only.
     pub fn cut(&mut self) -> &mut Self {
-        self.buf.extend_from_slice(&[GS, b'V', 66, 3]); // Partial cut, feed 3 lines
+        if self.paper != PaperWidth::Handheld {
+            self.buf.extend_from_slice(&[GS, b'V', 66, 3]); // Partial cut, feed 3 lines
+        }
         self
     }
 
@@ -424,7 +446,7 @@ impl EscPosBuilder {
 
     /// Whether the buffer is empty (only init commands).
     pub fn is_empty(&self) -> bool {
-        self.buf.len() <= 5 // ESC @ (2) + ESC t 19 (3)
+        self.buf.len() <= prologue(self.paper).len()
     }
 }
 

@@ -12,7 +12,7 @@ use crate::state::AppState;
 pub(super) fn document(ticket: &FiscalTicket) -> Document {
     Document::from_escpos(&pos_print::receipt::format_receipt(
         ticket,
-        PaperWidth::Mm58,
+        PaperWidth::Handheld,
     ))
 }
 

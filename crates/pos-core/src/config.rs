@@ -614,6 +614,10 @@ pub enum PaperWidth {
     #[default]
     Mm80,
     Mm58,
+    /// The built-in printer of a waiter handheld (Sunmi V3H): 58 mm paper
+    /// too, with fewer dots than the Epson's and no cutter. Never a printer
+    /// of the till: no number in `pos.json` stands for it.
+    Handheld,
 }
 
 impl TryFrom<u16> for PaperWidth {
@@ -632,7 +636,7 @@ impl From<PaperWidth> for u16 {
     fn from(paper: PaperWidth) -> Self {
         match paper {
             PaperWidth::Mm80 => 80,
-            PaperWidth::Mm58 => 58,
+            PaperWidth::Mm58 | PaperWidth::Handheld => 58,
         }
     }
 }
@@ -1684,9 +1688,16 @@ mod tests {
         for bad in [
             r#", "printer_paper_mm": 57"#,
             r#", "kitchen_printer_paper_mm": "58""#,
+            r#", "printer_paper_mm": "Handheld""#,
+            r#", "printer_paper_mm": 48"#,
         ] {
             assert!(with_printers(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn no_configured_width_is_a_handhelds() {
+        assert!((0..=u16::MAX).all(|mm| PaperWidth::try_from(mm) != Ok(PaperWidth::Handheld)));
     }
 
     #[test]

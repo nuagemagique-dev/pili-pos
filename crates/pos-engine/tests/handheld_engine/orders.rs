@@ -251,7 +251,8 @@ async fn a_provisional_bill_prints_on_the_handheld_only_and_once() {
     let id = uuid();
     let bill = till.pre_bill(&h, &id, order).await.unwrap();
     let bytes = bill.document.escpos().unwrap();
-    let text = pos_print::render::render_plain_text_for(&bytes, pos_core::config::PaperWidth::Mm58);
+    let text =
+        pos_print::render::render_plain_text_for(&bytes, pos_core::config::PaperWidth::Handheld);
     assert!(text.contains("PRO FORMA"), "{text}");
     assert!(text.contains("Sake"), "{text}");
     assert_eq!(till.requests("signPreBill")[0]["deviceId"], HARDWARE);

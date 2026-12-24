@@ -182,7 +182,13 @@ pub fn format_receipt(ticket: &FiscalTicket, paper: PaperWidth) -> Vec<u8> {
                 Some(brand) => format!("{method} {brand}"),
                 None => method,
             };
-            p.text_columns(&method, &format_price(pay.amount));
+            let amount = format_price(pay.amount);
+            if paper == PaperWidth::Handheld {
+                // "Carte de crédit American Express" takes a line alone.
+                item_line(&mut p, &method, &amount);
+            } else {
+                p.text_columns(&method, &amount);
+            }
         }
         if let Some(rounding) = ticket.rounding {
             p.text_columns(l.rounding, &format_price(rounding));
@@ -225,7 +231,7 @@ pub fn format_receipt(ticket: &FiscalTicket, paper: PaperWidth) -> Vec<u8> {
         p.blank_line();
         p.align(Alignment::Center);
         // Use printer's built-in QR command - module size 6 for clear scan
-        p.qr_code(url, 6);
+        p.qr_code(url, qr_module_size(paper, url));
         p.blank_line();
     }
 
@@ -297,8 +303,10 @@ pub fn format_receipt(ticket: &FiscalTicket, paper: PaperWidth) -> Vec<u8> {
 }
 
 /// One row of the VAT table: rate, code, base, VAT, gross, in the
-/// columns of `paper` (44 of the 48 on 80 mm, all 35 on 58 mm).
-fn vat_row(
+/// columns of `paper` (44 of the 48 on 80 mm, all 35 on 58 mm, all 32 on a
+/// handheld). There the base takes the room the one letter of a code leaves
+/// under the word CODE.
+pub(crate) fn vat_row(
     paper: PaperWidth,
     rate: &str,
     code: &str,
@@ -309,10 +317,26 @@ fn vat_row(
     match paper {
         PaperWidth::Mm80 => format!("{rate:<8}{code:<6}{base:>10}{vat:>10}{gross:>10}"),
         PaperWidth::Mm58 => format!("{rate:<7}{code:<5}{base:>7}{vat:>8}{gross:>8}"),
+        PaperWidth::Handheld => {
+            let width = 10_usize.saturating_sub(code.len());
+            format!("{rate:<7}{code}{base:>width$}{vat:>7}{gross:>8}")
+        }
     }
 }
 
-/// One article: description left, amount and VAT code right. A
+/// Module size 6, smaller on a handheld when the code would not fit its 384
+/// dots: a `url` of up to 251 bytes is 61 modules wide (version 11, level M),
+/// 331 bytes 69 (13), 624 bytes 93 (19, the largest Sunmi prints).
+fn qr_module_size(paper: PaperWidth, url: &str) -> u8 {
+    match (paper, url.len()) {
+        (PaperWidth::Mm80 | PaperWidth::Mm58, _) | (PaperWidth::Handheld, 0..=251) => 6,
+        (PaperWidth::Handheld, 252..=331) => 5,
+        (PaperWidth::Handheld, _) => 4,
+    }
+}
+
+/// One article (or, on a handheld, one payment): description left, amount
+/// and VAT code right. A
 /// description too long for one line wraps between words, with the
 /// amount on its last line: the full product name is printed, never
 /// cut.

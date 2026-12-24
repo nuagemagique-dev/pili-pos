@@ -102,6 +102,8 @@ pub fn render_plain_text_for(bytes: &[u8], paper: PaperWidth) -> String {
                     }
                 }
             }
+            // FS .: the double-byte mode off.
+            0x1C if bytes.get(i + 1) == Some(&b'.') => i += 2,
             0x1C if bytes.get(i + 1..i + 3) == Some(b"(C") => {
                 i = character_encoding(bytes, i, &mut utf8);
             }

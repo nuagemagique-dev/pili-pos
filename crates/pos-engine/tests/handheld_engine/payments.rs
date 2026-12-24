@@ -53,7 +53,7 @@ async fn an_approved_payment_signs_the_sale_and_returns_its_ticket() {
     assert_eq!(reply.status, PaymentStatus::Approved);
     let (event, ticket) = signed(reply);
     let text =
-        pos_print::render::render_plain_text_for(&ticket, pos_core::config::PaperWidth::Mm58);
+        pos_print::render::render_plain_text_for(&ticket, pos_core::config::PaperWidth::Handheld);
     assert!(text.contains("Sake"), "{text}");
     assert_eq!(till.sales(), 1);
 

@@ -1,0 +1,44 @@
+           PRO FORMA
+      ADDITION PROVISOIRE
+Tokyo Sushi Bar Liège Guillemins
+Unite d'etablissement 2123456791
+03.07.2026                 21:34
+Utilisateur: Marie Dupont
+Terminal: POS1
+Ticketnr.: 001587
+POS Serial: CFOD0061234567
+Input device MAC:
+V3H-VB12345678901
+Logiciel de caisse v.:
+pili-pos/1.0.0
+................................
+12 Menu dégustation du chef,
+crème brûlée          1020,00  B
+4 Saké Junmaï 75 cl    194,00  A
+1 Thé vert               3,90  B
+TOTAL :                 €1217,90
+................................
+--------------------------------
+        INFORMATIONS FDM
+--------------------------------
+Identifiant FDM : FDM02000425
+Date et heure FDM :
+2026-07-03T21:34:57+02:00
+Type d'evenement : P
+Compteur d'evenement : 214
+Compteur total : 1587
+
+Denomination legale : Société
+Exemple SRL
+Rue des Guillemins 125, 4000
+Liège
+TVA: BE0499999960
+www.systemedecaisseenregistreuse
+              .be
+
+  CECI N'EST PAS UN TICKET DE
+     CAISSE T.V.A. VALABLE
+
+
+
+

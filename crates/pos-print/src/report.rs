@@ -369,6 +369,7 @@ fn vat_row(paper: PaperWidth, rate: &str, base: &str, vat: &str, total: &str) ->
     match paper {
         PaperWidth::Mm80 => format!("{rate:<9}{base:>13}{vat:>13}{total:>13}"),
         PaperWidth::Mm58 => format!("{rate:<7}{base:>9}{vat:>9}{total:>10}"),
+        PaperWidth::Handheld => format!("{rate:<6}{base:>9}{vat:>8}{total:>9}"),
     }
 }
 
