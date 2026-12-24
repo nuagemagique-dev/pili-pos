@@ -1,6 +1,9 @@
 //! A network thermal printer for development, demos and tests, standing
-//! in for the Epson TM-m30III the POS prints to (raw TCP, port 9100).
+//! in for the Epson TM-m30III the POS prints to: raw TCP (port 9100),
+//! raw over TLS (9143) and ePOS-Print over HTTPS (443).
 //!
+//! - "Secure printing", on in every Epson sold in the EU since August
+//!   2025: a job sent in clear is taken and never printed ([`secure`]).
 //! - Every connection is one job. The job is kept with its ESC/POS
 //!   bytes rendered as the paper shows them (`pos_print::render`),
 //!   whether it opened the cash drawer, and whether it came out.
@@ -20,10 +23,12 @@
     reason = "the mock reports a failed outbox write or re-bind on the console"
 )]
 
+pub mod secure;
+
 use std::fmt::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -39,7 +44,7 @@ use pos_print::transport::{
     STATUS_FIXED,
 };
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
@@ -62,17 +67,23 @@ pub enum Paper {
 /// The printer's switchable states.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of one printer, posted as they are"
+)]
 pub struct Control {
     pub paper: Paper,
     pub cover_open: bool,
     pub error: bool,
     pub unplugged: bool,
+    /// Only encrypted jobs print.
+    pub secure_printing: bool,
 }
 
 impl Control {
     /// Start-up states: `MOCK_PRINTER_PAPER` (`ok`, `near_end`, `end`),
     /// `MOCK_PRINTER_COVER_OPEN`, `MOCK_PRINTER_ERROR`,
-    /// `MOCK_PRINTER_UNPLUGGED` (`1` or `true`).
+    /// `MOCK_PRINTER_UNPLUGGED`, `MOCK_PRINTER_SECURE` (`1` or `true`).
     pub fn from_env() -> Self {
         let flag = |key: &str| {
             std::env::var(key).is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
@@ -86,6 +97,7 @@ impl Control {
             cover_open: flag("MOCK_PRINTER_COVER_OPEN"),
             error: flag("MOCK_PRINTER_ERROR"),
             unplugged: flag("MOCK_PRINTER_UNPLUGGED"),
+            secure_printing: flag("MOCK_PRINTER_SECURE"),
         }
     }
 
@@ -126,6 +138,18 @@ impl Control {
     }
 }
 
+/// The port a job came in by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Port {
+    /// 9100, in clear.
+    Raw,
+    /// 9143, TLS.
+    Tls,
+    /// 443, ePOS-Print over HTTPS.
+    Epos,
+}
+
 /// One connection's worth of printing.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -135,9 +159,11 @@ pub struct Job {
     /// that printed nothing leaves a gap.
     pub id: usize,
     pub at: String,
+    pub port: Port,
     /// ESC/POS bytes received, status queries left out.
     pub bytes: usize,
-    /// Came out of the printer (false: stopped, kept in the buffer).
+    /// Came out of the printer (false: stopped and kept in the buffer,
+    /// or in clear with secure printing on).
     pub printed: bool,
     pub drawer_kick: bool,
     /// The job as the paper shows it.
@@ -151,6 +177,8 @@ pub struct Printer {
     jobs: Mutex<Vec<Job>>,
     next_id: AtomicUsize,
     outbox: Option<PathBuf>,
+    /// Hang up instead of answering the next ePOS-Print job.
+    lose_answer: AtomicBool,
     /// The paper roll the jobs are rendered on.
     roll: PaperWidth,
 }
@@ -177,6 +205,7 @@ impl Printer {
             jobs: Mutex::new(Vec::new()),
             next_id: AtomicUsize::new(1),
             outbox,
+            lose_answer: AtomicBool::new(false),
             roll,
         })
     }
@@ -212,6 +241,11 @@ impl Printer {
         self.unplugged.send_replace(unplugged);
     }
 
+    /// Print the next ePOS-Print job and hang up without an answer.
+    pub fn lose_next_answer(&self) {
+        self.lose_answer.store(true, Ordering::SeqCst);
+    }
+
     pub fn jobs(&self) -> Vec<Job> {
         self.jobs
             .lock()
@@ -230,16 +264,18 @@ impl Printer {
     /// connection that printed nothing (a reachability check, a status
     /// query alone) is not a job. A long job can finish after a shorter one
     /// sent behind it, so the place in the list comes from `id`.
-    fn record(&self, id: usize, raw: &[u8]) {
+    fn record(&self, id: usize, port: Port, raw: &[u8]) {
         let bytes = without_status_queries(raw);
         if bytes.is_empty() {
             return;
         }
+        let control = self.control();
         let job = Job {
             id,
             at: chrono::Local::now().to_rfc3339(),
+            port,
             bytes: bytes.len(),
-            printed: !self.control().offline(),
+            printed: !(control.offline() || control.secure_printing && port == Port::Raw),
             drawer_kick: bytes.windows(2).any(|w| w == DRAWER_KICK),
             text: pos_print::render::render_plain_text_for(&bytes, self.roll),
         };
@@ -279,7 +315,12 @@ fn without_status_queries(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-async fn handle(printer: Arc<Printer>, id: usize, mut stream: TcpStream) {
+async fn handle(
+    printer: Arc<Printer>,
+    id: usize,
+    port: Port,
+    mut stream: impl AsyncRead + AsyncWrite + Unpin,
+) {
     let mut data = Vec::new();
     let mut chunk = [0u8; 4096];
     let mut scanned = 0;
@@ -292,27 +333,56 @@ async fn handle(printer: Arc<Printer>, id: usize, mut stream: TcpStream) {
                 while let Some(at) = data[scanned..].windows(2).position(|w| w == DLE_EOT) {
                     let at = scanned + at;
                     let Some(&n) = data.get(at + 2) else { break };
-                    let byte = printer.control().status_byte(n);
-                    let _ = stream.write_all(&[byte]).await;
+                    let control = printer.control();
+                    // Held with the job it follows.
+                    if port != Port::Raw || !control.secure_printing {
+                        let _ = stream.write_all(&[control.status_byte(n)]).await;
+                    }
                     scanned = at + 3;
                 }
             }
         }
     }
-    printer.record(id, &data);
+    printer.record(id, port, &data);
 }
 
-/// Listen for print jobs on `addr` (port 0 picks one) and return the
+/// Listen for raw print jobs on `addr` (port 0 picks one) and return the
 /// address listened on. While the printer is unplugged the port is
 /// closed; plugging it back opens the same port again.
 pub async fn bind(addr: SocketAddr, printer: Arc<Printer>) -> std::io::Result<SocketAddr> {
+    bind_port(addr, printer, Port::Raw).await
+}
+
+/// [`bind`] for one of the printer's ports.
+pub async fn bind_port(
+    addr: SocketAddr,
+    printer: Arc<Printer>,
+    port: Port,
+) -> std::io::Result<SocketAddr> {
     let listener = TcpListener::bind(addr).await?;
     let addr = listener.local_addr()?;
-    tokio::spawn(serve(listener, addr, printer));
+    tokio::spawn(serve(listener, addr, printer, port));
     Ok(addr)
 }
 
-async fn serve(first: TcpListener, addr: SocketAddr, printer: Arc<Printer>) {
+/// One connection on `port`.
+async fn accept(printer: Arc<Printer>, id: usize, port: Port, stream: TcpStream) {
+    match port {
+        Port::Raw => handle(printer, id, port, stream).await,
+        Port::Tls => {
+            if let Ok(stream) = secure::accept(stream).await {
+                handle(printer, id, port, stream).await;
+            }
+        }
+        Port::Epos => {
+            if let Ok(stream) = secure::accept(stream).await {
+                secure::serve_epos(&printer, id, stream).await;
+            }
+        }
+    }
+}
+
+async fn serve(first: TcpListener, addr: SocketAddr, printer: Arc<Printer>, port: Port) {
     let mut unplugged = printer.unplugged.subscribe();
     let mut listener = Some(first);
     loop {
@@ -339,7 +409,7 @@ async fn serve(first: TcpListener, addr: SocketAddr, printer: Arc<Printer>) {
                 accepted = current.accept() => {
                     if let Ok((stream, _)) = accepted {
                         let id = printer.next_id.fetch_add(1, Ordering::SeqCst);
-                        tokio::spawn(handle(Arc::clone(&printer), id, stream));
+                        tokio::spawn(accept(Arc::clone(&printer), id, port, stream));
                     }
                 }
                 changed = unplugged.changed() => {
@@ -459,18 +529,20 @@ async fn page(State(printer): State<Arc<Printer>>) -> Html<String> {
     for job in printer.jobs().iter().rev() {
         let _ = write!(
             html,
-            "<h2>Job {} <small>{}{}{}</small></h2><pre class=\"{}\">{}</pre>",
+            "<h2>Job {} <small>{}, {:?}{}{}</small></h2><pre class=\"{}\">{}</pre>",
             job.id,
             escape(&job.at),
+            job.port,
             if job.drawer_kick {
                 ", drawer opened"
             } else {
                 ""
             },
-            if job.printed {
-                ""
-            } else {
-                ", held (printer stopped)"
+            match job.port {
+                _ if job.printed => "",
+                Port::Raw if control.secure_printing => ", discarded (sent in clear)",
+                Port::Epos => ", dropped (printer stopped)",
+                Port::Raw | Port::Tls => ", held (printer stopped)",
             },
             if job.printed { "" } else { "held" },
             job_html(&job.text),

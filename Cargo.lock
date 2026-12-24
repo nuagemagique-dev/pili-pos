@@ -4018,9 +4018,12 @@ version = "1.0.0"
 dependencies = [
  "pos-core",
  "pos-fiscal",
+ "reqwest",
+ "rustls",
  "serde",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]
@@ -4031,9 +4034,11 @@ dependencies = [
  "chrono",
  "pos-print",
  "qrcode",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",
+ "tokio-rustls",
  "tower",
 ]
 

@@ -8,7 +8,11 @@ pos-core = { path = "../pos-core" }
 pos-fiscal = { path = "../pos-fiscal" }
 serde = { workspace = true }
 thiserror = { workspace = true }
-tokio = { version = "1", features = ["net", "io-util", "time"] }
+tokio = { version = "1", features = ["net", "io-util", "time", "macros"] }
+# Encrypted printing (lane, epos): TLS as the FDM link does it, and HTTPS.
+reqwest = { workspace = true }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12", "aws_lc_rs"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

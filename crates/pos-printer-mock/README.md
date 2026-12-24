@@ -1,7 +1,7 @@
 # pos-printer-mock
 
-A network thermal printer standing in for the Epson TM-m30III (raw
-TCP, ESC/POS) for development, demos and tests.
+A network thermal printer standing in for the Epson TM-m30III (ESC/POS
+over raw TCP, TLS and ePOS-Print) for development, demos and tests.
 
 ```bash
 cargo run --package pos-printer-mock           # printer on :9100, page on :9180
@@ -32,6 +32,26 @@ http://localhost:9180/ to see every job as the paper shows it. For a
   a shorter one sent behind it. A connection that printed nothing leaves
   a gap in the ids.
 
+## Encrypted ports and Secure Printing
+
+| Port | Variable | What |
+|---|---|---|
+| 9100 | `PORT` | raw ESC/POS in clear |
+| 9143 | `TLS_PORT` | raw ESC/POS over TLS 1.2 |
+| 9443 | `EPOS_PORT` | ePOS-Print XML over HTTPS (443 on a real printer) |
+
+`0` leaves an encrypted port out. The certificate is self-signed, as a
+printer's own. With `MOCK_PRINTER_SECURE=1` (field `securePrinting`) the
+mock behaves like an Epson sold in the EU since August 2025: a job in
+clear is taken and discarded, `printed: false`. A stopped printer keeps a
+raw job in its buffer and drops an ePOS-Print one, with its error code.
+`src/secure.rs` lists the Epson documents this follows, and the two points
+they leave open.
+
+Against `127.0.0.1:9100` the POS finds the TLS port by itself. For
+ePOS-Print, run the mock with `EPOS_PORT=443 TLS_PORT=0` (a port below 1024
+may need root).
+
 ## States
 
 At start-up from the environment, then switched over HTTP without a
@@ -43,6 +63,7 @@ restart (a `POST` replaces all of them):
 | `MOCK_PRINTER_COVER_OPEN` | `coverOpen` | `1` / `true` |
 | `MOCK_PRINTER_ERROR` | `error` | `1` / `true` |
 | `MOCK_PRINTER_UNPLUGGED` | `unplugged` | `1` / `true` |
+| `MOCK_PRINTER_SECURE` | `securePrinting` | `1` / `true` |
 
 ```bash
 curl -s localhost:9180/control -H 'content-type: application/json' -d '{"paper":"end"}'
@@ -56,7 +77,7 @@ curl -s localhost:9180/control -H 'content-type: application/json' -d '{}'   # a
 | Route | |
 |---|---|
 | `GET /` | The jobs as printed, newest first (refreshes every 3 s) |
-| `GET /jobs` | JSON: `id`, `at`, `bytes`, `printed`, `drawerKick`, `text` |
+| `GET /jobs` | JSON: `id`, `at`, `port`, `bytes`, `printed`, `drawerKick`, `text` |
 | `GET /jobs/{id}` | One job as text |
 | `DELETE /jobs` | Forget the jobs |
 

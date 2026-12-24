@@ -38,7 +38,7 @@ Documents this runbook leans on:
 |------|--------|
 | Unit | Sunmi D3 Pro (GMS variant), charged, on its charger for the soak, Android 13 (API 33), arm64 |
 | Host | `adb` (platform-tools), `shasum` or `sha256sum`, `sqlite3`, `minisign`; the repository at the commit under test |
-| Network | the till, the FDM (module2 FDM on the LAN, or the online simulator `http://fdm.module2.be/graphql/`) and the Epson on one LAN with fixed addresses; the Epson answers on raw TCP 9100 |
+| Network | the till, the FDM (module2 FDM on the LAN, or the online simulator `http://fdm.module2.be/graphql/`) and the Epson on one LAN with fixed addresses; the Epson answers on 9143 or 443 (encrypted), or on raw TCP 9100 (an older one) |
 | Files | the release APK (or the debug APK for the test runs), a provisioning bundle signed with the release key (a development bundle for the debug APK: `scripts/android/make_dev_bundle.sh`), the FDM token file if the FDM needs one |
 | Media | an exFAT microSDXC card (64 GB high-endurance) and an exFAT USB stick, both empty except for a folder named `PILI-EXPORT` |
 | Paper | one roll for the Epson, a second roll for the soak |
@@ -182,8 +182,10 @@ Mirrors: `UC_RESULTS.md` (M110, M111, M181 on `pos-printer-mock`; the ticket tex
 On this host no Epson TM-m30III is attached and the chain does not scan the LAN: this section is a procedure only.
 
 1. Network: the Epson has a fixed address (print its self-test: hold FEED while powering on). From the host, prove
-   the port is open: `nc -vz <epson-ip> 9100`. `printer_address` in `pos.json` is `<epson-ip>:9100`. The till
-   prints over raw TCP 9100 only (no USB, no Bluetooth).
+   the ports are open: `nc -vz <epson-ip> 9143`, then 443 and 9100, and write down which answer. `printer_address`
+   in `pos.json` is `<epson-ip>:9100` in every case: the till finds the encrypted way in by itself (DECISIONS EP-D1).
+   Leave Secure Printing on in the printer. No USB, no Bluetooth. To compare the ways, print the same ticket with the
+   addresses `<epson-ip>:9143` and `<epson-ip>:443`: accents, the euro sign, QR code, Chinese slip, drawer.
 2. Printer status (DLE EOT, the engine reads two answers after a print): open Settings, the printer check
    (`check_printer`). Expected: online, paper ok. Then open the cover, check again (cover open), remove the paper
    (paper end), pull the cable (unreachable). Write the text the till shows for each. Record the answer time: the

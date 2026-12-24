@@ -13,6 +13,7 @@ docker compose up -d --build      # from this folder
 | Port | What | pos.json / browser |
 |------|------|--------------------|
 | 9100 | printer, raw ESC/POS | `"printer_address": "<host>:9100"` |
+| 9143 | printer, ESC/POS over TLS (the till finds it) | same `printer_address` |
 | 9180 | printer, printed jobs as text | `http://<host>:9180/` |
 | 19410 | terminal, OPI channel 0 | see below |
 | 19400 | terminal, control page and API | `http://<host>:19400/`, `POST /mock/next` |

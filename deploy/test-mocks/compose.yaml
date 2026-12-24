@@ -6,6 +6,7 @@
 #
 # Ports (LAN):
 #   9100   printer, raw ESC/POS             -> pos.json printer_address  <host>:9100
+#   9143   printer, ESC/POS over TLS       (found by the till, same address)
 #   9180   printer, web page of the jobs    -> http://<host>:9180/
 #   19410  card terminal, CCV OPI channel 0 -> pos.json payment_terminal.address <host>:19410
 #   19400  card terminal, HTTP control page -> http://<host>:19400/ (next answer, requests)
@@ -23,6 +24,7 @@ services:
       HTTP_PORT: "9180"
     ports:
       - "9100:9100"
+      - "9143:9143"
       - "9180:9180"
   terminal:
     image: pili-test-mocks:local
