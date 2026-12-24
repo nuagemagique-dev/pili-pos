@@ -549,8 +549,12 @@ pub fn claim_ticket(conn: &Connection, event_id: i64, device_id: i64) -> rusqlit
 }
 
 /// The device printing the original of the sale `event_id` right now. A claim
-/// from the future (the clock was set back) is over too.
+/// from the future (the clock was set back) is over too. The till asks this on
+/// a shared path: a database without the handheld tables has no claim.
 pub fn ticket_claimed_by(conn: &Connection, event_id: i64) -> rusqlite::Result<Option<i64>> {
+    if !conn.table_exists(None, "handheld_ticket_claims")? {
+        return Ok(None);
+    }
     conn.query_row(
         "SELECT device_id FROM handheld_ticket_claims
          WHERE event_id = ?1 AND unixepoch() - unixepoch(claimed_at) BETWEEN 0 AND ?2",
