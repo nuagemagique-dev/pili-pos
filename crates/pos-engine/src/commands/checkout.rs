@@ -14,7 +14,7 @@ use crate::commands::eft;
 use crate::commands::errors;
 use crate::commands::gift_vouchers::{self, GiftVoucherPrint};
 use crate::commands::signing::{
-    self, ArchiveSpec, BarSlip, Begin, Kind, Op, PendingContext, Prepared, SignGuard,
+    self, ArchiveSpec, BarSlip, Begin, Kind, Op, OrderBasis, PendingContext, Prepared, SignGuard,
     StoredDelivery, StoredPayment,
 };
 use crate::state::AppState;
@@ -178,18 +178,30 @@ pub(crate) async fn sell(
         Err(e) => return Ok(CheckoutResult::refused(e)),
     };
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
-    let signed = sell_locked(
-        state,
-        &guard,
-        &config,
-        operator,
-        order_id,
-        payment,
-        delivery_request,
-        &options,
-        op,
-    )
-    .await?;
+    let mut reads = 0;
+    let signed = loop {
+        reads += 1;
+        let sale = sell_locked(
+            state,
+            &guard,
+            &config,
+            operator.clone(),
+            order_id,
+            payment,
+            delivery_request,
+            &options,
+            op.clone(),
+        )
+        .await?;
+        // A line was added while the sale was prepared: sell what the table
+        // has now, or refuse.
+        if let Some(sale) = sale {
+            break sale;
+        }
+        if reads == signing::ORDER_READS {
+            break Err(CheckoutResult::refused(errors::SIGNING_BUSY));
+        }
+    };
     drop(guard);
     let (context, committed) = match signed {
         Ok(signed) => signed,
@@ -233,7 +245,8 @@ fn recovered_sale(recovered: signing::Recovered) -> CheckoutResult {
 type SaleSigned = Result<(PendingContext, signing::Committed), CheckoutResult>;
 
 /// Read, check and sign the sale, under the signing lock. `Err` inside
-/// `Ok`: refused, nothing signed.
+/// `Ok`: refused, nothing signed. `None`: the order changed meanwhile, nothing
+/// signed either.
 #[expect(
     clippy::too_many_arguments,
     reason = "each argument is a distinct input of one fiscal step; a parameter struct would only rename them"
@@ -252,12 +265,13 @@ async fn sell_locked(
     delivery_request: Option<&TicketDeliveryRequest>,
     options: &SaleOptions,
     op: Op,
-) -> Result<SaleSigned, String> {
+) -> Result<Option<SaleSigned>, String> {
     // `lines` is the consolidated order (printed); `entries` the journal
     // of every addition and correction, sent to the FDM (§2).
-    let (order, lines, entries, booking_period_id, pickup, split) = {
+    let (order, basis, lines, entries, booking_period_id, pickup, split) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
+        let basis = OrderBasis::of(&db, &order)?;
         let lines =
             pos_db::queries::orders::get_order_lines(&db, order_id).map_err(|e| e.to_string())?;
         let entries =
@@ -265,7 +279,7 @@ async fn sell_locked(
         let bp = super::booking(&db, guard, config)?;
         let pickup = super::takeaway::pickup_cost_center(&db, &order)?;
         let split = super::bill_split::cost_center(&db, &order)?;
-        (order, lines, entries, bp, pickup, split)
+        (order, basis, lines, entries, bp, pickup, split)
     };
     // The lines' discounts (an online order's), by journal entry and by
     // line. Only the HubRise build records any.
@@ -294,7 +308,7 @@ async fn sell_locked(
         lines.is_empty()
     };
     if nothing_to_sign {
-        return Ok(Err(CheckoutResult::refused(errors::ORDER_NO_LINES)));
+        return Ok(Some(Err(CheckoutResult::refused(errors::ORDER_NO_LINES))));
     }
 
     // Guard: no negative sale (a refund goes through `refund.rs`). A
@@ -303,13 +317,17 @@ async fn sell_locked(
     // empty-order check above, no record without a product line can
     // be made (manual §III.D).
     if order.total_cents < 0 {
-        return Ok(Err(CheckoutResult::refused(errors::ORDER_TOTAL_NEGATIVE)));
+        return Ok(Some(Err(CheckoutResult::refused(
+            errors::ORDER_TOTAL_NEGATIVE,
+        ))));
     }
 
     // Guard: an order is sold once. Read under the signing lock, so a
     // second tap waits for the first sale and then finds it closed.
     if order.status != pos_core::order::OrderStatus::Open {
-        return Ok(Err(CheckoutResult::refused(errors::ORDER_ALREADY_CLOSED)));
+        return Ok(Some(Err(CheckoutResult::refused(
+            errors::ORDER_ALREADY_CLOSED,
+        ))));
     }
 
     // Guard: a table is not sold while one of its bills waits for its
@@ -317,7 +335,7 @@ async fn sell_locked(
     {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         if let Err(e) = super::bill_split::refuse_with_draft(&db, order_id) {
-            return Ok(Err(CheckoutResult::refused(e)));
+            return Ok(Some(Err(CheckoutResult::refused(e))));
         }
     }
 
@@ -334,7 +352,7 @@ async fn sell_locked(
             )
             .map_err(|e| e.to_string())?;
         if online && !options.online {
-            return Ok(Err(CheckoutResult::refused(errors::ORDER_NOT_OPEN)));
+            return Ok(Some(Err(CheckoutResult::refused(errors::ORDER_NOT_OPEN))));
         }
         online.then_some(order_id)
     };
@@ -344,7 +362,7 @@ async fn sell_locked(
     // Ticket medium: refused choices stop here, before any signing.
     let resolved = match delivery::resolve(delivery_request, config, &state.mail) {
         Ok(r) => r,
-        Err(e) => return Ok(Err(CheckoutResult::refused(e))),
+        Err(e) => return Ok(Some(Err(CheckoutResult::refused(e)))),
     };
 
     // The payment: card and meal voucher parts are exact, cash pays the
@@ -362,13 +380,13 @@ async fn sell_locked(
         };
         match eft::terminal_cards(&db, order_id, parts) {
             Ok(cards) => cards,
-            Err(e) => return Ok(Err(CheckoutResult::refused(e))),
+            Err(e) => return Ok(Some(Err(CheckoutResult::refused(e)))),
         }
     };
     let mut settlement = match payment {
         Payment::Parts(parts) => match pos_fiscal::payment::settle(order.total_cents, parts) {
             Ok(s) => s,
-            Err(e) => return Ok(Err(CheckoutResult::refused(payment_error(e)))),
+            Err(e) => return Ok(Some(Err(CheckoutResult::refused(payment_error(e))))),
         },
         // Nothing paid: no payment line at all (UC4109 sends
         // `financials: []`). A sale of 0,00 EUR is paid normally.
@@ -376,7 +394,11 @@ async fn sell_locked(
             payments: Vec::new(),
             rounding_cents: 0,
         },
-        Payment::Unpaid => return Ok(Err(CheckoutResult::refused(errors::UNPAID_NOTHING_DUE))),
+        Payment::Unpaid => {
+            return Ok(Some(Err(CheckoutResult::refused(
+                errors::UNPAID_NOTHING_DUE,
+            ))));
+        }
     };
     eft::attach_cards(&mut settlement, &terminal_cards);
     let unpaid = matches!(payment, Payment::Unpaid);
@@ -388,7 +410,7 @@ async fn sell_locked(
         let db = state.db.lock().map_err(|e| e.to_string())?;
         match gift_vouchers::plan_sale(&db, config, order_id, (!unpaid).then_some(&settlement)) {
             Ok(plan) => plan,
-            Err(e) => return Ok(Err(CheckoutResult::refused(e))),
+            Err(e) => return Ok(Some(Err(CheckoutResult::refused(e)))),
         }
     };
 
@@ -510,17 +532,18 @@ async fn sell_locked(
             order_id: Some(order_id),
             user_insz: order.user_insz.clone(),
             request_json,
-            sent_entries: Some((order_id, i64::MAX)),
+            sent_entries: Some((order_id, basis.last_entry_id)),
         }],
         order_id: Some(order_id),
         user_insz: order.user_insz.clone(),
         context: context.clone(),
     };
-    match signing::sign(state, guard, config, prepared).await {
-        Ok(committed) => Ok(Ok((context, committed))),
+    match signing::sign_if_unchanged(state, guard, config, prepared, Some(basis)).await {
+        Ok(committed) => Ok(Some(Ok((context, committed)))),
+        Err(failure) if failure.order_changed => Ok(None),
         // No FDM, no sale: the POS blocks (SCE 2.0). There is no
         // offline mode, in any build.
-        Err(failure) if failure.not_connected => Ok(Err(CheckoutResult {
+        Err(failure) if failure.not_connected => Ok(Some(Err(CheckoutResult {
             success: false,
             ticket: None,
             error: Some("FDM not connected - cannot complete transaction".into()),
@@ -530,8 +553,8 @@ async fn sell_locked(
             kitchen_slip: None,
             gift_voucher_prints: Vec::new(),
             recovered: false,
-        })),
-        Err(failure) => Ok(Err(CheckoutResult {
+        }))),
+        Err(failure) => Ok(Some(Err(CheckoutResult {
             success: false,
             ticket: None,
             error: Some(failure.error),
@@ -541,7 +564,7 @@ async fn sell_locked(
             kitchen_slip: None,
             gift_voucher_prints: Vec::new(),
             recovered: false,
-        })),
+        }))),
     }
 }
 
