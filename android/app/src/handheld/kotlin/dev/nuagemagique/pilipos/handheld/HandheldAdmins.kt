@@ -2,6 +2,8 @@ package dev.nuagemagique.pilipos.handheld
 
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.engine.HandheldAdminFactory
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import uniffi.pos_ffi.Disposable
 import uniffi.pos_ffi.HandheldAdminInterface
 import uniffi.pos_ffi.PosEngineInterface
@@ -19,7 +21,7 @@ class HandheldAdmins
         private val gateway: EngineGateway,
         private val factory: HandheldAdminFactory,
     ) {
-        private val lock = Any()
+        private val lock = Mutex()
         private var owner: PosEngineInterface? = null
         private var admin: HandheldAdminInterface? = null
 
@@ -27,16 +29,16 @@ class HandheldAdmins
         suspend fun <T> call(block: suspend (HandheldAdminInterface) -> T): T = gateway.call { engine -> block(adminOf(engine)) }
 
         /** Lets the object go once its engine is closed. */
-        fun release() {
-            synchronized(lock) {
+        suspend fun release() {
+            lock.withLock {
                 (admin as? Disposable)?.destroy()
                 admin = null
                 owner = null
             }
         }
 
-        private fun adminOf(engine: PosEngineInterface): HandheldAdminInterface =
-            synchronized(lock) {
+        private suspend fun adminOf(engine: PosEngineInterface): HandheldAdminInterface =
+            lock.withLock {
                 val known = admin
                 if (known != null && owner === engine) {
                     known
