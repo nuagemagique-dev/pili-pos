@@ -48,4 +48,5 @@ if command -v sha256sum >/dev/null; then PIN="$(sha256sum "$WORK/other.apk")"; e
 sed "s/^SHA256=.*/SHA256=\"${PIN%% *}\"/" "$SCRIPT" >"$WORK/pinned.sh"
 expect "installs and grants" 0 "Next: dpm set-device-owner" bash "$WORK/pinned.sh" S1 "$WORK/other.apk"
 grep -q "pm grant dev.nuagemagique.pilipos android.permission.WRITE_SECURE_SETTINGS" "$FAKE_LOG" || { echo "FAIL no grant"; FAILED=1; }
+grep -q "appops set com.carriez.flutter_hbb PROJECT_MEDIA allow" "$FAKE_LOG" || { echo "FAIL no screen capture"; FAILED=1; }
 exit $FAILED

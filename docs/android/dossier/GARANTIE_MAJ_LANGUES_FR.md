@@ -154,7 +154,7 @@ Le manuel recommande l'usage d'une solution d'accès à distance (TeamViewer, An
 
 **Position de pili-pos-android :** une session **RustDesk à la demande**, jamais un accès permanent :
 
-- un Gérant la démarre sur la caisse avec son PIN et accepte le partage de l'écran ; elle ne peut pas être ouverte de l'extérieur ;
+- un Gérant la démarre sur la caisse avec son PIN ; elle ne peut pas être ouverte de l'extérieur ;
 - un bandeau rouge la signale sur tous les écrans, n'importe qui peut l'arrêter, et elle finit après 2 heures au plus ou au redémarrage ;
 - hors session, RustDesk est masqué par le propriétaire de l'appareil et ne peut pas tourner ;
 - chaque début et chaque fin sont écrits dans le journal d'audit.

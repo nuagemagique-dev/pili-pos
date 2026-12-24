@@ -291,7 +291,8 @@ Aucun accès permanent : aucun port en écoute, aucun agent actif, adb coupé su
 |---|---|
 | Hors session, RustDesk ne peut pas tourner | paquet masqué par le propriétaire de l'appareil (`setApplicationHidden`) : processus arrêté, aucun démarrage avec le terminal, aucune entrée |
 | Un Gérant démarre | utilisateur connecté de rôle Gérant, confirmé par son PIN, contrôlé par le moteur (`commands/support.rs`) |
-| Quelqu'un est présent | Android demande d'accepter le partage de l'écran à chaque session ; cette demande ne peut pas être évitée |
+| Quelqu'un est présent | sans le PIN d'un Gérant tapé sur la caisse, aucune session ne s'ouvre ; ce PIN vaut accord pour le partage de l'écran (la capture est autorisée à RustDesk seul, une fois, à l'installation) |
+| Accès du technicien | mot de passe propre à chaque caisse, choisi à l'installation, sans effet hors session |
 | Le personnel le sait | bandeau rouge sur tous les écrans de la caisse, écran de connexion compris, avec le nom du Gérant |
 | N'importe qui arrête | bouton du bandeau, sans PIN ni connexion |
 | Durée limitée | 2 heures, tenue par le moteur ; un redémarrage ou un moteur qui ne répond plus met fin à la session |

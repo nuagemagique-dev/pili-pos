@@ -11,7 +11,10 @@
 # Then it grants, once and for good:
 #   - WRITE_SECURE_SETTINGS to the till app, which turns RustDesk's accessibility service on and off
 #     with a session (without it the technician sees the screen and cannot act);
-#   - the overlay permission to RustDesk, which its service asks for in the Settings the kiosk closes.
+#   - to RustDesk: the overlay permission, the battery exemption and the screen capture (PROJECT_MEDIA), which
+#     let the till start the sharing without showing RustDesk and without Android's question (RS-D7, RS-D8).
+#
+# It ends with the settings to make by hand in RustDesk (the permanent password is one of them).
 #
 # RustDesk stays out of reach from the first start of the till as device owner (docs/android/REMOTE_SUPPORT.md).
 # Tools: adb, curl, shasum or sha256sum. Exit: 0 done, 1 failure, 2 usage error or missing tool.
@@ -64,7 +67,15 @@ fi
 on_till install -r "$APK"
 on_till shell pm grant "$TILL" android.permission.WRITE_SECURE_SETTINGS
 on_till shell appops set "$RUSTDESK" SYSTEM_ALERT_WINDOW allow
+on_till shell appops set "$RUSTDESK" PROJECT_MEDIA allow
+on_till shell dumpsys deviceidle whitelist "+$RUSTDESK" >/dev/null
 
 on_till shell dumpsys package "$TILL" | grep -q "WRITE_SECURE_SETTINGS: granted=true" ||
     fail "WRITE_SECURE_SETTINGS was not granted to $TILL"
-echo "RustDesk $VERSION is on $SERIAL, ready for $TILL. Next: dpm set-device-owner, then restart the till."
+cat <<NEXT
+RustDesk $VERSION is on $SERIAL, ready for $TILL. Now, in RustDesk on the till:
+  1. Settings: "Start on boot" on.
+  2. Share screen, three dots: "Set permanent password" (a long one, another for each till), then "Use permanent password".
+  3. Note the ID and the password in the password manager, never in a chat, a ticket or this repository.
+Next: dpm set-device-owner, then restart the till.
+NEXT

@@ -1252,12 +1252,9 @@ peut aussi y agir. Rien ne s'ouvre sans quelqu'un devant la caisse.
 
 1. Appeler le support Pili.
 2. Réglages, "Assistance à distance", "Démarrer", puis le PIN du Gérant.
-3. RustDesk s'ouvre : onglet "Partage d'écran" ("Share screen"), toucher
-   "Démarrer le service" ("Start service"), puis accepter le partage de
-   tout l'écran demandé par Android.
-4. Lire au technicien l'ID et le mot de passe affichés. Le bouton Accueil
-   d'Android ramène à la caisse.
-5. À la fin, toucher "Arrêter la session".
+3. C'est tout : le technicien voit l'écran. Rien n'est à lire au
+   téléphone, et la caisse reste utilisable.
+4. À la fin, toucher "Arrêter la session".
 
 Pendant la session, un bandeau rouge reste visible en bas de tous les
 écrans de la caisse, écran de connexion compris ; son bouton arrête la

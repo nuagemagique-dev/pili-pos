@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="plat_support_steps">1. Call Pili support. 2. Tap “Start” and type your PIN: RustDesk opens. 3. In RustDesk, tab “Share screen”, tap “Start service”, then accept sharing the whole screen. Leave “Download new version” alone. 4. Read the ID and password it shows to the technician. 5. The Android Home button goes back to the POS.</string>
+    <string name="plat_support_steps">1. Call Pili support. 2. Tap “Start” and type your PIN. 3. That is all: the technician sees the screen and the red band shows. Go on working as usual.</string>
     <string name="plat_support_privacy">The technician sees the whole screen, including staff and customer names. The session ends when you decide, at a restart, or after 2 hours.</string>
-    <string name="plat_support_show">Show the ID and password</string>
+    <string name="plat_support_show">Open RustDesk (technician)</string>
     <string name="plat_support_view_only">The technician sees the screen but cannot touch it.</string>
     <string name="plat_support_unavailable">Not available: RustDesk is not installed on this POS, or kiosk mode is off.</string>
     <string name="plat_support_not_owner">Kiosk mode is off: remote support cannot start.</string>

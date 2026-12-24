@@ -43,14 +43,14 @@ interface SupportTool {
     fun isAvailable(): Boolean
 
     /**
-     * Makes the app usable and shows it.
+     * Makes the app usable and starts its screen sharing, without showing it.
      *
      * @return true when the technician can also act on the screen, false when they can only see it
      * @throws SupportToolException when it cannot be shown; the caller then calls [close]
      */
     fun open(): Boolean
 
-    /** Shows the app again during a session (the ID and the password). */
+    /** Shows the app during a session, for the technician who sets it up. */
     fun show()
 
     /** Ends the app and puts it out of reach. Harmless when it is closed already or not installed. */
@@ -94,8 +94,27 @@ class RustDeskTool
             step("notifications") { grant(Manifest.permission.POST_NOTIFICATIONS, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
             step("microphone") { grant(Manifest.permission.RECORD_AUDIO, DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED) }
             val control = step("accessibility on") { setInputService(true) }
-            show()
+            startSharing()
             return control
+        }
+
+        /**
+         * Starts RustDesk's sharing service the way a boot does, so that the till stays in front. It works on a till
+         * prepared at the bench ("Start on boot", a permanent password, the two adb grants); RustDesk ignores it
+         * otherwise and answers nothing, so the screen also offers [show].
+         */
+        @Suppress("TooGenericExceptionCaught")
+        private fun startSharing() {
+            try {
+                kiosk.admitGuests(listOf(PACKAGE, SYSTEM_UI))
+                context.sendBroadcast(
+                    Intent(START_ACTION)
+                        .setClassName(PACKAGE, START_RECEIVER)
+                        .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES or Intent.FLAG_RECEIVER_FOREGROUND),
+                )
+            } catch (e: Exception) {
+                throw SupportToolException(SupportProblem.NOT_OPENED, e)
+            }
         }
 
         @Suppress("TooGenericExceptionCaught")
@@ -194,6 +213,10 @@ class RustDeskTool
 
             /** Its accessibility service, which carries out the remote taps. */
             const val INPUT_SERVICE = "$PACKAGE/$PACKAGE.InputService"
+
+            /** Its receiver that starts the sharing service at boot; [START_ACTION] does the same at any time (1.4.9). */
+            const val START_RECEIVER = "$PACKAGE.BootReceiver"
+            const val START_ACTION = "$PACKAGE.DEBUG_BOOT_COMPLETED"
 
             /** SHA-256 of the certificate that signs the official RustDesk releases on GitHub. */
             const val CERTIFICATE_SHA256 = "e92d44ba9b65003c7340683b0a9234f617c1b23a1dd90e89f7d04170b72bfc86"

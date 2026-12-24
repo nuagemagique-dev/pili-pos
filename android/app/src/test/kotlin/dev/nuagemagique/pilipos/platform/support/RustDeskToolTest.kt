@@ -18,6 +18,7 @@ import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,6 +103,9 @@ class RustDeskToolTest {
         assertFalse(manager.isApplicationHidden(admin, RustDeskTool.PACKAGE))
         assertTrue(kiosk.hasGuest)
         assertEquals(RustDeskTool.INPUT_SERVICE, services())
+        val started = shadowOf(context as Application).broadcastIntents.single { it.action == RustDeskTool.START_ACTION }
+        assertEquals(ComponentName(RustDeskTool.PACKAGE, RustDeskTool.START_RECEIVER), started.component)
+        assertNull(shadowOf(context).nextStartedActivity)
         assertEquals(
             DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED,
             manager.getPermissionGrantState(admin, RustDeskTool.PACKAGE, Manifest.permission.RECORD_AUDIO),
