@@ -2,6 +2,8 @@ name: Handheld
 
 # The waiter handheld (docs/internal/design/WAITER_HANDHELD_PLAN.md), on its own branch only.
 #
+#   rust   the tests of the handheld crates and of the engine's handheld commands, and the proof that no certified
+#          binary holds any of it.
 #   app    the waiter app of the Sunmi V3H (handheld/): debug and unsigned release APK, lint, ktlint, detekt, unit
 #          tests, texts, and the proof that a release holds no simulated payment. Uploads the debug APK and the
 #          screenshots of the screens.
@@ -15,10 +17,13 @@ on:
     paths:
       - 'handheld/**'
       - 'scripts/handheld/**'
-      - 'crates/pos-handheld/**'
-      - 'crates/pos-softpos/**'
-      - 'crates/pos-lan-types/**'
+      - 'crates/**'
+      - 'android/rust/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
       - 'android/app/src/handheld**'
+      - 'android/app/src/*/kotlin/dev/nuagemagique/pilipos/feature/checkout/**'
       - 'docs/internal/design/waiter-handheld/strings.csv'
       - '.github/workflows/handheld.yml'
 
@@ -39,6 +44,32 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  rust:
+    name: Rust tests and isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "${RUST_VERSION}" --profile minimal
+          rustup default "${RUST_VERSION}"
+          rustc --version
+
+      - name: The certified binaries hold no handheld code
+        run: bash scripts/handheld/check_isolation.sh
+
+      - name: Tests of the handheld crates
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p pos-softpos -p pos-lan-types -p pos-lan -p pos-handheld
+
+      - name: Handheld tests of the engine
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p pos-engine --no-default-features --features cert,handheld --test 'handheld_*'
+
   app:
     name: Waiter app (V3H)
     runs-on: ubuntu-latest
@@ -187,10 +218,10 @@ jobs:
           :app:assembleDebug :app:lintDebug :app:ktlintCheck :app:detekt
           --continue
 
-      - name: Unit tests of the handheld package
+      - name: Unit tests of the handheld package and the checkout
         if: ${{ !cancelled() && matrix.property == 'true' }}
         working-directory: android
-        run: ./gradlew --no-daemon --console=plain -PpiliHandheld=true :app:testDebugUnitTest --tests "dev.nuagemagique.pilipos.handheld.*"
+        run: ./gradlew --no-daemon --console=plain -PpiliHandheld=true :app:testDebugUnitTest --tests "dev.nuagemagique.pilipos.handheld.*" --tests "dev.nuagemagique.pilipos.feature.checkout.*"
 
       - name: Upload reports
         if: always()
