@@ -89,14 +89,10 @@ jobs:
         timeout-minutes: 40
         working-directory: handheld
         run: >-
-          ./gradlew --no-daemon --console=plain --write-verification-metadata sha256
+          ./gradlew --no-daemon --console=plain
           :app:assembleDebug :app:assembleRelease lint ktlintCheck detekt test
           -Proborazzi.test.record=true
           --continue
-
-      - name: New entries of the verification metadata
-        if: always()
-        run: git diff --unified=0 handheld/gradle/verification-metadata.xml | cat
 
       - name: APK check
         run: bash scripts/handheld/build_apk.sh --check

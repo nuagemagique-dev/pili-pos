@@ -45,6 +45,7 @@ class SimulatorActivityTest {
     ): Pair<Int, Map<String, String?>> =
         ActivityScenario.launchActivityForResult<SimulatorActivity>(intent(kind)).use { scenario ->
             end?.let { rule.onNodeWithTag("sim_${it.name}").performClick() }
+            rule.waitForIdle()
             val result = scenario.result
             val extras = result.resultData?.extras
             result.resultCode to extras?.keySet().orEmpty().associateWith { extras?.getString(it) }

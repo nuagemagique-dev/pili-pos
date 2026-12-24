@@ -49,18 +49,17 @@ class MainActivityPaymentTest {
     private val client get() = Fakes.client
     private val approved = Intent().putExtra("SIM_RESULT", "approved").putExtra("SIM_AMOUNT", Samples.TOTAL)
 
-    private fun open(saved: Bundle? = null): ActivityController<MainActivity> {
-        hilt.inject()
-        return Robolectric.buildActivity(MainActivity::class.java).create(saved).start().also {
+    private fun open(saved: Bundle? = null): ActivityController<MainActivity> =
+        Robolectric.buildActivity(MainActivity::class.java).create(saved).start().also {
             if (saved != null) it.restoreInstanceState(saved)
             it.resume().visible()
             settle()
         }
-    }
 
     /** Frames come with the time: else the spinner of a running payment would never let the looper rest. */
     @Before
     fun framesByTheClock() {
+        hilt.inject()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     }
