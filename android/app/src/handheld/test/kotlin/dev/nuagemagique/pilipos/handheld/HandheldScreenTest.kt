@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -147,6 +148,12 @@ class HandheldScreenTest {
         compose.onNodeWithTag("qr_canvas").assertWidthIsAtLeast(400.dp)
         compose.onNodeWithTag("handheld_code_left").assertTextEquals("Valable encore 4:07")
         compose.onNodeWithTag("handheld_code_new").assertDoesNotExist()
+        // The code, its countdown and the button stand one under the other, inside the screen.
+        val code = compose.onNodeWithTag("qr_canvas").getUnclippedBoundsInRoot()
+        val left = compose.onNodeWithTag("handheld_code_left").getUnclippedBoundsInRoot()
+        val cancel = compose.onNodeWithTag("handheld_code_cancel").getUnclippedBoundsInRoot()
+        val places = listOf(0.dp, code.top, code.bottom, left.top, left.bottom, cancel.top, cancel.bottom, 1080.dp)
+        assertEquals(places.sorted(), places)
         tap("handheld_code_cancel")
         assertEquals(listOf("cancel"), taps)
     }
@@ -171,7 +178,7 @@ class HandheldScreenTest {
     @Test
     fun revokingIsConfirmed() {
         show(page { copy(question = HandheldQuestion.Revoke(device(2, "Terrasse 1"))) })
-        compose.onNode(hasText("Retirer « Terrasse 1 » ?")).assertIsDisplayed()
+        compose.onNode(hasText("Retirer «\u00a0Terrasse 1\u00a0»\u00a0?")).assertIsDisplayed()
         tap("confirm_ok")
         tap("confirm_cancel")
         assertEquals(listOf("answer:true", "answer:false"), taps)
@@ -182,7 +189,7 @@ class HandheldScreenTest {
         show(page { copy(refusal = HandheldPanel.Switch to "Impossible", linked = "Terrasse 2") })
         compose.onNodeWithTag("handheld_switch_error").assertTextEquals("Impossible")
         compose.onNodeWithTag("handheld_provider_error").assertDoesNotExist()
-        compose.onNodeWithTag("handheld_linked").assertTextEquals("« Terrasse 2 » est relié")
+        compose.onNodeWithTag("handheld_linked").assertTextEquals("«\u00a0Terrasse 2\u00a0» est relié")
     }
 
     @Test
