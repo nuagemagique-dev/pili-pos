@@ -50,10 +50,19 @@ pub(crate) fn log() -> &'static Log {
 #[derive(Default)]
 pub(crate) struct Keys {
     pub(crate) broken: AtomicBool,
+    /// Fail with a bug instead of an error.
+    pub(crate) panics: AtomicBool,
+}
+
+impl Keys {
+    fn bug(&self) {
+        assert!(!self.panics.load(Ordering::SeqCst), "deliberate panic");
+    }
 }
 
 impl SecretStore for Keys {
     fn seal(&self, plain: Vec<u8>) -> Result<Vec<u8>, SecretError> {
+        self.bug();
         self.open(plain)
     }
     fn open(&self, sealed: Vec<u8>) -> Result<Vec<u8>, SecretError> {

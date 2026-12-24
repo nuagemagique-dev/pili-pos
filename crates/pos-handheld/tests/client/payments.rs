@@ -604,3 +604,54 @@ async fn a_payment_of_a_revoked_device_is_never_lost() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(rig.client().open_payments().unwrap().len(), 1);
 }
+
+/// "Unknown" is on its way to the till when the answer is found after all:
+/// the till's reply to the old result says nothing about the new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_to_an_older_result_does_not_end_the_payment() {
+    let rig = Rig::ready().await;
+    let client = rig.client();
+    let reference = client.payment_start(ORDER, 1000).await.unwrap().reference;
+    let mut app = PaymentApp::default();
+    app.charge(
+        &client.payment_launch(reference.clone()).unwrap(),
+        Tap::Approve,
+    );
+    client
+        .payment_answer(reference.clone(), None)
+        .await
+        .unwrap();
+    rig.till.fault(RESULT, Fault::Slow);
+    for _ in 0..3 {
+        client.payment_recover(reference.clone()).unwrap();
+        client
+            .payment_answer(reference.clone(), None)
+            .await
+            .unwrap();
+    }
+    eventually("the till has it", || rig.till.seen(RESULT).len() == 1).await;
+    let launch = client.payment_recover(reference.clone()).unwrap();
+    client
+        .payment_answer(reference.clone(), app.recover(&launch))
+        .await
+        .unwrap();
+    reaches(&rig, &reference, PaymentStep::Signed).await;
+    one_sale_one_ticket(&rig);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancelled_caller_does_not_lose_the_intent() {
+    let rig = Rig::ready().await;
+    let client = rig.client();
+    client.tables().await.unwrap();
+    rig.till.fault(INTENT, Fault::Slow);
+    let cancelled = tokio::time::timeout(
+        Duration::from_millis(200),
+        client.payment_start(ORDER, 1000),
+    )
+    .await;
+    assert!(cancelled.is_err());
+    let listed = client.open_payments().unwrap().remove(0);
+    assert_eq!(listed.step, PaymentStep::Requested);
+    reaches(&rig, &listed.reference, PaymentStep::ReadyToLaunch).await;
+}

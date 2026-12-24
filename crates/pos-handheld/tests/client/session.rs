@@ -279,3 +279,16 @@ async fn no_secret_is_logged() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_panic_is_an_error_and_the_client_goes_on() {
+    let rig = Rig::unpaired().await;
+    rig.keys.panics.store(true, Ordering::SeqCst);
+    assert_eq!(
+        code(rig.client().pair(rig.till.qr(), None).await),
+        "internal"
+    );
+    rig.keys.panics.store(false, Ordering::SeqCst);
+    rig.client().pair(rig.till.qr(), None).await.unwrap();
+    rig.log_in().await;
+}

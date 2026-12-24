@@ -34,6 +34,8 @@ pub(crate) enum Fault {
     LoseRequest,
     /// The till does it, the answer is lost.
     LoseReply,
+    /// The till does it, the answer takes half a second.
+    Slow,
     Refuse(&'static str),
     Redirect,
 }
@@ -619,7 +621,7 @@ async fn handle(
             let to = [(header::LOCATION, "/v1/redirected")];
             return (StatusCode::TEMPORARY_REDIRECT, to).into_response();
         }
-        Some(Fault::LoseReply) | None => {}
+        Some(Fault::LoseReply | Fault::Slow) | None => {}
     }
     if route == "GET /changes" {
         return changes(&till, &seen).await;
@@ -627,6 +629,9 @@ async fn handle(
     let response = answer(&till, &route, &path, &seen).unwrap_or_else(|e| refuse(&e));
     if fault == Some(Fault::LoseReply) {
         return lose(&till, from).await;
+    }
+    if fault == Some(Fault::Slow) {
+        tokio::time::sleep(Duration::from_millis(500)).await;
     }
     response
 }
