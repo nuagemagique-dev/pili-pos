@@ -193,6 +193,9 @@ pub struct ChangesReply {
     pub tables_rev: String,
     pub menu_rev: String,
     pub server_time: String,
+    /// Cached status, for display only.
+    pub fdm_connected: bool,
+    pub training: bool,
 }
 
 // ── Menu ──
@@ -201,7 +204,8 @@ pub struct ChangesReply {
 pub struct MenuReply {
     pub menu_rev: String,
     pub categories: Vec<MenuCategory>,
-    pub quick_notes: Vec<String>,
+    /// `name` is the text sent as the note; `zh` only helps the reader.
+    pub quick_notes: Vec<Names>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

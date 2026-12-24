@@ -12,9 +12,8 @@ crate-type = ["cdylib", "lib"]
 # the normal build no longer match the library (UniFFI checksum mismatch demo).
 abi-mismatch = []
 # The till side of the waiter handhelds: off by default, never in the certified library
-# (scripts/handheld/check_isolation.sh). `uniffi/tokio` is what
-# `#[uniffi::export(async_runtime = "tokio")]` of `HandheldAdmin` needs to compile.
-handheld = ["dep:pos-lan", "pos-engine/handheld", "uniffi/tokio"]
+# (scripts/handheld/check_isolation.sh).
+handheld = ["dep:pos-lan", "pos-engine/handheld"]
 # Development builds only: the till accepts the simulated payment provider.
 handheld-simulator = ["handheld", "pos-lan/simulator"]
 

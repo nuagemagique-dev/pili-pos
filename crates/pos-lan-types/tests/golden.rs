@@ -236,8 +236,13 @@ fn status_staff_and_login() {
             tables_rev: s("5"),
             menu_rev: s("9"),
             server_time: s("2026-12-24T18:00:00Z"),
+            fdm_connected: true,
+            training: false,
         },
-        json!({ "tables_rev": "5", "menu_rev": "9", "server_time": "2026-12-24T18:00:00Z" }),
+        json!({
+            "tables_rev": "5", "menu_rev": "9", "server_time": "2026-12-24T18:00:00Z",
+            "fdm_connected": true, "training": false
+        }),
     );
 }
 
@@ -287,9 +292,13 @@ fn menu() {
         MenuReply {
             menu_rev: s("9"),
             categories: vec![category],
-            quick_notes: vec![s("Sans sel")],
+            quick_notes: vec![Names {
+                name: s("Sans sel"),
+                fr: None,
+                zh: Some(s("不要盐")),
+            }],
         },
-        json!({ "menu_rev": "9", "categories": [category_json], "quick_notes": ["Sans sel"] }),
+        json!({ "menu_rev": "9", "categories": [category_json], "quick_notes": [{ "name": "Sans sel", "fr": null, "zh": "不要盐" }] }),
     );
 }
 

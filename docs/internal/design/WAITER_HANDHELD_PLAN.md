@@ -527,6 +527,28 @@ The device table is the audit of pairing and revocation. `handheld_requests` row
 or `unknown`. `HandheldAdmin.set_enabled(false)` refuses while either is true and says which. The certified build then
 ignores the extra tables. WP3 proves this with a test that opens such a database without the feature.
 
+### 2.9 Amendments (coordinator, after WP0 and WP1; they win over the text above)
+
+1. `ChangesReply` gains `fdm_connected: bool` and `training: bool`: `Link` needs no `/status` poll.
+2. `MenuReply.quick_notes` is `Vec<Names>`: `name` is what is sent, `zh` is display only (the nine default notes have a
+   Chinese text in `slip_chinese.rs`).
+3. `PaymentStep` gains `Requested` (intent not confirmed by the till). `payment_start` returns a `PaymentView` with that
+   step when the till's answer is lost, and called again for an order with a `Requested` payment it retries the same
+   reference. `payment_give_up` works from `Requested` and `ReadyToLaunch`.
+4. `PaymentStep::Reporting` becomes `Reporting { approved: bool }`.
+5. `PrintJob` gains `table_label: String` and `amount_cents: i64`.
+6. `TableView` carries `card`, `order`, `draft`, `payment`; `TablesView` cards carry `draft_count: u32`.
+7. `draft_send` on an empty draft is allowed when the order has `unregistered` lines: it sends `lines: []`.
+8. Local codes (`HandheldError::Local`, constants in `pos-handheld`): `offline`, `qr_invalid`, `qr_version`, `draft_locked`,
+   `draft_empty`, `payment_open`, `payment_state`, `payment_app_missing`, `print_no_paper`, `print_cover_open`,
+   `print_overheated`, `print_unavailable`, `storage`, `not_paired`, `login_required`.
+9. `HandheldAdmin` does **not** use `async_runtime = "tokio"`: it follows `pos-ffi`'s own rule (join handle on the engine's
+   runtime, `core.rs`). `uniffi/tokio` is removed from the feature.
+10. `PairingView { qr_text: String, expires_at: String, device_name: String }`. The screen polls `status()` every 2 s while
+    the QR is shown.
+11. `set_enabled(false)` refuses with `handheld_payment_open` or `handheld_sign_pending`.
+12. A session id for the provider is drawn once per payment and never reused for another one.
+
 ## 3. Payment sequence and crash table
 
 ```
