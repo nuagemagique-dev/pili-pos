@@ -151,6 +151,10 @@ pub struct SessionRules {
     /// Who identified themself with a PIN or a badge
     /// ([`crate::commands::staff_switch`]).
     identifications: Identifications,
+    /// The waiter handhelds: the pairing, their sessions
+    /// ([`crate::commands::handheld`]).
+    #[cfg(feature = "handheld")]
+    handheld: crate::commands::handheld::HandheldState,
 }
 
 impl Default for SessionRules {
@@ -165,6 +169,8 @@ impl Default for SessionRules {
             presence_rx: Mutex::new(Some(presence_rx)),
             pin_grants: PinGrants::default(),
             identifications: Identifications::default(),
+            #[cfg(feature = "handheld")]
+            handheld: crate::commands::handheld::HandheldState::default(),
         }
     }
 }
@@ -178,6 +184,12 @@ impl SessionRules {
     /// Who identified themself with a PIN or a badge.
     pub(crate) fn identifications(&self) -> &Identifications {
         &self.identifications
+    }
+
+    /// The waiter handhelds.
+    #[cfg(feature = "handheld")]
+    pub(crate) fn handheld(&self) -> &crate::commands::handheld::HandheldState {
+        &self.handheld
     }
 
     /// The order the screen shows, if the shell told the engine.

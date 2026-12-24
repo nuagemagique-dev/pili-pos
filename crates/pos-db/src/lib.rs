@@ -1,5 +1,7 @@
 //! SQLite persistence: schema, migrations and typed queries, with the fiscal archive append-only.
 
+#[cfg(feature = "handheld")]
+pub mod handheld;
 pub mod migrate;
 pub mod queries;
 pub mod schema;

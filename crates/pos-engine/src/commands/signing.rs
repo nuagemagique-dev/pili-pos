@@ -251,6 +251,12 @@ pub(crate) enum PendingContext {
         gift_vouchers_issued: Vec<IssuedVoucher>,
         #[serde(default)]
         gift_voucher_redemptions: Vec<Redemption>,
+        /// The waiter handheld that asked for it (`handheld_devices.id`):
+        /// its ticket goes there, never to the till's printer. Absent for
+        /// an operation of the till.
+        #[cfg(feature = "handheld")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handheld: Option<i64>,
     },
     Refund {
         refund_order_id: i64,
@@ -272,6 +278,12 @@ pub(crate) enum PendingContext {
     PreBill {
         order_id: i64,
         ticket: TicketDraft,
+        /// The waiter handheld that asked for it (`handheld_devices.id`):
+        /// its ticket goes there, never to the till's printer. Absent for
+        /// an operation of the till.
+        #[cfg(feature = "handheld")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handheld: Option<i64>,
     },
     /// An open order moved to another table (`signCostCenterChange`).
     TableTransfer {
@@ -345,6 +357,17 @@ impl PendingContext {
             _ => {}
         }
         context
+    }
+
+    /// The waiter handheld that asked for the event, if one did.
+    #[cfg(feature = "handheld")]
+    fn handheld(&self) -> Option<i64> {
+        match self {
+            PendingContext::Sale { handheld, .. } | PendingContext::PreBill { handheld, .. } => {
+                *handheld
+            }
+            _ => None,
+        }
     }
 }
 
@@ -929,8 +952,20 @@ pub(crate) async fn follow_up(
 ) -> FollowUp {
     let with_drawer = drawer == Drawer::Kick;
     let mut done = FollowUp::default();
+    // The ticket of an event a waiter handheld asked for is printed there:
+    // the till prints no ticket and opens no drawer. The bar and kitchen
+    // slips keep the till's printers (`config`).
+    #[cfg(feature = "handheld")]
+    let away = context.handheld().map(|_| PosConfig {
+        printer_address: None,
+        ..config.clone()
+    });
+    #[cfg(feature = "handheld")]
+    let ticket_config = away.as_ref().unwrap_or(config);
+    #[cfg(not(feature = "handheld"))]
+    let ticket_config = config;
     let kick = |open: bool| async move {
-        if open && let Some(addr) = config.printer_address.as_deref() {
+        if open && let Some(addr) = ticket_config.printer_address.as_deref() {
             let _ = pos_print::transport::send_to_printer_with(
                 addr,
                 &pos_print::drawer::kick_drawer_bytes(),
@@ -951,7 +986,7 @@ pub(crate) async fn follow_up(
             done.delivery = Some(
                 delivery::deliver(
                     state,
-                    config,
+                    ticket_config,
                     committed.event_id(),
                     &delivery.resolved(),
                     committed.delivery_id,
@@ -1050,6 +1085,15 @@ pub(crate) async fn follow_up(
                     .await,
                 );
             }
+        }
+        #[cfg(feature = "handheld")]
+        PendingContext::PreBill {
+            ticket,
+            handheld: Some(device_id),
+            ..
+        } => {
+            let ticket = FiscalTicket::from_draft(ticket, committed.result(), &state.identity);
+            crate::commands::handheld::actor::keep_pre_bill(*device_id, ticket);
         }
         PendingContext::PreBill { ticket, .. } => {
             if let Some(addr) = config.printer_address.as_deref() {
@@ -1580,6 +1624,8 @@ mod tests {
             eft_payment_ids: Vec::new(),
             gift_vouchers_issued: Vec::new(),
             gift_voucher_redemptions: Vec::new(),
+            #[cfg(feature = "handheld")]
+            handheld: None,
         };
         let mut stored = serde_json::to_value(&sale).expect("serialize");
         stored["hubrise_echo"] = serde_json::json!({"order_id": 7, "lines": []});

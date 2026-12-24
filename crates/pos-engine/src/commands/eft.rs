@@ -47,7 +47,7 @@ use crate::state::AppState;
 
 /// What the FDM check refuses a payment with: it starts with "FDM", so
 /// the screen shows it as an FDM message (the checkout's own wording).
-const FDM_NOT_CONNECTED: &str = "FDM not connected - cannot complete transaction";
+pub(crate) const FDM_NOT_CONNECTED: &str = "FDM not connected - cannot complete transaction";
 
 /// A payment asked of the terminal, as the checkout screen shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -205,6 +205,29 @@ fn resolution_of(outcome: Outcome, amount_cents: i64) -> Resolution {
 /// the order's table. Checked under the database lock, so two taps
 /// cannot both pass.
 fn check_request(db: &Connection, order_id: i64, amount_cents: i64) -> Result<Option<i32>, String> {
+    let table = check_order(db, order_id, amount_cents)?;
+    refuse_terminal_busy(db)?;
+    Ok(table)
+}
+
+/// The terminal takes one payment at a time: one in flight (`sent`)
+/// blocks every order. An `unknown` one only blocks its own order (its
+/// amount may be charged, [`check_order`]), never the other tables.
+fn refuse_terminal_busy(db: &Connection) -> Result<(), String> {
+    match eft::in_flight(db).map_err(errors::internal)? {
+        Some(_) => Err(errors::EFT_PENDING.into()),
+        None => Ok(()),
+    }
+}
+
+/// The part of [`check_request`] that is about the order, whatever takes
+/// the card: open, no split bill waiting, the amount within what is due,
+/// and none of its payments waiting for an answer.
+pub(crate) fn check_order(
+    db: &Connection,
+    order_id: i64,
+    amount_cents: i64,
+) -> Result<Option<i32>, String> {
     let order = match pos_db::queries::orders::get_order(db, order_id) {
         Ok(order) => order,
         Err(rusqlite::Error::QueryReturnedNoRows) => return Err(errors::ORDER_NOT_OPEN.into()),
@@ -224,13 +247,9 @@ fn check_request(db: &Connection, order_id: i64, amount_cents: i64) -> Result<Op
     if amount_cents <= 0 || amount_cents > due {
         return Err(errors::EFT_AMOUNT_INVALID.into());
     }
-    // The terminal takes one payment at a time: one in flight (`sent`)
-    // blocks every order. An `unknown` one only blocks its own order
-    // (its amount may be charged), never the other tables.
-    if eft::in_flight(db).map_err(errors::internal)?.is_some()
-        || !eft::open_for_order(db, order_id)
-            .map_err(errors::internal)?
-            .is_empty()
+    if !eft::open_for_order(db, order_id)
+        .map_err(errors::internal)?
+        .is_empty()
     {
         return Err(errors::EFT_PENDING.into());
     }
@@ -395,7 +414,7 @@ fn log_unstored(
 
 /// No sale can be signed while a sign request waits for the FDM's
 /// answer: no card is charged meanwhile.
-fn refuse_while_fdm_answer_awaited(state: &AppState) -> Result<(), String> {
+pub(crate) fn refuse_while_fdm_answer_awaited(state: &AppState) -> Result<(), String> {
     let awaiting = {
         let db = state.db.lock().map_err(errors::internal)?;
         pos_db::queries::pending_signs::open(&db).map_err(errors::internal)?
@@ -524,6 +543,15 @@ pub async fn do_eft_check(state: &AppState, id: i64) -> Result<EftPayment, Strin
     }
     .ok_or_else(|| errors::EFT_PAYMENT_NOT_USABLE.to_string())?;
     if !row.status.is_open() {
+        return Ok(EftPayment::of(row));
+    }
+    // Taken on a waiter handheld: the till's terminal knows nothing of it.
+    // The handheld reports it, or a manager resolves it by hand.
+    #[cfg(feature = "handheld")]
+    if row
+        .terminal_kind
+        .starts_with(pos_db::handheld::TERMINAL_KIND_PREFIX)
+    {
         return Ok(EftPayment::of(row));
     }
     let terminal_config = terminal_config(state)?;

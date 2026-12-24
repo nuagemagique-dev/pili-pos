@@ -162,7 +162,7 @@ async fn sign_work_event_unless(
             Err(e) => tracing::warn!(%e, "open shifts unknown under the lock: clocking in anyway"),
         }
     }
-    let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    let config = super::signing_config(state)?;
     let bp_id = super::current_booking(state, &guard)?;
     let label = EventLabel::S.in_mode(Mode::from(config.training_mode));
     let ticket_number = super::peek_ticket_number(state, &guard, label)?;

@@ -248,7 +248,7 @@ pub async fn do_sign_table_order(state: &AppState, order_id: i64) -> Result<Slip
                 .unwrap_or(SlipOutcome::NothingToPrint));
         }
     };
-    let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    let config = super::signing_config(state)?;
     let registered = sign_table_order_locked(state, &guard, &config, order_id, &operator).await?;
     drop(guard);
     Ok(print_registered(state, &config, registered).await)
@@ -388,7 +388,7 @@ pub async fn do_sign_pre_bill(state: &AppState, order_id: i64) -> Result<SlipOut
         // Answered late: its follow-up printed it.
         Begin::AlreadyDone(_) => return Ok(SlipOutcome::NothingToPrint),
     };
-    let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    let config = super::signing_config(state)?;
     // A provisional bill belongs to a table: a takeaway goes to the payment,
     // whether it was sent to the kitchen before or not.
     {
@@ -473,6 +473,8 @@ async fn sign_pre_bill_locked(
             pos_core::money::eur(order.total_cents),
             &operator_name,
         ),
+        #[cfg(feature = "handheld")]
+        handheld: super::handheld::actor::origin(),
     };
     let prepared = Prepared {
         op,

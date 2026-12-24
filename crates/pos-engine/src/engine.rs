@@ -337,6 +337,10 @@ impl Engine {
                 allow_unknown_versions: allow_newer_db,
             },
         )?;
+        // The tables of the waiter handhelds, apart from the numbered
+        // migrations: the certified build ignores them.
+        #[cfg(feature = "handheld")]
+        pos_db::handheld::ensure_schema(&conn)?;
         // A badge key that is gone or changed (a restore on new hardware)
         // revokes the badges it hashed (L5-D4); never a reason not to open.
         match crate::badge_key::open_check(&conn, &paths.data_dir) {

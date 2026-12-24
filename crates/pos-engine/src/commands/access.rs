@@ -45,6 +45,15 @@ impl Access {
 
 /// The logged-in operator, if their role allows `access`.
 pub fn operator(state: &AppState, access: Access) -> Result<User, String> {
+    // An operation asked by a waiter handheld: its user, never the till's.
+    #[cfg(feature = "handheld")]
+    if let Some(actor) = crate::commands::handheld::actor::current() {
+        return if access.allows(actor.user.role) {
+            Ok(actor.user.clone())
+        } else {
+            Err(ERR_FORBIDDEN.to_string())
+        };
+    }
     let user = state
         .session
         .lock()

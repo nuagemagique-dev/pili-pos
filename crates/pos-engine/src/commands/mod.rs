@@ -19,6 +19,8 @@ pub mod fdm_monitor;
 pub mod fdm_token;
 pub mod financial;
 pub mod gift_vouchers;
+#[cfg(feature = "handheld")]
+pub mod handheld;
 #[cfg(feature = "hubrise")]
 pub mod hubrise;
 #[cfg(feature = "hubrise")]
@@ -65,6 +67,16 @@ pub mod unpaid;
 pub mod webshop;
 
 use crate::state::AppState;
+
+/// The configuration an event is signed with: the till's. For an operation
+/// asked by a waiter handheld its `device_id` is the handheld's, the input
+/// device (POS spec §6.3); `pos_id` and `terminal_id` stay the till's.
+pub(crate) fn signing_config(state: &AppState) -> Result<pos_core::config::PosConfig, String> {
+    let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    #[cfg(feature = "handheld")]
+    let config = handheld::actor::with_device(config);
+    Ok(config)
+}
 
 /// Name printed as the ticket's user identification (manual §VI row
 /// VIII). The INSZ itself is never printed on customer tickets; it is

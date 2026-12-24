@@ -177,17 +177,23 @@ pub fn do_add_order_line_with_modifiers(
     }
     let lang = fiscal_language(state)?;
     let db = state.db.lock().map_err(errors::internal)?;
-    let order = open_order(&db, input.order_id)?;
-    super::sold_out::refuse_if_sold_out(&db, input.menu_item_id)?;
+    add_with_modifiers_locked(&db, input, lang)
+}
+
+/// [`do_add_order_line_with_modifiers`] on the connection of the caller
+/// (its transaction): the checks of the order and the options, then the
+/// line. `lang`: the establishment's language.
+pub(crate) fn add_with_modifiers_locked(
+    db: &rusqlite::Connection,
+    input: &AddWithModifiersInput,
+    lang: &str,
+) -> Result<OrderLine, String> {
+    let order = open_order(db, input.order_id)?;
+    super::sold_out::refuse_if_sold_out(db, input.menu_item_id)?;
     let service = Service::from(order.order_type == OrderType::Takeaway);
-    let composed = compose(
-        &db,
-        (input.menu_item_id, &input.modifier_ids),
-        service,
-        lang,
-    )?;
+    let composed = compose(db, (input.menu_item_id, &input.modifier_ids), service, lang)?;
     insert(
-        &db,
+        db,
         input.order_id,
         input.menu_item_id,
         (&composed, input.quantity),

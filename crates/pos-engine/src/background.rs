@@ -248,6 +248,16 @@ impl Engine {
             }));
         }
 
+        // Waiter handhelds: payments without a result, old requests.
+        #[cfg(feature = "handheld")]
+        {
+            let token = state.shutdown_token.clone();
+            let state = Arc::clone(&state);
+            spawned.push(supervise(rt, "handheld_sweep", token, move || {
+                commands::handheld::run_sweep(Arc::clone(&state))
+            }));
+        }
+
         // Digital ticket outbox: retries queued emails and clears
         // addresses after 72 h. Runs in every build; it does nothing
         // when no email client is configured.

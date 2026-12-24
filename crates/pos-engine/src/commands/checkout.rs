@@ -177,7 +177,7 @@ pub(crate) async fn sell(
         }
         Err(e) => return Ok(CheckoutResult::refused(e)),
     };
-    let config = state.config.lock().map_err(|e| e.to_string())?.clone();
+    let config = super::signing_config(state)?;
     let signed = sell_locked(
         state,
         &guard,
@@ -500,6 +500,8 @@ async fn sell_locked(
         eft_payment_ids: terminal_cards.iter().map(|(id, _)| *id).collect(),
         gift_vouchers_issued: voucher_plan.issued,
         gift_voucher_redemptions: voucher_plan.redemptions,
+        #[cfg(feature = "handheld")]
+        handheld: super::handheld::actor::origin(),
     };
     let prepared = Prepared {
         op,

@@ -92,15 +92,26 @@ pub fn do_add_order_line(state: &AppState, input: AddOrderLineInput) -> Result<O
     )
     .code();
     let db = state.db.lock().map_err(|e| e.to_string())?;
+    add_line_locked(&db, &input, lang)
+}
+
+/// [`do_add_order_line`] on the connection of the caller (its transaction):
+/// the checks of the order and the product, then the line. `lang`: the
+/// establishment's language.
+pub(crate) fn add_line_locked(
+    db: &rusqlite::Connection,
+    input: &AddOrderLineInput,
+    lang: &str,
+) -> Result<OrderLine, String> {
     let order =
-        pos_db::queries::orders::get_order(&db, input.order_id).map_err(|e| e.to_string())?;
+        pos_db::queries::orders::get_order(db, input.order_id).map_err(|e| e.to_string())?;
     if order.status != OrderStatus::Open {
         return Err(errors::ORDER_NOT_OPEN.into());
     }
-    unchanged_while_pending(&db, input.order_id)?;
-    super::sold_out::refuse_if_sold_out(&db, input.menu_item_id)?;
+    unchanged_while_pending(db, input.order_id)?;
+    super::sold_out::refuse_if_sold_out(db, input.menu_item_id)?;
     let product = pos_db::queries::menu::resolve_catalogue_line(
-        &db,
+        db,
         input.menu_item_id,
         pos_db::queries::menu::Service::from(order.order_type == OrderType::Takeaway),
         lang,
@@ -128,7 +139,7 @@ pub fn do_add_order_line(state: &AppState, input: AddOrderLineInput) -> Result<O
         }
     };
     let line = pos_db::queries::orders::add_order_line(
-        &db,
+        db,
         pos_db::queries::orders::NewOrderLine {
             order_id: input.order_id,
             menu_item_id: input.menu_item_id,

@@ -277,9 +277,17 @@ pub fn open(conn: &Connection) -> rusqlite::Result<Vec<EftPaymentRow>> {
     many(conn, "WHERE status IN ('sent','unknown')", &[])
 }
 
-/// The payment in `sent`, if any: the one an abort is about.
+/// The payment in `sent` on the till's terminal, if any: the one an abort
+/// is about. A card presented on a waiter handheld (`handheld:%`) does not
+/// occupy that terminal.
 pub fn in_flight(conn: &Connection) -> rusqlite::Result<Option<EftPaymentRow>> {
-    Ok(many(conn, "WHERE status = 'sent'", &[])?.into_iter().next())
+    Ok(many(
+        conn,
+        "WHERE status = 'sent' AND terminal_kind NOT LIKE 'handheld:%'",
+        &[],
+    )?
+    .into_iter()
+    .next())
 }
 
 /// An order's payments waiting for a final answer.
