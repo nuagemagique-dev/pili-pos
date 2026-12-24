@@ -758,6 +758,13 @@ fn commit(
     pending_signs::mark_signed(&tx, pending_id, event_ids[0], &resolved)
         .map_err(errors::internal)?;
     tx.commit().map_err(errors::internal)?;
+    #[cfg(feature = "handheld")]
+    if let PendingContext::Work {
+        insz, is_in: false, ..
+    } = context
+    {
+        crate::commands::handheld::end_user(state, insz);
+    }
     Ok(Committed {
         event_ids,
         results,

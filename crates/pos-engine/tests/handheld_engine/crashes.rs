@@ -84,14 +84,13 @@ async fn the_reply_of_the_intent_was_lost() {
         till.intent(&h, &reference, order, 650).await.unwrap(),
         first
     );
-    // Also when the till restarted meanwhile.
+    // Not when the till restarted meanwhile: the payment is a manager's to
+    // settle, no card is presented for it any more (R4).
     till.crash();
     assert_eq!(till.payment_status(&reference).as_deref(), Some("unknown"));
     till.log_in(&mut h, CASHIER);
-    assert_eq!(
-        till.intent(&h, &reference, order, 650).await.unwrap(),
-        first
-    );
+    let repeated = till.intent(&h, &reference, order, 650).await;
+    assert_eq!(code(repeated), "payment_void");
     assert_eq!(till.count("SELECT COUNT(*) FROM eft_payments"), 1);
     // Given up: the table is free again.
     let reply = till.result(&h, &reference, not_sent()).await.unwrap();

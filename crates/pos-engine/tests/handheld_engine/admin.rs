@@ -3,16 +3,20 @@
 use std::sync::{Arc, Mutex};
 
 use pos_core::user::UserRole;
+use pos_engine::commands::access;
+use pos_engine::commands::auth::{do_deactivate_user, do_login, do_set_pin};
 use pos_engine::commands::handheld::{
     self, HANDHELD_DISABLED, HANDHELD_NAME_INVALID, HANDHELD_PAYMENT_OPEN,
     HANDHELD_PROVIDER_INVALID, HANDHELD_SIGN_PENDING,
 };
+use pos_engine::commands::session::do_lock_session;
+use pos_engine::commands::social::{do_clock_out_employee, do_end_shift};
 use pos_lan_types::{CardResult, LoginRequest, StaffRole, decode_token};
 
 use crate::support::*;
 
 #[tokio::test]
-async fn a_pairing_code_is_used_once_and_void_after_five_tries() {
+async fn a_pairing_code_is_used_once_and_survives_wrong_ones() {
     let till = Till::new().await;
     assert_eq!(
         code(till.try_pair("AAAA", HARDWARE).map(|_| ())),
@@ -32,13 +36,15 @@ async fn a_pairing_code_is_used_once_and_void_after_five_tries() {
     assert_eq!(code(pair(&started.secret, "OTHER-1")), "pairing_invalid");
 
     let started = handheld::begin_pairing(&till, "Bar").unwrap();
-    for _ in 0..5 {
+    // Anyone on the network can send wrong codes: the right one stays (R8).
+    for _ in 0..50 {
         assert_eq!(
             code(pair("AAAAAAAAAAAAAAAAAAAAAA", "OTHER-1")),
             "pairing_invalid"
         );
     }
-    assert_eq!(code(pair(&started.secret, "OTHER-1")), "pairing_invalid");
+    let bar = pair(&started.secret, "OTHER-1").unwrap();
+    handheld::revoke(&till, bar).unwrap();
 
     let started = handheld::begin_pairing(&till, "Bar").unwrap();
     handheld::cancel_pairing(&till).unwrap();
@@ -113,7 +119,8 @@ async fn only_a_manager_at_the_till_administers() {
             handheld::set_enabled(&till, false).map(drop),
             handheld::set_provider(&till, "none", false).map(drop),
             handheld::begin_pairing(&till, "x").map(drop),
-            handheld::cancel_pairing(&till),
+            handheld::open_payments(&till).map(drop),
+            handheld::acknowledge_conflict(&till, 1, PIN),
             handheld::revoke(&till, h.id).map(drop),
         ]
     };
@@ -144,6 +151,128 @@ async fn only_a_manager_at_the_till_administers() {
         provider("simulator", true).is_ok(),
         cfg!(feature = "handheld-simulator")
     );
+}
+
+/// The code on the screen is the manager's: it ends with their session, and
+/// closing the page works after the till locked itself (R7).
+#[tokio::test]
+async fn the_pairing_code_ends_with_the_managers_session() {
+    let till = Till::new().await;
+    let begin = || {
+        till.at_till(MANAGER);
+        handheld::begin_pairing(&till, "Bar").unwrap().secret
+    };
+    let dead = |secret: &str| code(till.try_pair(secret, "OTHER-1").map(|_| ()));
+
+    let secret = begin();
+    access::close_session(&till).unwrap();
+    assert_eq!(dead(&secret), "pairing_invalid", "logout");
+
+    // The idle lock ends the same way.
+    let secret = begin();
+    do_lock_session(&till).await.unwrap();
+    assert_eq!(dead(&secret), "pairing_invalid", "lock");
+
+    let secret = begin();
+    do_login(&till, CASHIER.into(), Some(PIN.into())).unwrap();
+    assert_eq!(dead(&secret), "pairing_invalid", "somebody else logs in");
+
+    let secret = begin();
+    till.lock_till();
+    handheld::cancel_pairing(&till).unwrap();
+    assert_eq!(dead(&secret), "pairing_invalid", "cancelled without a role");
+}
+
+fn shifts_of(till: &Till, insz: &str) -> i64 {
+    till.count(&format!(
+        "SELECT COUNT(*) FROM staff_shifts WHERE user_insz = '{insz}'"
+    ))
+}
+
+/// A shift that ends, a new PIN and a closed account end the handheld
+/// sessions of that person, and of nobody else (R2).
+#[tokio::test]
+async fn leaving_ends_the_handheld_sessions_of_that_person() {
+    let (till, h) = Till::charging().await;
+    let mut other = till.handheld("V3H-SN:0002", APPRENTICE);
+    let mut h = h;
+    handheld::sign_clock_ins(&till).await;
+    let live = |h: &Handheld| till.caller(h).logged_in();
+
+    // End of shift at the till, by themselves.
+    let ended = do_end_shift(&till, CASHIER.into(), Some(PIN.into()))
+        .await
+        .unwrap();
+    assert!(ended.success, "{:?}", ended.error);
+    assert!(!live(&h));
+    assert!(live(&other));
+
+    // The same with the FDM down: they are leaving all the same. (A login in
+    // the second of a clock-out is taken as its past.)
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    till.log_in(&mut h, CASHIER);
+    handheld::sign_clock_ins(&till).await;
+    till.fdm_up(false);
+    let ended = do_end_shift(&till, CASHIER.into(), Some(PIN.into()))
+        .await
+        .unwrap();
+    assert!(!ended.success);
+    assert!(!live(&h));
+    till.fdm_up(true);
+
+    // Clocked out by a manager.
+    till.log_in(&mut h, CASHIER);
+    till.at_till(MANAGER);
+    let out = do_clock_out_employee(&till, CASHIER.into()).await.unwrap();
+    assert!(out.success, "{:?}", out.error);
+    assert!(!live(&h));
+
+    // A manager sets a new PIN; the person sets their own.
+    till.log_in(&mut h, CASHIER);
+    till.at_till(MANAGER);
+    do_set_pin(&till, CASHIER.into(), "2580".into(), Some(PIN.into())).unwrap();
+    assert!(!live(&h));
+    h.session = Some(till.try_login(&h, CASHIER, "2580").unwrap());
+    till.at_till(CASHIER);
+    do_set_pin(&till, CASHIER.into(), PIN.into(), None).unwrap();
+    assert!(!live(&h));
+
+    // The account is closed, and opened again: the old session stays dead.
+    till.log_in(&mut h, CASHIER);
+    till.at_till(MANAGER);
+    do_deactivate_user(&till, CASHIER.into()).unwrap();
+    assert!(!live(&h));
+    till.db
+        .lock()
+        .unwrap()
+        .execute("UPDATE users SET active = 1 WHERE insz = ?1", [CASHIER])
+        .unwrap();
+    assert!(!live(&h));
+    assert!(live(&other), "nobody else was logged out");
+    till.log_in(&mut other, APPRENTICE);
+}
+
+/// The clock-in a login queued while the FDM was down is not signed once the
+/// person is gone (R2).
+#[tokio::test]
+async fn leaving_forgets_the_clock_in_of_the_login() {
+    let till = Till::new().await;
+    let h = till.paired(HARDWARE);
+    till.fdm_up(false);
+    till.try_login(&h, CASHIER, PIN).unwrap();
+    handheld::sign_clock_ins(&till).await;
+    till.at_till(MANAGER);
+    do_set_pin(&till, CASHIER.into(), "2580".into(), Some(PIN.into())).unwrap();
+    till.fdm_up(true);
+    handheld::sign_clock_ins(&till).await;
+    assert_eq!(shifts_of(&till, CASHIER), 0);
+    // Kept while they stay.
+    till.fdm_up(false);
+    till.try_login(&h, APPRENTICE, PIN).unwrap();
+    handheld::sign_clock_ins(&till).await;
+    till.fdm_up(true);
+    handheld::sign_clock_ins(&till).await;
+    assert_eq!(shifts_of(&till, APPRENTICE), 1);
 }
 
 #[tokio::test]

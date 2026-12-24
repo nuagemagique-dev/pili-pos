@@ -204,6 +204,8 @@ fn verify_pin_with(
 /// restarts the idle time (PD35).
 pub fn open_session(state: &AppState, user: &User) -> Result<(), String> {
     *state.session.lock().map_err(|e| e.to_string())? = Some(user.clone());
+    #[cfg(feature = "handheld")]
+    crate::commands::handheld::void_pairing(state)?;
     // A manager PIN kept for discounts never outlives the session it was
     // given in (P8): every login starts without one.
     state.session_rules.pin_grants().clear();
@@ -216,6 +218,8 @@ pub fn open_session(state: &AppState, user: &User) -> Result<(), String> {
 /// until the next login.
 pub fn close_session(state: &AppState) -> Result<(), String> {
     *state.session.lock().map_err(|e| e.to_string())? = None;
+    #[cfg(feature = "handheld")]
+    crate::commands::handheld::void_pairing(state)?;
     // Lock, idle lock, logout and end of shift all end here (P8).
     state.session_rules.pin_grants().clear();
     state.session_rules.notify_session_changed();

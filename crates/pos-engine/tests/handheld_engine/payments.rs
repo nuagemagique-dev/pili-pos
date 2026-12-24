@@ -7,7 +7,7 @@ use pos_engine::commands::delivery::do_print_missing_original;
 use pos_engine::commands::eft::{
     ManualCardKind, ManualEftOutcome, do_eft_check, do_eft_resolve_by_hand,
 };
-use pos_engine::commands::handheld;
+use pos_engine::commands::handheld::{self, OpenPaymentState};
 use pos_engine::commands::order::{do_remove_order_line, do_update_order_line_quantity};
 use pos_lan_types::{CardResult, CardType, PaymentStatus, PrintedRequest, SaleState, TableBusy};
 
@@ -132,6 +132,142 @@ async fn the_print_is_recorded_once_or_done_at_the_till() {
     do_print_missing_original(&till, events[1].1).await.unwrap();
     assert_eq!(printer.settle(1).await.len(), 1);
     assert!(till_printed(&till, events[1].1));
+}
+
+/// The handheld reserves the original before its printer starts, so the till
+/// does not print a second one (R5).
+#[tokio::test]
+async fn an_original_is_printed_at_one_place() {
+    let (till, h) = Till::charging().await;
+    let other = till.handheld("V3H-SN:0002", MANAGER);
+    let printer = pos_engine_testkit::PrinterSink::start().await;
+    let order = table(&till, &h, 5).await;
+    let reference = uuid();
+    till.intent(&h, &reference, order, 650).await.unwrap();
+    let (event, _) = signed(till.result(&h, &reference, approved(650)).await.unwrap());
+    till.config().printer_address = Some(printer.addr.clone());
+    let claim = |h: &Handheld| {
+        handheld::claim_ticket(&till, &till.caller(h), event).map(|c| c.already_printed)
+    };
+    till.at_till(MANAGER);
+    let at_till = || do_print_missing_original(&till, event);
+    let taken = Err("handheld_ticket_claimed".to_string());
+
+    assert_eq!(code(claim(&other)), "not_found");
+    assert_eq!(claim(&h), Ok(false));
+    assert_eq!(at_till().await, taken);
+    assert_eq!(claim(&h), Ok(false), "renewed: the answer was lost");
+    // The release of another device changes nothing.
+    handheld::release_ticket(&till, &till.caller(&other), event).unwrap();
+    assert_eq!(at_till().await, taken);
+
+    // The till prints it now: the handheld waits.
+    handheld::release_ticket(&till, &till.caller(&h), event).unwrap();
+    till.originals_printing.lock().unwrap().insert(event);
+    assert_eq!(code(claim(&h)), "handheld_ticket_claimed");
+    till.originals_printing.lock().unwrap().clear();
+
+    // A dead handheld holds it for two minutes, whatever the clock does.
+    for moved in ["-119 seconds", "-121 seconds", "+1 hour"] {
+        claim(&h).unwrap();
+        till.db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE handheld_ticket_claims SET claimed_at = datetime('now', ?1)",
+                [moved],
+            )
+            .unwrap();
+        let holder = pos_db::handheld::ticket_claimed_by(&till.db.lock().unwrap(), event);
+        assert_eq!(holder.unwrap(), (moved == "-119 seconds").then_some(h.id));
+    }
+    at_till().await.unwrap();
+    assert_eq!(printer.settle(1).await.len(), 1);
+    assert_eq!(claim(&h), Ok(true), "the handheld drops its job");
+    assert_eq!(at_till().await, Err("already_printed".into()));
+}
+
+/// A card charged after a manager closed the payment as not charged: listed
+/// until a manager takes note, whatever is cleaned up (R6).
+#[tokio::test]
+async fn a_conflict_is_listed_until_a_manager_takes_note() {
+    let (till, h) = Till::charging().await;
+    let order = table(&till, &h, 5).await;
+    let reference = uuid();
+    till.intent(&h, &reference, order, 650).await.unwrap();
+    let list = || {
+        till.at_till(MANAGER);
+        let open = handheld::open_payments(&till).unwrap();
+        let count = handheld::status_for_admin(&till).unwrap().open_payments;
+        assert_eq!(usize::try_from(count).unwrap(), open.len());
+        till.lock_till();
+        open
+    };
+    let open = list();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].state, OpenPaymentState::InProgress);
+    assert_eq!((open[0].order_id, open[0].amount_cents), (order, 650));
+    assert_eq!(open[0].user_name, "Carl");
+    assert_eq!(open[0].table_label, "5");
+    let id = open[0].payment_id;
+
+    let unknown = CardResult::Unknown {
+        detail: String::new(),
+    };
+    till.result(&h, &reference, unknown).await.unwrap();
+    assert_eq!(list()[0].state, OpenPaymentState::Unknown);
+    resolve_by_hand(&till, &reference, ManualEftOutcome::Declined);
+    assert_eq!(list(), Vec::new());
+    till.result(&h, &reference, approved(650)).await.unwrap();
+    let open = list();
+    assert_eq!(open[0].state, OpenPaymentState::Conflict);
+    assert_eq!(open[0].provider_reference.as_deref(), Some("WL-1"));
+
+    // Months later, after every clean-up.
+    {
+        let db = till.db.lock().unwrap();
+        db.execute_batch("UPDATE handheld_requests SET created_at = datetime('now', '-400 days')")
+            .unwrap();
+        pos_db::handheld::give_up_waiting(&db).unwrap();
+        pos_db::handheld::prune_requests(&db).unwrap();
+    }
+    assert_eq!(list(), open);
+
+    till.at_till(MANAGER);
+    let note = |id, pin| handheld::acknowledge_conflict(&till, id, pin);
+    assert_eq!(note(id, "0000"), Err("pin_wrong".into()));
+    assert_eq!(note(id + 1, PIN), Err("not_found".into()));
+    assert_eq!(list(), open);
+    till.at_till(MANAGER);
+    note(id, PIN).unwrap();
+    note(id, PIN).unwrap();
+    assert_eq!(list(), Vec::new());
+    // Told again by the handheld: noted already.
+    till.result(&h, &reference, approved(650)).await.unwrap();
+    assert_eq!(list(), Vec::new());
+    let by = till.text("SELECT acknowledged_by_insz FROM handheld_conflict_acks");
+    assert_eq!(by.as_deref(), Some(MANAGER));
+}
+
+#[tokio::test]
+async fn an_approved_payment_without_its_sale_is_listed() {
+    let (till, h) = Till::charging().await;
+    let order = table(&till, &h, 5).await;
+    let reference = uuid();
+    till.intent(&h, &reference, order, 650).await.unwrap();
+    let unknown = CardResult::Unknown {
+        detail: String::new(),
+    };
+    till.result(&h, &reference, unknown).await.unwrap();
+    let approved = ManualEftOutcome::Approved {
+        terminal_reference: "J-9".into(),
+        card_type: ManualCardKind::Credit,
+        brand: None,
+    };
+    resolve_by_hand(&till, &reference, approved);
+    till.at_till(MANAGER);
+    let open = handheld::open_payments(&till).unwrap();
+    assert_eq!(open[0].state, OpenPaymentState::ApprovedUnsold);
 }
 
 #[tokio::test]

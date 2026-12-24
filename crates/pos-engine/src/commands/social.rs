@@ -292,6 +292,9 @@ pub async fn do_end_shift(
         }
     }
     state.session_rules.set(None)?;
+    // Also when the FDM does not answer: they are leaving.
+    #[cfg(feature = "handheld")]
+    super::handheld::end_user(state, &insz);
     let result = match sign_work_event(state, insz, WorkEvent::Out, None).await {
         Ok(result) => result,
         Err(e) => SocialResult::failed(e),

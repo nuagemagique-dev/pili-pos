@@ -368,6 +368,9 @@ pub enum PrintOutcome {
     PrintedPrinterStopped(String),
     NoPrinter,
     AlreadyPrinted,
+    /// A waiter handheld is printing it on its own printer.
+    #[cfg(feature = "handheld")]
+    ClaimedByHandheld,
     Failed(String),
 }
 
@@ -428,7 +431,16 @@ pub async fn print_original_once(
         let Ok(db) = state.db.lock() else {
             return PrintOutcome::Failed("database lock poisoned".into());
         };
-        pos_db::queries::prints::original_printed(&db, fiscal_event_id)
+        let already = pos_db::queries::prints::original_printed(&db, fiscal_event_id);
+        #[cfg(feature = "handheld")]
+        if let Ok(false) = already {
+            match pos_db::handheld::ticket_claimed_by(&db, fiscal_event_id) {
+                Ok(None) => {}
+                Ok(Some(_)) => return PrintOutcome::ClaimedByHandheld,
+                Err(e) => return PrintOutcome::Failed(e.to_string()),
+            }
+        }
+        already
     };
     match already {
         Ok(true) => return PrintOutcome::AlreadyPrinted,
@@ -714,6 +726,10 @@ pub async fn do_print_missing_original(
             Ok(())
         }
         PrintOutcome::AlreadyPrinted => Err(ERR_ALREADY_PRINTED.to_string()),
+        #[cfg(feature = "handheld")]
+        PrintOutcome::ClaimedByHandheld => {
+            Err(pos_lan_types::codes::HANDHELD_TICKET_CLAIMED.to_string())
+        }
         PrintOutcome::NoPrinter => Err(errors::PRINTER_NOT_CONFIGURED.to_string()),
         PrintOutcome::Failed(e) => Err(errors::coded(errors::PRINT_FAILED, &[("detail", &e)])),
     }

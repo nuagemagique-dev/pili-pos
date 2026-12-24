@@ -309,6 +309,8 @@ pub fn do_set_pin(
     if other {
         staff_switch::forget(state, &insz);
     }
+    #[cfg(feature = "handheld")]
+    super::handheld::end_user(state, &insz);
     Ok(())
 }
 
@@ -346,7 +348,10 @@ pub fn do_deactivate_user(state: &AppState, insz: String) -> Result<(), String> 
         Some(&operator.insz),
     )
     .map_err(errors::internal)?;
-    tx.commit().map_err(errors::internal)
+    tx.commit().map_err(errors::internal)?;
+    #[cfg(feature = "handheld")]
+    super::handheld::end_user(state, &insz);
+    Ok(())
 }
 
 fn user_error(e: rusqlite::Error) -> String {
