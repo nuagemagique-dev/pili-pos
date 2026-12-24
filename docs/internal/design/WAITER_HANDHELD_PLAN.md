@@ -34,7 +34,7 @@ correcting lines already sent, weighed and free-price products, gift vouchers, t
 | D14 | Handheld tables are **outside** the numbered migration registry, made by a separate idempotent runner in `pos-db` (feature `handheld`). Migration 110 stays free. | The registry refuses unknown versions (`crates/pos-db/src/migrate.rs:601`). With a 110, the certified build could not reopen the database. |
 | D15 | Card payments reuse `eft_payments` with `terminal_kind = "handheld:<provider>"` plus a link table. | The existing rules then block the till sale and lowering edits (`EFT_PENDING`, `EFT_EDIT_PENDING`) with no new code. |
 | D16 | The till checks the FDM and stores the intent **before** the card is presented; the result report signs the sale. | A charge for an unsignable sale must not start. |
-| D17 | Documents are formatted by the till: `pos_print::receipt::format_receipt(&ticket, PaperWidth::Mm58)` (`crates/pos-print/src/receipt.rs:91`). The handheld receives ESC/POS bytes and calls `sendRAWData`. | The 58 mm layout already exists. No fiscal layout on the handheld. |
+| D17 | Documents are formatted by the till: `pos_print::receipt::format_receipt(&ticket, PaperWidth::Handheld)` (`crates/pos-print/src/receipt.rs:91`). The handheld receives ESC/POS bytes and calls `sendRAWData`. | The layout already exists. No fiscal layout on the handheld. |
 | D18 | Changes are announced by long-poll. The server watches `PRAGMA data_version` on its own read connection. | No hook in till commands. |
 | D19 | The handheld app is a separate Gradle build in `/handheld`, id `dev.nuagemagique.pilipos.waiter`, minSdk 33. | Till APK inputs, `verification-metadata.xml` and lanes stay untouched. |
 | D20 | Provider choice is a till setting: `none` (default), `simulator` (only with cargo feature `handheld-simulator`), `worldline_tap` (refused unless `accept_unvalidated`). | Same rule as `CcvOpi::new` (`crates/pos-eft/src/ccv_opi.rs:277`). A simulated approval would sign a sale as paid, so shipped builds cannot contain it. |
@@ -689,6 +689,25 @@ How to call the engine: module doc of `E/commands/handheld/mod.rs`.
 - Two edits of the till are in every build, not one: `eft::in_flight` leaves out `handheld:%`, and `do_eft_check` returns
   such a payment as stored. Without the second, a till back on a build without the feature would ask its own terminal
   about a card it never saw. A build without the feature makes no such row.
+
+### Deviations (WP4 to WP6a, paper)
+
+- `pos-lan`: a connection may be idle 30 s, not 10: the client keeps its connections for 20 s. At most 12 of the 32
+  connections and 60 requests per second come from one address, besides the 20 per second per device. HTTP/1.1 only.
+- `/changes` without revisions is answered at once. With them, the server remembers per device which FDM and training
+  flags it told last. The client leaves the revisions out after a failed poll, so a till that is back is seen at once.
+- A server that cannot listen (port taken) is no error: `listening` is `None`, and `status` tries again.
+- 2.7: `handheld_admin(engine)` is an async exported function, not a constructor of `HandheldAdmin`: hygiene rule H1
+  allows no constructor but `PosEngine::open`.
+- A request belongs to the hardware id, not to the pairing: a handheld paired again can confirm or take back an old draft.
+  Its old payments stay for the manager (`FinishAtTill`).
+- A reply of `/pair` that is lost: the device is paired at the till and unknown to the handheld. The manager removes it,
+  then a new code works (`hardware_id_in_use` before that; a refused code is not used up).
+- A payment a manager approves by hand is cashed at the till; the handheld shows `WaitingForSale` until then, with `fdm`.
+- Paper: `PaperWidth::Handheld`, 384 dots and 32 columns, which `pos.json` cannot name. The 58 mm of the Epson is 35
+  columns. The bytes start with `ESC @`, `FS .`, `ESC t 19`: Sunmi printers start in double-byte GB18030, and `FS .` then
+  `ESC t n` is the order of Sunmi's documentation (19 is CP858). No cut. Not verified on a device: the `€` of CP858, font B
+  (`ESC M 1`), double height (`GS !`), the QR code by `GS ( k`, and whether 4 lines of feed reach the tear bar.
 
 ## 5. Threat model
 
