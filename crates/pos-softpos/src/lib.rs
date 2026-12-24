@@ -10,7 +10,11 @@ use std::fmt::Debug;
 
 use serde::{Deserialize, Serialize};
 
+mod card;
+#[cfg(feature = "simulator")]
+mod simulator;
 mod state;
+mod worldline;
 
 pub use state::next;
 
@@ -100,16 +104,50 @@ pub enum SoftPosError {
     InvalidRequest(String),
 }
 
-/// The provider of `kind`.
+/// The provider of `kind`. Worldline needs `accept_unvalidated`; the
+/// simulator exists only with the feature `simulator`.
 #[expect(
     clippy::fn_params_excessive_bools,
     reason = "signature frozen by the plan, section 2.5"
 )]
 pub fn provider(
-    _kind: ProviderKind,
-    _accept_unvalidated: bool,
+    kind: ProviderKind,
+    accept_unvalidated: bool,
 ) -> Result<Box<dyn SoftPosProvider>, SoftPosError> {
-    Err(SoftPosError::NotInThisBuild)
+    match kind {
+        #[cfg(feature = "simulator")]
+        ProviderKind::Simulator => Ok(Box::new(simulator::Simulator)),
+        #[cfg(not(feature = "simulator"))]
+        ProviderKind::Simulator => Err(SoftPosError::NotInThisBuild),
+        ProviderKind::WorldlineTap if accept_unvalidated => Ok(Box::new(worldline::WorldlineTap)),
+        ProviderKind::WorldlineTap => Err(SoftPosError::Unvalidated),
+    }
+}
+
+/// What every provider refuses before anything is launched.
+fn check(request: &ChargeRequest, session: &str) -> Result<(), SoftPosError> {
+    if request.amount_cents <= 0 {
+        return Err(SoftPosError::InvalidRequest(
+            "the amount is not positive".to_owned(),
+        ));
+    }
+    if request.reference.is_empty() {
+        return Err(SoftPosError::InvalidRequest("no reference".to_owned()));
+    }
+    check_session(session)
+}
+
+fn check_session(session: &str) -> Result<(), SoftPosError> {
+    if session.trim().is_empty() {
+        return Err(SoftPosError::InvalidRequest("no session id".to_owned()));
+    }
+    Ok(())
+}
+
+fn unknown(detail: &str) -> Outcome {
+    Outcome::Unknown {
+        detail: detail.to_owned(),
+    }
 }
 
 /// Where one charge is. `pos-handheld` persists every returned state before
