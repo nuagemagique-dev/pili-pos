@@ -407,6 +407,55 @@ pub(crate) struct SignFailure {
     pub error: String,
     /// The FDM could not be reached at all.
     pub not_connected: bool,
+    /// The order changed after it was read ([`OrderBasis`]): nothing was
+    /// stored or sent, and the command reads it again.
+    pub order_changed: bool,
+}
+
+/// How often a command reads an order that keeps changing before it answers
+/// `signing_busy`.
+pub(crate) const ORDER_READS: usize = 5;
+
+/// What an event was built from. Lines are added without the signing lock (a
+/// tap on the till's screen), and until the request is stored nothing refuses
+/// them: a line added in between would be marked sent by an event that does
+/// not carry it, and never be billed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct OrderBasis {
+    pub order_id: i64,
+    pub last_entry_id: i64,
+    total_cents: i64,
+}
+
+impl OrderBasis {
+    /// Read with the order's lines, under one lock of the database.
+    pub(crate) fn of(
+        db: &rusqlite::Connection,
+        order: &pos_core::order::Order,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            order_id: order.id,
+            last_entry_id: pos_db::queries::orders::last_entry_id(db, order.id)
+                .map_err(errors::internal)?,
+            total_cents: order.total_cents,
+        })
+    }
+
+    fn still_holds(&self, db: &rusqlite::Connection) -> Result<bool, String> {
+        let order =
+            pos_db::queries::orders::get_order(db, self.order_id).map_err(errors::internal)?;
+        Ok(order.status == pos_core::order::OrderStatus::Open && Self::of(db, &order)? == *self)
+    }
+}
+
+impl SignFailure {
+    pub(crate) fn order_changed() -> Self {
+        Self {
+            error: errors::SIGNING_BUSY.into(),
+            not_connected: false,
+            order_changed: true,
+        }
+    }
 }
 
 impl From<String> for SignFailure {
@@ -414,6 +463,7 @@ impl From<String> for SignFailure {
         Self {
             error,
             not_connected: false,
+            order_changed: false,
         }
     }
 }
@@ -450,13 +500,32 @@ pub(crate) async fn sign(
     config: &PosConfig,
     prepared: Prepared,
 ) -> Result<Committed, SignFailure> {
+    sign_if_unchanged(state, guard, config, prepared, None).await
+}
+
+/// [`sign`], unless the order is no longer what `basis` read: checked in the
+/// transaction that stores the request, from which on its lines are fixed.
+pub(crate) async fn sign_if_unchanged(
+    state: &AppState,
+    guard: &SignGuard<'_>,
+    config: &PosConfig,
+    prepared: Prepared,
+    basis: Option<OrderBasis>,
+) -> Result<Committed, SignFailure> {
     let label = format!("{:?}", prepared.label);
     let archive_json = serde_json::to_string(&prepared.events).map_err(errors::internal)?;
     let context_json = serde_json::to_string(&prepared.context).map_err(errors::internal)?;
     let pending_id = {
         let db = state.db.lock().map_err(errors::internal)?;
-        pending_signs::insert_open(
-            &db,
+        let tx = db.unchecked_transaction().map_err(errors::internal)?;
+        if let Some(basis) = basis
+            && !basis.still_holds(&tx)?
+        {
+            tracing::info!(order_id = basis.order_id, "order changed before its event");
+            return Err(SignFailure::order_changed());
+        }
+        let id = pending_signs::insert_open(
+            &tx,
             &NewPendingSign {
                 event_label: &label,
                 first_ticket_no: prepared.first_ticket_no,
@@ -472,7 +541,9 @@ pub(crate) async fn sign(
                 user_insz: &prepared.user_insz,
             },
         )
-        .map_err(errors::internal)?
+        .map_err(errors::internal)?;
+        tx.commit().map_err(errors::internal)?;
+        id
     };
 
     let sent = state.fdm_client(config).send(&prepared.request).await;
@@ -532,6 +603,7 @@ fn failed(
         _ => SignFailure {
             error: format!("FDM error: {e}"),
             not_connected: matches!(e, FdmError::NotConnected),
+            order_changed: false,
         },
     }
 }

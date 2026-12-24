@@ -333,6 +333,16 @@ pub fn get_entries_sent_in(
     stmt.query_map(params![event_id], map_order_line)?.collect()
 }
 
+/// The last entry of the order's journal, 0 without one. The journal is
+/// append-only, so the same number means the same entries.
+pub fn last_entry_id(conn: &Connection, order_id: i64) -> Result<i64, rusqlite::Error> {
+    conn.query_row(
+        "SELECT COALESCE(MAX(id), 0) FROM order_entries WHERE order_id = ?1",
+        params![order_id],
+        |r| r.get(0),
+    )
+}
+
 /// Record that the order's entries up to `last_entry_id` were
 /// transmitted in fiscal event `event_id`.
 pub fn mark_order_entries_sent(
