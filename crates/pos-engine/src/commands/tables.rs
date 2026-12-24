@@ -12,7 +12,8 @@ use crate::commands::access::{self, Access};
 use crate::commands::bar_slip::SlipOutcome;
 use crate::commands::errors;
 use crate::commands::signing::{
-    self, ArchiveSpec, BarSlip, Begin, Kind, Op, PendingContext, Prepared, SignGuard,
+    self, ArchiveSpec, BarSlip, Begin, Kind, Op, OrderBasis, PendingContext, Prepared, SignFailure,
+    SignGuard,
 };
 use crate::state::AppState;
 
@@ -378,8 +379,8 @@ pub(crate) async fn print_registered(
 /// Provisional bill ("addition provisoire", §1.4): the consolidated
 /// order, printed PRO FORMA. Entries not yet registered are sent as an
 /// order first, since a pre-bill may not add or change lines; the
-/// result is the bar / kitchen slip of those entries. Both are signed
-/// under one lock, so no line slips in between.
+/// result is the bar / kitchen slip of those entries. A line added in
+/// between is registered too, before the bill that shows it.
 pub async fn do_sign_pre_bill(state: &AppState, order_id: i64) -> Result<SlipOutcome, String> {
     let operator = access::operator(state, Access::Cashier)?;
     let op = Op::new(Kind::PreBill, order_id);
@@ -399,11 +400,31 @@ pub async fn do_sign_pre_bill(state: &AppState, order_id: i64) -> Result<SlipOut
         }
         super::bill_split::refuse_locked(&db, order_id)?;
     }
-    let registered = sign_table_order_locked(state, &guard, &config, order_id, &operator).await?;
-    let pre_bill = sign_pre_bill_locked(state, &guard, &config, order_id, &operator, op).await;
+    let mut registered = Vec::new();
+    let mut reads = 0;
+    let pre_bill = loop {
+        reads += 1;
+        match sign_table_order_locked(state, &guard, &config, order_id, &operator).await {
+            Ok(new) => registered.extend(new),
+            Err(e) => break Err(e),
+        }
+        let bill =
+            sign_pre_bill_locked(state, &guard, &config, order_id, &operator, op.clone()).await;
+        match bill {
+            Err(f) if f.order_changed && reads < signing::ORDER_READS => {}
+            bill => break bill.map_err(|f| f.error),
+        }
+    };
     drop(guard);
 
-    let slip = print_registered(state, &config, registered).await;
+    // What was registered goes to the kitchen, bill or no bill.
+    let mut slip = SlipOutcome::NothingToPrint;
+    for new in registered {
+        let printed = print_registered(state, &config, Some(new)).await;
+        if !matches!(slip, SlipOutcome::Failed | SlipOutcome::NoPrinter) {
+            slip = printed;
+        }
+    }
     let (context, committed) = pre_bill?;
     signing::follow_up(state, &config, &context, &committed, signing::Drawer::Leave).await;
     Ok(slip)
@@ -416,14 +437,21 @@ async fn sign_pre_bill_locked(
     order_id: i64,
     operator: &pos_core::user::User,
     op: Op,
-) -> Result<(PendingContext, signing::Committed), String> {
-    let (mut order, lines, bp_id) = {
+) -> Result<(PendingContext, signing::Committed), SignFailure> {
+    let (mut order, basis, lines, bp_id) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
+        let basis = OrderBasis::of(&db, &order)?;
+        let unregistered = pos_db::queries::orders::get_unsent_order_entries(&db, order_id)
+            .map_err(errors::internal)?;
+        if !unregistered.is_empty() {
+            // Added since the order was registered.
+            return Err(SignFailure::order_changed());
+        }
         let lines =
             pos_db::queries::orders::get_order_lines(&db, order_id).map_err(|e| e.to_string())?;
         let bp = super::booking(&db, guard, config)?;
-        (order, lines, bp)
+        (order, basis, lines, bp)
     };
     // The consolidated lines' discounts (a till discount): the pre-bill
     // shows the net amounts.
@@ -436,7 +464,7 @@ async fn sign_pre_bill_locked(
     let line_changes = pos_fiscal::price_change::LineChanges::new();
     order.user_insz = operator.insz.clone();
     if lines.is_empty() {
-        return Err(errors::ORDER_NO_LINES.into());
+        return Err(errors::ORDER_NO_LINES.to_string().into());
     }
 
     let label = EventLabel::P.in_mode(Mode::from(config.training_mode));
@@ -489,8 +517,6 @@ async fn sign_pre_bill_locked(
         user_insz: order.user_insz.clone(),
         context: context.clone(),
     };
-    let committed = signing::sign(state, guard, config, prepared)
-        .await
-        .map_err(|f| f.error)?;
+    let committed = signing::sign_if_unchanged(state, guard, config, prepared, Some(basis)).await?;
     Ok((context, committed))
 }
