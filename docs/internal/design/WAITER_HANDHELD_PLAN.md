@@ -72,7 +72,7 @@ A handheld-enabled till is different software from the certified one. Its `posSw
 - Body at most 64 KiB, JSON only. Requests `deny_unknown_fields`; responses ignore unknown fields. Amounts are integer
   cents. Times are RFC 3339 UTC. Tokens are base64url without padding.
 - Client timeout: 5 s connect, 10 s read; 30 s for `send`, `pre-bill`, `result`; 40 s for `changes`.
-- Limits: 5 paired devices, 32 connections, 20 requests/s per device, 5 pair attempts per QR then the QR is void.
+- Limits: 5 paired devices, 32 connections, 20 requests/s per device. (Pair attempts: 2.9, 20.)
 - Errors: HTTP status + `ErrorBody`. The client decides on `code`, never on the status.
 
 ### 2.2 Routes
@@ -94,6 +94,7 @@ A handheld-enabled till is different software from the certified one. Its `posSw
 | POST `/payments` | user, cashier | `IntentRequest` → `IntentReply` | `payment_intent` |
 | GET `/payments/{reference}` | device | → `PaymentReply` | `payment` |
 | POST `/payments/{reference}/result` | **device** | `ResultRequest` → `PaymentReply` | `payment_result` |
+| POST `/tickets/{event_id}/claim`, `/release` | device | see 2.9, 13 | `claim_ticket`, `release_ticket` |
 | POST `/tickets/{event_id}/printed` | device | `PrintedRequest` → `Ack` | `ticket_printed` |
 
 No other route exists; anything else is 404 `not_found`. The result route needs no user session on purpose: after a till
@@ -549,6 +550,30 @@ ignores the extra tables. WP3 proves this with a test that opens such a database
 11. `set_enabled(false)` refuses with `handheld_payment_open` or `handheld_sign_pending`.
 12. A session id for the provider is drawn once per payment and never reused for another one.
 
+After the review (`WAITER_HANDHELD_REVIEW_FIXES.md`, R1 to R10):
+
+13. `POST /tickets/{event_id}/claim` (device, no body read, → `TicketClaimReply { already_printed: bool }`) and
+    `POST /tickets/{event_id}/release` (device → `Ack`). The handheld claims the original of a sale before it prints it and
+    releases it when nothing came out. For 2 minutes `do_print_missing_original` answers `handheld_ticket_claimed`; the
+    claim gets the same code while the till prints. Table `handheld_ticket_claims`.
+14. `payment_launch` and `print_starting` are async. A `Ready` older than 60 s repeats its intent first: `payment_void` or
+    `request_reused` ends the payment as not charged, any other failure leaves it ready and nothing is launched.
+    `print_starting` of a VAT ticket fails with `offline` when the till cannot be asked (the job waits) and with the local
+    code `print_already_done` when the till printed it (the job is gone).
+15. The till answers `payment_void` to a repeated intent of a payment that is `unknown` (it restarted, 10 minutes went by).
+    `payment_start` then closes that reference and starts a new one with the same tap.
+16. `payment_not_opened(reference)`: the launch never opened. A charge goes to the recovery, a recovery uses up a try; after
+    three the payment is `Unknown`.
+17. `payment_declined` has no `reason`: the payment app's own text goes to the log.
+18. A payment a manager approves by hand after it was unknown is `FinishAtTill`, not `WaitingForSale`, until it is sold.
+19. `HandheldAdmin::open_payments()`, `acknowledge_conflict(payment_id, pin)` and `HandheldStatus.open_payments`. Who took
+    note of a conflict, and when, stays in the append-only table `handheld_conflict_acks`.
+20. Wrong pairing secrets do not void the code (128 random bits; the limit per address stays). It ends after 5 minutes, at
+    any login, lock or logout at the till, and by `cancel_pairing`, which needs no role.
+21. End of shift (also when the FDM does not sign it), a signed clock-out, a new PIN and a closed account end the person's
+    handheld sessions and the clock-ins they queued.
+22. `TableView.table_estimate_cents`: what is on the table with the draft added.
+
 ## 3. Payment sequence and crash table
 
 ```
@@ -690,6 +715,21 @@ How to call the engine: module doc of `E/commands/handheld/mod.rs`.
   such a payment as stored. Without the second, a till back on a build without the feature would ask its own terminal
   about a card it never saw. A build without the feature makes no such row.
 
+### Deviations (review fixes, shared with the till)
+
+Three edits are in every build. None changes the bytes of a till alone (`handheld_till_bytes.rs`, both builds).
+
+- **A sale** (`checkout.rs`, `signing.rs`): it read the order, then stored the request, then marked every entry of the order as
+  sent. A line added between the first two steps was never billed. `OrderBasis` (last entry id, total, still open) is now checked
+  in the transaction that stores the request; when it moved the sale reads again, 5 times at most, then `signing_busy`. Only
+  the entries that were read are marked.
+- **The provisional bill** (`tables.rs`) could show such a line without its order event. Same check, and the line is
+  registered first.
+- **The table order** was bounded by its last entry already, and **the split bill** checks the table again when it writes
+  the draft: tested, no change. `store_lines` of a handheld waits for the signing lock, so its lines never land in between.
+- Hooks under the feature only: `access.rs` (pairing code), `auth.rs`, `social.rs`, `signing.rs` (sessions), `delivery.rs`
+  (claimed original).
+
 ### Deviations (WP4 to WP6a, paper)
 
 - `pos-lan`: a connection may be idle 30 s, not 10: the client keeps its connections for 20 s. At most 12 of the 32
@@ -703,7 +743,7 @@ How to call the engine: module doc of `E/commands/handheld/mod.rs`.
   Its old payments stay for the manager (`FinishAtTill`).
 - A reply of `/pair` that is lost: the device is paired at the till and unknown to the handheld. The manager removes it,
   then a new code works (`hardware_id_in_use` before that; a refused code is not used up).
-- A payment a manager approves by hand is cashed at the till; the handheld shows `WaitingForSale` until then, with `fdm`.
+- A payment a manager approves by hand is cashed at the till; the handheld shows `FinishAtTill` until then (2.9, 18).
 - Paper: `PaperWidth::Handheld`, 384 dots and 32 columns, which `pos.json` cannot name. The 58 mm of the Epson is 35
   columns. The bytes start with `ESC @`, `FS .`, `ESC t 19`: Sunmi printers start in double-byte GB18030, and `FS .` then
   `ESC t n` is the order of Sunmi's documentation (19 is CP858). No cut. Not verified on a device: the `€` of CP858, font B
@@ -715,7 +755,7 @@ Attacker: a guest on the same Wi-Fi, a lost handheld, a dishonest waiter.
 
 | Threat | Answer |
 |---|---|
-| Unpaired client | Every route but `/pair` needs a device token. `/pair` needs a live QR; 5 tries void it. The port is closed unless enabled. |
+| Unpaired client | Every route but `/pair` needs a device token. `/pair` needs a live QR with a secret of 128 random bits, valid 5 minutes and only during the manager's session. The port is closed unless enabled. |
 | Open Wi-Fi: listening, false till | TLS 1.3 with a pinned certificate; no fallback, no "accept anyway". The false till cannot sign the handshake. |
 | Replay | Inside TLS not possible; from the client, `request_id` and `reference` make a repeat harmless. |
 | Lost or revoked device | Revocation is checked on every request and ends its sessions and long-poll. The token is sealed by Keystore. A PIN is still needed to order. No INSZ or PIN is stored on the device. |
