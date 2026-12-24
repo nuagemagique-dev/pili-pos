@@ -86,6 +86,17 @@ class LabelsTest {
                 }
             }
 
+    private fun TextLayoutResult.ellipsized() = (0 until lineCount).any(::isLineEllipsized)
+
+    /**
+     * Text outside its place. Not `hasVisualOverflow`: Compose lays a text out again for the semantics, in the width it
+     * was offered instead of the one it took, and then that flag is always set.
+     */
+    private fun TextLayoutResult.overflows() =
+        multiParagraph.didExceedMaxLines ||
+            multiParagraph.height > size.height + 1 ||
+            (0 until lineCount).any { getLineRight(it) - getLineLeft(it) > size.width + 1 }
+
     private fun TextLayoutResult.shown() = layoutInput.text.text
 
     private fun TextLayoutResult.breaksAWord(): Boolean {
@@ -100,9 +111,9 @@ class LabelsTest {
         val all = layouts()
         assertTrue("texts found", all.size > whole.size)
         assertEquals("broken words", emptyList<String>(), all.filter { it.breaksAWord() }.map { it.shown() })
-        val cut = all.filter { it.hasVisualOverflow && !it.isLineEllipsized(it.lineCount - 1) }
+        val cut = all.filter { it.overflows() && !it.ellipsized() }
         assertEquals("cut without an ellipsis", emptyList<String>(), cut.map { it.shown() })
-        val complete = all.filterNot { it.hasVisualOverflow }.map { it.shown().replace("-\n", "") }
+        val complete = all.filterNot { it.overflows() || it.ellipsized() }.map { it.shown().replace("-\n", "") }
         assertEquals("not shown whole", emptyList<String>(), whole.filterNot { it in complete })
     }
 

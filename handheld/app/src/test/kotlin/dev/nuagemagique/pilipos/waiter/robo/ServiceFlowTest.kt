@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -78,7 +78,7 @@ class ServiceFlowTest {
         shoot("3-menu")
         tap("review")
         tap("add")
-        rule.onNodeWithTag("categories").performScrollToNode(hasText("Accompagnement"))
+        rule.onNodeWithTag("categories").performScrollToNode(hasTestTag("category_8"))
         tap("category_8")
         tap("product_403")
         tap("review")
