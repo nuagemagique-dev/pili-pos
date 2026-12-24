@@ -58,7 +58,7 @@ internal fun handheldStatus(
     accepted: Boolean = false,
     simulator: Boolean = false,
     devices: List<PairedDevice> = listOf(device(1), device(2, "Terrasse 1", typed = true, seen = "2026-12-24T18:36:00Z")),
-    openPayments: UInt = 0u,
+    openPayments: Long = 0L,
 ): HandheldStatus =
     HandheldStatus(
         enabled = enabled,

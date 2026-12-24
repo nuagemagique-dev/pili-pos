@@ -46,7 +46,7 @@ pub struct HandheldStatus {
     /// The latest first, revoked ones included. Empty from `start_if_enabled`.
     pub devices: Vec<PairedDevice>,
     /// How many payments `open_payments` lists. 0 from `start_if_enabled`.
-    pub open_payments: u32,
+    pub open_payments: i64,
 }
 
 /// A handheld payment a person has to look at.
@@ -157,7 +157,7 @@ impl From<pos_lan::Status> for HandheldStatus {
                     revoked: device.revoked_at.is_some(),
                 })
                 .collect(),
-            open_payments: status.admin.open_payments,
+            open_payments: i64::from(status.admin.open_payments),
         }
     }
 }

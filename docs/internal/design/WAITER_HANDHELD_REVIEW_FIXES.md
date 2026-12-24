@@ -51,3 +51,9 @@ Resolving uses the existing `PosEngine.eft_resolve_by_hand`. `HandheldStatus` ga
 `async`; `TableView` gains `table_estimate_cents: i64` (sent total + draft estimate); new local code `print_already_done`;
 new method `payment_not_opened(reference)` (async, returns `PaymentView`): the launch just handed out never opened. For a
 charge it goes to recovery, never back to a new charge; for a recovery it counts as a try.
+
+## Known limit
+
+The till has its own text for `handheld_ticket_claimed` on the handheld page only. Printing the same original from another
+till screen within the 2 minutes shows the generic error text: the shared texts are part of the certified build and stay
+as they are.

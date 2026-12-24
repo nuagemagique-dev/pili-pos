@@ -370,7 +370,7 @@ class HandheldViewModelTest {
     /** A rig with [payment] on the page. */
     private suspend fun TestScope.open(payment: HandheldPayment = handheldPayment()): HandheldRig {
         val r = rig(who = null)
-        coEvery { r.admin.status() } returns handheldStatus(openPayments = 1u)
+        coEvery { r.admin.status() } returns handheldStatus(openPayments = 1L)
         coEvery { r.admin.openPayments() } returns listOf(payment)
         with(r.env) { loginAs(admin) }
         assertEquals(listOf(payment), r.state.payments)

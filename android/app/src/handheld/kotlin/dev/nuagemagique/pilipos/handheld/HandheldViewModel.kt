@@ -268,7 +268,7 @@ internal class HandheldViewModel(
     /** The payments to look at, when the status counts some; a missed read keeps the last ones. */
     private suspend fun readPayments() {
         val status = own.value.status ?: return
-        if (status.openPayments == 0u) return own.update { it.copy(payments = emptyList()) }
+        if (status.openPayments == 0L) return own.update { it.copy(payments = emptyList()) }
         attempt { it.openPayments() }.fold(
             onSuccess = { payments -> own.update { if (it.manager) it.copy(payments = payments) else it } },
             onFailure = ::log,
