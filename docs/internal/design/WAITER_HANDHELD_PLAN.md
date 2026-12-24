@@ -666,6 +666,30 @@ feature and the switch off no port opens and no actor is ever set. WP3 proves it
 P, pre-bill, sale and WorkIn before the change and compare byte for byte after it, in both builds (fixed clock and ids, or
 those fields normalised).
 
+### Deviations (WP3)
+
+How to call the engine: module doc of `E/commands/handheld/mod.rs`.
+
+- `HandheldState` is in `SessionRules`, not `AppState`: the testkit builds `AppState` field by field without the feature.
+- `ensure_schema` returns `rusqlite::Result` (`pos-db` has no `DbError`).
+- The functions that only use the database or check a PIN are plain `fn` on `&AppState`: the server wraps them in
+  `spawn_blocking`. It runs each async write in a task of its own, so a lost connection never drops one half-way.
+- Clock-in after a login: the server calls `sign_clock_ins` after it replied. The next send tries again, once its lines
+  are stored and before its P.
+- Settings are read from the database at each request, without a cache. Switched off, `authenticate` says `not_found`.
+- Admin functions return the engine's error text. New codes, whose UI texts WP6b writes: `handheld_payment_open`,
+  `handheld_sign_pending`, `handheld_disabled`, `handheld_name_invalid`, `handheld_provider_invalid`.
+- A repeated intent checks the FDM again; for a payment already closed it gets `payment_void`; with another device, order
+  or amount, `request_reused`.
+- After an approval, the sale answers `pending` (not `blocked`) for training, an overdue day, `eft_pending` and an
+  internal error: the money is taken and the sweep signs later. `GET /payments` then says `pending` with `fdm`, no detail.
+- An approval reported for a payment with any other final status is a conflict, not only for one declined by hand.
+- The sweep checks the FDM itself when a handheld is logged in and the till is not: the monitor does not poll then.
+- `not_sent` is accepted from `sent` and from `unknown`. Of the masked PAN only the last four digits are kept.
+- Two edits of the till are in every build, not one: `eft::in_flight` leaves out `handheld:%`, and `do_eft_check` returns
+  such a payment as stored. Without the second, a till back on a build without the feature would ask its own terminal
+  about a card it never saw. A build without the feature makes no such row.
+
 ## 5. Threat model
 
 Attacker: a guest on the same Wi-Fi, a lost handheld, a dishonest waiter.
