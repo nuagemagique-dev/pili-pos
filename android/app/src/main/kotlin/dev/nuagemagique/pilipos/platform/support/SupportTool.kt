@@ -12,6 +12,7 @@ import dev.nuagemagique.pilipos.MainActivity
 import dev.nuagemagique.pilipos.kiosk.KioskController
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import timber.log.Timber
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -78,6 +79,9 @@ class RustDeskTool
         private val manager: DevicePolicyManager
             get() = context.getSystemService(DevicePolicyManager::class.java)
 
+        /** The certificate RustDesk must be signed with; a test signs its stand-in with its own. */
+        internal var expectedCertificate: String = CERTIFICATE_SHA256
+
         private val admin get() = deviceOwner.adminComponent
 
         override fun isAvailable(): Boolean = deviceOwner.isDeviceOwner() && isInstalled()
@@ -135,8 +139,17 @@ class RustDeskTool
                 false
             }
 
-        private fun isGenuine(): Boolean =
-            context.packageManager.hasSigningCertificate(PACKAGE, certificate(), PackageManager.CERT_INPUT_SHA256)
+        /** Signed by [expectedCertificate] and by nobody else. */
+        private fun isGenuine(): Boolean {
+            val flags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            val signers =
+                context.packageManager
+                    .getPackageInfo(PACKAGE, flags)
+                    .signingInfo
+                    ?.apkContentsSigners
+                    .orEmpty()
+            return signers.map { sha256(it.toByteArray()) } == listOf(expectedCertificate)
+        }
 
         private fun grant(
             permission: String,
@@ -189,8 +202,8 @@ class RustDeskTool
             const val SYSTEM_UI = "com.android.systemui"
 
             private const val SEPARATOR = ":"
-            private const val HEX = 16
 
-            private fun certificate(): ByteArray = CERTIFICATE_SHA256.chunked(2).map { it.toInt(HEX).toByte() }.toByteArray()
+            private fun sha256(bytes: ByteArray): String =
+                MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         }
     }

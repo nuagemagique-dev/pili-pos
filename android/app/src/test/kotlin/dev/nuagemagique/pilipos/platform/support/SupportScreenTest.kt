@@ -6,6 +6,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import dev.nuagemagique.pilipos.i18n.AppLanguage
+import dev.nuagemagique.pilipos.i18n.I18nTestSupport
+import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -20,12 +23,13 @@ class SupportScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val catalog = I18nTestSupport.catalog()
     private val taps = mutableListOf<String>()
     private val callbacks =
         SupportCallbacks(onStart = { taps += "start" }, onShow = { taps += "show" }, onStop = { taps += "stop" })
 
     private fun show(state: SupportUiState) {
-        compose.setContent { PiliTheme { SupportContent(state, callbacks) } }
+        compose.setContent { PiliTheme { ProvideUiText(AppLanguage.FR, catalog) { SupportContent(state, callbacks) } } }
         compose.waitForIdle()
     }
 
@@ -76,7 +80,7 @@ class SupportScreenTest {
 
     @Test
     fun theBannerStopsTheSession() {
-        compose.setContent { PiliTheme { SupportBanner("Marie", onStop = { taps += "stop" }) } }
+        compose.setContent { PiliTheme { ProvideUiText(AppLanguage.FR, catalog) { SupportBanner("Marie", onStop = { taps += "stop" }) } } }
         compose.onNodeWithTag("support_banner").assertIsDisplayed()
         compose.onNodeWithTag("support_banner_stop").performClick()
         assertEquals(listOf("stop"), taps)

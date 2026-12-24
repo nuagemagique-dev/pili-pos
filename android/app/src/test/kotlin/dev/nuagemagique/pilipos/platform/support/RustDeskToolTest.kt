@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.platform.support
 
+import android.Manifest
 import android.app.Application
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -26,6 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSigningInfo
+import java.security.MessageDigest
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -39,7 +41,7 @@ class RustDeskToolTest {
 
     private fun install() {
         val signing = Shadow.newInstanceOf(SigningInfo::class.java)
-        Shadow.extract<ShadowSigningInfo>(signing).setSignatures(arrayOf(Signature("abcd")))
+        Shadow.extract<ShadowSigningInfo>(signing).setSignatures(arrayOf(Signature(SIGNATURE)))
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
                 packageName = RustDeskTool.PACKAGE
@@ -92,6 +94,25 @@ class RustDeskToolTest {
     }
 
     @Test
+    fun theOfficialAppOpensWithControlAndWithoutMicrophone() {
+        shadowOf(manager).setDeviceOwner(admin)
+        install()
+        tool.close()
+        tool.expectedCertificate = sha256(Signature(SIGNATURE).toByteArray())
+        assertTrue(tool.open())
+        assertFalse(manager.isApplicationHidden(admin, RustDeskTool.PACKAGE))
+        assertTrue(kiosk.hasGuest)
+        assertEquals(RustDeskTool.INPUT_SERVICE, services())
+        assertEquals(
+            DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED,
+            manager.getPermissionGrantState(admin, RustDeskTool.PACKAGE, Manifest.permission.RECORD_AUDIO),
+        )
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    @Test
     fun showLetsTheAppInAndCloseTakesItOutAndHidesIt() {
         shadowOf(manager).setDeviceOwner(admin)
         install()
@@ -119,5 +140,9 @@ class RustDeskToolTest {
         shadowOf(manager).setDeviceOwner(admin)
         tool.close()
         assertFalse(kiosk.hasGuest)
+    }
+
+    private companion object {
+        const val SIGNATURE = "abcd"
     }
 }
