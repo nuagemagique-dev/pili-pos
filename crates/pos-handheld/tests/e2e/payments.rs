@@ -3,13 +3,15 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use pos_engine::commands::delivery::do_print_missing_original;
 use pos_engine::commands::eft::{ManualCardKind, ManualEftOutcome};
+use pos_engine::commands::handheld::OpenPaymentState;
 use pos_handheld::*;
 
 use crate::device::{Tap, code, eventually};
 use crate::proxy::Fault;
 use crate::rig::{HARDWARE, Rig, TOTAL};
-use crate::till::{SAKE, TABLE};
+use crate::till::{MANAGER, PIN, SAKE, TABLE};
 
 const INTENT: &str = "payments";
 const RESULT: &str = "payments/*/result";
@@ -63,7 +65,7 @@ async fn a_lost_or_doubled_intent_charges_once() {
         let first = rig.client().payment_start(order, TOTAL).await.unwrap();
         if fault != Fault::Twice {
             assert_eq!(first.step, PaymentStep::Requested, "{fault:?}");
-            rig.restart_till().await;
+            rig.log_in().await;
         }
         let reference = rig.start(order, TOTAL).await;
         assert_eq!(reference, first.reference);
@@ -72,6 +74,134 @@ async fn a_lost_or_doubled_intent_charges_once() {
         rig.check(1, 1).await;
         assert_eq!(rig.till.count("SELECT COUNT(*) FROM eft_payments"), 1);
     }
+}
+
+/// The till stored the payment, its answer was lost and it restarted: nobody
+/// presented a card, so the next tap closes the old one and starts another.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_intent_and_a_restarted_till_take_one_more_payment() {
+    for fault in [Fault::LoseRequest, Fault::LoseReply, Fault::CutWhileWorking] {
+        let (mut rig, order) = Rig::served().await;
+        rig.proxy.fault(INTENT, fault);
+        let first = rig.client().payment_start(order, TOTAL).await.unwrap();
+        assert_eq!(first.step, PaymentStep::Requested, "{fault:?}");
+        rig.restart_till().await;
+        let reference = rig.start(order, TOTAL).await;
+        if fault == Fault::LoseRequest {
+            assert_eq!(reference, first.reference);
+        } else {
+            assert_ne!(reference, first.reference, "{fault:?}");
+            assert_eq!(rig.status(&first.reference), "not_sent");
+        }
+        rig.tap(&reference, Tap::Approve).await;
+        rig.reaches(&reference, &PaymentStep::Signed).await;
+        rig.check(1, 1).await;
+    }
+}
+
+/// Accepted, then left on the table while the till closed it (R4).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payment_the_till_gave_up_is_never_launched() {
+    let (mut rig, order) = Rig::served().await;
+    rig.ready_fresh = Duration::ZERO;
+    rig.restart_app();
+    rig.log_in().await;
+
+    // The till restarted: the payment is unknown there.
+    let reference = rig.start(order, TOTAL).await;
+    rig.restart_till().await;
+    assert_eq!(rig.status(&reference), "unknown");
+    let refused = rig.client().payment_launch(reference.clone()).await;
+    assert_eq!(code(refused), "payment_void");
+    rig.reaches(&reference, &PaymentStep::NotCharged).await;
+    assert_eq!(rig.status(&reference), "not_sent", "the table is free");
+
+    // Without an answer of the till nothing is presented either.
+    let reference = rig.start(order, TOTAL).await;
+    rig.proxy.fault(INTENT, Fault::LoseReply);
+    let lost = rig.client().payment_launch(reference.clone()).await;
+    assert_eq!(code(lost), "offline");
+    rig.check(0, 0).await;
+    // Still `sent` there: launched, with one payment and one sale.
+    rig.tap(&reference, Tap::Approve).await;
+    rig.reaches(&reference, &PaymentStep::Signed).await;
+    rig.check(1, 1).await;
+}
+
+/// The original comes out at one place (R5).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_till_does_not_print_what_the_handheld_prints() {
+    let (mut rig, order) = Rig::served().await;
+    let printer = pos_engine_testkit::PrinterSink::start().await;
+    let reference = rig.start(order, TOTAL).await;
+    rig.tap(&reference, Tap::Approve).await;
+    rig.reaches(&reference, &PaymentStep::Signed).await;
+    rig.till.config.lock().unwrap().printer_address = Some(printer.addr.clone());
+    let event = rig
+        .till
+        .count("SELECT id FROM fiscal_events WHERE event_type = 'N'");
+    let job = rig.tickets().remove(0);
+    rig.till.at_till(MANAGER);
+
+    rig.client().print_starting(job.id.clone()).await.unwrap();
+    let refused = do_print_missing_original(&rig.till, event).await;
+    assert_eq!(refused, Err("handheld_ticket_claimed".into()));
+    // No paper on the handheld: the till may at once, and the job is over.
+    rig.client()
+        .print_failed(job.id.clone(), "print_no_paper".into())
+        .unwrap();
+    eventually("released", || {
+        rig.till
+            .count("SELECT COUNT(*) FROM handheld_ticket_claims")
+            == 0
+    })
+    .await;
+    do_print_missing_original(&rig.till, event).await.unwrap();
+    assert_eq!(printer.settle(1).await.len(), 1);
+    let late = rig.client().print_starting(job.id).await;
+    assert_eq!(code(late), "print_already_done");
+    assert!(rig.tickets().is_empty());
+}
+
+/// The manager declined it, the card was charged after all: the till lists it
+/// until a manager takes note (R6).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_charge_after_a_manual_decline_is_listed_at_the_till() {
+    let (mut rig, order) = Rig::served().await;
+    let reference = rig.start(order, TOTAL).await;
+    rig.lose_sight(&reference).await;
+    rig.resolve_by_hand(&reference, ManualEftOutcome::Declined);
+    rig.reaches(&reference, &PaymentStep::Declined).await;
+    let launch = rig.client().payment_recover(reference.clone()).unwrap();
+    let extras = rig.app.recover(&launch);
+    rig.answer(&reference, extras).await;
+    rig.reaches(&reference, &PaymentStep::FinishAtTill).await;
+    let message = rig.client().payment(reference.clone()).unwrap().message;
+    assert_eq!(message.unwrap().code, "payment_conflict");
+
+    rig.till.restart().await;
+    rig.till.at_till(MANAGER);
+    let engine = rig.till.engine();
+    let open = rig.till.lan.open_payments(&engine).await.unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].state, OpenPaymentState::Conflict);
+    assert_eq!((open[0].amount_cents, open[0].order_id), (TOTAL, order));
+    assert_eq!(open[0].reference, reference);
+    let id = open[0].payment_id;
+    let note = rig
+        .till
+        .lan
+        .acknowledge_conflict(&engine, id, PIN.to_owned());
+    note.await.unwrap();
+    let open = rig.till.lan.open_payments(&engine).await.unwrap();
+    assert_eq!(open, Vec::new());
+    drop(engine);
+    // The table can still be paid.
+    rig.log_in().await;
+    let reference = rig.start(order, TOTAL).await;
+    rig.tap(&reference, Tap::Approve).await;
+    rig.reaches(&reference, &PaymentStep::Signed).await;
+    rig.check(2, 1).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -323,7 +453,7 @@ async fn a_manager_who_finds_the_charge_ends_the_payment() {
     };
     rig.resolve_by_hand(&reference, found);
     // The till cashes what was decided there, the handheld only follows.
-    rig.reaches(&reference, &PaymentStep::WaitingForSale).await;
+    rig.reaches(&reference, &PaymentStep::FinishAtTill).await;
     rig.check(1, 0).await;
     rig.cash_at_till(order).await;
     rig.reaches(&reference, &PaymentStep::Signed).await;

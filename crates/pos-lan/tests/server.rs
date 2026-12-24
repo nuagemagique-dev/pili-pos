@@ -558,7 +558,7 @@ async fn one_address_cannot_take_every_connection() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn five_wrong_secrets_void_the_code() {
+async fn wrong_secrets_do_not_void_the_code() {
     let till = till().await;
     let code = till.pairing_code().await;
     let client = Client::new(&till, &code);
@@ -571,15 +571,13 @@ async fn five_wrong_secrets_void_the_code() {
         secret: pos_lan::types::encode_token(&[0; 16]),
         ..code.clone()
     };
-    for _ in 0..5 {
+    for _ in 0..12 {
         let (status, body) = refused(pair(&wrong)).await;
         assert_eq!((status.as_u16(), body.as_str()), (403, "pairing_invalid"));
     }
-    assert_eq!(refused(pair(&code)).await.1, "pairing_invalid");
-    let next = till.pairing_code().await;
-    let _: PairReply = taken(pair(&next)).await;
+    let _: PairReply = taken(pair(&code)).await;
     // Once only.
-    assert_eq!(refused(pair(&next)).await.1, "pairing_invalid");
+    assert_eq!(refused(pair(&code)).await.1, "pairing_invalid");
 }
 
 // ── Start and stop ──
@@ -676,8 +674,9 @@ async fn the_settings_page_is_for_a_manager() {
                 .await
                 .map(drop),
             lan.begin_pairing(&engine, "X".into()).await.map(drop),
-            lan.cancel_pairing(&engine).await,
             lan.revoke(&engine, 1).await.map(drop),
+            lan.open_payments(&engine).await.map(drop),
+            lan.acknowledge_conflict(&engine, 1, PIN.to_owned()).await,
         ];
         for result in refused {
             let code = result.unwrap_err();
@@ -687,6 +686,8 @@ async fn the_settings_page_is_for_a_manager() {
             );
         }
     }
+    // Closing the pairing page needs nobody: the till may have locked itself.
+    lan.cancel_pairing(&engine).await.unwrap();
     // The start at boot needs nobody and lists nothing.
     let started = lan.start_if_enabled(&engine).await.unwrap();
     assert!(started.listening.is_some() && started.admin.devices.is_empty());

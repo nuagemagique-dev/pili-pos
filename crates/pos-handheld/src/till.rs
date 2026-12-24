@@ -32,6 +32,9 @@ pub struct Timings {
     /// First delay before the till is looked for again; it doubles up to five
     /// times.
     pub reconnect: Duration,
+    /// The till's yes to a payment is asked for again after this, before the
+    /// payment app opens.
+    pub ready_fresh: Duration,
 }
 
 impl Default for Timings {
@@ -46,6 +49,7 @@ impl Default for Timings {
             resend_every: Duration::from_secs(5),
             resend_window: Duration::from_mins(5),
             reconnect: Duration::from_secs(1),
+            ready_fresh: Duration::from_mins(1),
         }
     }
 }

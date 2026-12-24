@@ -56,6 +56,14 @@ impl PaymentRow {
         };
         match &answer.sale {
             Sale::Signed { .. } => return (PaymentStep::Signed, None),
+            // Nobody on this device knows of the charge: a manager found it in
+            // the journal, and the till sells it when they do.
+            Sale::Pending { .. }
+                if matches!(known, Final::Unknown { .. })
+                    && answer.status == PaymentStatus::Approved =>
+            {
+                return (PaymentStep::FinishAtTill, None);
+            }
             Sale::Pending { code } => {
                 return (PaymentStep::WaitingForSale, Some(code.clone().into()));
             }
@@ -72,9 +80,7 @@ impl PaymentRow {
         match answer.status {
             PaymentStatus::Declined => {
                 let message = match known {
-                    Final::Declined { reason } => {
-                        Some(ErrorView::new(PAYMENT_DECLINED).with("reason", reason))
-                    }
+                    Final::Declined { .. } => Some(ErrorView::new(PAYMENT_DECLINED)),
                     _ => None,
                 };
                 (PaymentStep::Declined, message)
@@ -274,7 +280,17 @@ impl Core {
             match row.state {
                 ChargeState::Ready if wanted(&row) => return self.payment_view(&row),
                 // The till's answer was lost: ask again, same reference.
-                ChargeState::Requested if wanted(&row) => return self.request_intent(row).await,
+                ChargeState::Requested if wanted(&row) => {
+                    let reference = row.reference.clone();
+                    match self.request_intent(row).await {
+                        // The till had it and gave it up meanwhile: no card
+                        // was presented, so this tap starts a new one.
+                        Err(error) if error.code() == Some(codes::PAYMENT_VOID) => {
+                            self.report(&reference).await?;
+                        }
+                        answered => return answered,
+                    }
+                }
                 // The amount on the screen is another one now: never charge
                 // the old one.
                 ChargeState::Requested | ChargeState::Ready if row.order_id == order_id => {
@@ -311,16 +327,7 @@ impl Core {
 
     /// Ask the till for `row`, which is `Requested`.
     async fn request_intent(&self, row: PaymentRow) -> Result<PaymentView, HandheldError> {
-        let request = Request::post(
-            "/payments",
-            &IntentRequest {
-                reference: row.reference.clone(),
-                order_id: row.order_id,
-                expected_cents: row.amount_cents,
-            },
-        )?
-        .by_user();
-        let accepted = match self.call::<IntentReply>(request).await {
+        let accepted = match self.call::<IntentReply>(intent(&row)?).await {
             Ok(reply) => check_intent(&row, &reply).map(|kind| (kind, reply.language)),
             Err(error) if error.is_uncertain() => {
                 // The till may hold the intent: stay `Requested`.
@@ -380,7 +387,46 @@ impl Core {
 
     // ── The payment app ──
 
-    pub(crate) fn payment_launch(&self, reference: &str) -> Result<AppLaunch, HandheldError> {
+    /// Ask the till again before a payment it accepted a while ago is
+    /// launched: it may have given it up, or a manager may have settled it.
+    async fn confirm_intent(&self, reference: &str) -> Result<(), HandheldError> {
+        let row = self.store.read(|db| store::payment(db, reference))?;
+        let fresh = TimeDelta::from_std(self.timings.ready_fresh).unwrap_or(TimeDelta::MAX);
+        let age = Utc::now().signed_duration_since(row.updated_at);
+        // From the future: the clock was set back, its age is not known.
+        let is_fresh = (TimeDelta::zero()..fresh).contains(&age);
+        if row.state != ChargeState::Ready || is_fresh {
+            return Ok(());
+        }
+        let refusal = match self.call::<IntentReply>(intent(&row)?).await {
+            Ok(reply) => check_intent(&row, &reply).err(),
+            Err(error) => Some(error),
+        };
+        let given_up = refusal.as_ref().and_then(HandheldError::code).filter(|c| {
+            // Any other refusal may pass: the payment stays ready.
+            [codes::PAYMENT_VOID, codes::REQUEST_REUSED].contains(c)
+        });
+        self.store.write(|tx| {
+            let mut row = store::payment(tx, reference)?;
+            if row.state != ChargeState::Ready {
+                return Ok(());
+            }
+            if let Some(code) = given_up {
+                let code = code.to_owned();
+                row.apply(Event::IntentRefused { code })?;
+            } else if refusal.is_some() {
+                return Ok(());
+            }
+            store::save_payment(tx, &row)
+        })?;
+        if given_up.is_some() {
+            self.wake_reports.notify_one();
+        }
+        refusal.map_or(Ok(()), Err)
+    }
+
+    pub(crate) async fn payment_launch(&self, reference: &str) -> Result<AppLaunch, HandheldError> {
+        self.confirm_intent(reference).await?;
         self.store.write(|tx| {
             let mut row = store::payment(tx, reference)?;
             check_app_free(tx, &row)?;
@@ -424,8 +470,21 @@ impl Core {
         }
     }
 
+    /// Android could not open the payment app. A charge may have been seen by
+    /// it all the same, so it is asked about; a recovery uses up a try, or one
+    /// that never opens would be asked for without end.
     pub(crate) fn payment_not_opened(&self, reference: &str) -> Result<PaymentView, HandheldError> {
-        self.payment_answer(reference, None)
+        lock(&self.recovering).remove(reference);
+        let row = self.store.write(|tx| {
+            let mut row = store::payment(tx, reference)?;
+            if row.is_in_payment_app() {
+                row.apply(Event::NoAnswer)?;
+                store::save_payment(tx, &row)?;
+            }
+            Ok(row)
+        })?;
+        self.wake_reports.notify_one();
+        self.payment_view(&row)
     }
 
     /// What the payment app returned, for the launch or for the recovery.
@@ -467,6 +526,9 @@ impl Core {
                 }
             };
             row.apply(event)?;
+            if let ChargeState::Resolved(Final::Declined { reason }) = &row.state {
+                tracing::info!(reference, reason, "card declined");
+            }
             store::save_payment(tx, &row)?;
             Ok(row)
         })?;
@@ -575,6 +637,15 @@ impl Core {
 enum Acknowledge {
     Yes,
     No,
+}
+
+fn intent(row: &PaymentRow) -> Result<Request, HandheldError> {
+    let body = IntentRequest {
+        reference: row.reference.clone(),
+        order_id: row.order_id,
+        expected_cents: row.amount_cents,
+    };
+    Ok(Request::post("/payments", &body)?.by_user())
 }
 
 /// The till's yes must be for this payment and for a provider of this build.

@@ -53,8 +53,8 @@ pub mod local {
     ];
 }
 
-/// The code of [`crate::PaymentView::message`] for a declined card; its
-/// `reason` is the payment app's own text.
+/// The code of [`crate::PaymentView::message`] for a declined card. The
+/// payment app's own text, in English or a bare number, goes to the log.
 pub const PAYMENT_DECLINED: &str = "payment_declined";
 
 /// A refusal the screen translates: a code and its values.

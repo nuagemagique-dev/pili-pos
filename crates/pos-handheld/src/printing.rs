@@ -2,11 +2,11 @@
 
 use std::time::{Duration, Instant};
 
-use pos_lan_types::{Ack, PreBillReply, PreBillRequest, PrintedRequest, codes};
+use pos_lan_types::{Ack, PreBillReply, PreBillRequest, PrintedRequest, TicketClaimReply, codes};
 use uuid::Uuid;
 
 use crate::core::{Core, lock};
-use crate::error::HandheldError;
+use crate::error::{HandheldError, local};
 use crate::store::{self, JobRow, JobState};
 use crate::till::{Patience, Request};
 use crate::types::{PrintJob, PrintKind, PrintState};
@@ -94,8 +94,53 @@ impl Core {
         })
     }
 
-    pub(crate) fn print_starting(&self, id: &str) -> Result<(), HandheldError> {
+    pub(crate) async fn print_starting(&self, id: &str) -> Result<(), HandheldError> {
+        let job = self
+            .store
+            .read(|db| store::job(db, id))?
+            .filter(|job| matches!(job.state, JobState::Waiting | JobState::Printing))
+            .ok_or_else(|| HandheldError::local(codes::NOT_FOUND))?;
+        if let Some(event_id) = job.event_id
+            && self.is_printed_at_till(event_id).await?
+        {
+            self.move_job(id, |_| JobState::Acked)?;
+            return Err(HandheldError::local(local::PRINT_ALREADY_DONE));
+        }
         self.move_job(id, |_| JobState::Printing)
+    }
+
+    /// Reserve the original of a sale at the till, unless it came out there.
+    async fn is_printed_at_till(&self, event_id: i64) -> Result<bool, HandheldError> {
+        let _guard = self.claiming.lock().await;
+        lock(&self.releases).remove(&event_id);
+        let request = Request::post(format!("/tickets/{event_id}/claim"), &Ack {})?;
+        match self.call::<TicketClaimReply>(request).await {
+            Ok(reply) => Ok(reply.already_printed),
+            Err(error) if error.code() == Some(codes::NOT_FOUND) => {
+                // Another till, or paired again: nobody else has the ticket.
+                tracing::error!(event_id, "the till does not know this ticket");
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Give a claimed original back to the till, which can print it at once.
+    /// Not kept over a restart: the claim ends by itself after two minutes.
+    pub(crate) async fn release_ticket(&self, event_id: i64) -> Result<(), HandheldError> {
+        let _guard = self.claiming.lock().await;
+        // Claimed again meanwhile.
+        if !lock(&self.releases).contains(&event_id) {
+            return Ok(());
+        }
+        let request = Request::post(format!("/tickets/{event_id}/release"), &Ack {})?;
+        match self.call::<Ack>(request).await {
+            Err(HandheldError::Offline) => return Err(HandheldError::Offline),
+            Err(error) => tracing::warn!(event_id, %error, "claim of a ticket not released"),
+            Ok(Ack {}) => {}
+        }
+        lock(&self.releases).remove(&event_id);
+        Ok(())
     }
 
     pub(crate) fn print_done(&self, id: &str) -> Result<(), HandheldError> {
@@ -113,7 +158,16 @@ impl Core {
 
     pub(crate) fn print_failed(&self, id: &str, code: &str) -> Result<(), HandheldError> {
         tracing::warn!(job = id, code, "print failed");
-        self.move_job(id, |_| JobState::Waiting)
+        let mut claimed = None;
+        self.move_job(id, |job| {
+            claimed = job.event_id;
+            JobState::Waiting
+        })?;
+        if let Some(event_id) = claimed {
+            lock(&self.releases).insert(event_id);
+            self.wake_reports.notify_one();
+        }
+        Ok(())
     }
 
     /// Tell the till that a VAT ticket came out.

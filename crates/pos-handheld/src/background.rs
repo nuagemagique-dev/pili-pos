@@ -180,6 +180,7 @@ enum Task {
         event_id: i64,
         printed_at: String,
     },
+    Release(i64),
 }
 
 impl Task {
@@ -189,12 +190,17 @@ impl Task {
             Self::Report(reference) => format!("report {reference}"),
             Self::Watch(reference) => format!("watch {reference}"),
             Self::Acknowledge { job, .. } => format!("ack {job}"),
+            Self::Release(event_id) => format!("release {event_id}"),
         }
     }
 }
 
 fn tasks(core: &Core) -> Result<Vec<Task>, HandheldError> {
     let now = Utc::now();
+    let releases: Vec<Task> = lock(&core.releases)
+        .iter()
+        .map(|id| Task::Release(*id))
+        .collect();
     core.store.read(|db| {
         let payments = store::payments(db)?
             .into_iter()
@@ -211,7 +217,7 @@ fn tasks(core: &Core) -> Result<Vec<Task>, HandheldError> {
                     event_id,
                     printed_at,
                 });
-        Ok(payments.chain(printed).collect())
+        Ok(payments.chain(printed).chain(releases).collect())
     })
 }
 
@@ -237,6 +243,7 @@ async fn upkeep(core: Arc<Core>) {
             let result = match &task {
                 Task::Report(reference) => core.report(reference).await,
                 Task::Watch(reference) => core.watch(reference).await,
+                Task::Release(event_id) => core.release_ticket(*event_id).await,
                 Task::Acknowledge {
                     job,
                     event_id,

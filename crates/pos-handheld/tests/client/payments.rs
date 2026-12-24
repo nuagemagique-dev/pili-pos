@@ -477,6 +477,146 @@ async fn the_manager_settles_an_unknown_payment_at_the_till() {
     }
 }
 
+/// Approved by a manager and not sold yet: the waiter is told to finish at
+/// the till, not to wait for a sale that nobody signs (R3).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_charge_found_by_the_manager_is_finished_at_the_till() {
+    let mut rig = Rig::ready().await;
+    let (reference, _) = unknown(&rig).await;
+    {
+        let mut data = rig.till.data();
+        data.fdm_down = true;
+        data.payments.get_mut(&reference).unwrap().status = PaymentStatus::Approved;
+    }
+    reaches(&rig, &reference, PaymentStep::FinishAtTill).await;
+    assert_eq!(rig.client().open_payments().unwrap().len(), 1);
+    rig.restart();
+    assert_eq!(step(&rig, &reference), PaymentStep::FinishAtTill);
+    // Still followed: the till sells it.
+    {
+        let mut data = rig.till.data();
+        data.fdm_down = false;
+        data.settle(ORDER);
+    }
+    reaches(&rig, &reference, PaymentStep::Signed).await;
+    one_sale_one_ticket(&rig);
+}
+
+/// A payment accepted a while ago is launched only if the till still wants it
+/// (R4).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_yes_is_asked_for_again_before_the_launch() {
+    let mut rig = Rig::ready().await;
+    rig.timings.ready_fresh = Duration::ZERO;
+    rig.restart();
+    rig.log_in().await;
+    let client = rig.client();
+    let reference = client.payment_start(ORDER, 1000).await.unwrap().reference;
+    let launch = || client.payment_launch(reference.clone());
+
+    // No answer, or a refusal that passes: nothing is launched or given up.
+    rig.till.go_offline();
+    assert_eq!(code(launch().await), "offline");
+    rig.till.go_online();
+    rig.till.fault(INTENT, Fault::Refuse("fdm"));
+    assert_eq!(code(launch().await), "fdm");
+    assert_eq!(step(&rig, &reference), PaymentStep::ReadyToLaunch);
+
+    // The manager closed it: no card is presented.
+    rig.till.fault(INTENT, Fault::Refuse("payment_void"));
+    assert_eq!(code(launch().await), "payment_void");
+    reaches(&rig, &reference, PaymentStep::NotCharged).await;
+    assert_eq!(code(launch().await), "payment_state");
+
+    // Still wanted: the same reference, launched once.
+    let reference = client.payment_start(ORDER, 1000).await.unwrap().reference;
+    let asked = rig.till.seen(INTENT).len();
+    client.payment_launch(reference.clone()).await.unwrap();
+    let seen = rig.till.seen(INTENT);
+    assert_eq!(seen.len(), asked + 1);
+    assert_eq!(seen[asked].body["reference"], reference.as_str());
+    let again = client.payment_launch(reference).await;
+    assert_eq!(code(again), "payment_state");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fresh_yes_is_launched_at_once() {
+    let rig = Rig::ready().await;
+    let reference = rig.client().payment_start(ORDER, 1000).await.unwrap();
+    rig.client()
+        .payment_launch(reference.reference)
+        .await
+        .unwrap();
+    assert_eq!(rig.till.seen(INTENT).len(), 1);
+}
+
+async fn not_opened(rig: &Rig, reference: &str) -> PaymentView {
+    let view = rig.client().payment_not_opened(reference.to_owned()).await;
+    view.unwrap()
+}
+
+/// A payment app that never opens ends as unknown after three tries, for the
+/// manager, instead of asking for ever (R10).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recovery_that_never_opens_uses_up_its_tries() {
+    let mut rig = Rig::ready().await;
+    let reference = rig
+        .client()
+        .payment_start(ORDER, 1000)
+        .await
+        .unwrap()
+        .reference;
+    rig.client()
+        .payment_launch(reference.clone())
+        .await
+        .unwrap();
+    // The charge is asked about, never launched again.
+    let view = not_opened(&rig, &reference).await;
+    assert_eq!(view.step, PaymentStep::NeedsRecovery);
+    let charge = rig.client().payment_launch(reference.clone()).await;
+    assert_eq!(code(charge), "payment_state");
+    for left in (0..3).rev() {
+        rig.client().payment_recover(reference.clone()).unwrap();
+        // The app died after the launch: the try counts all the same.
+        if left == 1 {
+            rig.restart();
+        }
+        let view = not_opened(&rig, &reference).await;
+        assert_eq!(view.step == PaymentStep::NeedsRecovery, left > 0, "{left}");
+    }
+    reaches(&rig, &reference, PaymentStep::Unknown).await;
+    eventually("the till knows", || {
+        rig.till.data().payments[&reference].status == PaymentStatus::Unknown
+    })
+    .await;
+    // Another table can be paid.
+    let still = not_opened(&rig, &reference).await;
+    assert_eq!(still.step, PaymentStep::Unknown);
+}
+
+/// The payment app speaks English or numbers: that is for the log (R9).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_reason_of_a_refusal_stays_in_the_log() {
+    let rig = Rig::ready().await;
+    let client = rig.client();
+    let reference = client.payment_start(ORDER, 1000).await.unwrap().reference;
+    let launch = client.payment_launch(reference.clone()).await.unwrap();
+    let extras = PaymentApp::default().charge(&launch, Tap::Decline);
+    client
+        .payment_answer(reference.clone(), extras)
+        .await
+        .unwrap();
+    reaches(&rig, &reference, PaymentStep::Declined).await;
+    let message = client.payment(reference).unwrap().message.unwrap();
+    assert_eq!(message.code, "payment_declined");
+    assert!(message.params.is_empty(), "{message:?}");
+    assert!(
+        crate::rig::log()
+            .text()
+            .contains("declined by the simulator")
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn lines_added_during_the_tap_are_paid_by_a_second_payment() {
     let rig = Rig::ready().await;

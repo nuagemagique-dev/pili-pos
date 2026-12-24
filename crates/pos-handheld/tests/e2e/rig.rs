@@ -21,6 +21,8 @@ pub(crate) struct Rig {
     pub(crate) app: PaymentApp,
     /// How long an unconfirmed draft is sent again by itself.
     pub(crate) resend_window: Duration,
+    /// How long a yes of the till is not asked for again.
+    pub(crate) ready_fresh: Duration,
     dir: tempfile::TempDir,
     client: Option<Arc<HandheldClient>>,
 }
@@ -36,6 +38,7 @@ impl Rig {
             proxy,
             app: PaymentApp::default(),
             resend_window: timings().resend_window,
+            ready_fresh: timings().ready_fresh,
             dir: tempfile::tempdir().unwrap(),
             client: None,
         };
@@ -64,6 +67,7 @@ impl Rig {
     fn open(&mut self) {
         let mut timings = timings();
         timings.resend_window = self.resend_window;
+        timings.ready_fresh = self.ready_fresh;
         let client = HandheldClient::open_with(
             self.dir.path().to_str().unwrap(),
             Arc::<Keys>::default(),

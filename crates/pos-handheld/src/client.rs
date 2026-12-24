@@ -301,7 +301,7 @@ impl HandheldClient {
     /// more than a minute ago it is asked again before; on an error nothing
     /// was launched.
     pub async fn payment_launch(&self, reference: String) -> Result<AppLaunch, HandheldError> {
-        self.run(move |core| async move { core.payment_launch(&reference) })
+        self.run(move |core| async move { core.payment_launch(&reference).await })
             .await
     }
 
@@ -359,7 +359,7 @@ impl HandheldClient {
     /// same original. `print_already_done`: the till printed it, the job is
     /// gone. `Offline`: the job waits.
     pub async fn print_starting(&self, job_id: String) -> Result<(), HandheldError> {
-        self.run(move |core| async move { core.print_starting(&job_id) })
+        self.run(move |core| async move { core.print_starting(&job_id).await })
             .await
     }
 

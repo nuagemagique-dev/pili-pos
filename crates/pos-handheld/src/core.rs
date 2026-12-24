@@ -75,6 +75,10 @@ pub(crate) struct Core {
     /// Payments whose recovery was launched by this process: their next
     /// answer is the recovery's.
     pub(crate) recovering: Mutex<HashSet<String>>,
+    /// Claimed tickets that did not come out: the till may print them.
+    pub(crate) releases: Mutex<HashSet<i64>>,
+    /// One claim or release at a time, so that none overtakes the other.
+    pub(crate) claiming: tokio::sync::Mutex<()>,
     pub(crate) wake_reports: Notify,
     pub(crate) wake_sends: Notify,
     /// A call got no answer: the long-poll may hang on a dead connection.
@@ -122,6 +126,8 @@ impl Core {
             starting: tokio::sync::Mutex::default(),
             reporting: tokio::sync::Mutex::default(),
             recovering: Mutex::default(),
+            releases: Mutex::default(),
+            claiming: tokio::sync::Mutex::default(),
             wake_reports: Notify::new(),
             wake_sends: Notify::new(),
             check_link: Notify::new(),

@@ -45,6 +45,11 @@ async fn a_draft_is_edited_priced_and_survives_a_restart() {
     assert_eq!((ramen.quantity, ramen.total_cents), (2, 2700));
     assert_eq!(ramen.options.len(), 3);
     assert_eq!(draft.estimate_cents, 3000);
+    // With what is on the table already, 10,00 on table 4.
+    client.draft_add(4, new(2, &[], None)).unwrap();
+    let table = client.table(4).await.unwrap();
+    let sent = table.order.unwrap().total_cents;
+    assert_eq!(table.table_estimate_cents, sent + 300);
 
     let key = draft.lines[1].key.clone();
     client.draft_set_quantity(7, key.clone(), 3).unwrap();

@@ -82,6 +82,10 @@ pub(crate) struct Data {
     pub(crate) sends: HashMap<String, SendReply>,
     pub(crate) payments: HashMap<String, Payment>,
     pub(crate) printed: Vec<i64>,
+    /// The originals this device reserved.
+    pub(crate) claimed: std::collections::BTreeSet<i64>,
+    /// The till's own printer is at it.
+    pub(crate) till_prints: bool,
     pub(crate) pre_bills: HashMap<String, PreBillReply>,
     pub(crate) sales: i64,
     pub(crate) fdm_down: bool,
@@ -765,6 +769,20 @@ fn answer(till: &Till, route: &str, path: &[&str], seen: &Seen) -> Result<Respon
         "POST /payments/*/result" => {
             let request: ResultRequest = read(seen);
             reply(&data.result(path[1], &request.result)?)
+        }
+        "POST /tickets/*/claim" => {
+            if data.till_prints {
+                return Err(ErrorBody::new(codes::HANDHELD_TICKET_CLAIMED));
+            }
+            let already_printed = data.printed.contains(&id(1));
+            if !already_printed {
+                data.claimed.insert(id(1));
+            }
+            reply(&TicketClaimReply { already_printed })
+        }
+        "POST /tickets/*/release" => {
+            data.claimed.remove(&id(1));
+            reply(&Ack {})
         }
         "POST /tickets/*/printed" => {
             data.printed.push(id(1));

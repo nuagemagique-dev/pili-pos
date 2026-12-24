@@ -48,6 +48,7 @@ pub(crate) fn timings() -> Timings {
         resend_every: Duration::from_millis(100),
         resend_window: Duration::from_mins(5),
         reconnect: Duration::from_millis(50),
+        ready_fresh: Duration::from_mins(1),
     }
 }
 

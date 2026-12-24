@@ -92,10 +92,13 @@ async fn every_admin_function_refuses_who_is_no_manager() {
             code(admin.set_enabled(true).await),
             code(admin.set_provider("none".into(), false).await),
             code(admin.begin_pairing("Terrasse".into()).await),
-            code(admin.cancel_pairing().await),
             code(admin.revoke(1).await),
+            code(admin.open_payments().await),
+            code(admin.acknowledge_conflict(1, "4711".into()).await),
         ];
-        assert_eq!(refusals, [expected; 6]);
+        assert_eq!(refusals, [expected; 7]);
+        // It only closes a door.
+        admin.cancel_pairing().await.unwrap();
     }
     // At start nobody is logged in; the switch is off.
     let status = admin.start_if_enabled().await.unwrap();
