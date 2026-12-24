@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.waiter.R
@@ -187,6 +188,13 @@ private fun ZoneButton(
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = type.label, color = if (chosen) colors.selectedFg else colors.textPrimary, maxLines = 1)
+        Text(
+            text,
+            style = type.label,
+            color = if (chosen) colors.selectedFg else colors.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

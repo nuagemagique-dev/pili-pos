@@ -86,6 +86,7 @@ jobs:
           cache-provider: basic
 
       - name: Gradle gate
+        timeout-minutes: 40
         working-directory: handheld
         run: >-
           ./gradlew --no-daemon --console=plain --write-verification-metadata sha256

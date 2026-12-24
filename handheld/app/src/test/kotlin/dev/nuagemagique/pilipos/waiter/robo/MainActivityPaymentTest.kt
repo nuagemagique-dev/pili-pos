@@ -18,6 +18,7 @@ import dev.nuagemagique.pilipos.waiter.payment.SimulatorAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 import javax.inject.Inject
 
@@ -56,7 +58,14 @@ class MainActivityPaymentTest {
         }
     }
 
-    private fun settle() = shadowOf(Looper.getMainLooper()).idle()
+    /** Frames come with the time: else the spinner of a running payment would never let the looper rest. */
+    @Before
+    fun framesByTheClock() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
 
     private fun charge() {
         payments.confirm(ChargeRequest(Samples.TABLE, Samples.LABEL, Samples.ORDER, Samples.TOTAL, articles = 7))

@@ -52,14 +52,14 @@ object Samples {
 
     fun staff(): List<StaffMember> =
         listOf(
-            StaffMember("1", "Mei", StaffRole.WAITER),
-            StaffMember("2", "Ahmed", StaffRole.WAITER),
-            StaffMember("3", "Lin", StaffRole.CASHIER),
-            StaffMember("4", "Sofie", StaffRole.WAITER),
+            StaffMember("1", "Mei", StaffRole.CASHIER),
+            StaffMember("2", "Ahmed", StaffRole.CASHIER),
+            StaffMember("3", "Lin", StaffRole.WAITER),
+            StaffMember("4", "Sofie", StaffRole.CASHIER),
             StaffMember("5", "Wei", StaffRole.ADMIN),
         )
 
-    fun mei() = UserView("Mei", StaffRole.WAITER, canCharge = true, idleLockSeconds = 300u)
+    fun mei() = UserView("Mei", StaffRole.CASHIER, canCharge = true, idleLockSeconds = 300u)
 
     fun status(provider: Provider = Provider.WORLDLINE_TAP) =
         StatusView(TILL, "Terrasse 1", "VC23446L70128", training = false, fdmConnected = true, provider, acceptUnvalidated = false)

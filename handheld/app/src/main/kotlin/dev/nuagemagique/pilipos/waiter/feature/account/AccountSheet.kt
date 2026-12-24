@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -173,9 +174,16 @@ private fun StateRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = type.body.copy(fontSize = 16.sp), color = colors.textPrimary)
-        if (good != null) Dot(if (good) colors.accentSuccess else colors.accentDanger)
-        Text(state, style = type.label, color = colors.textPrimary)
+        // The label keeps its width; a long state wraps on its side.
+        Text(label, style = type.body.copy(fontSize = 16.sp), color = colors.textPrimary)
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (good != null) Dot(if (good) colors.accentSuccess else colors.accentDanger)
+            Text(state, style = type.label, color = colors.textPrimary, textAlign = TextAlign.End)
+        }
     }
     if (!last) Hairline()
 }
