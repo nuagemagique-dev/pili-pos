@@ -3,14 +3,17 @@ package dev.nuagemagique.pilipos.waiter.robo
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.waiter.payment.SimulatedEnd
 import dev.nuagemagique.pilipos.waiter.payment.SimulatorAction
 import dev.nuagemagique.pilipos.waiter.payment.SimulatorActivity
+import dev.nuagemagique.pilipos.waiter.payment.SimulatorMemory
 import dev.nuagemagique.pilipos.waiter.payment.WORLDLINE_ACTION
 import dev.nuagemagique.pilipos.waiter.payment.WORLDLINE_PACKAGE
 import org.junit.Assert.assertEquals
@@ -20,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -44,8 +48,11 @@ class SimulatorActivityTest {
         end: SimulatedEnd? = null,
     ): Pair<Int, Map<String, String?>> =
         ActivityScenario.launchActivityForResult<SimulatorActivity>(intent(kind)).use { scenario ->
-            end?.let { rule.onNodeWithTag("sim_${it.name}").performClick() }
-            rule.waitForIdle()
+            if (end != null) {
+                rule.onNodeWithTag("sim_${end.name}").performSemanticsAction(SemanticsActions.OnClick)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertTrue("the choice did not arrive", SimulatorMemory(app).recall("S1").isNotEmpty())
+            }
             val result = scenario.result
             val extras = result.resultData?.extras
             result.resultCode to extras?.keySet().orEmpty().associateWith { extras?.getString(it) }
