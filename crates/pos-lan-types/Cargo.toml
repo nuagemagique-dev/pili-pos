@@ -1,0 +1,20 @@
+[package]
+name = "pos-lan-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+# The protocol between the till and the waiter handhelds: messages, error
+# codes and the pairing QR text. No I/O, no POS crate.
+# Contract: docs/internal/design/WAITER_HANDHELD_PLAN.md, sections 2.1 to 2.4.
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+base64 = "0.23"
+
+[lints]
+workspace = true

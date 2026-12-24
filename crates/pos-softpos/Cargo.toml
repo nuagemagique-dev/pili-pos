@@ -1,0 +1,28 @@
+[package]
+name = "pos-softpos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+# Card payment on the waiter handheld itself (SoftPOS): builds the launch of
+# the provider's payment app and reads its answer. No Android code, no network.
+# Contract: docs/internal/design/WAITER_HANDHELD_PLAN.md, section 2.5.
+
+[dependencies]
+# The brand spelling (`pos_eft::brand::normalize`).
+pos-eft = { path = "../pos-eft" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = "1"
+
+[features]
+# The simulated provider: development builds only.
+simulator = []
+
+[lints]
+workspace = true

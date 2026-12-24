@@ -11,6 +11,12 @@ crate-type = ["cdylib", "lib"]
 # Test only (P2-T6): changes the signature of `pos_sw_version` so that bindings generated from
 # the normal build no longer match the library (UniFFI checksum mismatch demo).
 abi-mismatch = []
+# The till side of the waiter handhelds: off by default, never in the certified library
+# (scripts/handheld/check_isolation.sh). `uniffi/tokio` is what
+# `#[uniffi::export(async_runtime = "tokio")]` of `HandheldAdmin` needs to compile.
+handheld = ["dep:pos-lan", "pos-engine/handheld", "uniffi/tokio"]
+# Development builds only: the till accepts the simulated payment provider.
+handheld-simulator = ["handheld", "pos-lan/simulator"]
 
 [dependencies]
 # The engine, built like the certification set: HubRise in, invoicing (pos-peppol) in every build (V11-D1).
@@ -37,6 +43,8 @@ webpki-root-certs = "1.0.9"
 sha2 = "0.10.9"
 hex = "0.4"
 minisign-verify = "=0.3.0"
+# The LAN server of the waiter handhelds (feature `handheld`).
+pos-lan = { path = "../../../crates/pos-lan", optional = true }
 
 [dev-dependencies]
 pos-engine-testkit = { path = "../../../crates/pos-engine-testkit" }

@@ -19,6 +19,9 @@ thiserror = { workspace = true }
 hubrise = ["catalog-sync"]
 # Schema of a menu mirrored from an external catalog (migration 21).
 catalog-sync = []
+# Tables of the waiter handhelds, made by their own idempotent runner and never by a
+# numbered migration. Off by default, never in the certified binary.
+handheld = []
 
 [lints]
 workspace = true

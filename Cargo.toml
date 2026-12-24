@@ -26,6 +26,10 @@ members = [
     "crates/pos-eft-mock",
     "crates/pos-eft-probe",
     "crates/pos-accounting",
+    "crates/pos-lan-types",
+    "crates/pos-softpos",
+    "crates/pos-lan",
+    "crates/pos-handheld",
 ]
 # The Android Rust workspace lives in android/rust (from phase P2): its own
 # workspace, never a member of this one.
@@ -52,6 +56,18 @@ url = "2"
 axum = "0.8"
 tower-http = { version = "0.7", features = ["cors", "trace"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+
+# The release profile of the waiter handheld's library (crates/pos-handheld), same as the one of
+# android/rust: panic = "unwind" so UniFFI turns a Rust panic into a Kotlin exception, symbols kept
+# for library-mode bindgen (AGP strips the packaged copy). No other artefact is built with it.
+[profile.android-release]
+inherits = "release"
+panic = "unwind"
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "none"
+debug = "line-tables-only"
 
 # Lints (BeautifulRust, https://github.com/morganlinton/BeautifulRust, adapted to
 # application crates: the library-only lints missing_docs, missing_errors_doc and

@@ -22,6 +22,8 @@ pos-catalog = { path = "../pos-catalog", optional = true }
 pos-hubrise-types = { path = "../pos-hubrise-types", optional = true }
 # Event I invoices and the Peppol delivery queue (commands/invoice.rs).
 pos-peppol = { path = "../pos-peppol" }
+# The protocol of the waiter handhelds (feature `handheld`).
+pos-lan-types = { path = "../pos-lan-types", optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
@@ -90,6 +92,12 @@ eft-scripted = ["pos-eft/scripted"]
 # another connection between two steps of a command). Only the test
 # harness turns it on; no shipped build has them.
 test-hooks = []
+# The waiter handhelds (docs/internal/design/WAITER_HANDHELD_PLAN.md): off by default and
+# never part of `cert`; scripts/handheld/check_isolation.sh checks it.
+handheld = ["dep:pos-lan-types", "pos-db/handheld"]
+# Lets the till accept the simulated payment provider: development builds only, because a
+# simulated approval signs a sale as paid.
+handheld-simulator = ["handheld"]
 
 [lints]
 workspace = true

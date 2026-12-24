@@ -1,0 +1,56 @@
+[package]
+name = "pos-lan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+# The LAN server of the till for the waiter handhelds: TLS, auth headers,
+# limits and routing. The domain logic is in pos-engine (commands/handheld).
+# Never in the certified binary (scripts/handheld/check_isolation.sh).
+# Contract: docs/internal/design/WAITER_HANDHELD_PLAN.md, sections 2.1 and 2.2.
+
+[dependencies]
+pos-lan-types = { path = "../pos-lan-types" }
+pos-engine = { path = "../pos-engine", default-features = false, features = ["cert", "handheld"] }
+axum = { workspace = true }
+axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
+# The timer and the HTTP/1 settings of the server's connections (header timeout).
+hyper-util = { version = "0.1", features = ["http1", "server", "tokio"] }
+tower = { version = "0.5", features = ["util"] }
+# TLS 1.3 only: the `tls12` feature is left out on purpose.
+rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs"] }
+# The self-signed certificate made when the server is first enabled.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+# The till's own addresses, for the pairing QR.
+if-addrs = "0.16"
+# The read connection that watches `PRAGMA data_version`.
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+tokio-util = { workspace = true }
+sha2 = "0.10"
+hex = "0.4"
+tracing = "0.1"
+
+[dev-dependencies]
+pos-core = { path = "../pos-core" }
+pos-db = { path = "../pos-db" }
+pos-engine-testkit = { path = "../pos-engine-testkit" }
+pos-fdm-mock = { path = "../pos-fdm-mock" }
+reqwest = { workspace = true }
+tempfile = "3"
+tokio = { workspace = true, features = ["io-util", "test-util"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+uuid = { workspace = true }
+
+[features]
+# The till accepts the simulated payment provider: development builds only.
+simulator = ["pos-engine/handheld-simulator"]
+
+[lints]
+workspace = true
