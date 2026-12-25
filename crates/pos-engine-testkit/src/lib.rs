@@ -20,6 +20,7 @@
     reason = "test-support crate: a failed setup is the test's failure and live runs report on stderr"
 )]
 
+pub mod acts;
 pub mod compare;
 pub mod devices;
 pub mod eft;
@@ -28,6 +29,7 @@ pub mod fixtures;
 pub mod harness;
 pub mod live;
 pub mod pili_api;
+pub mod reconcile;
 
 pub use compare::*;
 pub use devices::*;

@@ -68,6 +68,8 @@ pub struct TestApp {
     /// Signing against a live FDM ([`TestApp::live`]): canned answers
     /// cannot be mounted.
     pub live: bool,
+    /// The FDM the archive is compared with at the end of the test.
+    pub(crate) books: Mutex<Option<super::reconcile::Books>>,
 }
 
 impl TestApp {
@@ -161,6 +163,7 @@ impl TestApp {
             data_dir,
             fdm,
             live: false,
+            books: Mutex::default(),
         };
         app.login_as(TEST_OPERATOR, pos_core::user::UserRole::Admin);
         app
@@ -179,6 +182,24 @@ impl TestApp {
         let config = self.state.config.lock().expect("config lock").clone();
         pos_db::schema::run_migrations(&conn).expect("migrate");
         self.state = Self::state_of(self.data_dir.path(), conn, poller, config);
+    }
+
+    /// The state, the FDM and the data directory by themselves, for a test
+    /// that runs a background loop on an `Arc<AppState>`. The signatures of
+    /// such a test are not compared with a [`crate::LossyFdm`].
+    pub async fn into_parts(mut self) -> (AppState, MockServer, tempfile::TempDir) {
+        let empty = || Connection::open_in_memory().expect("in-memory sqlite");
+        self.without_reconciliation();
+        let config = self.state.config.lock().expect("config lock").clone();
+        let left = Self::state_of(self.data_dir.path(), empty(), empty(), config);
+        (
+            std::mem::replace(&mut self.state, left),
+            std::mem::replace(&mut self.fdm, MockServer::start().await),
+            std::mem::replace(
+                &mut self.data_dir,
+                tempfile::tempdir().expect("temporary directory"),
+            ),
+        )
     }
 
     fn state_of(

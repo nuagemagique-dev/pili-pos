@@ -116,12 +116,7 @@ async fn app_without_session(
         .mount(&app.fdm)
         .await;
     let recorder = Arc::new(Recorder::default());
-    let TestApp {
-        mut state,
-        data_dir,
-        fdm,
-        ..
-    } = app;
+    let (mut state, fdm, data_dir) = app.into_parts().await;
     let events: Arc<dyn pos_engine::EventSink> = Arc::<Recorder>::clone(&recorder);
     state.events = events;
     state.timers.fdm_poll = fdm_poll;
@@ -203,7 +198,8 @@ fn promised_wait(h: &FdmHealth) -> chrono::Duration {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_a_session_no_status_request_is_sent() {
-    let (state, fdm, recorder, dir) = app_without_session(Duration::from_millis(150)).await;
+    let (state, fdm, recorder, dir) =
+        Box::pin(app_without_session(Duration::from_millis(150))).await;
     let monitor = start(state, fdm, recorder, dir);
 
     tokio::time::sleep(QUIET).await;
@@ -222,7 +218,7 @@ async fn a_session_that_opens_is_checked_at_once() {
     // A poll interval far longer than the wait: the first request cannot
     // be a poll.
     let poll = Duration::from_secs(5);
-    let (state, fdm, recorder, dir) = app_without_session(poll).await;
+    let (state, fdm, recorder, dir) = Box::pin(app_without_session(poll)).await;
     let monitor = start(state, fdm, recorder, dir);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(monitor.status_requests().await, 0);
@@ -257,7 +253,8 @@ async fn a_session_that_opens_is_checked_at_once() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_answering_fdm_is_checked_every_poll_interval() {
-    let (state, fdm, recorder, dir) = app_without_session(Duration::from_millis(150)).await;
+    let (state, fdm, recorder, dir) =
+        Box::pin(app_without_session(Duration::from_millis(150))).await;
     let monitor = start(state, fdm, recorder, dir);
     open_session(&monitor.state, &operator()).unwrap();
 
@@ -277,7 +274,8 @@ async fn an_answering_fdm_is_checked_every_poll_interval() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn polling_stops_when_the_session_closes() {
-    let (state, fdm, recorder, dir) = app_without_session(Duration::from_millis(150)).await;
+    let (state, fdm, recorder, dir) =
+        Box::pin(app_without_session(Duration::from_millis(150))).await;
     let monitor = start(state, fdm, recorder, dir);
     open_session(&monitor.state, &operator()).unwrap();
     monitor.wait_for_events(3).await;
@@ -309,7 +307,8 @@ async fn polling_stops_when_the_session_closes() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_unreachable_fdm_is_checked_further_and_further_apart() {
-    let (state, fdm, recorder, dir) = app_without_session(Duration::from_millis(150)).await;
+    let (state, fdm, recorder, dir) =
+        Box::pin(app_without_session(Duration::from_millis(150))).await;
     state.config.lock().unwrap().fdm_url = CLOSED_PORT_FDM.to_string();
     let monitor = start(state, fdm, recorder, dir);
     open_session(&monitor.state, &operator()).unwrap();
@@ -351,7 +350,8 @@ async fn an_unreachable_fdm_is_checked_further_and_further_apart() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_wait_stops_growing_at_ten_times_the_interval() {
     // Five failures at 50 ms: 100, 200, 400, then 500 ms twice.
-    let (state, fdm, recorder, dir) = app_without_session(Duration::from_millis(50)).await;
+    let (state, fdm, recorder, dir) =
+        Box::pin(app_without_session(Duration::from_millis(50))).await;
     state.config.lock().unwrap().fdm_url = CLOSED_PORT_FDM.to_string();
     let monitor = start(state, fdm, recorder, dir);
     open_session(&monitor.state, &operator()).unwrap();
@@ -374,7 +374,8 @@ async fn the_wait_stops_growing_at_ten_times_the_interval() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_answer_ends_the_backoff() {
-    let (state, fdm, recorder, dir) = app_without_session(Duration::from_millis(100)).await;
+    let (state, fdm, recorder, dir) =
+        Box::pin(app_without_session(Duration::from_millis(100))).await;
     state.config.lock().unwrap().fdm_url = CLOSED_PORT_FDM.to_string();
     let good_url = format!("{}/graphql", fdm.uri());
     let monitor = start(state, fdm, recorder, dir);
@@ -402,7 +403,8 @@ async fn an_answer_ends_the_backoff() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_check_now_without_a_session_answers_and_emits_once() {
-    let (state, _fdm, recorder, _dir) = app_without_session(Duration::from_millis(150)).await;
+    let (state, _fdm, recorder, _dir) =
+        Box::pin(app_without_session(Duration::from_millis(150))).await;
     assert!(do_fdm_health(&state).unwrap().is_none());
 
     let health = do_fdm_check_now(&state).await.unwrap();
@@ -416,7 +418,8 @@ async fn a_check_now_without_a_session_answers_and_emits_once() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_check_now_with_an_unreachable_fdm_is_not_operational() {
-    let (state, _fdm, recorder, _dir) = app_without_session(Duration::from_millis(150)).await;
+    let (state, _fdm, recorder, _dir) =
+        Box::pin(app_without_session(Duration::from_millis(150))).await;
     state.config.lock().unwrap().fdm_url = CLOSED_PORT_FDM.to_string();
 
     let health = do_fdm_check_now(&state).await.unwrap();
@@ -428,7 +431,8 @@ async fn a_check_now_with_an_unreachable_fdm_is_not_operational() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_check_now_with_a_session_promises_the_next_check() {
-    let (state, _fdm, recorder, _dir) = app_without_session(Duration::from_secs(30)).await;
+    let (state, _fdm, recorder, _dir) =
+        Box::pin(app_without_session(Duration::from_secs(30))).await;
     open_session(&state, &operator()).unwrap();
 
     let health = do_fdm_check_now(&state).await.unwrap();
@@ -445,7 +449,8 @@ async fn a_check_now_with_a_session_promises_the_next_check() {
 /// mandatory reading and an optional one does not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_mock_marks_mandatory_and_optional_warnings_as_the_monitor_reads_them() {
-    let (state, _fdm, _recorder, _dir) = app_without_session(Duration::from_secs(30)).await;
+    let (state, _fdm, _recorder, _dir) =
+        Box::pin(app_without_session(Duration::from_secs(30))).await;
     for (code, mandatory) in [
         ("BUFFER_NEAR_FULL", true),
         ("CLIENT_CERT_EXPIRED", true),

@@ -512,6 +512,8 @@ async fn a_refund_run_in_training_signs_nothing_and_the_correction_is_refused() 
 #[tokio::test]
 async fn training_events_are_told_apart_by_their_fdm_operation() {
     let (app, _fdm) = app().await;
+    // A row is written into the archive by hand below.
+    app.without_reconciliation();
     app.state.config.lock().unwrap().training_mode = true;
     let n = cash_sale(&app, 5200).await;
     assert_eq!(correct(&app, n, 0, PaymentMethod::Card).await, None);
