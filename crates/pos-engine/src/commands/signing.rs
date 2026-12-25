@@ -12,7 +12,7 @@
 //! no number is used twice. Until the answer comes, nothing is signed.
 
 use pos_fiscal::types::Mode;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use pos_core::config::PosConfig;
@@ -39,11 +39,34 @@ pub const LOCK_WAIT: Duration = Duration::from_secs(30);
 /// counts as the retry of it ([`claim_late`]).
 const RETRY_WINDOW: Duration = Duration::from_mins(10);
 
+impl SigningLock {
+    fn take_in_hand(&self, pending_id: i64) {
+        if let Ok(mut ids) = self.in_hand.lock() {
+            ids.insert(pending_id);
+        }
+    }
+
+    fn is_in_hand(&self, pending_id: i64) -> bool {
+        self.in_hand
+            .lock()
+            .is_ok_and(|ids| ids.contains(&pending_id))
+    }
+
+    fn release(&self, pending_id: i64) {
+        if let Ok(mut ids) = self.in_hand.lock() {
+            ids.remove(&pending_id);
+        }
+    }
+}
+
 /// The one lock every signature holds, and what became of late answers.
 #[derive(Default)]
 pub struct SigningLock {
     lock: tokio::sync::Mutex<()>,
     late: LateFollowUps,
+    /// The requests this process archived for an operator who waits: they
+    /// answer to no one else while it runs ([`claim_late`]).
+    in_hand: std::sync::Mutex<HashSet<i64>>,
 }
 
 impl std::fmt::Debug for SigningLock {
@@ -361,6 +384,17 @@ impl PendingContext {
         }
     }
 
+    /// Whether [`follow_up`] has anything to do, and so whether the till can
+    /// die between the archive of the event and its operator's screen.
+    fn has_follow_up(&self) -> bool {
+        !matches!(
+            self,
+            PendingContext::Work { .. }
+                | PendingContext::PaymentCorrection { .. }
+                | PendingContext::WebshopOrder { .. }
+        )
+    }
+
     /// The context once resolved: a customer's address is not kept.
     fn resolved(&self) -> Self {
         let mut context = self.clone();
@@ -380,6 +414,15 @@ pub(crate) struct Committed {
     pub results: Vec<SignResult>,
     pub ticket: Option<FiscalTicket>,
     pub delivery_id: Option<i64>,
+    /// Its request, while nobody was told of the event yet
+    /// (`late_sign_answers`): [`follow_up`] settles it.
+    unshown: Option<Unshown>,
+}
+
+#[derive(Clone, Copy)]
+struct Unshown {
+    pending_id: i64,
+    waiting: Waiting,
 }
 
 impl Committed {
@@ -774,15 +817,23 @@ fn commit(
     let resolved = serde_json::to_string(&context.resolved()).map_err(errors::internal)?;
     pending_signs::mark_signed(&tx, pending_id, event_ids[0], &resolved)
         .map_err(errors::internal)?;
-    if waiting == Waiting::Gone {
+    let unshown = (waiting == Waiting::Gone || context.has_follow_up()).then_some(Unshown {
+        pending_id,
+        waiting,
+    });
+    if unshown.is_some() {
         pending_signs::remember_late(&tx, pending_id).map_err(errors::internal)?;
     }
     tx.commit().map_err(errors::internal)?;
+    if unshown.is_some() && waiting == Waiting::Yes {
+        state.signing.take_in_hand(pending_id);
+    }
     Ok(Committed {
         event_ids,
         results,
         ticket,
         delivery_id,
+        unshown,
     })
 }
 
@@ -1231,7 +1282,28 @@ pub(crate) async fn follow_up(
             }
         }
     }
+    if let Some(unshown) = committed.unshown {
+        followed_up(state, unshown);
+    }
     done
+}
+
+/// The event's follow-up is over: its operator, if there, sees it now. When
+/// that cannot be written the event stays in hand, so this process never
+/// takes the next operation for a retry of it.
+fn followed_up(state: &AppState, unshown: Unshown) {
+    let id = unshown.pending_id;
+    let written = state.db.lock().map_err(errors::internal).and_then(|db| {
+        pending_signs::late_followed_up(&db, id).map_err(errors::internal)?;
+        if unshown.waiting == Waiting::Yes {
+            pending_signs::claim_late(&db, id).map_err(errors::internal)?;
+        }
+        Ok(())
+    });
+    match written {
+        Ok(()) => state.signing.release(id),
+        Err(e) => tracing::error!(%e, pending_id = id, "end of a follow-up not recorded"),
+    }
 }
 
 /// Open the cash drawer, best effort: the event is already signed.
@@ -1342,15 +1414,23 @@ impl LateFollowUps {
 /// also after a restart of the till. Each is given back once, within
 /// [`RETRY_WINDOW`], in the same mode, and only while it still answers what
 /// is asked ([`still_answers`]).
+///
+/// The same holds when the till died once the event was archived, before its
+/// operator saw it. What it prints may not have come out then: it is done
+/// now (an original already printed is not printed again).
 async fn claim_late(state: &AppState, op: &Op) -> Result<Option<Box<Recovered>>, String> {
     let config = state.config.lock().map_err(errors::internal)?.clone();
-    let (id, recovered) = {
+    let (id, mut recovered, followed_up) = {
         let db = state.db.lock().map_err(errors::internal)?;
         let found = pending_signs::late(&db, op.kind.name(), &op.subject, RETRY_WINDOW)
             .map_err(errors::internal)?;
         let Some(row) = found else {
             return Ok(None);
         };
+        // Its own operator has it on their screen: this is another one.
+        if state.signing.is_in_hand(row.id) {
+            return Ok(None);
+        }
         let mut recovered = read_late(&db, &state.identity, &row)?;
         if row.is_training != config.training_mode
             || !still_answers(&db, &recovered).map_err(errors::internal)?
@@ -1360,10 +1440,21 @@ async fn claim_late(state: &AppState, op: &Op) -> Result<Option<Box<Recovered>>,
             return Ok(None);
         }
         recovered.follow_up = state.signing.late.take(row.id).unwrap_or_default();
-        (row.id, recovered)
+        let followed_up =
+            pending_signs::is_late_followed_up(&db, row.id).map_err(errors::internal)?;
+        (row.id, recovered, followed_up)
     };
-    // Its follow-up ran without the drawer: nobody was waiting for it.
-    if recovered.context.opens_drawer() {
+    if !followed_up {
+        recovered.follow_up = follow_up(
+            state,
+            &config,
+            &recovered.context,
+            &recovered.committed,
+            Drawer::Kick,
+        )
+        .await;
+    } else if recovered.context.opens_drawer() {
+        // Its follow-up ran without the drawer: nobody was waiting for it.
         kick_drawer(state, &config).await;
     }
     let db = state.db.lock().map_err(errors::internal)?;
@@ -1388,13 +1479,16 @@ fn read_late(
         return Err(errors::internal("events of a late answer not found"));
     }
     let ticket = ticket_of(&stored.context, &results[0], identity);
+    let delivery_id =
+        pos_db::queries::deliveries::of_event(db, event_ids[0]).map_err(errors::internal)?;
     Ok(Recovered {
         context: stored.context,
         committed: Committed {
             event_ids,
             results,
             ticket,
-            delivery_id: None,
+            delivery_id,
+            unshown: None,
         },
         follow_up: FollowUp::default(),
     })

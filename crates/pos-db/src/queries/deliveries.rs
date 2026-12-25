@@ -101,6 +101,16 @@ pub fn get(conn: &Connection, id: i64) -> Result<Option<TicketDelivery>, rusqlit
     .optional()
 }
 
+/// The delivery of event `fiscal_event_id`'s ticket, if it has one.
+pub fn of_event(conn: &Connection, fiscal_event_id: i64) -> Result<Option<i64>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT id FROM ticket_deliveries WHERE fiscal_event_id = ?1 ORDER BY id LIMIT 1",
+        params![fiscal_event_id],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
 /// Most recent deliveries (any status), newest first - for the
 /// settings/support screen.
 pub fn list_recent(conn: &Connection, limit: i64) -> Result<Vec<TicketDelivery>, rusqlite::Error> {

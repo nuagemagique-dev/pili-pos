@@ -2473,3 +2473,12 @@ retry was signed as a second movement.
   as on the SPF's sample tickets; the archive, the signed data and the exports keep the FDM's text (UTC).
 - **LA-D5 Peppol is asked for before the invoice**: `CustomerLookup.peppolMissing` for a Belgian customer on an installation
   without a `peppol` section, shown at the check and as a blocking problem in the preview (V11-D55 still refuses).
+- **LA-D6 A till that dies before the result is shown signs nothing twice.** Between the archive of an event and its
+  operator's screen the till prints and opens the drawer, which lasts seconds when the printer does not answer. Killed there,
+  the till used to sign the same operation again (a cash movement, a drawer opening, a refund, a copy, a pre-bill, an X).
+  Now every event with something to print or open gets its row in `late_sign_answers` in its archive transaction, and
+  `followed_up_at` (migration 110) says that this was done; the event its operator waited for is claimed at the same moment.
+  An event left unclaimed by a stopped till is given back to the same operation under the rules of LA-D1, and what it prints
+  is printed then, except an original already printed. While the till runs, an event still printing never answers for a new
+  operation. The kitchen slip of a table order is not printed again this way: its next P is an event of its own.
+  Tests: `tests/fdm_failures.rs`.
