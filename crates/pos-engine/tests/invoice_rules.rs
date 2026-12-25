@@ -16,7 +16,7 @@ use pos_engine::commands::copy::do_copy_ticket;
 use pos_engine::commands::errors;
 use pos_engine::commands::invoice::{
     B2bCustomerInput, do_invoice_preview, do_list_invoiceable_sales, do_list_invoices,
-    do_save_b2b_customer, do_sign_invoice_fiscal,
+    do_lookup_b2b_customer, do_save_b2b_customer, do_sign_invoice_fiscal,
 };
 use pos_engine::commands::report::do_generate_z_report;
 use pos_engine::commands::tables::do_sign_table_order;
@@ -597,6 +597,10 @@ async fn a_belgian_customer_is_refused_without_a_peppol_section() {
     let customer = app.save_customer(VAT, "Client Test SRL");
     let sale = app.sell_cash(1000).await;
 
+    // Said when the customer is chosen, not only when the invoice is refused.
+    let lookup = do_lookup_b2b_customer(&app.state, VAT).await.unwrap();
+    assert!(lookup.deliverable && lookup.peppol_missing);
+
     let err = do_sign_invoice_fiscal(&app.state, vec![sale], customer, OPERATOR.into())
         .await
         .unwrap_err();
@@ -616,6 +620,8 @@ async fn a_belgian_customer_is_refused_without_a_peppol_section() {
 
     // With a peppol section the same invoice goes through.
     app.enable_peppol_section();
+    let lookup = do_lookup_b2b_customer(&app.state, VAT).await.unwrap();
+    assert!(!lookup.peppol_missing);
     let ok = do_sign_invoice_fiscal(&app.state, vec![sale], customer, OPERATOR.into())
         .await
         .unwrap();

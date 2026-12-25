@@ -819,6 +819,7 @@ internal object VueStringIds {
         this["invoice_peppol_registered"] = R.string.invoice_peppol_registered
         this["invoice_peppol_not_registered"] = R.string.invoice_peppol_not_registered
         this["invoice_peppol_unknown"] = R.string.invoice_peppol_unknown
+        this["invoice_peppol_missing"] = R.string.invoice_peppol_missing
         this["invoice_peppol_not_registered_note"] = R.string.invoice_peppol_not_registered_note
         this["invoice_peppol_unknown_note"] = R.string.invoice_peppol_unknown_note
         this["invoice_foreign_note"] = R.string.invoice_foreign_note
@@ -1024,10 +1025,10 @@ internal object VueStringIds {
         this["menu_ed_group"] = R.string.menu_ed_group
         this["menu_ed_group_min"] = R.string.menu_ed_group_min
         this["menu_ed_group_max"] = R.string.menu_ed_group_max
-        this["menu_ed_options"] = R.string.menu_ed_options
     }
 
     private fun MutableMap<String, Int>.part4() {
+        this["menu_ed_options"] = R.string.menu_ed_options
         this["menu_ed_add_option"] = R.string.menu_ed_add_option
         this["menu_ed_new_option"] = R.string.menu_ed_new_option
         this["menu_ed_option"] = R.string.menu_ed_option
@@ -1277,10 +1278,10 @@ internal object VueStringIds {
         this["online_orders_pull"] = R.string.online_orders_pull
         this["online_orders_pulled"] = R.string.online_orders_pulled
         this["err_hubrise_not_connected"] = R.string.err_hubrise_not_connected
-        this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
         this["err_hubrise_status_not_allowed"] = R.string.err_hubrise_status_not_allowed
         this["err_hubrise_time_invalid"] = R.string.err_hubrise_time_invalid
         this["err_webshop_training"] = R.string.err_webshop_training

@@ -179,6 +179,11 @@ export const reportsMessages: Messages = {
     en: 'Peppol unknown (offline)',
     zh: 'Peppol 未知（离线）',
   },
+  invoice_peppol_missing: {
+    fr: 'Peppol non configuré',
+    en: 'Peppol not set up',
+    zh: '未配置 Peppol',
+  },
   invoice_peppol_not_registered_note: {
     fr: "Ce client ne peut pas recevoir la facture par Peppol : elle est imprimée, l'envoi reste bloqué avec ce motif.",
     en: 'This customer cannot receive the invoice over Peppol: it is printed, the delivery stays parked with this reason.',

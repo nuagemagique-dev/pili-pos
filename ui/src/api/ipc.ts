@@ -1381,6 +1381,8 @@ export interface CustomerLookup {
   peppolStatus: PeppolStatus
   peppolChecked: boolean
   deliverable: boolean
+  /** A Belgian customer on an installation without Peppol: the invoice will be refused. */
+  peppolMissing?: boolean
 }
 
 export interface InvoiceResult {

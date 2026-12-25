@@ -255,6 +255,8 @@ private fun VatBlock(
 private fun peppolNote(flow: InvoiceFlow): String? {
     val lookup = flow.lookup
     return when {
+        // The preview says it as a problem that blocks the invoice.
+        flow.peppolMissing -> if (flow.step == InvoiceStep.CUSTOMER) vueText("err_invoice_peppol_required") else null
         lookup != null && !lookup.deliverable -> vueText("invoice_foreign_note")
         flow.peppolStatus == PEPPOL_NOT_REGISTERED -> vueText("invoice_peppol_not_registered_note")
         flow.peppolStatus == PEPPOL_UNKNOWN && lookup != null -> vueText("invoice_peppol_unknown_note")
@@ -262,20 +264,21 @@ private fun peppolNote(flow: InvoiceFlow): String? {
     }
 }
 
-/** The Peppol chip: registered, not registered or unknown (offline). Test tag `invoice_chip`. */
+/** The Peppol chip: registered, not registered, not set up here or unknown (offline). Test tag `invoice_chip`. */
 @Composable
 internal fun PeppolChip(status: String) {
     val c = PiliTheme.colors
     val fill: Color =
         when (status) {
             PEPPOL_REGISTERED -> c.accentSuccess
-            PEPPOL_NOT_REGISTERED -> c.accentDanger
+            PEPPOL_NOT_REGISTERED, PEPPOL_MISSING -> c.accentDanger
             else -> c.accentWarning
         }
     val key =
         when (status) {
             PEPPOL_REGISTERED -> "invoice_peppol_registered"
             PEPPOL_NOT_REGISTERED -> "invoice_peppol_not_registered"
+            PEPPOL_MISSING -> "invoice_peppol_missing"
             else -> "invoice_peppol_unknown"
         }
     Box(

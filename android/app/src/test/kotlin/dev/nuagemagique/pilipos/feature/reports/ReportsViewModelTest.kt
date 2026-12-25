@@ -529,6 +529,21 @@ class ReportsViewModelTest {
         }
 
     @Test
+    fun aMovementTheEngineAlreadySignedIsSaidToBeRecorded() =
+        runTest {
+            val f = fixture()
+            coEvery { f.engine.moneyInOut(any(), any(), any(), any(), any()) } returns financial(recovered = true)
+            val r = start(f)
+
+            r.model.setCashAmount(5000L)
+            r.model.submitCash()
+            runCurrent()
+
+            assertEquals(true, r.state.cash.lastOutcome?.success)
+            assertEquals(listOf(r.text("cash_already_recorded")), r.toastTexts())
+        }
+
+    @Test
     fun aRefusedMovementShowsNoDrawerMessage() =
         runTest {
             val f = fixture()

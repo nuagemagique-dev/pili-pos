@@ -3738,6 +3738,12 @@
       "zh": "发票已开具但未打印：请在列表中打印副本。",
       "area": "reports"
     },
+    "invoice_peppol_missing": {
+      "fr": "Peppol non configuré",
+      "en": "Peppol not set up",
+      "zh": "未配置 Peppol",
+      "area": "reports"
+    },
     "invoice_peppol_not_registered": {
       "fr": "Non inscrit sur Peppol",
       "en": "Not on Peppol",

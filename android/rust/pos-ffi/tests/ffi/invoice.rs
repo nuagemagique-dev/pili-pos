@@ -111,9 +111,10 @@ fn the_panel_a_lookup_and_a_summary_convert() {
         peppol_status: "unknown".into(),
         peppol_checked: false,
         deliverable: true,
+        peppol_missing: true,
     };
     let record: rec::CustomerLookup = contract_out(&lookup).expect("convert::out");
-    assert!(record.customer.is_some() && record.deliverable);
+    assert!(record.customer.is_some() && record.deliverable && record.peppol_missing);
     same(&lookup, &record);
 
     let summary = inv::InvoiceSummary {

@@ -16,6 +16,9 @@ internal const val PEPPOL_REGISTERED = "registered"
 /** The Peppol status of a customer the network does not know. */
 internal const val PEPPOL_NOT_REGISTERED = "not_registered"
 
+/** What the chip says when this installation has no Peppol and the customer needs it. */
+internal const val PEPPOL_MISSING = "missing"
+
 /** The longest VAT number the form takes (`maxLength` of the Vue keyboard). */
 internal const val VAT_MAX_CHARS = 16
 
@@ -87,8 +90,12 @@ internal data class InvoiceFlow(
     val resultError: String? = null,
     val busy: Boolean = false,
 ) {
-    /** The status of the chip: the lookup's, else the saved customer's, else unknown. */
-    val peppolStatus: String get() = lookup?.peppolStatus ?: customer?.peppolStatus ?: PEPPOL_UNKNOWN
+    /** True for a Belgian customer on an installation without Peppol: the engine will refuse the invoice. */
+    val peppolMissing: Boolean get() = lookup?.peppolMissing == true
+
+    /** The status of the chip: Peppol missing here, else the lookup's, else the saved customer's, else unknown. */
+    val peppolStatus: String
+        get() = if (peppolMissing) PEPPOL_MISSING else lookup?.peppolStatus ?: customer?.peppolStatus ?: PEPPOL_UNKNOWN
 
     /** True when the continue button may be pressed. */
     val canContinue: Boolean get() = form.complete && !busy && !lookupBusy

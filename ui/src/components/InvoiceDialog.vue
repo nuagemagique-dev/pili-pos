@@ -35,9 +35,12 @@ const maxLength = computed(() => {
   return 80
 })
 
-const chipClass = computed(() => `chip-${inv.peppolStatus}`)
-const chipText = computed(() => t(`invoice_peppol_${inv.peppolStatus}`))
+const chipStatus = computed(() => (inv.peppolMissing ? 'missing' : inv.peppolStatus))
+const chipClass = computed(() => `chip-${chipStatus.value}`)
+const chipText = computed(() => t(`invoice_peppol_${chipStatus.value}`))
 const chipNote = computed(() => {
+  // The preview says it as a problem that blocks the invoice.
+  if (inv.peppolMissing) return inv.step === 'customer' ? t('err_invoice_peppol_required') : null
   if (inv.lookup && !inv.lookup.deliverable) return t('invoice_foreign_note')
   if (inv.peppolStatus === 'not_registered') return t('invoice_peppol_not_registered_note')
   if (inv.peppolStatus === 'unknown' && inv.lookup) return t('invoice_peppol_unknown_note')
@@ -480,6 +483,7 @@ const fields: { id: CustomerField; label: string; wide?: boolean }[] = [
 .chip-registered {
   background: var(--accent-success);
 }
+.chip-missing,
 .chip-not_registered {
   background: var(--accent-danger);
 }

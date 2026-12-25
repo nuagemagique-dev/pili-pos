@@ -250,6 +250,32 @@ test.describe('Invoices: the dialog', () => {
     await expect(page.getByTestId('invoice-chip')).toHaveText('Peppol inconnu (hors ligne)')
   })
 
+  test('without Peppol on this installation a Belgian customer is refused before signing', async ({
+    page,
+  }) => {
+    await mockTauriIPC(
+      page,
+      base({
+        lookup_b2b_customer: () => ({
+          ...LOOKUP_REGISTERED,
+          peppolStatus: 'unknown',
+          peppolChecked: false,
+          peppolMissing: true,
+        }),
+      }),
+    )
+    await openDialog(page)
+    await page.getByTestId('invoice-vat-field').click()
+    await typeKeys(page, 'BE0308357159')
+    await page.getByTestId('invoice-vat-check').click()
+    await expect(page.getByTestId('invoice-chip')).toHaveText('Peppol non configuré')
+    await expect(page.getByTestId('invoice-chip-note')).toContainText("n'est pas configuré")
+    await fillAddress(page)
+    await page.getByTestId('invoice-continue').click()
+    await expect(page.getByTestId('invoice-problem')).toContainText("n'est pas configuré")
+    await expect(page.getByTestId('invoice-confirm')).toBeDisabled()
+  })
+
   test('a customer not on Peppol is told before signing', async ({ page }) => {
     await mockTauriIPC(
       page,

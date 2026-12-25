@@ -146,6 +146,10 @@ pub struct CustomerLookup {
     pub peppol_checked: bool,
     /// Only Belgian customers are delivered over Peppol (V11-D9).
     pub deliverable: bool,
+    /// A Belgian customer on an installation without Peppol: the invoice
+    /// will be refused (`invoice_peppol_required`), the screen says so first.
+    #[serde(default)]
+    pub peppol_missing: bool,
 }
 
 /// What `sign_invoice_fiscal` returns.
@@ -663,6 +667,13 @@ pub fn do_search_b2b_customers(state: &AppState, query: &str) -> Result<Vec<Cust
     q::search_customers(&db, query, SEARCH_LIMIT).map_err(errors::internal)
 }
 
+/// Since 2026-01-01 a B2B invoice to a Belgian VAT-registered customer goes through Peppol:
+/// without a `peppol` section the invoice is not compliant, so it is refused before anything
+/// is signed (V11-D55).
+fn peppol_missing(vat: &pos_peppol::VatNumber, config: &PosConfig) -> bool {
+    vat.is_belgian() && config.peppol.is_none()
+}
+
 /// Check a typed VAT number offline, find the customer known under it and ask the Peppol
 /// network whether it can receive invoices (3 seconds at most; V11-D10). A failed or slow
 /// lookup answers `unknown` and never raises: the invoice does not wait for it.
@@ -686,11 +697,13 @@ pub async fn do_lookup_b2b_customer(
         peppol_status: cached,
         peppol_checked: false,
         deliverable: vat.is_belgian(),
+        peppol_missing: false,
     };
+    let config = state.config.lock().map_err(errors::internal)?.clone();
+    out.peppol_missing = peppol_missing(&vat, &config);
     let Some(participant) = vat.participant_id() else {
         return Ok(out);
     };
-    let config = state.config.lock().map_err(errors::internal)?.clone();
     let Some(peppol) = config.peppol.as_ref() else {
         return Ok(out);
     };
@@ -1062,10 +1075,7 @@ pub async fn do_sign_invoice_fiscal(
             .ok_or_else(|| errors::CUSTOMER_NOT_FOUND.to_string())?;
         let vat = parse_vat_number(&customer.vat_number)
             .map_err(|_| errors::CUSTOMER_VAT_INVALID.to_string())?;
-        // Since 2026-01-01 a B2B invoice to a Belgian VAT-registered customer goes through
-        // Peppol: without a `peppol` section the invoice is not compliant, so it is refused
-        // before anything is signed (V11-D55).
-        if vat.is_belgian() && config.peppol.is_none() {
+        if peppol_missing(&vat, &config) {
             return Err(errors::INVOICE_PEPPOL_REQUIRED.to_string());
         }
 
