@@ -859,6 +859,8 @@ export function badgeTap(token: string, endOfShift: boolean): Promise<BadgeOutco
 export interface FinancialResult {
   success: boolean
   error: string | null
+  /** The retry of an operation whose answer was lost: already signed, nothing signed again. */
+  recovered?: boolean
 }
 
 /**

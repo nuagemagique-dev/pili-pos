@@ -127,12 +127,17 @@ impl LossyFdm {
 
     /// Lose the answer to the first `op` request, answer the rest.
     pub fn lose_first(&self, op: &'static str) {
+        self.first(op, Fate::LoseAnswer);
+    }
+
+    /// Give the first `op` request this fate, answer the rest.
+    pub fn first(&self, op: &'static str, fate: Fate) {
         let lost = Arc::new(Mutex::new(false));
         self.rule(move |o, _| {
             let mut lost = lost.lock().unwrap();
             if o == op && !*lost {
                 *lost = true;
-                Fate::LoseAnswer
+                fate
             } else {
                 Fate::Answer
             }

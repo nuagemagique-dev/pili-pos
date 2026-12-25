@@ -209,6 +209,7 @@
     <string name="cash_reason_placeholder">原因</string>
     <string name="cash_success_drawer">已记录 · 钱箱已打开</string>
     <string name="cash_failed">未记录</string>
+    <string name="cash_already_recorded">FDM 延迟回复后已登记，没有重复签名。</string>
     <string name="cash_drawer_opened">钱箱已打开</string>
     <string name="cash_err_amount">金额无效</string>
     <string name="training_banner">培训模式 · 销售不计入营业额</string>

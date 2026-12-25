@@ -1,0 +1,502 @@
+//! The operator's retry after a lost FDM answer, when the background tick
+//! (or another command) already sent the request again and archived it.
+//!
+//! The screen told the operator to try again and does not know the event
+//! was signed in between. The retry must come back to that event: one
+//! event signed, whatever the operation.
+
+#![expect(
+    clippy::unwrap_used,
+    reason = "test code: a failed setup is the test's failure"
+)]
+
+use pos_engine_testkit as common;
+
+use common::*;
+
+use pos_core::order::OrderType;
+use pos_core::user::UserRole;
+use pos_engine::commands::auth::do_set_pin;
+use pos_engine::commands::checkout::{CheckoutPaymentMethod, do_checkout};
+use pos_engine::commands::copy::do_copy_ticket;
+use pos_engine::commands::errors;
+use pos_engine::commands::financial::{
+    DrawerAfter, FinancialResult, MoneyDirection, do_money_in_out, do_open_drawer_fiscal,
+};
+use pos_engine::commands::invoice::do_sign_invoice_fiscal;
+use pos_engine::commands::order::{
+    AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order,
+};
+use pos_engine::commands::payment_correction::do_correct_payment;
+use pos_engine::commands::refund::{RefundItem, do_refund_checkout};
+use pos_engine::commands::report::{
+    close_overdue_day, do_generate_user_x_report, do_generate_x_report, do_generate_z_report,
+};
+use pos_engine::commands::social::{do_work_in, do_work_out};
+use pos_engine::commands::table_transfer::do_transfer_table;
+use pos_engine::commands::tables::{do_sign_pre_bill, do_sign_table_order};
+use pos_fiscal::payment::PaymentMethod;
+
+const OPERATOR: &str = "75061189702";
+const PIN: &str = "4826";
+
+async fn setup() -> (TestApp, LossyFdm) {
+    let fdm = LossyFdm::start().await;
+    let app = TestApp::new().await;
+    app.use_lossy_fdm(&fdm);
+    app.login_as(OPERATOR, UserRole::Admin);
+    (app, fdm)
+}
+
+fn events(app: &TestApp) -> usize {
+    app.fiscal_events().len()
+}
+
+fn assert_lost(app: &TestApp, error: Option<&str>) {
+    let error = error.expect("the operator is told to try again");
+    assert!(error.contains(errors::FDM_ANSWER_PENDING), "{error}");
+    assert!(app.open_pending().is_some());
+}
+
+/// The minute tick: the request goes again and its event is archived.
+async fn tick(app: &TestApp) {
+    assert_eq!(close_overdue_day(&app.state).await, Ok(false));
+    assert!(app.open_pending().is_none());
+}
+
+/// The request went twice, the same bytes, and nothing else like it.
+fn assert_sent_twice(fdm: &LossyFdm, op: &str) {
+    let sent = fdm.sent_op(op);
+    assert_eq!(sent.len(), 2, "{op}: the first send and the tick's");
+    assert_eq!(sent[0].body, sent[1].body);
+}
+
+async fn money(app: &TestApp, cents: i64, drawer: DrawerAfter) -> FinancialResult {
+    do_money_in_out(
+        &app.state,
+        OPERATOR.into(),
+        cents,
+        MoneyDirection::In,
+        "float".into(),
+        drawer,
+    )
+    .await
+    .unwrap()
+}
+
+fn table_order(app: &TestApp, table: i32) -> i64 {
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "INSERT OR IGNORE INTO categories (id, sort_order, active) VALUES (1, 0, 1);
+             INSERT OR IGNORE INTO menu_items
+                (id, category_id, price_cents, vat_code, sort_order, active)
+             VALUES (900, 1, 1200, 'B', 0, 1);",
+        )
+        .unwrap();
+    let order = do_create_order(
+        &app.state,
+        CreateOrderInput {
+            order_type: OrderType::DineIn,
+            table_number: Some(table),
+            user_insz: OPERATOR.into(),
+        },
+    )
+    .unwrap()
+    .id;
+    add_line(app, order);
+    order
+}
+
+fn add_line(app: &TestApp, order_id: i64) {
+    do_add_order_line(
+        &app.state,
+        AddOrderLineInput {
+            order_id,
+            menu_item_id: 900,
+            quantity: 1,
+            modifiers_json: None,
+            unit_price_cents: None,
+        },
+    )
+    .unwrap();
+}
+
+// ── Cash ───────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn a_money_movement_archived_by_the_tick_is_not_signed_twice() {
+    let (app, fdm) = setup().await;
+    let printer = PrinterSink::start().await;
+    app.set_printer(&printer.addr);
+    fdm.lose_first("signMoneyInOut");
+
+    let first = money(&app, 10_000, DrawerAfter::Kick).await;
+    assert_lost(&app, first.error.as_deref());
+    tick(&app).await;
+    assert_eq!(printer.drawer_kicks(), 0, "nobody was waiting");
+
+    let retry = money(&app, 10_000, DrawerAfter::Kick).await;
+    assert!(retry.success, "{:?}", retry.error);
+    assert!(retry.recovered, "the screen can say it was done already");
+    assert_eq!(events(&app), 1);
+    assert_sent_twice(&fdm, "signMoneyInOut");
+    let _ = printer.settle(1).await;
+    assert_eq!(printer.drawer_kicks(), 1, "the drawer opens for the retry");
+
+    // The retry is answered once: the same amount again is a new movement.
+    let second = money(&app, 10_000, DrawerAfter::Kick).await;
+    assert!(second.success && !second.recovered);
+    assert_eq!(events(&app), 2);
+}
+
+/// The request was lost before the FDM saw it (a connection it had just
+/// closed): the tick signs it, the retry comes back to that event.
+#[tokio::test]
+async fn a_request_lost_before_it_was_signed_is_signed_once() {
+    let (app, fdm) = setup().await;
+    fdm.first("signMoneyInOut", Fate::LoseRequest);
+    let first = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert_lost(&app, first.error.as_deref());
+    tick(&app).await;
+    let retry = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert!(retry.success && retry.recovered, "{:?}", retry.error);
+    assert_eq!(events(&app), 1);
+
+    fdm.first("signSale", Fate::LoseRequest);
+    let order = app.order_of(1_200);
+    let sell = || do_checkout(&app.state, order, CheckoutPaymentMethod::Cash);
+    let lost = sell().await.unwrap();
+    assert_lost(&app, lost.error.as_deref());
+    tick(&app).await;
+    let sold = sell().await.unwrap();
+    assert!(sold.success, "{:?}", sold.error);
+
+    for op in ["signMoneyInOut", "signSale"] {
+        assert_sent_twice(&fdm, op);
+        let sent = fdm.sent_op(op);
+        assert!(sent[0].answer.is_none(), "{op}: the FDM never saw it");
+        assert!(sent[1].answer.is_some(), "{op}: signed once, by the tick");
+    }
+}
+
+#[tokio::test]
+async fn another_movement_is_signed_and_the_lost_one_still_recognised() {
+    let (app, fdm) = setup().await;
+    fdm.lose_first("signMoneyInOut");
+    let first = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert_lost(&app, first.error.as_deref());
+
+    // Another amount: it resolves the open request, then signs its own.
+    let other = money(&app, 5_000, DrawerAfter::Leave).await;
+    assert!(other.success && !other.recovered);
+    assert_eq!(events(&app), 2);
+
+    let retry = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert!(retry.success && retry.recovered);
+    assert_eq!(events(&app), 2);
+}
+
+#[tokio::test]
+async fn a_retry_in_the_other_mode_is_a_new_movement() {
+    let (app, fdm) = setup().await;
+    fdm.lose_first("signMoneyInOut");
+    let first = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert_lost(&app, first.error.as_deref());
+    tick(&app).await;
+
+    app.state.config.lock().unwrap().training_mode = true;
+    let training = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert!(training.success && !training.recovered);
+    assert_eq!(events(&app), 2);
+}
+
+#[tokio::test]
+async fn a_drawer_opening_archived_by_the_tick_opens_the_drawer_once() {
+    let (app, fdm) = setup().await;
+    let printer = PrinterSink::start().await;
+    app.set_printer(&printer.addr);
+    fdm.lose_first("signDrawerOpen");
+    let open = || do_open_drawer_fiscal(&app.state, OPERATOR.into());
+
+    assert_lost(&app, open().await.unwrap().error.as_deref());
+    tick(&app).await;
+    let retry = open().await.unwrap();
+    assert!(retry.success && retry.recovered, "{:?}", retry.error);
+
+    assert_eq!(events(&app), 1);
+    assert_sent_twice(&fdm, "signDrawerOpen");
+    let _ = printer.settle(1).await;
+    assert_eq!(printer.drawer_kicks(), 1);
+}
+
+#[tokio::test]
+async fn a_payment_correction_archived_by_the_tick_is_a_success() {
+    let (app, fdm) = setup().await;
+    do_set_pin(&app.state, OPERATOR.into(), PIN.into(), None).unwrap();
+    let sale = app.sell_cash(5_200).await;
+    fdm.lose_first("signPaymentCorrection");
+    let correct = || {
+        do_correct_payment(
+            &app.state,
+            sale,
+            0,
+            PaymentMethod::Card,
+            OPERATOR.into(),
+            Some(PIN.into()),
+        )
+    };
+
+    assert_lost(&app, correct().await.unwrap().error.as_deref());
+    tick(&app).await;
+    let retry = correct().await.unwrap();
+    assert!(retry.success, "{:?}", retry.error);
+    assert_eq!(events(&app), 2);
+    assert_sent_twice(&fdm, "signPaymentCorrection");
+}
+
+// ── Sales, refunds, copies, invoices ───────────────────────────────
+
+#[tokio::test]
+async fn a_sale_archived_by_the_tick_gives_its_ticket_back() {
+    let (app, fdm) = setup().await;
+    fdm.lose_first("signSale");
+    let order = app.order_of(1_200);
+    let pay = || do_checkout(&app.state, order, CheckoutPaymentMethod::Cash);
+
+    assert_lost(&app, pay().await.unwrap().error.as_deref());
+    tick(&app).await;
+    let retry = pay().await.unwrap();
+    assert!(retry.success, "{:?}", retry.error);
+    assert!(retry.recovered && retry.ticket.is_some());
+    assert_eq!(events(&app), 1);
+    assert_sent_twice(&fdm, "signSale");
+}
+
+#[tokio::test]
+async fn a_partial_refund_archived_by_the_tick_is_not_given_back_twice() {
+    let (app, fdm) = setup().await;
+    let order = table_order(&app, 1);
+    for _ in 0..2 {
+        add_line(&app, order);
+    }
+    let sale = do_checkout(&app.state, order, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap()
+        .fiscal_event_id
+        .unwrap();
+    fdm.lose_first("signSale");
+    let refund = |quantity| {
+        do_refund_checkout(
+            &app.state,
+            sale,
+            vec![RefundItem {
+                line_id: None,
+                menu_item_id: 900,
+                quantity,
+            }],
+            OPERATOR.into(),
+        )
+    };
+
+    assert_lost(&app, refund(1).await.unwrap().error.as_deref());
+    tick(&app).await;
+    let events_before = events(&app);
+    let retry = refund(1).await.unwrap();
+    assert!(retry.success && retry.recovered, "{:?}", retry.error);
+    assert_eq!(events(&app), events_before, "one of three given back once");
+
+    // The rest of the sale is another refund.
+    let rest = refund(2).await.unwrap();
+    assert!(rest.success && !rest.recovered, "{:?}", rest.error);
+    assert_eq!(events(&app), events_before + 1);
+}
+
+#[tokio::test]
+async fn a_copy_archived_by_the_tick_is_not_signed_twice() {
+    let (app, fdm) = setup().await;
+    let sale = app.sell_cash(1_200).await;
+    fdm.lose_first("signCopy");
+    let copy = || do_copy_ticket(&app.state, sale, OPERATOR.into());
+
+    assert_lost(&app, copy().await.unwrap().error.as_deref());
+    tick(&app).await;
+    let retry = copy().await.unwrap();
+    assert!(retry.success, "{:?}", retry.error);
+    assert_eq!(events(&app), 2);
+    assert_sent_twice(&fdm, "signCopy");
+}
+
+#[tokio::test]
+async fn an_invoice_archived_by_the_tick_gives_its_number_back() {
+    let (app, fdm) = setup().await;
+    app.enable_peppol_section();
+    let customer = app.save_customer("BE0308357159", "Client Test SRL");
+    let sale = app.sell_cash(1_200).await;
+    fdm.lose_first("signInvoice");
+    let invoice = || do_sign_invoice_fiscal(&app.state, vec![sale], customer, OPERATOR.into());
+
+    assert_lost(&app, invoice().await.unwrap().error.as_deref());
+    tick(&app).await;
+    let retry = invoice().await.unwrap();
+    assert!(retry.success, "{:?}", retry.error);
+    assert!(retry.invoice_no.is_some());
+    assert_eq!(events(&app), 2);
+    assert_sent_twice(&fdm, "signInvoice");
+}
+
+// ── Tables ─────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn a_table_order_archived_by_the_tick_is_not_signed_twice() {
+    let (app, fdm) = setup().await;
+    let order = table_order(&app, 1);
+    fdm.lose_first("signOrder");
+
+    let error = do_sign_table_order(&app.state, order).await.unwrap_err();
+    assert_lost(&app, Some(&error));
+    tick(&app).await;
+    do_sign_table_order(&app.state, order).await.unwrap();
+    assert_eq!(events(&app), 1);
+
+    // What is ordered next is registered as ever.
+    add_line(&app, order);
+    do_sign_table_order(&app.state, order).await.unwrap();
+    assert_eq!(events(&app), 2);
+}
+
+#[tokio::test]
+async fn a_line_added_after_the_tick_is_registered_by_the_retry() {
+    let (app, fdm) = setup().await;
+    let order = table_order(&app, 1);
+    fdm.lose_first("signOrder");
+    assert!(do_sign_table_order(&app.state, order).await.is_err());
+    tick(&app).await;
+
+    add_line(&app, order);
+    do_sign_table_order(&app.state, order).await.unwrap();
+    assert_eq!(events(&app), 2, "the new line has its own P");
+}
+
+#[tokio::test]
+async fn a_pre_bill_archived_by_the_tick_is_not_signed_twice() {
+    let (app, fdm) = setup().await;
+    let order = table_order(&app, 1);
+    fdm.lose_first("signPreBill");
+
+    let error = do_sign_pre_bill(&app.state, order).await.unwrap_err();
+    assert_lost(&app, Some(&error));
+    tick(&app).await;
+    do_sign_pre_bill(&app.state, order).await.unwrap();
+    assert_eq!(events(&app), 2, "the order and one bill");
+    assert_sent_twice(&fdm, "signPreBill");
+}
+
+#[tokio::test]
+async fn a_bill_asked_after_another_dish_is_a_new_one() {
+    let (app, fdm) = setup().await;
+    let order = table_order(&app, 1);
+    fdm.lose_first("signPreBill");
+    assert!(do_sign_pre_bill(&app.state, order).await.is_err());
+    tick(&app).await;
+
+    add_line(&app, order);
+    do_sign_pre_bill(&app.state, order).await.unwrap();
+    assert_eq!(events(&app), 4, "order, bill, order, bill");
+}
+
+#[tokio::test]
+async fn a_table_move_archived_by_the_tick_is_a_success() {
+    let (app, fdm) = setup().await;
+    let order = table_order(&app, 4);
+    fdm.lose_first("signCostCenterChange");
+
+    let error = do_transfer_table(&app.state, order, 8).await.unwrap_err();
+    assert_lost(&app, Some(&error));
+    tick(&app).await;
+    let retry = do_transfer_table(&app.state, order, 8).await.unwrap();
+    assert_eq!((retry.from_table, retry.to_table), (4, 8));
+    assert_eq!(events(&app), 2, "the order and one move");
+    assert_sent_twice(&fdm, "signCostCenterChange");
+}
+
+// ── Reports and presence ───────────────────────────────────────────
+
+#[tokio::test]
+async fn reports_archived_by_the_tick_are_not_signed_twice() {
+    for op in [
+        "signReportTurnoverX",
+        "signReportUserX",
+        "signReportTurnoverZ",
+    ] {
+        let (app, fdm) = setup().await;
+        app.sell_cash(1_200).await;
+        fdm.lose_first(op);
+        let report = || async {
+            let insz = OPERATOR.to_string();
+            match op {
+                "signReportTurnoverX" => do_generate_x_report(&app.state, insz).await,
+                "signReportUserX" => do_generate_user_x_report(&app.state, insz).await,
+                _ => do_generate_z_report(&app.state, insz).await,
+            }
+            .unwrap()
+        };
+
+        assert_lost(&app, report().await.error.as_deref());
+        tick(&app).await;
+        let signed = events(&app);
+        let retry = report().await;
+        assert!(retry.success, "{op}: {:?}", retry.error);
+        assert_eq!(events(&app), signed, "{op}");
+        assert_sent_twice(&fdm, op);
+        if op == "signReportTurnoverZ" {
+            assert_eq!(retry.report_no, Some(1));
+        }
+
+        // After another sale the report is a new one, with new figures.
+        app.sell_cash(500).await;
+        assert!(report().await.success);
+        assert!(events(&app) > signed + 1, "{op}");
+    }
+}
+
+#[tokio::test]
+async fn a_report_asked_after_another_sale_is_a_new_one() {
+    let (app, fdm) = setup().await;
+    app.sell_cash(1_200).await;
+    fdm.lose_first("signReportTurnoverX");
+    let first = do_generate_x_report(&app.state, OPERATOR.into())
+        .await
+        .unwrap();
+    assert_lost(&app, first.error.as_deref());
+    tick(&app).await;
+
+    app.sell_cash(500).await;
+    let x = do_generate_x_report(&app.state, OPERATOR.into())
+        .await
+        .unwrap();
+    assert!(x.success);
+    assert_eq!(events(&app), 4, "the figures changed: a new X");
+}
+
+#[tokio::test]
+async fn clocking_in_and_out_archived_by_the_tick_is_not_signed_twice() {
+    let (app, fdm) = setup().await;
+    fdm.lose_first("signWorkIn");
+    let first = do_work_in(&app.state, OPERATOR.into()).await.unwrap();
+    assert_lost(&app, first.error.as_deref());
+    tick(&app).await;
+    let retry = do_work_in(&app.state, OPERATOR.into()).await.unwrap();
+    assert!(retry.success, "{:?}", retry.error);
+    assert_eq!(events(&app), 1);
+
+    fdm.lose_first("signWorkOut");
+    let first = do_work_out(&app.state, OPERATOR.into()).await.unwrap();
+    assert_lost(&app, first.error.as_deref());
+    tick(&app).await;
+    let retry = do_work_out(&app.state, OPERATOR.into()).await.unwrap();
+    assert!(retry.success, "{:?}", retry.error);
+    assert_eq!(events(&app), 2);
+}

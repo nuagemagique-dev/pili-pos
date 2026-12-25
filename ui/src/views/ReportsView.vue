@@ -339,7 +339,7 @@ async function handleCashInOut() {
       true,
     )
     if (result.success) {
-      toast.show(t('cash_success_drawer'), 'success')
+      toast.show(t(result.recovered ? 'cash_already_recorded' : 'cash_success_drawer'), 'success')
       cashAmountCents.value = 0
     } else {
       toast.show(result.error ? describeError(result.error) : t('cash_failed'), 'error', 5000)
@@ -362,7 +362,7 @@ async function handleDeclaration(amountCents: number) {
   try {
     const result = await ipc.moneyInOut(insz, amountCents, 'declaration', 'declaration_tiroir')
     if (result.success) {
-      toast.show(t('cash_declared'), 'success')
+      toast.show(t(result.recovered ? 'cash_already_recorded' : 'cash_declared'), 'success')
     } else {
       toast.show(result.error ? describeError(result.error) : t('cash_failed'), 'error', 5000)
     }
@@ -381,7 +381,7 @@ async function handleOpenDrawer() {
     try {
       const result = await ipc.openDrawerFiscal(insz)
       if (result.success) {
-        toast.show(t('cash_drawer_opened'), 'success')
+        toast.show(t(result.recovered ? 'cash_already_recorded' : 'cash_drawer_opened'), 'success')
       } else {
         toast.show(result.error ? describeError(result.error) : t('cash_failed'), 'error', 5000)
       }

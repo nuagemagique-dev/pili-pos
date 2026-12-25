@@ -401,7 +401,7 @@ pub async fn do_correct_payment(
     );
     let guard = match signing::begin(state, &op).await {
         Ok(Begin::Fresh(guard)) => guard,
-        Ok(Begin::AlreadyDone(_)) => return Ok(FinancialResult::done()),
+        Ok(Begin::AlreadyDone(_)) => return Ok(FinancialResult::already_done()),
         Err(e) => return Ok(FinancialResult::failed(e)),
     };
     match sign_correction(

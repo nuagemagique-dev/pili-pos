@@ -612,6 +612,12 @@
       "zh": "现金",
       "area": "core"
     },
+    "cash_already_recorded": {
+      "fr": "Déjà enregistré après la réponse tardive du FDM : rien n’a été signé une deuxième fois.",
+      "en": "Already recorded after the FDM’s late answer: nothing was signed a second time.",
+      "zh": "FDM 延迟回复后已登记，没有重复签名。",
+      "area": "core"
+    },
     "cash_amount_placeholder": {
       "fr": "Montant (€)",
       "en": "Amount (€)",

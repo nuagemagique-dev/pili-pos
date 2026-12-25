@@ -1383,6 +1383,11 @@ const coreMessages: Messages = {
     zh: '已记录 · 钱箱已打开',
   },
   cash_failed: { fr: 'Mouvement non enregistré', en: 'Movement not recorded', zh: '未记录' },
+  cash_already_recorded: {
+    fr: 'Déjà enregistré après la réponse tardive du FDM : rien n’a été signé une deuxième fois.',
+    en: 'Already recorded after the FDM’s late answer: nothing was signed a second time.',
+    zh: 'FDM 延迟回复后已登记，没有重复签名。',
+  },
   cash_drawer_opened: { fr: 'Tiroir ouvert', en: 'Drawer opened', zh: '钱箱已打开' },
   cash_err_amount: { fr: 'Montant invalide', en: 'Invalid amount', zh: '金额无效' },
 

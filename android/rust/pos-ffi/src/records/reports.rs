@@ -65,6 +65,9 @@ pub enum MoneyDirection {
 pub struct FinancialResult {
     pub success: bool,
     pub error: Option<String>,
+    /// The retry of an operation whose answer was lost: it was already signed, nothing was signed again.
+    #[uniffi(default = false)]
+    pub recovered: bool,
 }
 
 /// `pos_engine::commands::payment_correction::SalePaymentLine`: one line of a sale's `financials`.

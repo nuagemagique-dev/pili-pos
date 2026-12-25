@@ -15,6 +15,10 @@ use crate::state::AppState;
 pub struct FinancialResult {
     pub success: bool,
     pub error: Option<String>,
+    /// The retry of an operation whose answer was lost: it was signed by
+    /// its first request, and nothing was signed again. The screens say so,
+    /// since the same movement may also be meant a second time.
+    pub recovered: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -110,7 +114,7 @@ pub async fn do_money_in_out(
     );
     let guard = match signing::begin(state, &op).await {
         Ok(Begin::Fresh(guard)) => guard,
-        Ok(Begin::AlreadyDone(_)) => return Ok(FinancialResult::done()),
+        Ok(Begin::AlreadyDone(_)) => return Ok(FinancialResult::already_done()),
         Err(e) => return Ok(FinancialResult::failed(e)),
     };
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
@@ -189,6 +193,14 @@ impl FinancialResult {
         Self {
             success: true,
             error: None,
+            recovered: false,
+        }
+    }
+
+    pub(crate) fn already_done() -> Self {
+        Self {
+            recovered: true,
+            ..Self::done()
         }
     }
 
@@ -196,6 +208,7 @@ impl FinancialResult {
         Self {
             success: false,
             error: Some(error),
+            recovered: false,
         }
     }
 }
@@ -240,7 +253,7 @@ pub async fn do_open_drawer_fiscal(
     let guard = match signing::begin(state, &op).await {
         Ok(Begin::Fresh(guard)) => guard,
         // Answered late: its follow-up opened the drawer.
-        Ok(Begin::AlreadyDone(_)) => return Ok(FinancialResult::done()),
+        Ok(Begin::AlreadyDone(_)) => return Ok(FinancialResult::already_done()),
         Err(e) => return Ok(FinancialResult::failed(e)),
     };
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
