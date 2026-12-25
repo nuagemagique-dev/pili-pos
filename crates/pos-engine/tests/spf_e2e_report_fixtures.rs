@@ -376,7 +376,7 @@ fn assert_report_identity(report: &Value, label: &str) {
 /// listed one that no longer occurs.
 async fn assert_input_ticket(t: usize, allowed: &[(&str, &str)]) {
     let app = scenario_app().await;
-    play_service_day(&app).await;
+    Box::pin(play_service_day(&app)).await;
     let ours = archived_request(&app, 8 - t);
     let fixture = read_json(&format!("InputReport/T{t}"), "_GQL-Variables.json")["data"].clone();
     assert_eq!(
@@ -462,7 +462,7 @@ async fn t8_table_10_paid_cash() {
 // covers: FAQ_Q502
 async fn m180_turnover_x_of_the_scenario_day() {
     let app = scenario_app().await;
-    play_service_day(&app).await;
+    Box::pin(play_service_day(&app)).await;
 
     fdm_signs_report(&app, "M180_signReportTurnoverX").await;
     let result = do_generate_x_report(&app.state, U1.to_string())
@@ -483,7 +483,7 @@ async fn m180_turnover_x_of_the_scenario_day() {
 #[tokio::test]
 async fn m182_user_x_of_the_scenario_day() {
     let app = scenario_app().await;
-    play_service_day(&app).await;
+    Box::pin(play_service_day(&app)).await;
 
     fdm_signs_report(&app, "M182_signReportUserX").await;
     let result = do_generate_user_x_report(&app.state, U1.to_string())
@@ -501,7 +501,7 @@ async fn m182_user_x_of_the_scenario_day() {
 #[tokio::test]
 async fn m184_combined_z_of_the_scenario_day() {
     let app = scenario_app().await;
-    play_service_day(&app).await;
+    Box::pin(play_service_day(&app)).await;
 
     fdm_signs_report(&app, "M184_signReportTurnoverZUserZ").await;
     let result = do_generate_z_report(&app.state, U1.to_string())
@@ -540,7 +540,7 @@ async fn m184_combined_z_of_the_scenario_day() {
 #[tokio::test]
 async fn reports_after_a_z_only_cover_the_new_period() {
     let app = scenario_app().await;
-    play_service_day(&app).await;
+    Box::pin(play_service_day(&app)).await;
     fdm_signs_report(&app, "M184_signReportTurnoverZUserZ").await;
     do_generate_z_report(&app.state, U1.to_string())
         .await
@@ -652,7 +652,7 @@ async fn a_table_correction_counts_on_its_order_registration() {
 #[tokio::test]
 async fn a_training_z_neither_takes_a_z_number_nor_closes_the_period() {
     let app = scenario_app().await;
-    play_service_day(&app).await;
+    Box::pin(play_service_day(&app)).await;
     app.state.config.lock().unwrap().training_mode = true;
 
     mock_response(

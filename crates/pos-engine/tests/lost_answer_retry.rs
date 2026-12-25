@@ -514,3 +514,301 @@ async fn clocking_in_and_out_archived_by_the_tick_is_not_signed_twice() {
     assert!(retry.success, "{:?}", retry.error);
     assert_eq!(events(&app), 2);
 }
+
+// ── The till is restarted before the retry ─────────────────────────
+
+/// One operation of each kind the operator can be told to try again.
+enum Act {
+    Money,
+    Drawer,
+    Correction { sale: i64 },
+    Sale { order: i64 },
+    Refund { sale: i64 },
+    Copy { sale: i64 },
+    Invoice { sale: i64, customer: i64 },
+    TableOrder { order: i64 },
+    PreBill { order: i64 },
+    Move { order: i64 },
+    ReportX,
+    ReportUserX,
+    ReportZ,
+    WorkIn,
+    WorkOut,
+}
+
+/// Every operation, by the mutation it sends.
+const ACTS: [(&str, &str); 15] = [
+    ("money", "signMoneyInOut"),
+    ("drawer", "signDrawerOpen"),
+    ("correction", "signPaymentCorrection"),
+    ("sale", "signSale"),
+    ("refund", "signSale"),
+    ("copy", "signCopy"),
+    ("invoice", "signInvoice"),
+    ("table order", "signOrder"),
+    ("pre-bill", "signPreBill"),
+    ("move", "signCostCenterChange"),
+    ("x", "signReportTurnoverX"),
+    ("user x", "signReportUserX"),
+    ("z", "signReportTurnoverZ"),
+    ("work in", "signWorkIn"),
+    ("work out", "signWorkOut"),
+];
+
+/// What must be there before `name`, all signed.
+async fn prepare(app: &TestApp, name: &str) -> Act {
+    match name {
+        "money" => Act::Money,
+        "drawer" => Act::Drawer,
+        "correction" => {
+            do_set_pin(&app.state, OPERATOR.into(), PIN.into(), None).unwrap();
+            let sale = app.sell_cash(5_200).await;
+            Act::Correction { sale }
+        }
+        "sale" => Act::Sale {
+            order: app.order_of(1_200),
+        },
+        "refund" => {
+            let order = table_order(app, 1);
+            add_line(app, order);
+            let sold = do_checkout(&app.state, order, CheckoutPaymentMethod::Cash)
+                .await
+                .unwrap();
+            Act::Refund {
+                sale: sold.fiscal_event_id.unwrap(),
+            }
+        }
+        "copy" => Act::Copy {
+            sale: app.sell_cash(1_200).await,
+        },
+        "invoice" => {
+            app.enable_peppol_section();
+            Act::Invoice {
+                customer: app.save_customer("BE0308357159", "Client Test SRL"),
+                sale: app.sell_cash(1_200).await,
+            }
+        }
+        "table order" => Act::TableOrder {
+            order: table_order(app, 1),
+        },
+        "pre-bill" | "move" => {
+            let order = table_order(app, 4);
+            do_sign_table_order(&app.state, order).await.unwrap();
+            if name == "move" {
+                Act::Move { order }
+            } else {
+                Act::PreBill { order }
+            }
+        }
+        "work in" => Act::WorkIn,
+        "work out" => {
+            assert!(
+                do_work_in(&app.state, OPERATOR.into())
+                    .await
+                    .unwrap()
+                    .success
+            );
+            Act::WorkOut
+        }
+        report => {
+            app.sell_cash(1_200).await;
+            match report {
+                "x" => Act::ReportX,
+                "user x" => Act::ReportUserX,
+                "z" => Act::ReportZ,
+                other => panic!("{other}"),
+            }
+        }
+    }
+}
+
+/// Do it, or give the error the operator reads.
+async fn act(app: &TestApp, act: &Act) -> Result<(), String> {
+    let state = &app.state;
+    let me = || OPERATOR.to_string();
+    let told = |success: bool, error: Option<String>| {
+        if success {
+            Ok(())
+        } else {
+            Err(error.unwrap_or_default())
+        }
+    };
+    match *act {
+        Act::Money => {
+            let r = money(app, 10_000, DrawerAfter::Kick).await;
+            told(r.success, r.error)
+        }
+        Act::Drawer => {
+            let r = do_open_drawer_fiscal(state, me()).await?;
+            told(r.success, r.error)
+        }
+        Act::Correction { sale } => {
+            let pin = Some(PIN.to_string());
+            let r = do_correct_payment(state, sale, 0, PaymentMethod::Card, me(), pin).await?;
+            told(r.success, r.error)
+        }
+        Act::Sale { order } => {
+            let r = do_checkout(state, order, CheckoutPaymentMethod::Cash).await?;
+            assert!(!r.success || r.ticket.is_some(), "the sale's ticket");
+            told(r.success, r.error)
+        }
+        Act::Refund { sale } => {
+            let one = RefundItem {
+                line_id: None,
+                menu_item_id: 900,
+                quantity: 1,
+            };
+            let r = do_refund_checkout(state, sale, vec![one], me()).await?;
+            told(r.success, r.error)
+        }
+        Act::Copy { sale } => {
+            let r = do_copy_ticket(state, sale, me()).await?;
+            told(r.success, r.error)
+        }
+        Act::Invoice { sale, customer } => {
+            let r = do_sign_invoice_fiscal(state, vec![sale], customer, me()).await?;
+            assert!(!r.success || r.invoice_no.is_some(), "the invoice's number");
+            told(r.success, r.error)
+        }
+        Act::TableOrder { order } => do_sign_table_order(state, order).await.map(drop),
+        Act::PreBill { order } => do_sign_pre_bill(state, order).await.map(drop),
+        Act::Move { order } => {
+            let moved = do_transfer_table(state, order, 8).await?;
+            assert_eq!((moved.from_table, moved.to_table), (4, 8));
+            Ok(())
+        }
+        Act::ReportX => {
+            let r = do_generate_x_report(state, me()).await?;
+            told(r.success, r.error)
+        }
+        Act::ReportUserX => {
+            let r = do_generate_user_x_report(state, me()).await?;
+            told(r.success, r.error)
+        }
+        Act::ReportZ => {
+            let r = do_generate_z_report(state, me()).await?;
+            assert!(!r.success || r.report_no == Some(1), "the Z's number");
+            told(r.success, r.error)
+        }
+        Act::WorkIn => {
+            let r = do_work_in(state, me()).await?;
+            told(r.success, r.error)
+        }
+        Act::WorkOut => {
+            let r = do_work_out(state, me()).await?;
+            told(r.success, r.error)
+        }
+    }
+}
+
+/// When the till stops, between the lost answer and the retry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Restart {
+    /// The tick archived the event, then the till restarted.
+    Archived,
+    /// The till restarted, then the tick archived the event.
+    Open,
+    /// The till restarted and the operator was faster than the tick.
+    OpenAndRetried,
+}
+
+/// Lose the first answer (or request) of every operation, restart the
+/// till at `when`, try again: one event, and the operator told it is done.
+async fn retried_after_a_restart(when: Restart, fate: Fate) {
+    let mut signed_twice = Vec::new();
+    for (name, op) in ACTS {
+        let (mut app, fdm) = setup().await;
+        let what = prepare(&app, name).await;
+        let sent_before = fdm.sent_op(op).len();
+        fdm.first(op, fate);
+        assert_lost(&app, act(&app, &what).await.err().as_deref());
+
+        if when == Restart::Archived {
+            tick(&app).await;
+        }
+        app.restart();
+        app.login_as(OPERATOR, UserRole::Admin);
+        if when == Restart::Open {
+            tick(&app).await;
+        }
+
+        let retry = act(&app, &what).await;
+        assert_eq!(retry, Ok(()), "{name}, restart {when:?}");
+        let sent = fdm.sent_op(op);
+        let sent = &sent[sent_before..];
+        if sent.len() != 2 || sent[0].body != sent[1].body {
+            signed_twice.push(name);
+        }
+    }
+    assert!(signed_twice.is_empty(), "{when:?}: {signed_twice:?}");
+}
+
+#[tokio::test]
+async fn a_restart_after_the_tick_signs_nothing_twice() {
+    retried_after_a_restart(Restart::Archived, Fate::LoseAnswer).await;
+}
+
+#[tokio::test]
+async fn a_restart_before_the_tick_signs_nothing_twice() {
+    retried_after_a_restart(Restart::Open, Fate::LoseAnswer).await;
+}
+
+#[tokio::test]
+async fn a_restart_and_a_retry_before_the_tick_sign_nothing_twice() {
+    retried_after_a_restart(Restart::OpenAndRetried, Fate::LoseAnswer).await;
+}
+
+#[tokio::test]
+async fn a_request_lost_before_a_restart_is_signed_once() {
+    for when in [Restart::Archived, Restart::Open, Restart::OpenAndRetried] {
+        retried_after_a_restart(when, Fate::LoseRequest).await;
+    }
+}
+
+/// After the restart too the operator reads that it was done already, the
+/// drawer opens for them, and it is said once: the same amount again is a
+/// movement of its own, also when the till restarts in between.
+#[tokio::test]
+async fn after_a_restart_the_movement_is_given_back_once() {
+    let (mut app, fdm) = setup().await;
+    let printer = PrinterSink::start().await;
+    app.set_printer(&printer.addr);
+    fdm.lose_first("signMoneyInOut");
+    let first = money(&app, 10_000, DrawerAfter::Kick).await;
+    assert_lost(&app, first.error.as_deref());
+    tick(&app).await;
+    app.restart();
+    app.login_as(OPERATOR, UserRole::Admin);
+
+    // Another amount is not the lost one.
+    let other = money(&app, 5_000, DrawerAfter::Leave).await;
+    assert!(other.success && !other.recovered);
+
+    let retry = money(&app, 10_000, DrawerAfter::Kick).await;
+    assert!(retry.success && retry.recovered, "{:?}", retry.error);
+    let _ = printer.settle(1).await;
+    assert_eq!(printer.drawer_kicks(), 1);
+    assert_eq!(events(&app), 2);
+
+    app.restart();
+    app.login_as(OPERATOR, UserRole::Admin);
+    let second = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert!(second.success && !second.recovered);
+    assert_eq!(events(&app), 3);
+}
+
+/// An answered retry is over: after a restart the same movement is new.
+#[tokio::test]
+async fn a_movement_the_retry_itself_archived_is_not_given_back_again() {
+    let (mut app, fdm) = setup().await;
+    fdm.lose_first("signMoneyInOut");
+    let first = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert_lost(&app, first.error.as_deref());
+    let retry = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert!(retry.success && retry.recovered);
+    app.restart();
+    app.login_as(OPERATOR, UserRole::Admin);
+    let second = money(&app, 10_000, DrawerAfter::Leave).await;
+    assert!(second.success && !second.recovered);
+    assert_eq!(events(&app), 2);
+}

@@ -154,8 +154,41 @@ impl TestApp {
         };
 
         let data_dir = tempfile::tempdir().expect("test data dir");
-        let state = AppState {
-            paths: EnginePaths::under(data_dir.path().to_path_buf()),
+        let state = Self::state_of(data_dir.path(), conn, poller, config);
+
+        let app = Self {
+            state,
+            data_dir,
+            fdm,
+            live: false,
+        };
+        app.login_as(TEST_OPERATOR, pos_core::user::UserRole::Admin);
+        app
+    }
+
+    /// Stop the till and start it again: the database and the
+    /// configuration stay, everything held in memory is gone, and nobody
+    /// is logged in.
+    pub fn restart(&mut self) {
+        let empty = || Connection::open_in_memory().expect("in-memory sqlite");
+        let conn = std::mem::replace(&mut *self.state.db.lock().expect("db lock"), empty());
+        let poller = std::mem::replace(
+            &mut *self.state.poller_db.lock().expect("poller lock"),
+            empty(),
+        );
+        let config = self.state.config.lock().expect("config lock").clone();
+        pos_db::schema::run_migrations(&conn).expect("migrate");
+        self.state = Self::state_of(self.data_dir.path(), conn, poller, config);
+    }
+
+    fn state_of(
+        data_dir: &std::path::Path,
+        conn: Connection,
+        poller: Connection,
+        config: PosConfig,
+    ) -> AppState {
+        AppState {
+            paths: EnginePaths::under(data_dir.to_path_buf()),
             db: Mutex::new(conn),
             poller_db: Arc::new(Mutex::new(poller)),
             config: Mutex::new(config),
@@ -192,16 +225,7 @@ impl TestApp {
             failed_slips: Mutex::default(),
             owner_alerts: pos_engine::alerts::AlertRuntime::default(),
             eft_terminal_override: None,
-        };
-
-        let app = Self {
-            state,
-            data_dir,
-            fdm,
-            live: false,
-        };
-        app.login_as(TEST_OPERATOR, pos_core::user::UserRole::Admin);
-        app
+        }
     }
 
     /// Register `insz` as an active user with `role` and make them the

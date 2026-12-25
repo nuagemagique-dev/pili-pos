@@ -2456,12 +2456,14 @@ the drawer, the QR code and Chinese through `<command>`, a cover opened in the m
 Found in a full test with a physical FDM: a request that got no answer was signed by the background tick, and the operator's
 retry was signed as a second movement.
 
-- **LA-D1 A retry comes back to the event archived late.** `signing::resolve_open` remembers an event it archived for another
-  caller (`LateAnswers`), and `signing::begin` hands it to the same operation (kind and subject) once, within 10 minutes, in
-  the same mode, while it still answers it: an X or user report not after a newer event, a pre-bill not after new lines, a
-  clock-in only while the shift is open. A table order needs none of it. In memory only: a restart forgets it, and the
-  events themselves are in the archive. The same movement entered on purpose within that time is answered "Déjà enregistré"
-  the first time and signed the second time. An automatic Z is never remembered. Tests: `tests/lost_answer_retry.rs`.
+- **LA-D1 A retry comes back to the event archived late.** An event archived for another caller than the one who asked for it
+  (the background tick, another command) gets a row in `late_sign_answers` (migration 106), in its archive transaction, and
+  `signing::begin` hands it to the same operation (kind and subject) once, within 10 minutes, in the same mode, while it still
+  answers it: an X or user report not after a newer event, a pre-bill not after new lines, a clock-in only while the shift is
+  open. A table order needs none of it. It holds over a restart of the till: the event, its ticket and its number are read
+  back from the archive, and only what the printer said at the time is not (an invoice then reads "not printed"). The same
+  movement entered on purpose within that time is answered "Déjà enregistré" the first time and signed the second time, also
+  when the till restarts in between (`claimed_at`). An automatic Z is never remembered. Tests: `tests/lost_answer_retry.rs`.
 - **LA-D2 One connection per FDM request.** Some FDMs close idle connections; a request that meets one gets no answer and its
   outcome is unknown. Nothing is sent again by itself beyond the recovery of the open request.
 - **LA-D3 The FDM light needs two unanswered status queries** (500 ms apart) to turn red, a failure is not cached, and an
