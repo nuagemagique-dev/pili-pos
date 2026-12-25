@@ -550,19 +550,22 @@ pub(crate) async fn sign_if_unchanged(
 
     let sent = state.fdm_client(config).send(&prepared.request).await;
     match sent {
-        Ok(results) => commit(
-            state,
-            guard,
-            config,
-            pending_id,
-            prepared.label,
-            prepared.first_ticket_no,
-            &prepared.events,
-            &prepared.context,
-            results,
-        )
-        .inspect_err(|e| answered_not_archived(state, pending_id, e))
-        .map_err(SignFailure::from),
+        Ok(results) => {
+            super::fdm_monitor::note_signed(state);
+            commit(
+                state,
+                guard,
+                config,
+                pending_id,
+                prepared.label,
+                prepared.first_ticket_no,
+                &prepared.events,
+                &prepared.context,
+                results,
+            )
+            .inspect_err(|e| answered_not_archived(state, pending_id, e))
+            .map_err(SignFailure::from)
+        }
         Err(e) => Err(failed(
             state,
             pending_id,
@@ -599,7 +602,7 @@ fn failed(
     }
     match sign_outcome(e) {
         SignOutcome::Unknown => {
-            tracing::error!(%detail, label, ticket_no, "FDM answer lost: request kept to send again");
+            tracing::error!(detail = %e.detail(), label, ticket_no, "FDM answer lost: request kept to send again");
             answer_pending(label, ticket_no, e.fdm_code().as_deref(), &detail).into()
         }
         _ => SignFailure {
@@ -1449,7 +1452,7 @@ pub(crate) async fn resolve_open(
         Err(e) => {
             let db = state.db.lock().map_err(errors::internal)?;
             record_unknown(&db, row.id, &e).map_err(errors::internal)?;
-            tracing::warn!(%e, label = %row.event_label, ticket = row.first_ticket_no, "pending request still unanswered");
+            tracing::warn!(detail = %e.detail(), label = %row.event_label, ticket = row.first_ticket_no, "pending request still unanswered");
             return Err(answer_pending(
                 &row.event_label,
                 row.first_ticket_no,
@@ -1458,6 +1461,7 @@ pub(crate) async fn resolve_open(
             ));
         }
     };
+    super::fdm_monitor::note_signed(state);
 
     let committed = commit(
         state,

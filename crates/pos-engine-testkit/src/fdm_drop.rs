@@ -6,7 +6,7 @@
 //! A real lost answer would take the client's 10 s timeout; closing
 //! the socket gives the same "maybe signed" outcome at once.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -50,6 +50,8 @@ pub struct LossyFdm {
     /// Drop a connection on its second request, as an FDM does that
     /// closes an idle connection just when it is used again.
     drop_reused: Arc<AtomicBool>,
+    /// How many of the next status queries get no answer.
+    lose_statuses: Arc<AtomicUsize>,
 }
 
 impl std::fmt::Debug for LossyFdm {
@@ -102,9 +104,11 @@ impl LossyFdm {
         let sent: Arc<Mutex<Vec<Sent>>> = Arc::default();
         let rule: Arc<Mutex<Rule>> = Arc::new(Mutex::new(Box::new(|_, _| Fate::Answer)));
         let drop_reused = Arc::<AtomicBool>::default();
+        let lose_statuses = Arc::<AtomicUsize>::default();
         let http = reqwest::Client::new();
         {
             let drop_reused = Arc::clone(&drop_reused);
+            let lose_statuses = Arc::clone(&lose_statuses);
             let sent = Arc::clone(&sent);
             let rule = Arc::clone(&rule);
             tokio::spawn(async move {
@@ -119,6 +123,7 @@ impl LossyFdm {
                         Arc::clone(&sent),
                         Arc::clone(&rule),
                         Arc::clone(&drop_reused),
+                        Arc::clone(&lose_statuses),
                     ));
                 }
             });
@@ -128,6 +133,7 @@ impl LossyFdm {
             sent,
             rule,
             drop_reused,
+            lose_statuses,
         }
     }
 
@@ -135,6 +141,11 @@ impl LossyFdm {
     /// lost before the FDM sees it.
     pub fn drop_reused_connections(&self) {
         self.drop_reused.store(true, Ordering::SeqCst);
+    }
+
+    /// Leave the next `count` status queries without an answer.
+    pub fn lose_statuses(&self, count: usize) {
+        self.lose_statuses.store(count, Ordering::SeqCst);
     }
 
     /// Decide each sign request's fate from its op and its index among
@@ -207,6 +218,7 @@ async fn serve(
     sent: Arc<Mutex<Vec<Sent>>>,
     rule: Arc<Mutex<Rule>>,
     drop_reused: Arc<AtomicBool>,
+    lose_statuses: Arc<AtomicUsize>,
 ) {
     let mut served = 0;
     while let Some(body) = read_request(&mut socket).await {
@@ -215,7 +227,14 @@ async fn serve(
         let fate = if served > 1 && drop_reused.load(Ordering::SeqCst) {
             Fate::LoseRequest
         } else if op == "other" {
-            Fate::Answer
+            let lost = lose_statuses
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                .is_ok();
+            if lost {
+                Fate::LoseRequest
+            } else {
+                Fate::Answer
+            }
         } else {
             let index = sent
                 .lock()

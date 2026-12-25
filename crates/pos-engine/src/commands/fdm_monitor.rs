@@ -19,7 +19,7 @@
 //! manual section V): that is why `mandatory` is part of the result.
 
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -91,6 +91,19 @@ fn truthy(v: &Value) -> bool {
         Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
         Value::String(s) => !s.is_empty(),
         Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// The health of an FDM that just signed an event.
+fn signing() -> FdmHealth {
+    FdmHealth {
+        connected: true,
+        answered: true,
+        severity: FdmSeverity::Info,
+        code: None,
+        mandatory: false,
+        checked_at: now_rfc3339(),
+        next_check_at: None,
     }
 }
 
@@ -216,6 +229,8 @@ pub fn poll_delay(base: Duration, failures: u32) -> Duration {
 struct Last {
     health: Option<FdmHealth>,
     failures: u32,
+    /// When the FDM last signed something.
+    signed_at: Option<Instant>,
 }
 
 /// What the monitor remembers: the last health, how many checks in a
@@ -270,6 +285,30 @@ pub async fn do_fdm_check_now(state: &AppState) -> Result<FdmHealth, String> {
     check(state, Wake::Loop).await
 }
 
+/// The FDM signed an event: a light that is red because a status query got
+/// no answer turns green at once, and the checks go back to their normal
+/// pace. What the FDM itself reported (an error, a warning) stays until the
+/// next status answer.
+pub(crate) fn note_signed(state: &AppState) {
+    let session_open = state.session.lock().is_ok_and(|s| s.is_some());
+    let health = {
+        let Ok(mut last) = state.fdm_monitor.last.lock() else {
+            return;
+        };
+        last.signed_at = Some(Instant::now());
+        if last.health.as_ref().is_none_or(|h| h.answered) {
+            return;
+        }
+        last.failures = 0;
+        let mut health = signing();
+        health.next_check_at = session_open.then(|| rfc3339_in(state.timers.fdm_poll));
+        last.health = Some(health.clone());
+        health
+    };
+    state.events.emit(EngineEvent::FdmStatus(health));
+    state.fdm_monitor.wake.notify_one();
+}
+
 /// Whether a check wakes the monitor loop to reschedule from now.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Wake {
@@ -280,6 +319,7 @@ pub(crate) enum Wake {
 /// One check, shared by [`do_fdm_check_now`] and the loop (which passes
 /// `Wake::No`: it reschedules by itself).
 pub(crate) async fn check(state: &AppState, wake: Wake) -> Result<FdmHealth, String> {
+    let started = Instant::now();
     let mut health = match checkout::do_check_fdm_status(state).await {
         Ok(status) => classify(&status),
         Err(e) => {
@@ -290,6 +330,10 @@ pub(crate) async fn check(state: &AppState, wake: Wake) -> Result<FdmHealth, Str
     let session_open = state.session.lock().is_ok_and(|s| s.is_some());
     {
         let mut last = state.fdm_monitor.last.lock().map_err(|e| e.to_string())?;
+        if !health.answered && last.signed_at.is_some_and(|at| at >= started) {
+            // It signed while this query was waiting: it does answer.
+            health = signing();
+        }
         last.failures = if health.answered {
             0
         } else {

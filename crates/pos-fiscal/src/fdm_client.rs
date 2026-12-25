@@ -137,6 +137,37 @@ pub enum FdmError {
     ResponseMismatch(String),
 }
 
+impl FdmError {
+    /// The error with what caused it, for the log: reqwest's own text
+    /// stops at "error sending request". Never the address, the headers or
+    /// the token.
+    pub fn detail(&self) -> String {
+        let FdmError::Http(e) = self else {
+            return self.to_string();
+        };
+        let mut text = String::from(if e.is_timeout() {
+            "no answer in time"
+        } else if e.is_connect() {
+            "no connection"
+        } else {
+            "request failed"
+        });
+        let mut source = std::error::Error::source(e);
+        while let Some(cause) = source {
+            text.push_str(": ");
+            text.push_str(&cause.to_string());
+            source = cause.source();
+        }
+        text
+    }
+
+    /// Whether the FDM gave no answer at all, as opposed to one that says
+    /// something is wrong.
+    pub fn is_unanswered(&self) -> bool {
+        matches!(self, FdmError::Http(_) | FdmError::NotConnected)
+    }
+}
+
 /// What a failed sign request says about the event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignOutcome {

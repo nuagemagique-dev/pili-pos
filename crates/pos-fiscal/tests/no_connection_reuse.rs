@@ -59,3 +59,29 @@ async fn each_request_opens_its_own_connection() {
         assert_eq!(connections.load(Ordering::SeqCst), i);
     }
 }
+
+/// The log says why a query failed, and neither where it went nor with
+/// which token.
+#[tokio::test]
+async fn a_failure_is_told_without_the_address_or_the_token() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let _ = socket.read(&mut [0u8; 8192]).await;
+        }
+    });
+    let config = pos_core::config::PosConfig {
+        fdm_url: format!("http://{address}/graphql"),
+        ..Default::default()
+    };
+    let client = FdmClient::from_config(&config).with_bearer_token(Some("secret-token".into()));
+    let error = client.status().await.unwrap_err();
+    assert!(error.is_unanswered());
+    let detail = error.detail();
+    assert!(detail.starts_with("request failed: "), "{detail}");
+    assert!(detail.len() > "request failed: ".len(), "{detail}");
+    for hidden in ["secret-token", "127.0.0.1", "graphql"] {
+        assert!(!detail.contains(hidden), "{detail}");
+    }
+}
