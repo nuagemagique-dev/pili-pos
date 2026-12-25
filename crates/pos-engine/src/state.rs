@@ -36,7 +36,7 @@ pub struct AppState {
     /// Whom the engine's HTTPS clients trust
     /// ([`crate::engine::EngineConfig::http_tls`]); checked at open.
     pub http_tls: pos_fiscal::http_tls::HttpTls,
-    /// The FDM client, kept between calls (one connection pool).
+    /// The FDM client, kept between calls (each opens its own connection).
     pub fdm_clients: pos_fiscal::fdm_client::FdmClientCache,
     /// Current booking period ID (UUID, set on first sale of the day / shift).
     #[cfg(feature = "hubrise")]

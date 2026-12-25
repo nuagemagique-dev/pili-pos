@@ -93,6 +93,9 @@ pub struct CustomerLookup {
     pub peppol_status: String,
     pub peppol_checked: bool,
     pub deliverable: bool,
+    /// A Belgian customer on an installation without Peppol: the invoice will be refused.
+    #[uniffi(default = false)]
+    pub peppol_missing: bool,
 }
 
 /// What `sign_invoice_fiscal` returns.

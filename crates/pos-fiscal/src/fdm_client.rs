@@ -137,6 +137,37 @@ pub enum FdmError {
     ResponseMismatch(String),
 }
 
+impl FdmError {
+    /// The error with what caused it, for the log: reqwest's own text
+    /// stops at "error sending request". Never the address, the headers or
+    /// the token.
+    pub fn detail(&self) -> String {
+        let FdmError::Http(e) = self else {
+            return self.to_string();
+        };
+        let mut text = String::from(if e.is_timeout() {
+            "no answer in time"
+        } else if e.is_connect() {
+            "no connection"
+        } else {
+            "request failed"
+        });
+        let mut source = std::error::Error::source(e);
+        while let Some(cause) = source {
+            text.push_str(": ");
+            text.push_str(&cause.to_string());
+            source = cause.source();
+        }
+        text
+    }
+
+    /// Whether the FDM gave no answer at all, as opposed to one that says
+    /// something is wrong.
+    pub fn is_unanswered(&self) -> bool {
+        matches!(self, FdmError::Http(_) | FdmError::NotConnected)
+    }
+}
+
 /// What a failed sign request says about the event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignOutcome {
@@ -482,7 +513,7 @@ mod erased {
 }
 
 /// Client for communicating with the FDM over GraphQL/HTTP. A clone
-/// shares the connection pool.
+/// shares the HTTP client; every request opens its own connection.
 #[derive(Clone)]
 pub struct FdmClient {
     http: reqwest::Client,
@@ -551,13 +582,14 @@ impl FdmClient {
             Some(tls) => reqwest::Client::builder().tls_backend_preconfigured(tls),
             None => http_tls.client_builder().expect("valid HttpTls"),
         };
-        // A kept connection is dropped after 15 s idle, before a server's
-        // usual keep-alive timeout, so a request rarely meets a connection
-        // the FDM just closed (that failure would leave the outcome unknown).
+        // No connection is kept: some FDMs close idle connections after a
+        // few seconds, and a request sent on one at that moment gets no
+        // answer, which leaves its outcome unknown. On the shop's network a
+        // new connection costs a few milliseconds.
         let http = http
             .connect_timeout(connect_timeout)
             .timeout(timeout)
-            .pool_idle_timeout(Duration::from_secs(15));
+            .pool_max_idle_per_host(0);
         Self {
             http: http.build().expect("reqwest client builder"),
             url: fdm_url.to_string(),
@@ -1117,11 +1149,9 @@ impl ClientKey {
 }
 
 /// The FDM client of the current configuration, kept between calls:
-/// one connection pool (keep-alive, one mTLS handshake) instead of a new
-/// client, token read and certificate load for every FDM call. A changed
-/// setting, token or TLS file builds a new one. Use it from one tokio
-/// runtime (the engine's): a pooled connection belongs to the runtime
-/// that opened it.
+/// one HTTP client instead of a new client, token read and certificate load
+/// for every FDM call (each call still opens its own connection). A changed
+/// setting, token or TLS file builds a new one.
 #[derive(Default)]
 pub struct FdmClientCache {
     slot: std::sync::Mutex<Option<(ClientKey, FdmClient)>>,

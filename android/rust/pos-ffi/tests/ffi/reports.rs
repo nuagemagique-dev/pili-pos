@@ -412,8 +412,10 @@ fn financial_results_with_the_error_set_or_empty_convert() {
         let engine = EngineFinancialResult {
             success: error.is_none(),
             error: error.clone(),
+            recovered: error.is_none(),
         };
         let record: ffi::FinancialResult = out_equal(&engine);
+        assert_eq!(record.recovered, error.is_none());
         assert_eq!(record.error, error);
     }
 }

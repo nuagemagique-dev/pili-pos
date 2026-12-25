@@ -12,6 +12,7 @@
 //! no number is used twice. Until the answer comes, nothing is signed.
 
 use pos_fiscal::types::Mode;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use pos_core::config::PosConfig;
@@ -34,9 +35,24 @@ use crate::state::AppState;
 /// How long a command waits for another event to be signed.
 pub const LOCK_WAIT: Duration = Duration::from_secs(30);
 
-/// The one lock every signature holds.
-#[derive(Debug, Default)]
-pub struct SigningLock(tokio::sync::Mutex<()>);
+/// How long after a late answer was archived the same operation still
+/// counts as the retry of it ([`claim_late`]).
+const RETRY_WINDOW: Duration = Duration::from_mins(10);
+
+/// The one lock every signature holds, and what became of late answers.
+#[derive(Default)]
+pub struct SigningLock {
+    lock: tokio::sync::Mutex<()>,
+    late: LateFollowUps,
+}
+
+impl std::fmt::Debug for SigningLock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SigningLock")
+            .field("lock", &self.lock)
+            .finish_non_exhaustive()
+    }
+}
 
 /// Proof the signing lock is held: needed to number or sign an event.
 #[derive(Debug)]
@@ -50,7 +66,7 @@ pub struct SignGuard<'a>(
 
 /// Wait for the signing lock, at most [`LOCK_WAIT`].
 pub async fn acquire(state: &AppState) -> Result<SignGuard<'_>, String> {
-    tokio::time::timeout(LOCK_WAIT, state.signing.0.lock())
+    tokio::time::timeout(LOCK_WAIT, state.signing.lock.lock())
         .await
         .map(SignGuard)
         .map_err(|_| errors::SIGNING_BUSY.to_string())
@@ -58,7 +74,7 @@ pub async fn acquire(state: &AppState) -> Result<SignGuard<'_>, String> {
 
 /// The signing lock if it is free now.
 pub fn try_acquire(state: &AppState) -> Option<SignGuard<'_>> {
-    state.signing.0.try_lock().ok().map(SignGuard)
+    state.signing.lock.try_lock().ok().map(SignGuard)
 }
 
 /// The ticket number the next event of `label` takes.
@@ -335,6 +351,16 @@ pub(crate) enum PendingContext {
 }
 
 impl PendingContext {
+    /// Whether the event opens the drawer once signed.
+    fn opens_drawer(&self) -> bool {
+        match self {
+            PendingContext::Sale { cash, .. } => *cash,
+            PendingContext::Refund { open_drawer, .. } => *open_drawer,
+            PendingContext::Drawer | PendingContext::MoneyDrawer => true,
+            _ => false,
+        }
+    }
+
     /// The context once resolved: a customer's address is not kept.
     fn resolved(&self) -> Self {
         let mut context = self.clone();
@@ -525,19 +551,23 @@ pub(crate) async fn sign_if_unchanged(
 
     let sent = state.fdm_client(config).send(&prepared.request).await;
     match sent {
-        Ok(results) => commit(
-            state,
-            guard,
-            config,
-            pending_id,
-            prepared.label,
-            prepared.first_ticket_no,
-            &prepared.events,
-            &prepared.context,
-            results,
-        )
-        .inspect_err(|e| answered_not_archived(state, pending_id, e))
-        .map_err(SignFailure::from),
+        Ok(results) => {
+            super::fdm_monitor::note_signed(state);
+            commit(
+                state,
+                guard,
+                config,
+                pending_id,
+                prepared.label,
+                prepared.first_ticket_no,
+                &prepared.events,
+                &prepared.context,
+                results,
+                Waiting::Yes,
+            )
+            .inspect_err(|e| answered_not_archived(state, pending_id, e))
+            .map_err(SignFailure::from)
+        }
         Err(e) => Err(failed(
             state,
             pending_id,
@@ -574,7 +604,7 @@ fn failed(
     }
     match sign_outcome(e) {
         SignOutcome::Unknown => {
-            tracing::error!(%detail, label, ticket_no, "FDM answer lost: request kept to send again");
+            tracing::error!(detail = %e.detail(), label, ticket_no, "FDM answer lost: request kept to send again");
             answer_pending(label, ticket_no, e.fdm_code().as_deref(), &detail).into()
         }
         _ => SignFailure {
@@ -664,6 +694,15 @@ fn answered_not_archived(state: &AppState, pending_id: i64, error: &str) {
     tracing::error!(%detail, pending_id, "FDM signed the request; archive failed, kept open");
 }
 
+/// Whether whoever asked for an event is there when it is archived.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Waiting {
+    Yes,
+    /// They were told to try again: their retry must find it
+    /// ([`claim_late`]).
+    Gone,
+}
+
 /// Advance the counter, archive each signed event, apply its effects
 /// and close the request, in one transaction.
 #[expect(
@@ -680,6 +719,7 @@ fn commit(
     events: &[ArchiveSpec],
     context: &PendingContext,
     results: Vec<SignResult>,
+    waiting: Waiting,
 ) -> Result<Committed, String> {
     if results.len() != events.len() {
         return Err(errors::internal(format!(
@@ -734,6 +774,9 @@ fn commit(
     let resolved = serde_json::to_string(&context.resolved()).map_err(errors::internal)?;
     pending_signs::mark_signed(&tx, pending_id, event_ids[0], &resolved)
         .map_err(errors::internal)?;
+    if waiting == Waiting::Gone {
+        pending_signs::remember_late(&tx, pending_id).map_err(errors::internal)?;
+    }
     tx.commit().map_err(errors::internal)?;
     Ok(Committed {
         event_ids,
@@ -809,7 +852,6 @@ fn apply(
             training,
             payments,
             delivery,
-            ticket,
             eft_payment_ids,
             gift_vouchers_issued,
             gift_voucher_redemptions,
@@ -833,10 +875,10 @@ fn apply(
                     pay(*order_id, &p.method, p.amount_cents)?;
                 }
             }
-            let ticket = FiscalTicket::from_draft(ticket, &results[0], identity);
+            let ticket = ticket_of(context, &results[0], identity);
             let delivery_id =
-                delivery::enqueue_in_tx(tx, event_ids[0], &delivery.resolved(), Some(&ticket))?;
-            Ok((Some(ticket), delivery_id))
+                delivery::enqueue_in_tx(tx, event_ids[0], &delivery.resolved(), ticket.as_ref())?;
+            Ok((ticket, delivery_id))
         }
         PendingContext::Refund {
             refund_order_id,
@@ -844,7 +886,6 @@ fn apply(
             method,
             total_cents,
             delivery,
-            ticket,
             gift_vouchers_cancelled,
             ..
         } => {
@@ -859,10 +900,10 @@ fn apply(
             if !training {
                 pay(*refund_order_id, method, *total_cents)?;
             }
-            let ticket = FiscalTicket::from_draft(ticket, &results[0], identity);
+            let ticket = ticket_of(context, &results[0], identity);
             let delivery_id =
-                delivery::enqueue_in_tx(tx, event_ids[0], &delivery.resolved(), Some(&ticket))?;
-            Ok((Some(ticket), delivery_id))
+                delivery::enqueue_in_tx(tx, event_ids[0], &delivery.resolved(), ticket.as_ref())?;
+            Ok((ticket, delivery_id))
         }
         PendingContext::PreBill { order_id, .. } => {
             pos_db::queries::orders::mark_pre_bill_printed(tx, *order_id)
@@ -917,15 +958,8 @@ fn apply(
             }
             Ok((None, None))
         }
-        PendingContext::Copy { delivery, ticket } => {
-            let ticket = ticket.as_ref().and_then(|t| match t {
-                CopyTicket::Original(original) => Some((**original).clone().into_copy(&results[0])),
-                CopyTicket::Draft(draft) => {
-                    Some(FiscalTicket::from_draft(draft, &results[0], identity))
-                }
-                // Printed as an invoice copy; no digital ticket.
-                CopyTicket::Invoice(_) => None,
-            });
+        PendingContext::Copy { delivery, .. } => {
+            let ticket = ticket_of(context, &results[0], identity);
             let delivery_id =
                 delivery::enqueue_in_tx(tx, event_ids[0], &delivery.resolved(), ticket.as_ref())?;
             Ok((ticket, delivery_id))
@@ -1002,13 +1036,8 @@ pub(crate) async fn follow_up(
     let with_drawer = drawer == Drawer::Kick;
     let mut done = FollowUp::default();
     let kick = |open: bool| async move {
-        if open && let Some(addr) = config.printer_address.as_deref() {
-            let _ = pos_print::transport::send_to_printer_with(
-                addr,
-                &pos_print::drawer::kick_drawer_bytes(),
-                state.timers.printer_status_read,
-            )
-            .await;
+        if open {
+            kick_drawer(state, config).await;
         }
     };
     match context {
@@ -1205,6 +1234,18 @@ pub(crate) async fn follow_up(
     done
 }
 
+/// Open the cash drawer, best effort: the event is already signed.
+async fn kick_drawer(state: &AppState, config: &PosConfig) {
+    if let Some(addr) = config.printer_address.as_deref() {
+        let _ = pos_print::transport::send_to_printer_with(
+            addr,
+            &pos_print::drawer::kick_drawer_bytes(),
+            state.timers.printer_status_read,
+        )
+        .await;
+    }
+}
+
 /// The bar / kitchen slip of the entries event `event_id` registered.
 async fn print_slip_of(
     state: &AppState,
@@ -1236,7 +1277,6 @@ async fn print_slip_of(
 
 /// An event whose answer came on a later send.
 pub(crate) struct Recovered {
-    pub op: Op,
     pub context: PendingContext,
     pub committed: Committed,
     pub follow_up: FollowUp,
@@ -1254,26 +1294,200 @@ pub(crate) enum Begin<'a> {
 /// resolved: nothing is signed while an answer is awaited.
 pub(crate) async fn begin<'a>(state: &'a AppState, op: &Op) -> Result<Begin<'a>, String> {
     let guard = acquire(state).await?;
-    match resolve_open(state, &guard, Some(op)).await? {
-        Some(recovered) if recovered.op == *op => Ok(Begin::AlreadyDone(Box::new(recovered))),
-        _ => Ok(Begin::Fresh(guard)),
+    // Boxed: rarely more than one look at the database, and every signing
+    // command would carry both futures.
+    if let Resent::Own(recovered) = Box::pin(resolve_open(state, &guard, Some(op))).await? {
+        return Ok(Begin::AlreadyDone(recovered));
+    }
+    if let Some(recovered) = Box::pin(claim_late(state, op)).await? {
+        tracing::warn!(
+            kind = op.kind.name(),
+            event_id = recovered.committed.event_id(),
+            "retry of an event already signed by a later send: nothing signed again"
+        );
+        return Ok(Begin::AlreadyDone(recovered));
+    }
+    Ok(Begin::Fresh(guard))
+}
+
+/// What the follow-ups of the events archived late did, by request, to say
+/// it to the operator who retries. Only a nicety kept in memory: which event
+/// a retry comes back to is in the database (`late_sign_answers`).
+#[derive(Default)]
+struct LateFollowUps(std::sync::Mutex<HashMap<i64, FollowUp>>);
+
+/// More than any till has waiting: an unclaimed one is only forgotten.
+const MAX_LATE_FOLLOW_UPS: usize = 32;
+
+impl LateFollowUps {
+    fn keep(&self, pending_id: i64, done: FollowUp) {
+        if let Ok(mut kept) = self.0.lock() {
+            if kept.len() >= MAX_LATE_FOLLOW_UPS {
+                kept.clear();
+            }
+            kept.insert(pending_id, done);
+        }
+    }
+
+    fn take(&self, pending_id: i64) -> Option<FollowUp> {
+        self.0.lock().ok()?.remove(&pending_id)
     }
 }
 
-/// Send the open request again, if any, and archive its event. `None`
-/// when nothing was open or the FDM refused it (its number was never
-/// used); an error while the answer is still awaited.
+/// The event `op` retries, when someone else's send archived it.
+///
+/// The background tick, or another command, sent the request again and
+/// archived its event. The operator was told to try again and does not know
+/// it is done: their retry must return that event, never sign a second one,
+/// also after a restart of the till. Each is given back once, within
+/// [`RETRY_WINDOW`], in the same mode, and only while it still answers what
+/// is asked ([`still_answers`]).
+async fn claim_late(state: &AppState, op: &Op) -> Result<Option<Box<Recovered>>, String> {
+    let config = state.config.lock().map_err(errors::internal)?.clone();
+    let (id, recovered) = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        let found = pending_signs::late(&db, op.kind.name(), &op.subject, RETRY_WINDOW)
+            .map_err(errors::internal)?;
+        let Some(row) = found else {
+            return Ok(None);
+        };
+        let mut recovered = read_late(&db, &state.identity, &row)?;
+        if row.is_training != config.training_mode
+            || !still_answers(&db, &recovered).map_err(errors::internal)?
+        {
+            // Asked again and not the same any more: it is over.
+            pending_signs::claim_late(&db, row.id).map_err(errors::internal)?;
+            return Ok(None);
+        }
+        recovered.follow_up = state.signing.late.take(row.id).unwrap_or_default();
+        (row.id, recovered)
+    };
+    // Its follow-up ran without the drawer: nobody was waiting for it.
+    if recovered.context.opens_drawer() {
+        kick_drawer(state, &config).await;
+    }
+    let db = state.db.lock().map_err(errors::internal)?;
+    pending_signs::claim_late(&db, id).map_err(errors::internal)?;
+    Ok(Some(Box::new(recovered)))
+}
+
+/// The archived event of a late answer, read back as it was committed.
+fn read_late(
+    db: &rusqlite::Connection,
+    identity: &pos_fiscal::identity::SoftwareIdentity,
+    row: &pending_signs::PendingSign,
+) -> Result<Recovered, String> {
+    let stored = Stored::read(row)?;
+    let mut event_ids = Vec::new();
+    let mut results: Vec<SignResult> = Vec::new();
+    for (id, answer) in pending_signs::events_of(db, row).map_err(errors::internal)? {
+        event_ids.push(id);
+        results.push(serde_json::from_str(&answer).map_err(errors::internal)?);
+    }
+    if event_ids.len() != stored.events.len() {
+        return Err(errors::internal("events of a late answer not found"));
+    }
+    let ticket = ticket_of(&stored.context, &results[0], identity);
+    Ok(Recovered {
+        context: stored.context,
+        committed: Committed {
+            event_ids,
+            results,
+            ticket,
+            delivery_id: None,
+        },
+        follow_up: FollowUp::default(),
+    })
+}
+
+/// The ticket a signed event gives, if it gives one.
+fn ticket_of(
+    context: &PendingContext,
+    result: &SignResult,
+    identity: &pos_fiscal::identity::SoftwareIdentity,
+) -> Option<FiscalTicket> {
+    match context {
+        PendingContext::Sale { ticket, .. } | PendingContext::Refund { ticket, .. } => {
+            Some(FiscalTicket::from_draft(ticket, result, identity))
+        }
+        PendingContext::Copy { ticket, .. } => match ticket.as_ref()? {
+            CopyTicket::Original(original) => Some((**original).clone().into_copy(result)),
+            CopyTicket::Draft(draft) => Some(FiscalTicket::from_draft(draft, result, identity)),
+            // Printed as an invoice copy; no digital ticket.
+            CopyTicket::Invoice(_) => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether the late event is still what its operation asks for. An
+/// operation that can rightly come again on the same subject (a report
+/// after more sales, a bill after more dishes) is a new one as soon as
+/// what it is about changed.
+fn still_answers(db: &rusqlite::Connection, late: &Recovered) -> rusqlite::Result<bool> {
+    match &late.context {
+        // The figures are those of the last event.
+        PendingContext::ReportX { .. }
+        | PendingContext::ReportUserX { .. }
+        | PendingContext::ReportZ { .. } => db.query_row(
+            "SELECT COALESCE(MAX(id), 0) = ?1 FROM fiscal_events",
+            [late.committed.event_ids.last()],
+            |r| r.get(0),
+        ),
+        // The order entries not registered yet need a P of their own.
+        PendingContext::TableOrder { .. } => Ok(false),
+        // Cleared as soon as the order changes.
+        PendingContext::PreBill { order_id, .. } => db.query_row(
+            "SELECT pre_bill_at IS NOT NULL AND status = 'open' FROM orders WHERE id = ?1",
+            [order_id],
+            |r| r.get(0),
+        ),
+        PendingContext::TableTransfer {
+            order_id, to_table, ..
+        } => db.query_row(
+            "SELECT COALESCE(table_number = ?2, 0) FROM orders WHERE id = ?1",
+            rusqlite::params![order_id, to_table],
+            |r| r.get(0),
+        ),
+        PendingContext::Work { insz, is_in, .. } => {
+            Ok(pos_db::queries::shifts::has_open_shift(db, insz)? == *is_in)
+        }
+        PendingContext::Sale { .. }
+        | PendingContext::Refund { .. }
+        | PendingContext::PaymentCorrection { .. }
+        | PendingContext::WebshopOrder { .. }
+        | PendingContext::Copy { .. }
+        | PendingContext::Money
+        | PendingContext::MoneyDrawer
+        | PendingContext::Drawer
+        | PendingContext::Invoice { .. } => Ok(true),
+    }
+}
+
+/// What became of the open request.
+pub(crate) enum Resent {
+    /// Nothing was open, or the FDM refused it (its number was never used).
+    Nothing,
+    /// Signed and archived: the event the caller asked for.
+    Own(Box<Recovered>),
+    /// Signed and archived: another operation's event, remembered for its
+    /// operator's retry ([`claim_late`]).
+    Other,
+}
+
+/// Send the open request again, if any, and archive its event. An error
+/// while the answer is still awaited.
 pub(crate) async fn resolve_open(
     state: &AppState,
     guard: &SignGuard<'_>,
     current: Option<&Op>,
-) -> Result<Option<Recovered>, String> {
+) -> Result<Resent, String> {
     let row = {
         let db = state.db.lock().map_err(errors::internal)?;
         pending_signs::open(&db).map_err(errors::internal)?
     };
     let Some(row) = row else {
-        return Ok(None);
+        return Ok(Resent::Nothing);
     };
     let config = state.config.lock().map_err(errors::internal)?.clone();
     let stored = Stored::read(&row)?;
@@ -1295,12 +1509,12 @@ pub(crate) async fn resolve_open(
             tracing::warn!(%e, label = %row.event_label, ticket = row.first_ticket_no, "pending request refused: its number is free");
             #[cfg(feature = "hubrise")]
             reconcile_webshop(state, &stored.context);
-            return Ok(None);
+            return Ok(Resent::Nothing);
         }
         Err(e) => {
             let db = state.db.lock().map_err(errors::internal)?;
             record_unknown(&db, row.id, &e).map_err(errors::internal)?;
-            tracing::warn!(%e, label = %row.event_label, ticket = row.first_ticket_no, "pending request still unanswered");
+            tracing::warn!(detail = %e.detail(), label = %row.event_label, ticket = row.first_ticket_no, "pending request still unanswered");
             return Err(answer_pending(
                 &row.event_label,
                 row.first_ticket_no,
@@ -1309,7 +1523,19 @@ pub(crate) async fn resolve_open(
             ));
         }
     };
+    super::fdm_monitor::note_signed(state);
 
+    let op = Op {
+        kind: stored.kind,
+        subject: row.subject.clone(),
+    };
+    let same = current == Some(&op);
+    // An automatic Z has no operator to try again.
+    let waiting = if same || row.user_insz == pos_core::user::SYSTEM_INSZ {
+        Waiting::Yes
+    } else {
+        Waiting::Gone
+    };
     let committed = commit(
         state,
         guard,
@@ -1320,6 +1546,7 @@ pub(crate) async fn resolve_open(
         &stored.events,
         &stored.context,
         results,
+        waiting,
     )
     .inspect_err(|e| answered_not_archived(state, row.id, e))?;
     tracing::warn!(
@@ -1331,11 +1558,6 @@ pub(crate) async fn resolve_open(
     #[cfg(feature = "hubrise")]
     reconcile_webshop(state, &stored.context);
 
-    let op = Op {
-        kind: stored.kind,
-        subject: row.subject.clone(),
-    };
-    let same = current == Some(&op);
     let follow_up = follow_up(
         state,
         &config,
@@ -1344,12 +1566,17 @@ pub(crate) async fn resolve_open(
         if same { Drawer::Kick } else { Drawer::Leave },
     )
     .await;
-    Ok(Some(Recovered {
-        op,
-        context: stored.context,
-        committed,
-        follow_up,
-    }))
+    if same {
+        return Ok(Resent::Own(Box::new(Recovered {
+            context: stored.context,
+            committed,
+            follow_up,
+        })));
+    }
+    if waiting == Waiting::Gone {
+        state.signing.late.keep(row.id, follow_up);
+    }
+    Ok(Resent::Other)
 }
 
 /// An online order whose event was archived late: its state follows.
@@ -1458,8 +1685,10 @@ pub async fn do_close_refused_sign_request(
         pending_signs::get(&db, before.id).map_err(errors::internal)?
     };
     match resent {
-        Ok(Some(_)) => return Ok(closure(SignRequestState::Signed)),
-        Ok(None) => return Ok(closure(SignRequestState::RefusedByFdm)),
+        Ok(Resent::Own(_) | Resent::Other) => {
+            return Ok(closure(SignRequestState::Signed));
+        }
+        Ok(Resent::Nothing) => return Ok(closure(SignRequestState::RefusedByFdm)),
         Err(_) => {}
     }
     let after = after.ok_or_else(|| errors::internal("open sign request vanished"))?;

@@ -228,7 +228,8 @@ internal class InvoiceViewModel(
             }
         outcome.fold(
             onSuccess = { (saved, preview) ->
-                val problems = preview.problems.map { entry.errors().textRaw(it, language()) }
+                val missing = if (flow.peppolMissing) listOf("invoice_peppol_required") else emptyList()
+                val problems = (missing + preview.problems).map { entry.errors().textRaw(it, language()) }
                 updateFlow {
                     it.copy(
                         busy = false,

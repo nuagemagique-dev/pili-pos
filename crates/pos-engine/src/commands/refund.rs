@@ -287,6 +287,25 @@ pub(crate) enum RefundLines<'a> {
     Everything,
 }
 
+impl RefundLines<'_> {
+    /// What the refund of sale `event_id` is about, whatever the order the
+    /// products were picked in.
+    fn subject(&self, event_id: i64) -> String {
+        match self {
+            Self::Products(items) => {
+                let mut picked: Vec<_> = items
+                    .iter()
+                    .map(|i| (i.menu_item_id, i.line_id, i.quantity))
+                    .collect();
+                picked.sort_unstable();
+                format!("{event_id}|{picked:?}")
+            }
+            #[cfg(feature = "hubrise")]
+            Self::Everything => event_id.to_string(),
+        }
+    }
+}
+
 /// How a refund is made: which lines, and how the money goes back.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct RefundSpec<'a> {
@@ -324,7 +343,9 @@ pub(crate) async fn refund_sale(
     let employee_insz = employee_insz.to_owned();
     // A retry for the same sale, answered late, returns that refund:
     // the sale is never refunded twice by one request.
-    let op = Op::new(Kind::Refund, original_fiscal_event_id);
+    // What is given back is part of the subject: another part of the same
+    // sale is a refund of its own.
+    let op = Op::new(Kind::Refund, spec.lines.subject(original_fiscal_event_id));
     let guard = match signing::begin(state, &op).await {
         Ok(Begin::Fresh(guard)) => guard,
         Ok(Begin::AlreadyDone(recovered)) => {

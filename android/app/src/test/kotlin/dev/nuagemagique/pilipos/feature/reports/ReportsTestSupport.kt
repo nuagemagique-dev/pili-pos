@@ -74,7 +74,8 @@ internal fun reportResult(
 internal fun financial(
     success: Boolean = true,
     error: String? = null,
-): FinancialResult = FinancialResult(success = success, error = error)
+    recovered: Boolean = false,
+): FinancialResult = FinancialResult(success = success, error = error, recovered = recovered)
 
 internal fun copyable(
     id: Long,

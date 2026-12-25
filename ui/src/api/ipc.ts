@@ -859,6 +859,8 @@ export function badgeTap(token: string, endOfShift: boolean): Promise<BadgeOutco
 export interface FinancialResult {
   success: boolean
   error: string | null
+  /** The retry of an operation whose answer was lost: already signed, nothing signed again. */
+  recovered?: boolean
 }
 
 /**
@@ -1379,6 +1381,8 @@ export interface CustomerLookup {
   peppolStatus: PeppolStatus
   peppolChecked: boolean
   deliverable: boolean
+  /** A Belgian customer on an installation without Peppol: the invoice will be refused. */
+  peppolMissing?: boolean
 }
 
 export interface InvoiceResult {

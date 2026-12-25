@@ -411,6 +411,7 @@ internal object VueStringIds {
         this["cash_reason_placeholder"] = R.string.cash_reason_placeholder
         this["cash_success_drawer"] = R.string.cash_success_drawer
         this["cash_failed"] = R.string.cash_failed
+        this["cash_already_recorded"] = R.string.cash_already_recorded
         this["cash_drawer_opened"] = R.string.cash_drawer_opened
         this["cash_err_amount"] = R.string.cash_err_amount
         this["training_banner"] = R.string.training_banner
@@ -518,10 +519,10 @@ internal object VueStringIds {
         this["discount_reason_commercial_gesture"] = R.string.discount_reason_commercial_gesture
         this["discount_reason_staff_meal"] = R.string.discount_reason_staff_meal
         this["discount_reason_service_issue"] = R.string.discount_reason_service_issue
-        this["discount_reason_other"] = R.string.discount_reason_other
     }
 
     private fun MutableMap<String, Int>.part2() {
+        this["discount_reason_other"] = R.string.discount_reason_other
         this["discount_reason_text_add"] = R.string.discount_reason_text_add
         this["discount_reason_text_title"] = R.string.discount_reason_text_title
         this["discount_reason_text_placeholder"] = R.string.discount_reason_text_placeholder
@@ -771,10 +772,10 @@ internal object VueStringIds {
         this["tickets_find_label"] = R.string.tickets_find_label
         this["tickets_find_result"] = R.string.tickets_find_result
         this["tickets_find_none"] = R.string.tickets_find_none
-        this["tickets_find_clear"] = R.string.tickets_find_clear
     }
 
     private fun MutableMap<String, Int>.part3() {
+        this["tickets_find_clear"] = R.string.tickets_find_clear
         this["tickets_older"] = R.string.tickets_older
         this["reports_pc_action"] = R.string.reports_pc_action
         this["reports_pc_title"] = R.string.reports_pc_title
@@ -818,6 +819,7 @@ internal object VueStringIds {
         this["invoice_peppol_registered"] = R.string.invoice_peppol_registered
         this["invoice_peppol_not_registered"] = R.string.invoice_peppol_not_registered
         this["invoice_peppol_unknown"] = R.string.invoice_peppol_unknown
+        this["invoice_peppol_missing"] = R.string.invoice_peppol_missing
         this["invoice_peppol_not_registered_note"] = R.string.invoice_peppol_not_registered_note
         this["invoice_peppol_unknown_note"] = R.string.invoice_peppol_unknown_note
         this["invoice_foreign_note"] = R.string.invoice_foreign_note
@@ -1023,11 +1025,11 @@ internal object VueStringIds {
         this["menu_ed_group"] = R.string.menu_ed_group
         this["menu_ed_group_min"] = R.string.menu_ed_group_min
         this["menu_ed_group_max"] = R.string.menu_ed_group_max
-        this["menu_ed_options"] = R.string.menu_ed_options
-        this["menu_ed_add_option"] = R.string.menu_ed_add_option
     }
 
     private fun MutableMap<String, Int>.part4() {
+        this["menu_ed_options"] = R.string.menu_ed_options
+        this["menu_ed_add_option"] = R.string.menu_ed_add_option
         this["menu_ed_new_option"] = R.string.menu_ed_new_option
         this["menu_ed_option"] = R.string.menu_ed_option
         this["menu_ed_save_first"] = R.string.menu_ed_save_first
@@ -1276,11 +1278,11 @@ internal object VueStringIds {
         this["online_orders_pull"] = R.string.online_orders_pull
         this["online_orders_pulled"] = R.string.online_orders_pulled
         this["err_hubrise_not_connected"] = R.string.err_hubrise_not_connected
-        this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
-        this["err_hubrise_status_not_allowed"] = R.string.err_hubrise_status_not_allowed
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
+        this["err_hubrise_status_not_allowed"] = R.string.err_hubrise_status_not_allowed
         this["err_hubrise_time_invalid"] = R.string.err_hubrise_time_invalid
         this["err_webshop_training"] = R.string.err_webshop_training
         this["err_webshop_already_handled"] = R.string.err_webshop_already_handled

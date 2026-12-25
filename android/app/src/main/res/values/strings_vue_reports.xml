@@ -78,6 +78,7 @@
     <string name="invoice_peppol_registered">Inscrit sur Peppol</string>
     <string name="invoice_peppol_not_registered">Non inscrit sur Peppol</string>
     <string name="invoice_peppol_unknown">Peppol inconnu (hors ligne)</string>
+    <string name="invoice_peppol_missing">Peppol non configuré</string>
     <string name="invoice_peppol_not_registered_note">Ce client ne peut pas recevoir la facture par Peppol : elle est imprimée, l\'envoi reste bloqué avec ce motif.</string>
     <string name="invoice_peppol_unknown_note">Peppol n\'a pas répondu : la facture peut être établie, l\'envoi sera retenté.</string>
     <string name="invoice_foreign_note">Client hors Belgique : facture imprimée seulement, sans envoi Peppol.</string>

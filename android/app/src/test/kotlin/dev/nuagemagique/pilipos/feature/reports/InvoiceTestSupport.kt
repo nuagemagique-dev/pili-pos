@@ -50,7 +50,7 @@ internal fun lookup(
     known: Customer? = null,
     vat: String = "BE0308357159",
     country: String = "BE",
-    deliverable: Boolean = country == "BE",
+    peppolMissing: Boolean = false,
 ): CustomerLookup =
     CustomerLookup(
         vatNumber = vat,
@@ -58,7 +58,8 @@ internal fun lookup(
         customer = known,
         peppolStatus = status,
         peppolChecked = status != PEPPOL_UNKNOWN,
-        deliverable = deliverable,
+        deliverable = country == "BE",
+        peppolMissing = peppolMissing,
     )
 
 internal fun invoicePreview(problems: List<String> = emptyList()): InvoicePreview =

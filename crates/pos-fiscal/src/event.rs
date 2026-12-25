@@ -34,6 +34,21 @@ pub fn now_in_belgium() -> chrono::DateTime<chrono_tz::Tz> {
     Utc::now().with_timezone(&chrono_tz::Europe::Brussels)
 }
 
+/// A date-time of the FDM as a ticket or a report prints it: the same
+/// instant in Belgian time. The FDM always answers in UTC (POS
+/// description v2.2, `fdmDateTime`), and the SPF's example tickets and Z
+/// report of September 2026 print it in local time, beside the POS time.
+/// The offset stays, so the printed time can still be compared with the
+/// archived one. A text that is no RFC 3339 date-time is left as it is.
+pub fn fdm_time_in_belgium(fdm_date_time: &str) -> String {
+    let Ok(at) = chrono::DateTime::parse_from_rfc3339(fdm_date_time) else {
+        return fdm_date_time.to_string();
+    };
+    // `AutoSi` keeps the FDM's own precision.
+    at.with_timezone(&chrono_tz::Europe::Brussels)
+        .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, false)
+}
+
 /// A date-time as the FDM takes it (`posDateTime`, POS description
 /// v2.2): RFC 3339 in Brussels time, with the offset of that instant
 /// (+01:00 in winter, +02:00 in summer) and milliseconds, like the
@@ -822,6 +837,20 @@ pub fn build_report_user_z(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_fdm_time_is_printed_in_belgian_time() {
+        for (utc, local) in [
+            // Winter, summer, and the FDM's own fraction.
+            ("2026-12-25T17:27:36Z", "2026-12-25T18:27:36+01:00"),
+            ("2026-06-23T09:35:18.472Z", "2026-06-23T11:35:18.472+02:00"),
+            // Already local, and a text that is no date-time.
+            ("2026-04-12T19:30:01+02:00", "2026-04-12T19:30:01+02:00"),
+            ("20260101120000", "20260101120000"),
+        ] {
+            assert_eq!(super::fdm_time_in_belgium(utc), local);
+        }
+    }
 
     /// A booking period for tests.
     fn bk(period_id: &str) -> Booking {

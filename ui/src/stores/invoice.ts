@@ -116,9 +116,13 @@ export const useInvoiceStore = defineStore('invoice', () => {
     return [f.vatNumber, f.name, f.street, f.postalCode, f.city].every((v) => v.trim() !== '')
   })
 
-  const previewProblems = computed(() =>
-    (preview.value?.problems ?? []).map((p) => describeError(p)),
-  )
+  /** A Belgian customer, and this installation has no Peppol: the engine will refuse. */
+  const peppolMissing = computed(() => lookup.value?.peppolMissing === true)
+
+  const previewProblems = computed(() => [
+    ...(peppolMissing.value ? [describeError('invoice_peppol_required')] : []),
+    ...(preview.value?.problems ?? []).map((p) => describeError(p)),
+  ])
 
   function openDialog() {
     if (selected.value.length === 0) return
@@ -267,13 +271,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
   async function confirm() {
     const c = customer.value
     const insz = auth.currentUser?.insz
-    if (
-      !c ||
-      insz === undefined ||
-      insz === '' ||
-      busy.value ||
-      (preview.value?.problems.length ?? 0) > 0
-    )
+    if (!c || insz === undefined || insz === '' || busy.value || previewProblems.value.length > 0)
       return
     busy.value = true
     step.value = 'processing'
@@ -322,6 +320,7 @@ export const useInvoiceStore = defineStore('invoice', () => {
     result,
     busy,
     peppolStatus,
+    peppolMissing,
     formComplete,
     previewProblems,
     openDialog,

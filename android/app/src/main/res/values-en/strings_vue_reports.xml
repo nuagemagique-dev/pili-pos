@@ -78,6 +78,7 @@
     <string name="invoice_peppol_registered">On Peppol</string>
     <string name="invoice_peppol_not_registered">Not on Peppol</string>
     <string name="invoice_peppol_unknown">Peppol unknown (offline)</string>
+    <string name="invoice_peppol_missing">Peppol not set up</string>
     <string name="invoice_peppol_not_registered_note">This customer cannot receive the invoice over Peppol: it is printed, the delivery stays parked with this reason.</string>
     <string name="invoice_peppol_unknown_note">Peppol did not answer: the invoice can be issued, the delivery will be retried.</string>
     <string name="invoice_foreign_note">Customer outside Belgium: printed invoice only, no Peppol delivery.</string>

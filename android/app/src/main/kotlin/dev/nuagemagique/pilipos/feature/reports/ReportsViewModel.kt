@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.pos_ffi.CopyableTicket
 import uniffi.pos_ffi.CorrectionDone
+import uniffi.pos_ffi.FinancialResult
 import uniffi.pos_ffi.MoneyDirection
 import uniffi.pos_ffi.PaymentMethod
 import uniffi.pos_ffi.RefundItem
@@ -375,7 +376,7 @@ internal class ReportsViewModel(
         val insz = operatorInsz() ?: return
         viewModelScope.launch {
             attempt { entry.gateway().call { engine -> engine.openDrawerFiscal(insz) } }.fold(
-                onSuccess = { result -> cashAnswer(result.success, result.error, "cash_drawer_opened") },
+                onSuccess = { result -> cashAnswer(result, "cash_drawer_opened") },
                 onFailure = { cashError(it) },
             )
         }
@@ -393,7 +394,7 @@ internal class ReportsViewModel(
         val openDrawer = direction != MoneyDirection.DECLARATION
         val answer =
             attempt { entry.gateway().call { engine -> engine.moneyInOut(insz, amountCents, direction, reason, openDrawer) } }.fold(
-                onSuccess = { result -> cashAnswer(result.success, result.error, successKey) },
+                onSuccess = { result -> cashAnswer(result, successKey) },
                 onFailure = { cashError(it) },
             )
         own.update { it.copy(cash = it.cash.copy(loading = false)) }
@@ -402,15 +403,16 @@ internal class ReportsViewModel(
 
     /** Toast and state for the answer of a cash command; returns whether it was recorded. */
     private fun cashAnswer(
-        success: Boolean,
-        error: String?,
+        result: FinancialResult,
         successKey: String,
     ): Boolean {
-        if (success) {
-            toast(ToastVariant.Success, text(successKey))
+        if (result.success) {
+            // The retry of a movement whose answer was lost: signed once, by its first request.
+            toast(ToastVariant.Success, text(if (result.recovered) "cash_already_recorded" else successKey))
             recordCash(CashOutcome(true))
             return true
         }
+        val error = result.error
         val failure =
             if (error.isNullOrEmpty()) {
                 text("cash_failed").also { toast(ToastVariant.Error, it, ERROR_TOAST_TTL_MS) }

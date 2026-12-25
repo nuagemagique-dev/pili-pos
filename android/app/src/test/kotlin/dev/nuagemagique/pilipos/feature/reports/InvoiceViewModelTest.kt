@@ -403,6 +403,30 @@ class InvoiceViewModelTest {
         }
 
     @Test
+    fun aBelgianCustomerWithoutPeppolIsToldBeforeTheInvoiceIsAsked() =
+        runTest {
+            val f = fixture()
+            coEvery { f.engine.lookupB2bCustomer(any()) } returns lookup(PEPPOL_UNKNOWN, peppolMissing = true)
+            coEvery { f.engine.saveB2bCustomer(any()) } returns customer()
+            coEvery { f.engine.invoicePreview(any()) } returns invoicePreview()
+            val r = filled(f)
+            r.invoiceModel.checkVat()
+            runCurrent()
+            assertEquals(PEPPOL_MISSING, r.invoices.flow?.peppolStatus)
+
+            r.invoiceModel.continueToPreview()
+            runCurrent()
+            val flow = r.invoices.flow
+            assertEquals(InvoiceStep.PREVIEW, flow?.step)
+            assertEquals(listOf(r.errorText("invoice_peppol_required")), flow?.problems)
+            assertFalse(flow?.canConfirm ?: true)
+
+            r.invoiceModel.confirm()
+            runCurrent()
+            coVerify(exactly = 0) { f.engine.signInvoiceFiscal(any(), any(), any()) }
+        }
+
+    @Test
     fun theProblemsOfThePreviewBlockTheConfirmation() =
         runTest {
             val f = fixture()

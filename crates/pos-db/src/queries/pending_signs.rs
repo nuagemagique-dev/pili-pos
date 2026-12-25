@@ -262,6 +262,64 @@ pub fn mark_signed(
     }
 }
 
+/// Request `id` was signed on a later send its operator did not see (call in
+/// the archive transaction): their retry comes back to it.
+pub fn remember_late(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO late_sign_answers (pending_sign_id) VALUES (?1)",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// The last late answer to `kind` and `subject` that no retry was given
+/// yet, archived less than `within` ago.
+pub fn late(
+    conn: &Connection,
+    kind: &str,
+    subject: &str,
+    within: std::time::Duration,
+) -> rusqlite::Result<Option<PendingSign>> {
+    conn.query_row(
+        &format!(
+            "SELECT {COLUMNS} FROM pending_signs
+             WHERE kind = ?1 AND subject = ?2 AND status = 'signed' AND id IN (
+                SELECT pending_sign_id FROM late_sign_answers
+                WHERE claimed_at IS NULL
+                  AND abs(julianday('now') - julianday(archived_at)) * 86400.0 < ?3)
+             ORDER BY id DESC LIMIT 1"
+        ),
+        params![kind, subject, within.as_secs_f64()],
+        from_row,
+    )
+    .optional()
+}
+
+/// A retry was given late answer `id`: the next one is a new operation.
+pub fn claim_late(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE late_sign_answers SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE pending_sign_id = ?1 AND claimed_at IS NULL",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// The archived events of signed request `row` (archive id, FDM answer), in
+/// the order they were signed.
+pub fn events_of(conn: &Connection, row: &PendingSign) -> rusqlite::Result<Vec<(i64, String)>> {
+    conn.prepare(
+        "SELECT id, fdm_response_json FROM fiscal_events
+         WHERE event_type = ?1 AND sequence_number >= ?2 AND sequence_number < ?2 + ?3
+         ORDER BY sequence_number",
+    )?
+    .query_map(
+        params![row.event_label, row.first_ticket_no, row.ticket_count],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?
+    .collect()
+}
+
 /// Whether the order has a request waiting for its answer.
 pub fn order_has_open(conn: &Connection, order_id: i64) -> rusqlite::Result<bool> {
     conn.query_row(
@@ -301,7 +359,8 @@ mod tests {
     fn archived_event(conn: &Connection) -> i64 {
         conn.execute(
             "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id,
-                user_insz, event_data_json) VALUES ('N', 7, 'P', 'T', 'U', '{}')",
+                user_insz, event_data_json, fdm_response_json)
+             VALUES ('N', 7, 'P', 'T', 'U', '{}', '{}')",
             [],
         )
         .unwrap();
@@ -320,6 +379,56 @@ mod tests {
         assert!(open(&conn).unwrap().is_none());
         assert!(!order_has_open(&conn, 3).unwrap());
         insert_open(&conn, &new("4")).unwrap();
+    }
+
+    /// A late answer is given back once, to its own operation, and not for
+    /// ever: the same movement an hour later is a new one.
+    #[test]
+    fn a_late_answer_is_given_back_once_and_expires() {
+        const WINDOW: std::time::Duration = std::time::Duration::from_mins(10);
+        let conn = conn();
+        let event = archived_event(&conn);
+        let signed = |subject: &str| {
+            let id = insert_open(&conn, &new(subject)).unwrap();
+            mark_signed(&conn, id, event, "{}").unwrap();
+            id
+        };
+        let late_id = |kind: &str, subject: &str| {
+            late(&conn, kind, subject, WINDOW)
+                .unwrap()
+                .map(|row| row.id)
+        };
+        signed("answered");
+        assert_eq!(late_id("sale", "answered"), None, "nobody was gone");
+
+        let a = signed("a");
+        remember_late(&conn, a).unwrap();
+        assert_eq!(late_id("sale", "b"), None);
+        assert_eq!(late_id("refund", "a"), None);
+        assert_eq!(late_id("sale", "a"), Some(a));
+        let events = events_of(&conn, &get(&conn, a).unwrap().unwrap()).unwrap();
+        assert_eq!(events, vec![(event, "{}".to_string())]);
+        claim_late(&conn, a).unwrap();
+        assert_eq!(late_id("sale", "a"), None);
+
+        for (subject, age, found) in [("9", "-9 minutes", true), ("11", "-11 minutes", false)] {
+            let id = signed(subject);
+            conn.execute(
+                "INSERT INTO late_sign_answers (pending_sign_id, archived_at)
+                 VALUES (?1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?2))",
+                params![id, age],
+            )
+            .unwrap();
+            assert_eq!(late_id("sale", subject), found.then_some(id), "{subject}");
+        }
+
+        for sql in [
+            "DELETE FROM late_sign_answers",
+            "UPDATE late_sign_answers SET archived_at = 'x'",
+            "UPDATE late_sign_answers SET claimed_at = NULL WHERE claimed_at IS NOT NULL",
+        ] {
+            assert!(conn.execute(sql, []).is_err(), "{sql}");
+        }
     }
 
     #[test]

@@ -597,6 +597,11 @@ fn payment_error(e: PaymentError) -> &'static str {
 /// a screen mounting again, cost the FDM one query, not several.
 const STATUS_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// How long after an unanswered status query the second one goes, and how
+/// long that one may take: one lost packet is not a failed FDM.
+const STATUS_SECOND_CHECK_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
+const STATUS_SECOND_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// Check FDM connection status.
 pub async fn do_check_fdm_status(state: &AppState) -> Result<serde_json::Value, String> {
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
@@ -617,7 +622,10 @@ pub async fn do_check_fdm_status(state: &AppState) -> Result<serde_json::Value, 
         return Ok(value.clone());
     }
     let value = query_fdm_status(state, &config).await?;
-    if let Ok(mut cache) = state.fdm_status_cache.lock() {
+    // Only an answer is kept: "check again" after a failure must ask again.
+    if super::fdm_monitor::classify(&value).answered
+        && let Ok(mut cache) = state.fdm_status_cache.lock()
+    {
         *cache = Some((key, std::time::Instant::now(), value.clone()));
     }
     Ok(value)
@@ -647,7 +655,22 @@ async fn query_fdm_status(
         _ => pos_fiscal::types::Language::Fr,
     };
 
-    match fdm.status_with_language(lang).await {
+    let mut answer = fdm.status_with_language(lang).await;
+    if let Err(first) = &answer
+        && first.is_unanswered()
+    {
+        tracing::warn!(error = %first.detail(), "FDM status query unanswered, asking once more");
+        tokio::time::sleep(STATUS_SECOND_CHECK_AFTER).await;
+        let second =
+            tokio::time::timeout(STATUS_SECOND_CHECK_TIMEOUT, fdm.status_with_language(lang));
+        if let Ok(second) = second.await {
+            answer = second;
+        }
+    }
+    if let Err(e) = &answer {
+        tracing::warn!(error = %e.detail(), "FDM status check failed");
+    }
+    match answer {
         Ok(status) => serde_json::to_value(status).map_err(|e| e.to_string()),
         Err(e) => Ok(serde_json::json!({
             "connected": false,

@@ -200,7 +200,11 @@ fn date_only(iso: &str) -> String {
 /// (`receipt::control_data`, AM of 29 April 2024 art. 20 o).
 fn control_data(p: &mut EscPosBuilder, l: &Labels, c: &InvoiceControl) {
     p.textln_wrapped(&format!("{} {}", l.fdm_id, c.fdm_id));
-    p.textln_wrapped(&format!("{} {}", l.fdm_date_time, c.fdm_date_time));
+    p.textln_wrapped(&format!(
+        "{} {}",
+        l.fdm_date_time,
+        pos_fiscal::event::fdm_time_in_belgium(&c.fdm_date_time)
+    ));
     p.textln_wrapped(&format!("{} {}", l.event_label, c.event_label));
     p.textln_wrapped(&format!("{} {}", l.event_counter, c.event_counter));
     p.textln_wrapped(&format!("{} {}", l.total_counter, c.total_counter));

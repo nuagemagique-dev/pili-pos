@@ -1,3 +1,4 @@
+use pos_fiscal::event::fdm_time_in_belgium;
 use pos_fiscal::response::FdmReference;
 use pos_fiscal::ticket::FiscalTicket;
 use pos_fiscal::types::EventLabel;
@@ -17,7 +18,11 @@ fn control_data(
     short_signature: Option<&str>,
 ) {
     p.textln_wrapped(&format!("{} {}", l.fdm_id, fdm_ref.fdm_id));
-    p.textln_wrapped(&format!("{} {}", l.fdm_date_time, fdm_ref.fdm_date_time));
+    p.textln_wrapped(&format!(
+        "{} {}",
+        l.fdm_date_time,
+        fdm_time_in_belgium(&fdm_ref.fdm_date_time)
+    ));
     p.textln_wrapped(&format!("{} {:?}", l.event_label, fdm_ref.event_label));
     p.textln_wrapped(&format!("{} {}", l.event_counter, fdm_ref.event_counter));
     p.textln_wrapped(&format!("{} {}", l.total_counter, fdm_ref.total_counter));

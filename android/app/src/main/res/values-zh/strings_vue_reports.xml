@@ -78,6 +78,7 @@
     <string name="invoice_peppol_registered">已注册 Peppol</string>
     <string name="invoice_peppol_not_registered">未注册 Peppol</string>
     <string name="invoice_peppol_unknown">Peppol 未知（离线）</string>
+    <string name="invoice_peppol_missing">未配置 Peppol</string>
     <string name="invoice_peppol_not_registered_note">该客户无法通过 Peppol 接收发票：发票会打印，发送将以此原因保持阻塞。</string>
     <string name="invoice_peppol_unknown_note">Peppol 未响应：仍可开具发票，发送将自动重试。</string>
     <string name="invoice_foreign_note">比利时以外的客户：仅打印发票，不通过 Peppol 发送。</string>
