@@ -17,7 +17,9 @@ binaires de la version 1.0.0 : elle n'est pas réservée à une compilation part
    connu par son nom ou son numéro. Un numéro inconnu ouvre un formulaire (nom, rue et numéro,
    code postal, ville, pays). Le numéro est contrôlé **par le moteur, hors ligne** (chiffres de
    contrôle pour un numéro belge). Une pastille indique si le client est inscrit sur Peppol,
-   non inscrit, ou inconnu (réseau absent ou sans réponse).
+   non inscrit, ou inconnu (réseau absent ou sans réponse). Si Peppol n'est pas configuré sur
+   l'installation, l'écran le dit dès la vérification d'un client belge, et l'aperçu bloque la
+   confirmation.
 3. **Aperçu.** L'écran montre le client, les tickets repris, les lignes, la ventilation de la
    TVA par taux (base, TVA, total), le total et la mention « déjà payé : montant (ventes
    encaissées au comptoir), reste à payer : 0,00 € ». Les lignes et les montants viennent des

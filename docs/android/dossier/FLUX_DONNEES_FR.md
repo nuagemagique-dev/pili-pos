@@ -456,7 +456,9 @@ commandes.
 
 1. Le sondage de fond du moteur (`crates/pos-engine/src/background.rs` et
    `commands/fdm_monitor.rs` : toutes les 30 s tant qu'une session est
-   ouverte, recul jusqu'à 5 min tant que le FDM ne répond pas) attrape
+   ouverte, recul jusqu'à 5 min tant que le FDM ne répond pas ; une
+   requête de statut restée sans réponse est refaite une fois, une
+   demi-seconde plus tard, avant de conclure) attrape
    la déconnexion et classe l'état comme `connected = false`, gravité
    « bloquante », qu'il communique à l'interface par l'événement
    `fdm-status` ; le voyant FDM du bandeau passe au rouge et un voile
@@ -478,6 +480,9 @@ commandes.
    passe à `refused` et son numéro est libre. Sans réponse, l'opération
    en cours est refusée (`FDM_ANSWER_PENDING`) ; la tâche de fond
    (60 s) renvoie aussi la requête, la caisse se débloque seule.
+   L'opérateur qui réessaie ensuite la même opération (dans les 10
+   minutes) reçoit l'événement déjà archivé : rien n'est signé une
+   seconde fois.
 5. Une fois le FDM à nouveau opérationnel, le voile se referme
    automatiquement et l'opérateur retente l'opération. Un nouvel
    essai est une nouvelle requête (nouveau numéro si la précédente
