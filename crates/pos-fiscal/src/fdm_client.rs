@@ -482,7 +482,7 @@ mod erased {
 }
 
 /// Client for communicating with the FDM over GraphQL/HTTP. A clone
-/// shares the connection pool.
+/// shares the HTTP client; every request opens its own connection.
 #[derive(Clone)]
 pub struct FdmClient {
     http: reqwest::Client,
@@ -551,13 +551,14 @@ impl FdmClient {
             Some(tls) => reqwest::Client::builder().tls_backend_preconfigured(tls),
             None => http_tls.client_builder().expect("valid HttpTls"),
         };
-        // A kept connection is dropped after 15 s idle, before a server's
-        // usual keep-alive timeout, so a request rarely meets a connection
-        // the FDM just closed (that failure would leave the outcome unknown).
+        // No connection is kept: some FDMs close idle connections after a
+        // few seconds, and a request sent on one at that moment gets no
+        // answer, which leaves its outcome unknown. On the shop's network a
+        // new connection costs a few milliseconds.
         let http = http
             .connect_timeout(connect_timeout)
             .timeout(timeout)
-            .pool_idle_timeout(Duration::from_secs(15));
+            .pool_max_idle_per_host(0);
         Self {
             http: http.build().expect("reqwest client builder"),
             url: fdm_url.to_string(),
@@ -1117,11 +1118,9 @@ impl ClientKey {
 }
 
 /// The FDM client of the current configuration, kept between calls:
-/// one connection pool (keep-alive, one mTLS handshake) instead of a new
-/// client, token read and certificate load for every FDM call. A changed
-/// setting, token or TLS file builds a new one. Use it from one tokio
-/// runtime (the engine's): a pooled connection belongs to the runtime
-/// that opened it.
+/// one HTTP client instead of a new client, token read and certificate load
+/// for every FDM call (each call still opens its own connection). A changed
+/// setting, token or TLS file builds a new one.
 #[derive(Default)]
 pub struct FdmClientCache {
     slot: std::sync::Mutex<Option<(ClientKey, FdmClient)>>,

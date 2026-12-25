@@ -6,6 +6,7 @@
 //! A real lost answer would take the client's 10 s timeout; closing
 //! the socket gives the same "maybe signed" outcome at once.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -46,6 +47,9 @@ pub struct LossyFdm {
     pub url: String,
     sent: Arc<Mutex<Vec<Sent>>>,
     rule: Arc<Mutex<Rule>>,
+    /// Drop a connection on its second request, as an FDM does that
+    /// closes an idle connection just when it is used again.
+    drop_reused: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for LossyFdm {
@@ -97,8 +101,10 @@ impl LossyFdm {
         let url = format!("http://{}/graphql", front.local_addr().unwrap());
         let sent: Arc<Mutex<Vec<Sent>>> = Arc::default();
         let rule: Arc<Mutex<Rule>> = Arc::new(Mutex::new(Box::new(|_, _| Fate::Answer)));
+        let drop_reused = Arc::<AtomicBool>::default();
         let http = reqwest::Client::new();
         {
+            let drop_reused = Arc::clone(&drop_reused);
             let sent = Arc::clone(&sent);
             let rule = Arc::clone(&rule);
             tokio::spawn(async move {
@@ -112,11 +118,23 @@ impl LossyFdm {
                         http.clone(),
                         Arc::clone(&sent),
                         Arc::clone(&rule),
+                        Arc::clone(&drop_reused),
                     ));
                 }
             });
         }
-        Self { url, sent, rule }
+        Self {
+            url,
+            sent,
+            rule,
+            drop_reused,
+        }
+    }
+
+    /// From now on, a request on a connection that already served one is
+    /// lost before the FDM sees it.
+    pub fn drop_reused_connections(&self) {
+        self.drop_reused.store(true, Ordering::SeqCst);
     }
 
     /// Decide each sign request's fate from its op and its index among
@@ -188,10 +206,15 @@ async fn serve(
     http: reqwest::Client,
     sent: Arc<Mutex<Vec<Sent>>>,
     rule: Arc<Mutex<Rule>>,
+    drop_reused: Arc<AtomicBool>,
 ) {
+    let mut served = 0;
     while let Some(body) = read_request(&mut socket).await {
         let op = op_of(&body);
-        let fate = if op == "other" {
+        served += 1;
+        let fate = if served > 1 && drop_reused.load(Ordering::SeqCst) {
+            Fate::LoseRequest
+        } else if op == "other" {
             Fate::Answer
         } else {
             let index = sent

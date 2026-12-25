@@ -182,6 +182,20 @@ async fn a_request_lost_before_it_was_signed_is_signed_once() {
     }
 }
 
+/// An FDM that closes an idle connection just when it is used again: no
+/// request of the till ever meets one.
+#[tokio::test]
+async fn a_closed_idle_connection_loses_no_request() {
+    let (app, fdm) = setup().await;
+    fdm.drop_reused_connections();
+    for cents in [10_000, 5_000, 2_500] {
+        let done = money(&app, cents, DrawerAfter::Leave).await;
+        assert!(done.success && !done.recovered, "{:?}", done.error);
+    }
+    assert_eq!(events(&app), 3);
+    assert_eq!(fdm.sent_op("signMoneyInOut").len(), 3, "each sent once");
+}
+
 #[tokio::test]
 async fn another_movement_is_signed_and_the_lost_one_still_recognised() {
     let (app, fdm) = setup().await;
