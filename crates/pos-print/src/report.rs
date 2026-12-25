@@ -1,3 +1,4 @@
+use pos_fiscal::event::fdm_time_in_belgium;
 use pos_fiscal::ticket::{ReceiptLanguage, invalid_disclaimer, ticket_type_label};
 use pos_fiscal::types::EventLabel;
 
@@ -206,7 +207,10 @@ pub fn format_report(data: &ReportPrintData, paper: PaperWidth) -> Vec<u8> {
     }
     for (label, event) in [(rl.first, &d.fdm_first_event), (rl.last, &d.fdm_last_event)] {
         if let Some((counter, at)) = event {
-            p.text_columns(label, &format!("{counter} {}", fmt_datetime(at)));
+            p.text_columns(
+                label,
+                &format!("{counter} {}", fmt_datetime(&fdm_time_in_belgium(at))),
+            );
         }
     }
 
@@ -338,7 +342,7 @@ pub fn format_report(data: &ReportPrintData, paper: PaperWidth) -> Vec<u8> {
             ..Default::default()
         });
         if let Some(ref dt) = data.fdm_datetime {
-            p.textln_wrapped(&format!("{} {dt}", l.fdm_date_time));
+            p.textln_wrapped(&format!("{} {}", l.fdm_date_time, fdm_time_in_belgium(dt)));
         }
         if let Some(ref sig) = data.short_signature {
             p.textln_wrapped(&format!("{} {sig}", l.short_signature));
@@ -524,7 +528,7 @@ pub fn format_user_report(data: &UserReportPrintData, paper: PaperWidth) -> Vec<
         });
         p.textln_wrapped(&format!("FDM: {fdm_id}"));
         if let Some(ref dt) = data.fdm_datetime {
-            p.textln(dt);
+            p.textln(&fdm_time_in_belgium(dt));
         }
         if let Some(ref sig) = data.short_signature {
             p.textln_wrapped(&format!("Sig: {sig}"));
@@ -565,6 +569,21 @@ mod tests {
         let odd = "2026-04-1é 11:30:00";
         assert_eq!(fmt_datetime(odd), odd);
         assert_eq!(fmt_datetime("short"), "short");
+    }
+
+    /// The FDM answers in UTC: a report shows its times in Belgian time,
+    /// like the POS times beside them, and leaves its own data alone.
+    #[test]
+    fn reports_print_the_fdm_times_in_belgian_time() {
+        let mut data = sample_report_data("Z");
+        data.fdm_datetime = Some("2026-12-25T18:03:43Z".into());
+        data.details.fdm_first_event = Some((28, "2026-12-25T17:50:58Z".into()));
+        data.details.fdm_last_event = Some((42, "2026-12-25T23:30:00Z".into()));
+        let text = crate::render::render_plain_text(&format_report(&data, PaperWidth::Mm80));
+        assert!(text.contains("28 2026-12-25 18:50"), "{text}");
+        assert!(text.contains("42 2026-12-26 00:30"), "{text}");
+        assert!(text.contains("2026-12-25T19:03:43+01:00"), "{text}");
+        assert!(!text.contains("43Z"), "{text}");
     }
 
     fn sample_report_data(report_type: &str) -> ReportPrintData {
