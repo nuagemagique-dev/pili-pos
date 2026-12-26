@@ -2581,6 +2581,8 @@ M182 to M184 stay to be checked on a device.
   first one found is never taken by itself.
 - **ND-D6 Looking never prints, charges or signs.** A printer is asked for its status before its serial number, so an office
   printer on port 9100 gets nothing it could print; a terminal repeats its last message; the FDM answers a status query.
+- **ND-D7 One FDM, two addresses.** An FDM on cable and Wi-Fi at once answers at both. Its certificate proves each, so the till
+  takes one by itself and finds the other when that one stops. Two printers or terminals with the same number stay a choice.
 
 Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What a real one must still show is in
 `REAL_DEVICE_CHECKS.md`.

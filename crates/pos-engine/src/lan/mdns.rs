@@ -285,9 +285,9 @@ mod tests {
         out
     }
 
-    /// PTR + SRV + TXT + A, the instance name compressed as responders do.
+    /// PTR + SRV + TXT + two A, the instance name compressed as responders do.
     fn answer(id: &str, port: u16, texts: &[&str]) -> Vec<u8> {
-        let mut packet = vec![0, 0, 0x84, 0, 0, 0, 0, 4, 0, 0, 0, 0];
+        let mut packet = vec![0, 0, 0x84, 0, 0, 0, 0, 5, 0, 0, 0, 0];
         let service = wire_name(FDM_SERVICE);
         let mut instance = vec![u8::try_from(id.len()).unwrap()];
         instance.extend_from_slice(id.as_bytes());
@@ -306,7 +306,9 @@ mod tests {
             txt.extend_from_slice(text.as_bytes());
         }
         packet.extend(record(&pointer, TYPE_TXT, &txt));
+        // Cable and Wi-Fi on one network: an A record for each.
         packet.extend(record(&host, 1, &[10, 9, 9, 9]));
+        packet.extend(record(&host, 1, &[10, 9, 9, 10]));
         packet
     }
 
