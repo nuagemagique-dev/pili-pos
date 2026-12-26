@@ -30,6 +30,7 @@ class LateOrdersTest {
     ) = WebshopOrderSummary(
         id = id,
         hubriseOrderId = "h$id",
+        orderNumber = null,
         status = "open",
         hubriseStatus = hubrise,
         source = "web",
@@ -40,6 +41,7 @@ class LateOrdersTest {
         customerNotes = null,
         customerName = "Client",
         confirmedTime = null,
+        requestedTime = null,
         customerAddress1 = null,
         customerAddress2 = null,
         customerPostalCode = null,

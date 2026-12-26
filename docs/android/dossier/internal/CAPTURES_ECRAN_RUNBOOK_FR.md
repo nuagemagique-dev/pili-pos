@@ -67,10 +67,10 @@ Liste des 192 captures A01 à A197 (A01 à A123 de P8b, puis A124 à A197 des vo
 | A46 | `A46_employes.png` | Panneau « Employés » en Gérant, avec un Serveur en service, un Apprenti hors service et un employé « Présence seule » : note sur le personnel sans accès à la caisse, état « En service depuis HH:MM » ou « Hors service », « Arrivée » ou « Départ », « Code PIN » (absent pour « Présence seule »), « Désactiver », formulaire « Ajouter » à quatre profils (même vue d'écran que A45, qui contient déjà le panneau) ; lecteur de badges activé : sur chaque ligne « Badge lié le JJ/MM/AAAA » ou « Aucun badge » et le bouton « Lier un badge » ou « Retirer le badge » | 12.3 |
 | A47 | `A47_config_invalide.png` | Configuration avec un numéro de TVA mal formé : bandeau rouge « Configuration invalide : le FDM refusera les tickets. Appelez l'installateur. » | 12.4 |
 | A48 | `A48_tickets_email.png` | Panneau « Tickets par email » : « Configuré », « Joignable », envois avec adresse masquée | 12.5 |
-| A49 | `A49_integrations.png` | À reprendre. Panneau « Intégrations » : « Commandes en ligne », pastille « Activé » ou « Désactivé », « Activer » ou « Désactiver », texte « Commandes en ligne (Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par la caisse ; la carte reste celle de la caisse. », « Historique » | 12.7 |
+| A49 | `A49_integrations.png` | À reprendre. Panneau « Intégrations » : « Commandes en ligne », pastille « Activé » ou « Désactivé », « Activer » ou « Désactiver », texte « Commandes en ligne (Takeaway.com, Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par le POS ; la carte reste celle du POS. », « Historique » | 12.7 |
 | A50 | `A50_hubrise_connexion.png` | Retirée : écran supprimé (la caisse ne se connecte plus à HubRise). | - |
 | A51 | `A51_hubrise_catalogue.png` | À reprendre. Config, panneau « Commandes en ligne » (Gérant, section `pili_api` configurée) : « Liaison OK », « 0 en attente », « Dernière réception », « Actualiser les commandes », section « Catalogue » (« Dernier envoi », « Exporter le catalogue »), section « Canaux » | 12.7 |
-| A52 | `A52_commandes_en_ligne.png` | « En ligne » : colonnes « Nouvelles », « En cuisine », « Prêtes », filtre « Terminées » | 12.8 |
+| A52 | `A52_commandes_en_ligne.png` | À reprendre (écran refait le 24/12/2026). « En ligne » : colonnes « Nouvelles », « En cuisine », « Prêtes », filtre « Terminées » | 12.8 |
 | A53 | `A53_export_nocturne_a_jour.png` | Réglages, « Export nocturne », export configuré : état « À jour », destination, dernier envoi | 12.8 |
 | A54 | `A54_export_nocturne_en_attente.png` | Récepteur arrêté : « n exports en attente », « Dernière erreur », « Réessayer maintenant » | 12.8 |
 | A55 | `A55_formation_actif.png` | « Mode Formation » actif (commandes vidées avant) : bandeau violet, filigrane « TRAINING » | 13 |
@@ -109,7 +109,7 @@ Liste des 192 captures A01 à A197 (A01 à A123 de P8b, puis A124 à A197 des vo
 | A88 | `A88_update_pos_vatno.png` | MOCK_FDM_WARNING=UPDATE_POS_VATNO : avertissement obligatoire | 14.1 |
 | A89 | `A89_update_pos_estno.png` | MOCK_FDM_WARNING=UPDATE_POS_ESTNO : avertissement obligatoire | 14.1 |
 | A90 | `A90_fdm_not_initialized.png` | MOCK_FDM_INITIALIZED=false : voyant orange, « La boîte noire n'est pas encore initialisée. » | 14.1 |
-| A91 | `A91_en_ligne_retarder.png` | « En ligne », commande acceptée, « Retarder » : fenêtre « +15 min », « +30 min », « +45 min » | 12.8 |
+| A91 | `A91_en_ligne_retarder.png` | À reprendre (écran refait le 24/12/2026). « En ligne », commande acceptée, « Retarder » : fenêtre « +15 min », « +30 min », « +45 min » | 12.8 |
 | A92 | `A92_mise_a_jour_bloquee.png` | Réglages, « Mise à jour », une commande ouverte : « La mise à jour ne peut pas démarrer maintenant : » et la liste | 12.12 |
 | A93 | `A93_fdm_certificate_refused.png` | Banc : MOCK_FDM_TLS_DIR=crates/pos-fdm-mock/fixtures/tls avec un certificat serveur non reconnu par la caisse, ou MOCK_FDM_TLS_REQUIRE_CLIENT=1 sans certificat client valide : « Connexion sécurisée à la boîte noire refusée (certificat). Contactez votre technicien. » | 14.1 |
 | A94 | `A94_pointage_non_enregistre.png` | Arrêter le mock FDM, puis ouvrir un service (ou y mettre fin) : message rouge « Pointage non enregistré » et la raison | 3 |
@@ -130,9 +130,9 @@ Liste des 192 captures A01 à A197 (A01 à A123 de P8b, puis A124 à A197 des vo
 | A109 | `A109_paiement_carte_a_verifier.png` | Après « Fermer » : ligne « Carte · Réponse inconnue » avec « Vérifier », « Valider » grisé, message rouge | 7.2 |
 | A110 | `A110_verification_terminal.png` | Après « Vérifier » : ligne « Carte · Bancontact Accepté », reste à payer 0,00, « Valider » disponible | 7.2 |
 | A111 | `A111_config_terminal_paiement.png` | Réglages, panneau « Informations » : ligne « Terminal de paiement » (type de terminal lié) | 12 |
-| A112 | `A112_en_ligne_a_vérifier.png` | Onglet « En ligne », colonne « Nouvelles » : commandes Webshop et Deliveroo marquées « À vérifier » (« Produit absent du menu. »), boutons « Refuser » et « Resynchroniser » | 12.8 |
+| A112 | `A112_en_ligne_a_vérifier.png` | À reprendre (écran refait le 24/12/2026). Onglet « En ligne », colonne « Nouvelles » : commandes Webshop et Deliveroo marquées « À vérifier avant d'accepter » (« Produit absent du menu »), boutons « Refuser » et « Vérifier à nouveau » | 12.8 |
 | A113 | `A113_en_ligne_refuser_confirmation.png` | À reprendre. Commande en ligne, « Refuser » : fenêtre « Refuser la commande ? », texte « La plateforme et le client seront prévenus du refus. Cette action est définitive. », « Motif du refus » avec les pastilles « Rupture de stock », « Trop de commandes », « Restaurant fermé », « Autre », bouton « Refuser la commande » | 12.8 |
-| A114 | `A114_en_ligne_terminees.png` | Onglet « En ligne », colonne « Terminées » (bouton « Terminées · 2 ») : commandes terminées | 12.8 |
+| A114 | `A114_en_ligne_terminees.png` | À reprendre (écran refait le 24/12/2026). Onglet « En ligne », colonne « Terminées » (bouton « Terminées · 2 ») : commandes terminées | 12.8 |
 | A115 | `A115_export_spf_bloque_commande_ouverte.png` | « Export pour le SPF » refusé : « Une commande ou une vente à emporter est ouverte » | 12.11 |
 | A116 | `A116_export_spf_pret.png` | « Export pour le SPF » prêt : support détecté, « Exporter » | 12.11 |
 | A117 | `A117_fin_vente_email_en_attente.png` | « Les deux » avec service d'e-mail en panne : « E-mail en attente, nouvel essai automatique » | 7.3 |
@@ -149,7 +149,7 @@ Liste des 192 captures A01 à A197 (A01 à A123 de P8b, puis A124 à A197 des vo
 | A128 | `A128_pointage_badge.png` | Écran de commande, un badge présenté pendant qu'un caissier est connecté : message « Arrivée · <nom> · HH:MM » (puis « Départ · <nom> · HH:MM » au passage suivant, après dix secondes) | 3 |
 | A129 | `A129_connexion_badge.png` | Écran de connexion, lecteur de badges activé et connexion par badge autorisée : mention « Ou présentez votre badge » sous les tuiles ; en mode « Fin de service », mention « Présentez votre badge pour terminer le service » sous le pavé | 2.1, 2.3 |
 
-| A112 | `A112_en_ligne_a_verifier.png` | Écran « En ligne » : deux commandes « Nouvelles » (Webshop et Deliveroo, payées) avec l'encadré « À vérifier · Produit absent du menu » et les boutons « Refuser » et « Resynchroniser » | 12.8 |
+| A112 | `A112_en_ligne_a_verifier.png` | À reprendre (écran refait le 24/12/2026). Écran « En ligne » : deux commandes « Nouvelles » (Webshop et Deliveroo, payées) avec l'encadré « À vérifier avant d'accepter » (« Produit absent du menu ») et les boutons « Refuser » et « Vérifier à nouveau » | 12.8 |
 | A127b | `A127b_lier_badge_pin.png` | Config, lecteur de badges : fenêtre « Saisir le PIN » (« Confirmez avec votre PIN de gérant ») ouverte avant de lier un badge, sur le panneau « Lecteur de badges » réglé sur « Lecteur USB », « Connexion par badge » activée et réglages du lecteur | 12.13 |
 | A130 | `A130_service_plusieurs_temps_inactif.png` | Config, panneau « Service en plusieurs temps » à « Inactif » : liste « Temps de chaque catégorie » (Direct, Entrées, Plats, Desserts) ; à côté, les panneaux « Plan de salle », « Lecteur de badges » et « Alertes sur téléphone » (inactives, « Robot Telegram absent ») | 12 ter.2 |
 | A131 | `A131_service_plusieurs_temps_actif.png` | Même panneau à « Actif » : la catégorie « Starters » est réglée sur « Entrées » | 12 ter.2 |

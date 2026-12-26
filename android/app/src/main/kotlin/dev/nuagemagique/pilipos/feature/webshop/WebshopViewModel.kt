@@ -1,8 +1,10 @@
 package dev.nuagemagique.pilipos.feature.webshop
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.TapGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -21,6 +23,9 @@ import java.time.Instant
 
 /** How often the age of the new orders is refreshed, in milliseconds (15 s in `WebshopOrdersView.vue`). */
 internal const val WEBSHOP_CLOCK_TICK_MS: Long = 15_000L
+
+/** After the cards moved, how long a tap is taken for one aimed at the board as it was, in milliseconds. */
+internal const val BOARD_SETTLE_MS: Long = 400L
 
 /** A dialog of the board, by the id of the order it concerns (the order is looked up again when it is drawn). */
 internal sealed interface WebshopDialog {
@@ -41,6 +46,11 @@ internal sealed interface WebshopDialog {
 
     /** The minutes to push the promised time forward by. */
     data class Delay(
+        override val orderId: Long,
+    ) : WebshopDialog
+
+    /** The two tickets of an order that can be printed again. */
+    data class Reprint(
         override val orderId: Long,
     ) : WebshopDialog
 }
@@ -78,8 +88,6 @@ internal data class WebshopUiState(
     val now: Instant = Instant.EPOCH,
     /** The third column shows the finished orders instead of the ready ones. */
     val showDone: Boolean = false,
-    /** The id of the card whose two reprint choices are open. */
-    val reprintOpenId: Long? = null,
     /** The open dialog, if any. */
     val dialog: WebshopDialog? = null,
 )
@@ -89,8 +97,10 @@ internal data class WebshopUiState(
  *
  * The orders, the busy marks and every webshop command live in [dev.nuagemagique.pilipos.ui.state.WebshopOrdersStore]; this
  * resolves what a card offers per order status ([WebshopRules]), keeps what only the screen knows (the third column,
- * the open reprint choices, the dialogs, the clock) and runs the button taps through the store. One action at a time:
- * a second tap while one still talks to the engine is ignored, as the `busyId` guard of the Vue view. The store shows
+ * the dialogs, the clock) and runs the button taps through the store. One action at a time:
+ * a second tap while one still talks to the engine is ignored, as the `busyId` guard of the Vue view. A tap that comes
+ * right after another, or right after the cards moved, is ignored too ([TapGuard]): it was aimed at a button that is no
+ * longer there, and the one in its place may sign another order. The store shows
  * the refusals as toasts. The list is read when the screen opens or comes back with a user and HubRise visible
  * ([refresh]). It never navigates.
  */
@@ -98,6 +108,7 @@ internal data class WebshopUiState(
 internal class WebshopViewModel(
     private val entry: WebshopEntryPoint,
     private val clock: Clock = Clock.systemUTC(),
+    uptime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     private val store = entry.webshop()
     private val session = entry.session()
@@ -106,7 +117,6 @@ internal class WebshopViewModel(
     private data class Own(
         val now: Instant,
         val showDone: Boolean = false,
-        val reprintOpenId: Long? = null,
         val dialog: WebshopDialog? = null,
         val busyId: Long? = null,
     )
@@ -120,6 +130,7 @@ internal class WebshopViewModel(
     )
 
     private val own = MutableStateFlow(Own(clock.instant()))
+    private val guard = TapGuard(uptime)
     private val effectChannel = Channel<WebshopEffect>(Channel.BUFFERED)
 
     /** One-shot moves, each delivered once. */
@@ -150,10 +161,21 @@ internal class WebshopViewModel(
                 busy = if (o.busyId == null) r.busy else r.busy + o.busyId,
                 now = o.now,
                 showDone = o.showDone,
-                reprintOpenId = o.reprintOpenId,
                 dialog = o.dialog,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, WebshopUiState(now = own.value.now))
+
+    init {
+        // The screen may open under a double tap made on the one before.
+        guard.hold()
+        viewModelScope.launch {
+            var shown = store.orders.value
+            store.orders.collect { now ->
+                if (WebshopRules.cardsMoved(shown, now)) guard.hold(BOARD_SETTLE_MS)
+                shown = now
+            }
+        }
+    }
 
     /**
      * Moves the clock of the ages every [WEBSHOP_CLOCK_TICK_MS] until cancelled. The screen runs it while it is
@@ -168,9 +190,11 @@ internal class WebshopViewModel(
 
     /**
      * Reads the list in the background when there is a user and HubRise is visible: the screen opened or came back to
-     * the front (`onMounted` of the Vue view). The store also follows the engine events by itself.
+     * the front (`onMounted` of the Vue view). The store also follows the engine events by itself. The clock stood
+     * still while the screen was away, so it is set first.
      */
     fun refresh() {
+        own.update { it.copy(now = clock.instant()) }
         if (session.currentUser.value == null || !integrations.hubriseVisible.value) return
         viewModelScope.launch { store.fetchOrders() }
     }
@@ -182,10 +206,8 @@ internal class WebshopViewModel(
         own.update { it.copy(showDone = !it.showDone) }
     }
 
-    /** The "Reimprimer" button of [order]: a first tap reveals the two tickets, a second hides them. */
-    fun toggleReprint(order: WebshopOrderSummary) {
-        own.update { it.copy(reprintOpenId = if (it.reprintOpenId == order.id) null else order.id) }
-    }
+    /** The screen moved the cards by itself (a list folded, a column scrolled): the next tap may be a double one. */
+    fun boardMoved() = guard.hold()
 
     // ── Buttons of a card ─────────────────────────────────────────
 
@@ -197,25 +219,31 @@ internal class WebshopViewModel(
         val action = WebshopRules.nextAction(order, session.isManager.value) ?: return
         // An Apprenti's disabled buttons are not tapped; the engine would refuse them anyway.
         if (action.needsCashier && !session.canTakePayment.value) return
-        if (action == PrimaryAction.REFUND) {
-            own.update { it.copy(dialog = WebshopDialog.RefundConfirm(order.id)) }
-        } else if (action == PrimaryAction.COLLECT_CASH) {
-            openCheckout(order, card = false)
-        } else {
-            guarded(order.id) { perform(action, order) }
+        tapWhenIdle {
+            when (action) {
+                PrimaryAction.REFUND -> own.update { it.copy(dialog = WebshopDialog.RefundConfirm(order.id)) }
+                PrimaryAction.COLLECT_CASH -> openCheckout(order, card = false)
+                else -> guarded(order.id) { perform(action, order) }
+            }
         }
     }
 
     /** "Refuser": asks for a reason and a confirmation first (the refusal goes to the platform). */
     fun askReject(order: WebshopOrderSummary) {
         if (!WebshopRules.canReject(order) || !session.canTakePayment.value) return
-        own.update { it.copy(dialog = WebshopDialog.RejectConfirm(order.id)) }
+        tapWhenIdle { own.update { it.copy(dialog = WebshopDialog.RejectConfirm(order.id)) } }
     }
 
     /** "Retarder": opens the choice of minutes while the kitchen works on [order]. */
     fun askDelay(order: WebshopOrderSummary) {
         if (!WebshopRules.canDelay(order)) return
-        own.update { it.copy(dialog = WebshopDialog.Delay(order.id)) }
+        tap { own.update { it.copy(dialog = WebshopDialog.Delay(order.id)) } }
+    }
+
+    /** "Réimprimer": opens the choice of the two tickets of [order]. */
+    fun askReprint(order: WebshopOrderSummary) {
+        if (!WebshopRules.canReprint(order)) return
+        tap { own.update { it.copy(dialog = WebshopDialog.Reprint(order.id)) } }
     }
 
     /**
@@ -224,45 +252,31 @@ internal class WebshopViewModel(
      */
     fun collectCard(order: WebshopOrderSummary) {
         if (!WebshopRules.canCollectByCard(order) || !session.canTakePayment.value) return
-        openCheckout(order, card = true)
+        tapWhenIdle { openCheckout(order, card = true) }
     }
 
-    /** One tap at a time, as the `busyId` guard: nothing opens while an action runs on a card. */
     private fun openCheckout(
         order: WebshopOrderSummary,
         card: Boolean,
     ) {
-        if (own.value.busyId != null) return
         effectChannel.trySend(WebshopEffect.OpenCheckout(order.id, card))
     }
 
-    /** "Resynchroniser": fetches the HubRise catalog again for an order to check (`handleResync`). */
+    /** "Vérifier à nouveau": pulls the online orders again and matches an order to check with the menu (`handleResync`). */
     fun resync(order: WebshopOrderSummary) {
         if (!WebshopRules.needsReview(order)) return
-        guarded(order.id) { store.resync() }
-    }
-
-    /** "Ticket cuisine": reprints the kitchen ticket and closes the choice. */
-    fun printKitchen(order: WebshopOrderSummary) {
-        own.update { it.copy(reprintOpenId = null) }
-        viewModelScope.launch { attempt { store.printKitchen(order.id) } }
-    }
-
-    /** "Ticket client": reprints the customer ticket and closes the choice. */
-    fun printCustomer(order: WebshopOrderSummary) {
-        own.update { it.copy(reprintOpenId = null) }
-        viewModelScope.launch { attempt { store.printCustomer(order.id) } }
+        tapWhenIdle { guarded(order.id) { store.resync() } }
     }
 
     // ── Dialogs ───────────────────────────────────────────────────
 
     /** Closes the open dialog without doing anything. */
-    fun dismissDialog() {
-        own.update { it.copy(dialog = null) }
-    }
+    fun dismissDialog() = tap { own.update { it.copy(dialog = null) } }
 
     /** A reason chip of the refusal dialog is picked (a second tap picks another one). */
     fun pickRejectReason(reason: RejectReason) {
+        // It holds nothing: the red button may be tapped at once.
+        if (!guard.open()) return
         own.update { o -> (o.dialog as? WebshopDialog.RejectConfirm)?.let { o.copy(dialog = it.copy(reason = reason)) } ?: o }
     }
 
@@ -273,32 +287,60 @@ internal class WebshopViewModel(
     fun confirmReject() {
         val open = own.value.dialog as? WebshopDialog.RejectConfirm
         val reason = open?.reason
-        val order = if (reason != null) takeDialogOrder<WebshopDialog.RejectConfirm>() else null
-        if (order != null) guarded(order.id) { store.rejectOrder(order, reason?.code) }
+        if (reason == null) return
+        tap {
+            val order = takeDialogOrder<WebshopDialog.RejectConfirm>()
+            if (order != null) guarded(order.id) { store.rejectOrder(order, reason.code) }
+        }
     }
 
     /**
      * The refund is confirmed by the logged-in manager, whose INSZ is sent to the engine. Without a manager nothing
      * is sent and a warning is shown (`webshop_manager_needed`).
      */
-    fun confirmRefund() {
-        val order = takeDialogOrder<WebshopDialog.RefundConfirm>() ?: return
-        val insz = session.currentUser.value?.insz
-        if (!session.isManager.value || insz == null) {
-            warn("webshop_manager_needed")
-            return
+    fun confirmRefund() =
+        tap {
+            val order = takeDialogOrder<WebshopDialog.RefundConfirm>() ?: return@tap
+            val insz = session.currentUser.value?.insz
+            if (!session.isManager.value || insz == null) {
+                warn("webshop_manager_needed")
+            } else {
+                guarded(order.id) { store.refundOrder(order, insz) }
+            }
         }
-        guarded(order.id) { store.refundOrder(order, insz) }
-    }
 
-    /** [minutes] more are promised to the customer; the dialog closes. */
-    fun delay(minutes: Int) {
-        val order = takeDialogOrder<WebshopDialog.Delay>() ?: return
-        val hubriseId = order.hubriseOrderId ?: return
-        viewModelScope.launch { attempt { store.delayByMinutes(hubriseId, minutes) } }
-    }
+    /** [minutes] more are promised to the customer, the time its button showed; the dialog closes. */
+    fun delay(minutes: Int) =
+        tap {
+            val hubriseId = takeDialogOrder<WebshopDialog.Delay>()?.hubriseOrderId ?: return@tap
+            viewModelScope.launch { attempt { store.delayByMinutes(hubriseId, minutes, own.value.now) } }
+        }
+
+    /** "Ticket cuisine": prints the kitchen ticket again; the dialog closes. */
+    fun printKitchen() = reprint { store.printKitchen(it) }
+
+    /** "Ticket client": prints the customer ticket again; the dialog closes. */
+    fun printCustomer() = reprint { store.printCustomer(it) }
+
+    private fun reprint(print: suspend (Long) -> Boolean) =
+        tap {
+            val order = takeDialogOrder<WebshopDialog.Reprint>() ?: return@tap
+            viewModelScope.launch { attempt { print(order.id) } }
+        }
 
     // ── Internals ─────────────────────────────────────────────────
+
+    /** Runs [action] for a deliberate tap, and ignores the ones right after it. */
+    private inline fun tap(action: () -> Unit) {
+        if (!guard.open()) return
+        guard.hold()
+        action()
+    }
+
+    /** [tap], ignored as well while an action still talks to the engine: the cards move when it ends. */
+    private inline fun tapWhenIdle(action: () -> Unit) {
+        if (own.value.busyId == null) tap(action)
+    }
 
     private suspend fun perform(
         action: PrimaryAction,
@@ -306,7 +348,7 @@ internal class WebshopViewModel(
     ): Boolean {
         val hubriseId = order.hubriseOrderId ?: return false
         return when (action) {
-            PrimaryAction.ACCEPT -> store.acceptOrder(order)
+            PrimaryAction.ACCEPT -> store.acceptOrder(order, own.value.now)
             PrimaryAction.PREPARE -> store.startPreparation(hubriseId)
             PrimaryAction.READY -> store.markReady(hubriseId)
             PrimaryAction.OUT_FOR_DELIVERY -> store.markOutForDelivery(hubriseId)

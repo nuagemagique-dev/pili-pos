@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.feature.checkout
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.nuagemagique.pilipos.ui.components.AmountEntryState
@@ -12,6 +13,7 @@ import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.format.CashDisplay
 import dev.nuagemagique.pilipos.ui.format.LineAmount
 import dev.nuagemagique.pilipos.ui.format.ProductLabelMode
+import dev.nuagemagique.pilipos.ui.input.TapGuard
 import dev.nuagemagique.pilipos.ui.state.DishUnits
 import dev.nuagemagique.pilipos.ui.state.HeldPart
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
@@ -88,6 +90,7 @@ internal class CheckoutViewModel(
     startOnCard: Boolean = false,
     /** The checkout of a table after a separate bill: it opens by dishes, for the next person. */
     private val startOnDishes: Boolean = false,
+    uptime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     private val order = entry.order()
     private val session = entry.session()
@@ -113,6 +116,10 @@ internal class CheckoutViewModel(
     // Computing the amounts talks to the engine: one computation at a time, always from the latest state.
     private val work = Mutex()
     private val loading = AtomicBoolean(false)
+
+    // "Encaisser" lies where the board has "Carte" and "Espèces": the second half of a double tap made there must not
+    // take the payment (seen on the till, 2026-12-25).
+    private val opened = TapGuard(uptime).apply { if (online) hold() }
 
     // One terminal payment at a time: a second tap while the overlay is up does nothing.
     private val eftBusy = AtomicBoolean(false)
@@ -664,6 +671,7 @@ internal class CheckoutViewModel(
      */
     @Suppress("ReturnCount")
     fun validate() {
+        if (!opened.open()) return
         val snapshot = snapshot()
         if (!snapshot.canValidate) return
         if (snapshot.amounts.allPaid) {

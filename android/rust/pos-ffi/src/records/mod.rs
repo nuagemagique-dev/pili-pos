@@ -241,6 +241,7 @@
 //! | `ResolvedLine` | `pos_hubrise::webshop::ResolvedLine` | hubrise | hubrise_list_webshop_orders |
 //! | `SetConfirmedTimeRequest` | `pos_engine::commands::hubrise::SetConfirmedTimeRequest` | hubrise | hubrise_set_confirmed_time |
 //! | `Warning` | `pos_hubrise::webshop::Warning` | hubrise | hubrise_list_webshop_orders |
+//! | `WebshopOption` | `pos_engine::commands::online_options::WebshopOption` | hubrise | hubrise_list_webshop_orders (inside WebshopOrderItem) |
 //! | `WebshopOrderItem` | `pos_engine::commands::hubrise::WebshopOrderItem` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopOrderSummary` | `pos_engine::commands::hubrise::WebshopOrderSummary` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopState` | `pos_hubrise::webshop::WebshopState` | hubrise | hubrise_list_webshop_orders |

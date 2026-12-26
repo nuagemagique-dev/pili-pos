@@ -141,6 +141,7 @@ class OrderChimeOverlayTest {
         WebshopOrderSummary(
             id = 1,
             hubriseOrderId = "h1",
+            orderNumber = null,
             status = "open",
             hubriseStatus = "new",
             source = "web",
@@ -151,6 +152,7 @@ class OrderChimeOverlayTest {
             customerNotes = null,
             customerName = "Client",
             confirmedTime = null,
+            requestedTime = null,
             customerAddress1 = null,
             customerAddress2 = null,
             customerPostalCode = null,

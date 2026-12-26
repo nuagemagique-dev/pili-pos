@@ -272,6 +272,24 @@ impl OrderBuilder {
         self
     }
 
+    /// The last option was taken out of the product by the customer.
+    pub fn removed(self) -> Self {
+        self.option_field("removed", true.into())
+    }
+
+    /// The last option was taken `quantity` times.
+    pub fn times(self, quantity: u32) -> Self {
+        self.option_field("quantity", quantity.into())
+    }
+
+    fn option_field(mut self, key: &str, value: Value) -> Self {
+        self.items_mut()
+            .last_mut()
+            .and_then(|item| item["options"].as_array_mut()?.last_mut())
+            .expect("an option comes first")[key] = value;
+        self
+    }
+
     pub fn charge(mut self, ref_: &str, name: &str, cents: i64) -> Self {
         self.order["charges"]
             .as_array_mut()

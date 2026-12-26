@@ -1,32 +1,19 @@
 package dev.nuagemagique.pilipos.ui.scaffold
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.KeypadSymbols
@@ -37,7 +24,6 @@ import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.PiliDialog
 import dev.nuagemagique.pilipos.ui.components.TextKeypad
 import dev.nuagemagique.pilipos.ui.components.TextKeypadSpec
-import dev.nuagemagique.pilipos.ui.components.tapScale
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
@@ -94,7 +80,6 @@ internal object PhoneEntry {
 }
 
 private val PhoneDialogMaxWidth = 400.dp
-private val ButtonHeight = 48.dp
 
 /** The customer name typed in the dialog: no control character, at most [TAKEAWAY_NAME_MAX] characters. */
 internal fun customerNameText(typed: String): String = typed.filterNot { it.isISOControl() }.take(TAKEAWAY_NAME_MAX)
@@ -184,36 +169,6 @@ internal fun CustomerPhoneDialog(
                     backspaceLabel = uiText(R.string.ui_common_numpad_backspace),
                 )
             }
-        }
-    }
-}
-
-/** "Ajouter un nom" / "Modifier le client": a 48 dp button next to the takeaway title of the header. Tag `header_takeaway_customer`. */
-@Composable
-internal fun CustomerButton(
-    text: String,
-    onClick: () -> Unit,
-    iconOnly: Boolean = false,
-) {
-    val c = PiliTheme.colors
-    val t = PiliTheme.typography
-    val source = remember { MutableInteractionSource() }
-    Box(
-        modifier =
-            Modifier
-                .height(ButtonHeight)
-                .tapScale(source)
-                .background(c.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusSm))
-                .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-                .semantics { if (iconOnly) contentDescription = text }
-                .padding(horizontal = 16.dp)
-                .testTag("header_takeaway_customer"),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (iconOnly) {
-            Icon(Icons.Filled.Edit, contentDescription = null, tint = c.textPrimary)
-        } else {
-            Text(text, style = t.body.copy(fontSize = t.sizeSm, fontWeight = t.weightBold), color = c.textPrimary, maxLines = 1)
         }
     }
 }

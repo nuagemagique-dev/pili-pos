@@ -153,7 +153,7 @@ internal suspend fun playOnIncrease(
 
 /**
  * `useOrderChime()` of the Vue UI: a two-tone chime each time the number of online orders waiting for the operator
- * goes up, so that a new order is noticed on any screen; and, once an order waited for 5 minutes without an answer,
+ * goes up, so that a new order is noticed on any screen; and, once an order waited for 5 minutes (2 on a platform) without an answer,
  * the same chime again every 2 minutes while any order is late (O3), for a logged-in operator. Draws nothing.
  *
  * The count the store holds when its first fetch ends is the starting point (orders already waiting at start are

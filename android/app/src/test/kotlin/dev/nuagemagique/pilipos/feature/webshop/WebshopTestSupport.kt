@@ -14,6 +14,7 @@ import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
@@ -36,6 +37,7 @@ import uniffi.pos_ffi.LockOutcome
 import uniffi.pos_ffi.PosSettings
 import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
+import uniffi.pos_ffi.WebshopOption
 import uniffi.pos_ffi.WebshopOrderItem
 import uniffi.pos_ffi.WebshopOrderSummary
 import uniffi.pos_ffi.WebshopState
@@ -114,11 +116,18 @@ internal fun webshopState(
     lines = emptyList(),
 )
 
+internal fun option(
+    name: String,
+    zh: String? = null,
+    quantity: Long = 1,
+    removed: Boolean = false,
+) = WebshopOption(name = name, nameZh = zh, quantity = quantity, removed = removed)
+
 internal fun item(
     name: String = "Sushi saumon",
     zh: String? = "三文鱼寿司",
     quantity: Long = 2,
-    options: List<String> = emptyList(),
+    options: List<WebshopOption> = emptyList(),
     notes: String? = null,
 ) = WebshopOrderItem(
     productName = name,
@@ -145,10 +154,13 @@ internal fun webshopOrder(
     customer: String? = "Client",
     notes: String? = null,
     address: List<String?> = listOf(null, null, null, null),
+    number: String? = null,
+    requested: String? = null,
     state: WebshopState? = fiscal?.let { webshopState(id, it) },
 ) = WebshopOrderSummary(
     id = id,
     hubriseOrderId = "h$id",
+    orderNumber = number,
     status = "open",
     hubriseStatus = hubrise,
     source = source,
@@ -159,6 +171,7 @@ internal fun webshopOrder(
     customerNotes = notes,
     customerName = customer,
     confirmedTime = confirmed,
+    requestedTime = requested,
     customerAddress1 = address[0],
     customerAddress2 = address[1],
     customerPostalCode = address[2],
@@ -275,13 +288,17 @@ internal fun TestScope.webshopFixture(
     return f
 }
 
-/** Builds the view model over real stores on [f]; the engine is opened first unless [open] is false. */
+/**
+ * Builds the view model over real stores on [f]; the engine is opened first unless [open] is false. A test about
+ * the time between two taps gives its own [uptime].
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal suspend fun TestScope.startWebshop(
     f: EngineFixture,
     context: Context,
     open: Boolean = true,
     clock: HandClock = HandClock(NOW),
+    uptime: () -> Long = unhurried(),
 ): WebshopRig {
     val gateway: EngineGateway = f.gateway(this)
     val toasts = ToastStore(backgroundScope)
@@ -310,7 +327,7 @@ internal suspend fun TestScope.startWebshop(
         runCurrent()
     }
     val entry = TestWebshopEntry(store, session, settings, integrations, errors, toasts, catalog, eft)
-    val model = WebshopViewModel(entry, clock)
+    val model = WebshopViewModel(entry, clock, uptime)
     val seen = mutableListOf<WebshopEffect>()
     CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch { model.effects.collect { seen += it } }
     runCurrent()

@@ -84,6 +84,7 @@ class WebshopOrdersStoreTest {
     ) = WebshopOrderSummary(
         id = id,
         hubriseOrderId = "h$id",
+        orderNumber = null,
         status = "open",
         hubriseStatus = hubrise,
         source = source,
@@ -94,6 +95,7 @@ class WebshopOrdersStoreTest {
         customerNotes = null,
         customerName = "Client",
         confirmedTime = confirmed,
+        requestedTime = null,
         customerAddress1 = null,
         customerAddress2 = null,
         customerPostalCode = null,

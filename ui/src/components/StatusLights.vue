@@ -84,7 +84,9 @@ const scaleLight = computed(() => {
 // Only while the integration runs.
 const integrations = useIntegrationsStore()
 const hubriseLights = computed(() =>
-  integrations.hubriseEnabled ? [{ label: t('online_orders_title'), state: hubrise.value }] : [],
+  integrations.hubriseEnabled
+    ? [{ label: t('online_orders'), name: t('online_orders_title'), state: hubrise.value }]
+    : [],
 )
 
 // §4.2: no continuous loops. Pulse once when the FDM degrades.
@@ -261,7 +263,7 @@ const rows = computed<LightRow[]>(() => {
     list.push({
       key: 'hubrise',
       label: light.label,
-      name: light.label,
+      name: light.name,
       state: light.state,
       reason:
         light.state === 'warn'

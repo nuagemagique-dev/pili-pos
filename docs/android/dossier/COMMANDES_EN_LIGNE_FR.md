@@ -327,8 +327,10 @@ Le bouton « En ligne » du bandeau, avec le nombre de commandes en attente,
 ouvre l'écran (`docs/android/parity/webshop.md`). Il liste les commandes du
 moteur (`hubrise_list_webshop_orders`) et suit ses événements ; il ne calcule
 aucun montant. Colonnes « Nouvelles », « En cuisine », « Prêtes » (et « Terminées »
-sur demande). Chaque carte montre le canal en texte, le service, l'âge et les
-actions du moteur : « Accepter » (§4), « Préparer », « Prête », « En livraison »,
+sur demande). Chaque carte montre le logo du canal (Deliveroo, Uber Eats,
+Takeaway.com, ou celui de Pili pour le webshop du restaurant ; un autre canal est
+écrit en texte), le service, l'âge et les
+actions du moteur : « Accepter » (§4), « Commencer », « Prête », « En livraison »,
 « Terminer », « Refuser », « Retarder » (+15, +30, +45 min), « Ticket cuisine »,
 « Ticket client ». « Refuser » et « Rembourser » (§6, Gérant seulement) demandent
 une confirmation. Le carillon d'arrivée d'une commande (`OrderChime`) est joué par l'application.

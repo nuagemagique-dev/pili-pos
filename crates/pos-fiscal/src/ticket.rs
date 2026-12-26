@@ -429,6 +429,55 @@ pub fn printed_payments(request: &serde_json::Value) -> (Vec<TicketPayment>, Opt
     )
 }
 
+/// The article rows of the ticket of an archived request, from what was
+/// signed and nothing else: each line of its `transaction`, then the
+/// line's public price changes, as `price_change::ticket_lines` writes
+/// them. `None` when the request has no transaction or an amount in it
+/// cannot be read: a paper is never printed with a row missing.
+pub fn signed_ticket_lines(request: &serde_json::Value) -> Option<Vec<TicketLine>> {
+    use pos_core::money::{cents_of, eur};
+    let text = |v: &serde_json::Value| v.as_str().map(str::to_string);
+
+    let mut rows = Vec::new();
+    for line in request["transaction"]["transactionLines"].as_array()? {
+        let product = &line["mainProduct"];
+        let quantity = product["quantity"].as_f64()?;
+        let vats = product["vats"].as_array()?;
+        let mut total = 0;
+        for vat in vats {
+            total += cents_of(&vat["price"])?;
+        }
+        let vat_code = text(&vats.first()?["label"])?;
+        rows.push(TicketLine {
+            quantity,
+            description: text(&product["productName"])?,
+            unit_price: eur(cents_of(&product["unitPrice"])?),
+            total: eur(total),
+            vat_code,
+            weighed: product["quantityType"] == "KILOGRAM",
+        });
+        // A change row takes the sign of its line (`price_change::ticket_rows`).
+        let (sign, one) = if quantity < 0.0 { (-1, -1.0) } else { (1, 1.0) };
+        for vat in vats {
+            for change in vat["priceChanges"].as_array().into_iter().flatten() {
+                if change["type"] != "PUBLIC" {
+                    continue;
+                }
+                let amount = cents_of(&change["amount"])?;
+                rows.push(TicketLine {
+                    quantity: one,
+                    description: text(&change["name"])?,
+                    unit_price: eur(amount * sign),
+                    total: eur(amount),
+                    vat_code: text(&vat["label"])?,
+                    weighed: false,
+                });
+            }
+        }
+    }
+    Some(rows)
+}
+
 /// True for a sale closed without payment: an archived sale request
 /// whose `financials` is empty while something was sold.
 pub fn is_unpaid_sale(request: &serde_json::Value) -> bool {
@@ -583,6 +632,37 @@ mod tests {
         assert_eq!(payments[0].method, "Meal voucher");
         assert_eq!(payments[0].brand.as_deref(), Some("Edenred"));
         assert_eq!(payments[1].brand, None);
+    }
+
+    #[test]
+    fn signed_lines_carry_the_options_and_every_public_change() {
+        let request = |price: serde_json::Value| {
+            serde_json::json!({ "transaction": { "transactionLines": [{
+                "mainProduct": {
+                    "productName": "California roll (sans Avocat, 2x Cheese)",
+                    "quantity": 2.0, "quantityType": "PIECE", "unitPrice": 10.5,
+                    "vats": [{ "label": "C", "price": price, "priceChanges": [
+                        { "name": "Promo ete", "type": "PUBLIC", "amount": -1.75 },
+                        { "name": "Recalcul", "type": "INTERNAL", "amount": -0.01 },
+                    ] }],
+                },
+                "lineTotal": 19.25,
+            }] } })
+        };
+        let rows = signed_ticket_lines(&request(serde_json::json!(21.0))).unwrap();
+        let shown: Vec<_> = rows
+            .iter()
+            .map(|r| (r.description.as_str(), r.unit_price, r.total))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("California roll (sans Avocat, 2x Cheese)", 10.5, 21.0),
+                ("Promo ete", -1.75, -1.75),
+            ]
+        );
+        assert!(signed_ticket_lines(&request(serde_json::json!("21"))).is_none());
+        assert!(signed_ticket_lines(&serde_json::json!({ "financials": [] })).is_none());
     }
 
     #[test]

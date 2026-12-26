@@ -772,10 +772,10 @@ internal object VueStringIds {
         this["reports_summary"] = R.string.reports_summary
         this["reports_open_drawer"] = R.string.reports_open_drawer
         this["reports_declare_drawer"] = R.string.reports_declare_drawer
-        this["reports_save_in"] = R.string.reports_save_in
     }
 
     private fun MutableMap<String, Int>.part3() {
+        this["reports_save_in"] = R.string.reports_save_in
         this["reports_save_out"] = R.string.reports_save_out
         this["reports_tickets_title"] = R.string.reports_tickets_title
         this["reports_tickets_hint"] = R.string.reports_tickets_hint
@@ -1025,10 +1025,10 @@ internal object VueStringIds {
         this["menu_ed_color"] = R.string.menu_ed_color
         this["menu_ed_color_none"] = R.string.menu_ed_color_none
         this["menu_ed_save"] = R.string.menu_ed_save
-        this["menu_ed_saved"] = R.string.menu_ed_saved
     }
 
     private fun MutableMap<String, Int>.part4() {
+        this["menu_ed_saved"] = R.string.menu_ed_saved
         this["menu_ed_cancel"] = R.string.menu_ed_cancel
         this["menu_ed_groups"] = R.string.menu_ed_groups
         this["menu_ed_add_group"] = R.string.menu_ed_add_group
@@ -1236,10 +1236,13 @@ internal object VueStringIds {
         this["webshop_col_kitchen"] = R.string.webshop_col_kitchen
         this["webshop_col_ready"] = R.string.webshop_col_ready
         this["webshop_time_ago"] = R.string.webshop_time_ago
+        this["webshop_time_waiting"] = R.string.webshop_time_waiting
+        this["webshop_time_requested"] = R.string.webshop_time_requested
         this["webshop_time_ready_at"] = R.string.webshop_time_ready_at
         this["webshop_time_ready"] = R.string.webshop_time_ready
         this["webshop_own_label"] = R.string.webshop_own_label
         this["webshop_delay_label"] = R.string.webshop_delay_label
+        this["webshop_delay_current"] = R.string.webshop_delay_current
         this["webshop_action_reprint"] = R.string.webshop_action_reprint
         this["webshop_status_in_delivery"] = R.string.webshop_status_in_delivery
         this["webshop_status_completed"] = R.string.webshop_status_completed
@@ -1250,6 +1253,7 @@ internal object VueStringIds {
         this["webshop_service_eat_in"] = R.string.webshop_service_eat_in
         this["webshop_service_unknown"] = R.string.webshop_service_unknown
         this["webshop_action_accept"] = R.string.webshop_action_accept
+        this["webshop_action_accept_at"] = R.string.webshop_action_accept_at
         this["webshop_action_prepare"] = R.string.webshop_action_prepare
         this["webshop_action_ready"] = R.string.webshop_action_ready
         this["webshop_action_out_for_delivery"] = R.string.webshop_action_out_for_delivery
@@ -1264,11 +1268,19 @@ internal object VueStringIds {
         this["webshop_reject_reason_other"] = R.string.webshop_reject_reason_other
         this["webshop_reject_confirm"] = R.string.webshop_reject_confirm
         this["webshop_cashier_only"] = R.string.webshop_cashier_only
+        this["webshop_items_more"] = R.string.webshop_items_more
+        this["webshop_option_removed"] = R.string.webshop_option_removed
+        this["webshop_above_one"] = R.string.webshop_above_one
+        this["webshop_above_many"] = R.string.webshop_above_many
+        this["webshop_items_less"] = R.string.webshop_items_less
         this["webshop_loading"] = R.string.webshop_loading
         this["webshop_empty"] = R.string.webshop_empty
         this["webshop_action_print_kitchen"] = R.string.webshop_action_print_kitchen
         this["webshop_action_print_customer"] = R.string.webshop_action_print_customer
         this["webshop_toast_delay_ok"] = R.string.webshop_toast_delay_ok
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["webshop_toast_print_ok"] = R.string.webshop_toast_print_ok
         this["webshop_eft_overpaid"] = R.string.webshop_eft_overpaid
         this["webshop_toast_printer_missing"] = R.string.webshop_toast_printer_missing
@@ -1279,9 +1291,6 @@ internal object VueStringIds {
         this["online_orders_link_problem"] = R.string.online_orders_link_problem
         this["online_orders_setup_help"] = R.string.online_orders_setup_help
         this["online_orders_last_pull"] = R.string.online_orders_last_pull
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["online_orders_never"] = R.string.online_orders_never
         this["online_orders_auth"] = R.string.online_orders_auth
         this["online_orders_pull_failed"] = R.string.online_orders_pull_failed
@@ -1312,6 +1321,9 @@ internal object VueStringIds {
         this["webshop_manager_needed"] = R.string.webshop_manager_needed
         this["webshop_status_refunded"] = R.string.webshop_status_refunded
         this["webshop_changed_after_signing"] = R.string.webshop_changed_after_signing
+        this["webshop_attention_about"] = R.string.webshop_attention_about
+        this["webshop_attention_unknown_channel_named"] = R.string.webshop_attention_unknown_channel_named
+        this["webshop_attention_sold_by_weight_named"] = R.string.webshop_attention_sold_by_weight_named
         this["webshop_attention_unknown_channel"] = R.string.webshop_attention_unknown_channel
         this["webshop_attention_missing_service_type"] = R.string.webshop_attention_missing_service_type
         this["webshop_attention_no_items"] = R.string.webshop_attention_no_items
@@ -1336,7 +1348,6 @@ internal object VueStringIds {
         this["hubrise_channel_saved"] = R.string.hubrise_channel_saved
         this["hubrise_health_outbox"] = R.string.hubrise_health_outbox
         this["hubrise_health_parked"] = R.string.hubrise_health_parked
-        this["webshop_stale_alarm"] = R.string.webshop_stale_alarm
         this["online_late_one"] = R.string.online_late_one
         this["online_late_many"] = R.string.online_late_many
         this["online_late_view"] = R.string.online_late_view

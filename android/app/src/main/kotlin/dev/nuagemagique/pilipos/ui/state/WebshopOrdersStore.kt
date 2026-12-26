@@ -156,11 +156,14 @@ class WebshopOrdersStore
         /**
          * Accepts [order]: the engine signs it (N if prepaid, P if unpaid) and tells HubRise `accepted` with the
          * time promised to the customer, HubRise's own when it set one, else now plus the default preparation
-         * window.
+         * window ([promisedTime]). The board passes the [now] its button was drawn with, so the time sent is the
+         * time shown.
          */
-        suspend fun acceptOrder(order: WebshopOrderSummary): Boolean {
-            val window = Duration.ofMinutes(defaultPrepMinutes(order))
-            val confirmed = order.confirmedTime ?: clock.instant().plus(window).toString()
+        suspend fun acceptOrder(
+            order: WebshopOrderSummary,
+            now: Instant = clock.instant(),
+        ): Boolean {
+            val confirmed = promisedTime(order, now)
             return run(order.id) {
                 val result = gateway.call { engine -> engine.webshopAcceptOrder(AcceptRequest(order.id, confirmed)) }
                 if (!result.kitchenPrinted) warnPrinterMissing()
@@ -185,17 +188,15 @@ class WebshopOrdersStore
         /**
          * Pushes the promised time of the order of HubRise id [hubriseOrderId] forward by [minutes]. The increment
          * stacks on the current time (+15 twice moves it by 30 minutes) and starts from now when that time is
-         * already past, so a stale target is never reinforced.
+         * already past, so a stale target is never reinforced ([delayedTime]; [now] as in [acceptOrder]).
          */
         suspend fun delayByMinutes(
             hubriseOrderId: String,
             minutes: Int,
+            now: Instant = clock.instant(),
         ): Boolean {
-            val now = clock.instant()
             val known = mutableOrders.value.firstOrNull { it.hubriseOrderId == hubriseOrderId }
-            val current = known?.confirmedTime?.let(::parseInstant)
-            val base = if (current != null && current.isAfter(now)) current else now
-            val target = base.plus(Duration.ofMinutes(minutes.toLong())).toString()
+            val target = delayedTime(known?.confirmedTime, minutes, now).toString()
             return run(null) {
                 gateway.call { engine -> engine.hubriseSetConfirmedTime(SetConfirmedTimeRequest(hubriseOrderId, target)) }
                 val delay =
@@ -401,29 +402,52 @@ class WebshopOrdersStore
             const val FISCAL_REFUND_PENDING = "refund_pending"
             const val FISCAL_CANCEL_PENDING = "cancel_pending"
 
-            /** Preparation window in minutes: a delivery by the restaurant's own driver gets its driver time. */
-            const val OWN_DELIVERY_PREP_MINUTES = 40L
-            const val DEFAULT_PREP_MINUTES = 30L
-
             /** Waits for a decision: not yet signed and new, or signed and cancelled by HubRise. */
             fun isPending(order: WebshopOrderSummary): Boolean {
                 val fiscal = order.webshop?.fiscalState ?: FISCAL_PENDING
                 if (fiscal == FISCAL_REFUND_PENDING || fiscal == FISCAL_CANCEL_PENDING) return true
                 return fiscal == FISCAL_PENDING && (order.hubriseStatus == "new" || order.hubriseStatus == "received")
             }
-
-            /** The restaurant's own driver needs transit time; a platform's rider or a collection does not. */
-            fun defaultPrepMinutes(order: WebshopOrderSummary): Long =
-                if (restaurantDelivers(order)) OWN_DELIVERY_PREP_MINUTES else DEFAULT_PREP_MINUTES
-
-            fun parseInstant(text: String): Instant? =
-                try {
-                    OffsetDateTime.parse(text).toInstant()
-                } catch (e: DateTimeParseException) {
-                    Timber.d(e, "Unreadable confirmed time")
-                    null
-                }
         }
+    }
+
+/** Preparation window in minutes: a delivery by the restaurant's own driver gets its driver time. */
+private const val OWN_DELIVERY_PREP_MINUTES = 40L
+private const val DEFAULT_PREP_MINUTES = 30L
+
+/**
+ * The time promised to the customer when [order] is accepted at [now]: HubRise's own when it set one, else [now] plus
+ * the preparation window. The one source of the time on the "Accepter" button and of the `confirmed_time` sent.
+ */
+internal fun promisedTime(
+    order: WebshopOrderSummary,
+    now: Instant,
+): String {
+    // The restaurant's own driver needs transit time; a platform's rider or a collection does not.
+    val window = if (restaurantDelivers(order)) OWN_DELIVERY_PREP_MINUTES else DEFAULT_PREP_MINUTES
+    return order.confirmedTime ?: now.plus(Duration.ofMinutes(window)).toString()
+}
+
+/**
+ * The [confirmed] time pushed forward by [minutes], or [now] plus [minutes] when it is past, missing or unreadable. The
+ * one source of the time on each choice of "Retarder" and of the `confirmed_time` sent.
+ */
+internal fun delayedTime(
+    confirmed: String?,
+    minutes: Int,
+    now: Instant,
+): Instant {
+    val current = confirmed?.let(::parseInstant)
+    val base = if (current != null && current.isAfter(now)) current else now
+    return base.plus(Duration.ofMinutes(minutes.toLong()))
+}
+
+private fun parseInstant(text: String): Instant? =
+    try {
+        OffsetDateTime.parse(text).toInstant()
+    } catch (e: DateTimeParseException) {
+        Timber.d(e, "Unreadable confirmed time")
+        null
     }
 
 /**

@@ -18,6 +18,7 @@ use serde_json::json;
 
 use crate::commands::access::{self, Access};
 use crate::commands::errors;
+use crate::commands::online_options::WebshopOption;
 use crate::state::AppState;
 
 /// The pili-api client of the installation: the `pili_api` section of
@@ -356,9 +357,9 @@ pub struct WebshopOrderItem {
     pub quantity: i64,
     pub unit_price_cents: i64,
     pub line_total_cents: i64,
-    /// Human-readable list of applied options ("Sauce soja", "Extra
-    /// wasabi", …) - empty when the item has no modifiers.
-    pub options: Vec<String>,
+    /// The options of the item, those the customer took out included:
+    /// see [`WebshopOption::removed`]. Empty when it has none.
+    pub options: Vec<WebshopOption>,
     pub customer_notes: Option<String>,
     /// Chinese name of the menu product whose French name matches
     /// `product_name`, when there is one: the kitchen staff read
@@ -375,6 +376,10 @@ pub struct WebshopOrderItem {
 pub struct WebshopOrderSummary {
     pub id: i64,
     pub hubrise_order_id: Option<String>,
+    /// The number the customer and the driver know (see
+    /// [`customer_order_number`]); `hubrise_order_id` stays the key of the
+    /// order and of its fiscal records.
+    pub order_number: Option<String>,
     pub status: String,
     pub hubrise_status: Option<String>,
     pub source: String,
@@ -388,6 +393,9 @@ pub struct WebshopOrderSummary {
     /// "+15/+30/+45/+60 min" delay chips so the staff sees the
     /// agreed-upon ready-at time on the card.
     pub confirmed_time: Option<String>,
+    /// The time the customer asked for (RFC3339), `None` for an order
+    /// wanted as soon as possible: staff see it before they accept.
+    pub requested_time: Option<String>,
     /// Delivery address fields - used by the "Tokyo webshop"
     /// delivery cards (where TSB's own driver decides whether to
     /// accept or refuse based on distance). Aggregator channels
@@ -436,27 +444,78 @@ fn notes_from_raw(value: &serde_json::Value) -> Option<String> {
     }
 }
 
+/// The order number people outside the restaurant know: the reference of
+/// the platform or the webshop, else its collection code.
+pub(crate) fn customer_order_number(
+    reference: Option<&str>,
+    collection_code: Option<&str>,
+) -> Option<String> {
+    [reference, collection_code]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|number| !number.is_empty())
+        .map(str::to_string)
+}
+
+/// The keys an item of the order names the menu with.
+#[derive(Debug, Default)]
+struct ItemKeys {
+    sku_ref: Option<String>,
+    /// In the order of [`WebshopOrderItem::options`].
+    options: Vec<Option<String>>,
+}
+
+/// What the card shows from the stored order.
+#[derive(Debug, Default)]
+struct RawSummary {
+    items: Vec<WebshopOrderItem>,
+    keys: Vec<ItemKeys>,
+    order_number: Option<String>,
+    customer_notes: Option<String>,
+    customer_name: Option<String>,
+    confirmed_time: Option<String>,
+    requested_time: Option<String>,
+    address: CustomerAddress,
+}
+
+/// The options of an item of the stored order and, in the same order, the
+/// keys they name the menu with. Their Chinese is looked up later.
+fn options_of(raw_item: &serde_json::Value) -> (Vec<WebshopOption>, Vec<Option<String>>) {
+    raw_item
+        .get("options")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|opt| {
+            let option = WebshopOption {
+                name: opt.get("name")?.as_str()?.to_string(),
+                name_zh: None,
+                quantity: opt
+                    .get("quantity")
+                    .and_then(serde_json::Value::as_i64)
+                    .unwrap_or(1),
+                removed: opt.get("removed").and_then(serde_json::Value::as_bool) == Some(true),
+            };
+            let key = opt.get("ref").and_then(|k| k.as_str()).map(str::to_string);
+            Some((option.tidied(), key))
+        })
+        .unzip()
+}
+
 /// Best-effort extraction of items + customer fields + ready-at
 /// time from a stored `HubRise` Order JSON blob. Any parse error
 /// degrades to empty/None defaults so the card still renders.
-fn summary_from_raw(
-    raw: Option<String>,
-) -> (
-    Vec<WebshopOrderItem>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    CustomerAddress,
-) {
-    let Some(raw) = raw else {
-        return (Vec::new(), None, None, None, CustomerAddress::default());
+fn summary_from_raw(raw: Option<String>) -> RawSummary {
+    let Some(value) = raw.and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok()) else {
+        return RawSummary::default();
     };
-    let value: serde_json::Value = match serde_json::from_str(&raw) {
-        Ok(v) => v,
-        Err(_) => return (Vec::new(), None, None, None, CustomerAddress::default()),
-    };
+    let text = |key: &str| value.get(key).and_then(|v| v.as_str());
 
     let mut items: Vec<WebshopOrderItem> = Vec::new();
+    let mut keys: Vec<ItemKeys> = Vec::new();
+    let key_of =
+        |v: &serde_json::Value, key: &str| v.get(key).and_then(|k| k.as_str()).map(str::to_string);
     if let Some(arr) = value.get("items").and_then(|v| v.as_array()) {
         for raw_item in arr {
             let product_name = raw_item
@@ -475,18 +534,15 @@ fn summary_from_raw(
                 .and_then(|v| v.as_str())
                 .map_or(0, money_to_cents);
             let line_total_cents = unit_price_cents.saturating_mul(quantity);
-            let mut options: Vec<String> = Vec::new();
-            if let Some(opts) = raw_item.get("options").and_then(|v| v.as_array()) {
-                for opt in opts {
-                    if let Some(name) = opt.get("name").and_then(|v| v.as_str()) {
-                        options.push(name.to_string());
-                    }
-                }
-            }
+            let (options, option_keys) = options_of(raw_item);
             let customer_notes = raw_item
                 .get("customer_notes")
                 .and_then(|v| v.as_str())
                 .map(std::string::ToString::to_string);
+            keys.push(ItemKeys {
+                sku_ref: key_of(raw_item, "sku_ref"),
+                options: option_keys,
+            });
             items.push(WebshopOrderItem {
                 product_name,
                 quantity,
@@ -512,10 +568,12 @@ fn summary_from_raw(
     });
     // The time the platform or the customer asked for stands until the
     // restaurant says otherwise: accepting must not move it.
-    let confirmed_time = ["confirmed_time", "expected_time"]
-        .iter()
-        .find_map(|key| value.get(*key).and_then(|v| v.as_str()))
-        .map(std::string::ToString::to_string);
+    let confirmed_time = text("confirmed_time")
+        .or_else(|| text("expected_time"))
+        .map(str::to_string);
+    let asap = value.get("asap").and_then(serde_json::Value::as_bool) == Some(true);
+    let requested_time = text("expected_time").filter(|_| !asap).map(str::to_string);
+    let order_number = customer_order_number(text("ref"), text("collection_code"));
 
     let address = value
         .get("customer")
@@ -536,13 +594,16 @@ fn summary_from_raw(
         })
         .unwrap_or_default();
 
-    (
+    RawSummary {
         items,
+        keys,
+        order_number,
         customer_notes,
         customer_name,
         confirmed_time,
+        requested_time,
         address,
-    )
+    }
 }
 
 /// No operator check on purpose: the Android order board loads the
@@ -563,32 +624,42 @@ pub fn do_list_webshop_orders(state: &AppState) -> Result<Vec<WebshopOrderSummar
     let rows = stmt
         .query_map([], |row| {
             let raw_json: Option<String> = row.get(8)?;
-            let (items, customer_notes, customer_name, confirmed_time, address) =
-                summary_from_raw(raw_json);
-            Ok(WebshopOrderSummary {
+            let raw = summary_from_raw(raw_json);
+            let summary = WebshopOrderSummary {
                 id: row.get(0)?,
                 hubrise_order_id: row.get(1)?,
+                order_number: raw.order_number,
                 status: row.get(2)?,
                 hubrise_status: row.get(3)?,
                 source: row.get(4)?,
                 service_type: row.get(5)?,
                 total_cents: row.get(6)?,
                 created_at: row.get(7)?,
-                items,
-                customer_notes,
-                customer_name,
-                confirmed_time,
-                customer_address_1: address.address_1,
-                customer_address_2: address.address_2,
-                customer_postal_code: address.postal_code,
-                customer_city: address.city,
+                items: raw.items,
+                customer_notes: raw.customer_notes,
+                customer_name: raw.customer_name,
+                confirmed_time: raw.confirmed_time,
+                requested_time: raw.requested_time,
+                customer_address_1: raw.address.address_1,
+                customer_address_2: raw.address.address_2,
+                customer_postal_code: raw.address.postal_code,
+                customer_city: raw.address.city,
                 webshop: None,
-            })
+            };
+            Ok((summary, raw.keys))
         })
         .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
+    let mut names = OptionNames::default();
     for r in rows {
-        out.push(r.map_err(|e| e.to_string())?);
+        let (mut order, keys) = r.map_err(|e| e.to_string())?;
+        for (item, keys) in order.items.iter_mut().zip(&keys) {
+            for (option, zh) in item.options.iter_mut().zip(names.of(&db, keys)) {
+                option.name_zh = zh;
+                *option = option.clone().tidied();
+            }
+        }
+        out.push(order);
     }
     for order in &mut out {
         order.webshop = pos_hubrise::webshop::load(&db, order.id).map_err(errors::internal)?;
@@ -598,6 +669,41 @@ pub fn do_list_webshop_orders(state: &AppState) -> Result<Vec<WebshopOrderSummar
         item.product_name_zh = chinese.get(&item.product_name.to_lowercase()).cloned();
     }
     Ok(out)
+}
+
+/// The Chinese names of the options of online orders, each looked up once
+/// per list.
+#[derive(Default)]
+struct OptionNames(std::collections::HashMap<(String, String), Option<String>>);
+
+impl OptionNames {
+    /// The Chinese of the options of one item, as the kitchen slip finds
+    /// them: by the keys of the product and of the option.
+    fn of(&mut self, db: &rusqlite::Connection, item: &ItemKeys) -> Vec<Option<String>> {
+        item.options
+            .iter()
+            .map(|option| {
+                let key = (item.sku_ref.clone()?, option.clone()?);
+                self.0
+                    .entry(key)
+                    .or_insert_with_key(|(sku_ref, option_ref)| {
+                        option_name_zh(db, sku_ref, option_ref)
+                    })
+                    .clone()
+            })
+            .collect()
+    }
+}
+
+/// An unreadable menu leaves the order's own text: the board still shows.
+fn option_name_zh(db: &rusqlite::Connection, sku_ref: &str, option_ref: &str) -> Option<String> {
+    let product = pos_hubrise::webshop::product_id(db, sku_ref)
+        .ok()
+        .flatten()?;
+    super::slip_chinese::online_item(db, Some(product), &[Some(option_ref.to_string())])
+        .options
+        .pop()
+        .flatten()
 }
 
 /// Menu products' Chinese names, keyed by their lower-cased French name.

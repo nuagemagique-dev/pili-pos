@@ -893,12 +893,23 @@ export function openDrawerFiscal(employeeInsz: string): Promise<FinancialResult>
 
 // ── Online orders (through pili-api) ────────────────────────────────
 
+export interface WebshopOption {
+  /** Without its own "sans" when `removed`. */
+  name: string
+  /** The menu's Chinese for it, if any. */
+  name_zh: string | null
+  /** How many times it was taken for one unit of the item, at least 1. */
+  quantity: number
+  /** Taken out by the customer: never to be shown as an ordered option. */
+  removed: boolean
+}
+
 export interface WebshopOrderItem {
   product_name: string
   quantity: number
   unit_price_cents: number
   line_total_cents: number
-  options: string[]
+  options: WebshopOption[]
   customer_notes: string | null
   /** Chinese name of the matching menu product, if any. */
   product_name_zh: string | null
@@ -907,6 +918,8 @@ export interface WebshopOrderItem {
 export interface WebshopOrderSummary {
   id: number
   hubrise_order_id: string | null
+  /** The number the customer and the driver know. */
+  order_number: string | null
   status: string
   hubrise_status: string | null
   source: string
@@ -917,6 +930,8 @@ export interface WebshopOrderSummary {
   customer_notes: string | null
   customer_name: string | null
   confirmed_time: string | null
+  /** The time the customer asked for, null for as soon as possible. */
+  requested_time: string | null
   customer_address_1: string | null
   customer_address_2: string | null
   customer_postal_code: string | null

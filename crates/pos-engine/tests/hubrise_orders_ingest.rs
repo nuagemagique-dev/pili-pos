@@ -313,6 +313,28 @@ async fn the_time_the_platform_asked_for_stands_until_the_restaurant_answers() {
 }
 
 #[tokio::test]
+async fn the_card_has_the_customers_number_and_the_time_asked_for() {
+    let order = |asap: bool| {
+        OrderBuilder::new("Uber Eats", "delivery")
+            .item("MISO-1", "Soupe miso", 350, 1)
+            .paid_by("UBER_EATS", "Uber Eats")
+            .field("collection_code", "4821")
+            .field("expected_time", "2026-10-30T19:00:00+01:00")
+            .field("asap", asap)
+            .build()
+    };
+    let (scheduled, _app, _db) = on_board(order(false)).await;
+    assert_eq!(scheduled.order_number.as_deref(), Some("4821"));
+    assert_ne!(scheduled.hubrise_order_id.as_deref(), Some("4821"));
+    assert_eq!(
+        scheduled.requested_time.as_deref(),
+        Some("2026-10-30T19:00:00+01:00")
+    );
+    let (at_once, _app, _db) = on_board(order(true)).await;
+    assert_eq!(at_once.requested_time, None);
+}
+
+#[tokio::test]
 async fn a_delivery_shows_the_door_instructions() {
     let (order, _app, _db) = on_board(
         OrderBuilder::new("Deliveroo", "delivery")
@@ -331,5 +353,97 @@ async fn a_delivery_shows_the_door_instructions() {
     assert_eq!(
         order.customer_notes.as_deref(),
         Some("Sans wasabi - Phone access code: 4321. Deuxieme etage")
+    );
+}
+
+/// The Chinese name of the option of key `ref_`, as the menu holds it.
+fn name_option_in_chinese(app: &TestApp, ref_: &str, zh: &str) {
+    let named = app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "INSERT OR REPLACE INTO translations (entity_type, entity_id, field, lang, value)
+             SELECT 'modifier', id, 'name', 'zh', ?2 FROM modifiers
+             WHERE external_id = ?1 OR external_id LIKE '%|' || ?1",
+            [ref_, zh],
+        )
+        .unwrap();
+    assert!(named > 0, "{ref_} is not in the menu");
+}
+
+#[tokio::test]
+async fn the_board_has_the_chinese_of_the_options_the_menu_knows() {
+    let (app, _db, mock) = started().await;
+    name_option_in_chinese(&app, "SAUCE-SUCREE", "甜酱油");
+    mock.inject_body(
+        OrderBuilder::new("Deliveroo", "delivery")
+            .item("CALIFORNIA-8", "California", 890, 1)
+            // The platform's own wording: the key names the option, not the text.
+            .option("Sauce", "Sauce soja (sucrée)", "SAUCE-SUCREE", 50)
+            .option("Suppléments", "Avocat", "EXTRA-AVOCAT", 100)
+            .option("Autre", "Baguettes", "NOT-IN-THE-MENU", 0)
+            .item("NOT-IN-THE-MENU", "Plat inconnu", 500, 1)
+            .option("Sauce", "Soja sucrée", "SAUCE-SUCREE", 50)
+            .paid_by("DELIVEROO", "Deliveroo")
+            .build(),
+    );
+    poll_once(&poller(&app)).await.unwrap();
+
+    let board = serde_json::to_value(board(&app)).unwrap();
+    let options = |item: usize, field: &str| -> Vec<serde_json::Value> {
+        board[0]["items"][item]["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|option| option[field].clone())
+            .collect()
+    };
+    assert_eq!(
+        options(0, "name"),
+        ["Sauce soja (sucrée)", "Avocat", "Baguettes"],
+        "the order's own text stays"
+    );
+    // No Chinese for the avocado, no such option for the chopsticks.
+    let none = serde_json::Value::Null;
+    assert_eq!(
+        options(0, "name_zh"),
+        ["甜酱油".into(), none.clone(), none.clone()]
+    );
+    assert_eq!(options(1, "name_zh"), [none]);
+}
+
+#[tokio::test]
+async fn the_board_tells_a_removed_option_and_how_often_one_was_taken() {
+    let (order, _app, _db) = on_board(
+        OrderBuilder::new("Deliveroo", "delivery")
+            .item("CALIFORNIA-8", "California", 890, 1)
+            .option("Suppléments", "Wasabi", "WASABI", 0)
+            .removed()
+            // A platform that already words it.
+            .option("Suppléments", "Sans gingembre", "GINGER", 0)
+            .removed()
+            .option("Sauce", "Soja sucrée", "SAUCE-SUCREE", 50)
+            .times(2)
+            .option("Suppléments", "Avocat", "EXTRA-AVOCAT", 100)
+            .paid_by("DELIVEROO", "Deliveroo")
+            .build(),
+    )
+    .await;
+    let options = serde_json::to_value(&order.items[0].options).unwrap();
+    let option = |name: &str, quantity: i64, removed: bool| {
+        serde_json::json!({
+            "name": name, "name_zh": null, "quantity": quantity, "removed": removed,
+        })
+    };
+    assert_eq!(
+        options,
+        serde_json::json!([
+            option("Wasabi", 1, true),
+            option("gingembre", 1, true),
+            option("Soja sucrée", 2, false),
+            option("Avocat", 1, false),
+        ])
     );
 }

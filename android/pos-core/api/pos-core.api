@@ -5016,6 +5016,26 @@ public final class uniffi/pos_ffi/FfiConverterSequenceTypeWarning : uniffi/pos_f
 	public fun write (Ljava/util/List;Ljava/nio/ByteBuffer;)V
 }
 
+public final class uniffi/pos_ffi/FfiConverterSequenceTypeWebshopOption : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterSequenceTypeWebshopOption;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Ljava/util/List;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/util/List;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/util/List;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Ljava/util/List;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Ljava/util/List;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Ljava/util/List;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Ljava/util/List;Ljava/nio/ByteBuffer;)V
+}
+
 public final class uniffi/pos_ffi/FfiConverterSequenceTypeWebshopOrderItem : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterSequenceTypeWebshopOrderItem;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
@@ -9349,6 +9369,26 @@ public final class uniffi/pos_ffi/FfiConverterTypeWarning : uniffi/pos_ffi/FfiCo
 	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/Warning;
 	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
 	public fun write (Luniffi/pos_ffi/Warning;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterTypeWebshopOption : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeWebshopOption;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/WebshopOption;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/WebshopOption;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/WebshopOption;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/WebshopOption;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/WebshopOption;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/WebshopOption;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/WebshopOption;Ljava/nio/ByteBuffer;)V
 }
 
 public final class uniffi/pos_ffi/FfiConverterTypeWebshopOrderItem : uniffi/pos_ffi/FfiConverterRustBuffer {
@@ -13693,6 +13733,31 @@ public final class uniffi/pos_ffi/Warning$PriceDiffers : uniffi/pos_ffi/Warning 
 public final class uniffi/pos_ffi/Warning$PriceDiffers$Companion {
 }
 
+public final class uniffi/pos_ffi/WebshopOption {
+	public static final field Companion Luniffi/pos_ffi/WebshopOption$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;JZ)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun component4 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;JZ)Luniffi/pos_ffi/WebshopOption;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/WebshopOption;Ljava/lang/String;Ljava/lang/String;JZILjava/lang/Object;)Luniffi/pos_ffi/WebshopOption;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNameZh ()Ljava/lang/String;
+	public final fun getQuantity ()J
+	public final fun getRemoved ()Z
+	public fun hashCode ()I
+	public final fun setName (Ljava/lang/String;)V
+	public final fun setNameZh (Ljava/lang/String;)V
+	public final fun setQuantity (J)V
+	public final fun setRemoved (Z)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/WebshopOption$Companion {
+}
+
 public final class uniffi/pos_ffi/WebshopOrderItem {
 	public static final field Companion Luniffi/pos_ffi/WebshopOrderItem$Companion;
 	public fun <init> (Ljava/lang/String;JJJLjava/util/List;Ljava/lang/String;Ljava/lang/String;)V
@@ -13729,26 +13794,28 @@ public final class uniffi/pos_ffi/WebshopOrderItem$Companion {
 
 public final class uniffi/pos_ffi/WebshopOrderSummary {
 	public static final field Companion Luniffi/pos_ffi/WebshopOrderSummary$Companion;
-	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;)V
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;)V
 	public final fun component1 ()J
-	public final fun component10 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/util/List;
 	public final fun component11 ()Ljava/lang/String;
 	public final fun component12 ()Ljava/lang/String;
 	public final fun component13 ()Ljava/lang/String;
 	public final fun component14 ()Ljava/lang/String;
 	public final fun component15 ()Ljava/lang/String;
 	public final fun component16 ()Ljava/lang/String;
-	public final fun component17 ()Luniffi/pos_ffi/WebshopState;
+	public final fun component17 ()Ljava/lang/String;
+	public final fun component18 ()Ljava/lang/String;
+	public final fun component19 ()Luniffi/pos_ffi/WebshopState;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Ljava/lang/String;
 	public final fun component6 ()Ljava/lang/String;
-	public final fun component7 ()J
-	public final fun component8 ()Ljava/lang/String;
-	public final fun component9 ()Ljava/util/List;
-	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;)Luniffi/pos_ffi/WebshopOrderSummary;
-	public static synthetic fun copy$default (Luniffi/pos_ffi/WebshopOrderSummary;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;ILjava/lang/Object;)Luniffi/pos_ffi/WebshopOrderSummary;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()J
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;)Luniffi/pos_ffi/WebshopOrderSummary;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/WebshopOrderSummary;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;ILjava/lang/Object;)Luniffi/pos_ffi/WebshopOrderSummary;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConfirmedTime ()Ljava/lang/String;
 	public final fun getCreatedAt ()Ljava/lang/String;
@@ -13762,6 +13829,8 @@ public final class uniffi/pos_ffi/WebshopOrderSummary {
 	public final fun getHubriseStatus ()Ljava/lang/String;
 	public final fun getId ()J
 	public final fun getItems ()Ljava/util/List;
+	public final fun getOrderNumber ()Ljava/lang/String;
+	public final fun getRequestedTime ()Ljava/lang/String;
 	public final fun getServiceType ()Ljava/lang/String;
 	public final fun getSource ()Ljava/lang/String;
 	public final fun getStatus ()Ljava/lang/String;
@@ -13780,6 +13849,8 @@ public final class uniffi/pos_ffi/WebshopOrderSummary {
 	public final fun setHubriseStatus (Ljava/lang/String;)V
 	public final fun setId (J)V
 	public final fun setItems (Ljava/util/List;)V
+	public final fun setOrderNumber (Ljava/lang/String;)V
+	public final fun setRequestedTime (Ljava/lang/String;)V
 	public final fun setServiceType (Ljava/lang/String;)V
 	public final fun setSource (Ljava/lang/String;)V
 	public final fun setStatus (Ljava/lang/String;)V

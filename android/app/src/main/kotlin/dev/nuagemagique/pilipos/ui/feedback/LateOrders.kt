@@ -23,7 +23,7 @@ internal data class LateSample(
     val nowMs: Long,
 )
 
-/** The orders that waited for [WebshopRules] "late" (5 minutes) or more without an answer at [now]. */
+/** The orders that waited for [WebshopRules] "late" (5 minutes, 2 on a platform) or more without an answer at [now]. */
 internal fun lateOrderCount(
     orders: List<WebshopOrderSummary>,
     now: Instant,

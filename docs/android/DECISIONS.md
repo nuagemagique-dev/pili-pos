@@ -860,7 +860,7 @@ The user asked on 2026-10-06 to chain all phases without stopping. These answers
   - **UI-PD306 Checkout display arithmetic (question for the user).** The Vue checkout and refund compute four amounts for which the engine offers no helper: the change from the cash handed over, the equal shares of a split, the quick amounts above the cash due, and the refund preview total (sum of the selected lines). The engine is frozen (any change means a re-freeze and an escalation). The planner allows exactly one file, `ui/format/CashDisplay.kt`, with four integer functions ported from `CheckoutView.vue` and `ReportsView.vue`: `changeCents`, `equalShares`, `quickAmountsCents`, `sumCents`. No rounding, no floating point, each arithmetic line ending with `// money-display-only`; `ui-money` exempts those lines in that file only (P5b-T2 extends the gate and its self-test). The 5-cent cash rounding and every signed amount stay in the engine: the rest to pay and the rounded cash due come from `EngineHelpers.settlePreview` and `cashDueCents`, the sale from `checkout`, the refund from `refund_checkout`, and the engine refuses any inconsistent set of parts. Alternatives for the user: engine helpers in a later engine change (re-freeze), or no change and split display.
   - **UI-PD307 Refund preview.** The refund confirmation shows the selected lines (each line amount is the single `vatSplit` row of that line, as `CartAmounts.lineAmount`), the VAT summary of the selection, and a preview total: `CashDisplay.sumCents` of the line totals, then `EngineHelpers.cashDueCents(total, [cash part])` for the cash rounding. When a selected line has VAT code X (left out by `vatSplit`), no preview total is shown; the engine's refund result gives the amount.
   - **UI-PD308 Settings reaches the platform screens through rows only.** The settings screen lists `NavRegistry.settingsEntries` (sorted by order, then id), hides `managerOnly` rows from non-managers, keeps `testTag("settings_row_<id>")` on every row (the foundation test asserts `settings_row_platform.about` with the engine closed), and calls `navigator.navigate(row.route)`. No import from `dev.nuagemagique.pilipos.platform`, no platform route literal. The agreed names are the platform lane's "Platform routes" table in its `LANES.md`; until that lane merges, only `platform.about` appears.
-  - **UI-PD309 No third-party platform logos.** `WebshopOrdersView.vue` shows the Deliveroo, Uber Eats and Takeaway logos. Android shows the channel as a text chip. This keeps trademark artwork out of a declared APK and the dossier brand-neutral; `ui-webshop` owns no drawable path.
+  - **UI-PD309 No third-party platform logos (reversed on 2026-12-24, OL-D1).** `WebshopOrdersView.vue` shows the Deliveroo, Uber Eats and Takeaway logos. Android shows the channel as a text chip. This keeps trademark artwork out of a declared APK and the dossier brand-neutral; `ui-webshop` owns no drawable path.
   - **UI-PD310 The PD204 tags stay.** No foundation card runs in this lane (the foundation is frozen for the lanes and question 2 of `P5-exit.md` is open). Every screen keeps `testTag("placeholder_<area>")` on its root; sub-screens are in-screen state or dialogs.
   - **UI-PD311 Follow-ups taken in this run.** P5b-T1 replaces the login `GatewayFdmProbe` by a probe over `FdmStore.checkNow()` (PD243 item 4) and corrects `docs/android/parity/login.md` (an unanswered FDM gives `check_not_configured`, PD244). P5b-T5 makes `SessionStore` forget the user when `gateway.ready` turns false, and makes `OrderStore.resetLocal()` safe against a refresh in flight (PD244). The other PD244 items (21-module QR placeholder, toast slide-in, `ui-money` heuristic gaps) stay open.
   - **UI-PD312 Icons.** Icons come from Material Icons Extended (`Icons.*`, already a dependency). The header logo `res/drawable/ui_logo.xml` is a conversion of the paths of the existing `ui/src/components/PiliLogo.vue`, nothing drawn by hand.
@@ -2450,6 +2450,86 @@ in Europe, the Middle East and Africa" (`eRED_POS`), "Security Guidebook Functio
 
 Open, needs a TM-m30III sold after August 2025: whether it has 9143 (Epson: "only for some models"), DLE EOT inside TLS,
 the drawer, the QR code and Chinese through `<command>`, a cover opened in the middle of a ticket.
+
+## Readable online orders (2026-12-24)
+
+The "En ligne" board was too small to read from a step away and wrote the channel as a text chip. UI only: no command,
+status, signature or table changed.
+
+- **OL-D1 The platforms' logos are shown** (owner's decision of 2026-12-24, reverses UI-PD309): the orders come through
+  HubRise, and HubRise shows the same logos. Deliveroo, Uber Eats and Takeaway.com are vector drawables
+  (`ui_webshop_logo_*.xml`), converted path by path from `ui/src/assets/webshop/logos` with their own colours and
+  proportions; they are the only colours outside the theme tokens. Deliveroo's published brand policy mentions written
+  permission.
+- **OL-D2 The own webshop carries the Pili logo** (owner's decision of 2026-12-24), read aloud as `webshop_own_label`. A
+  channel nobody knows stays text.
+- **OL-D3 The header light says "En ligne"** (owner's decision of 2026-12-24, key `online_orders`). The settings, the login
+  checks, the device sheet and the spoken description of the light keep "Commandes en ligne", so a screen reader still
+  tells the light from the button.
+- **OL-D4 The time on "Accepter · prête à 13:10" is the time sent.** The button and the command share one function
+  (`promisedTime`) and one clock (the screen's `now`); the same holds for "Retarder" (`delayedTime`). An order asked for a later time promises that
+  time: the engine lists it as the confirmed time until the platform or the staff sets another.
+- **OL-D5 Order of the cards.** New: the oldest first. In the kitchen and ready: by promised time, those without one last.
+  Finished: the newest first.
+- **OL-D6 A long order is folded** beyond 6 items to its first 5 and a button "Voir les 12 articles". An item with a note, the
+  order's note and the reasons of a review are never folded away.
+- **OL-D7 The navigation and the lock never shrink.** On a full header the clock goes first, then the operator's name and the
+  customer's name end in an ellipsis; the takeaway number stays whole. To make room the badge says "E-61 · Dupont" (the lit
+  button already says "À emporter") and is itself the button that adds or edits the customer, in place of a second button.
+  Android only; Vue keeps its title and its button.
+
+Found in a trial on the D3 PRO (2026-12-25):
+
+- **OL-D8 A double tap acts once.** The second tap of a double tap fell on the button that had just come under the finger:
+  "Accepter" of the next order, or "Prête" in place of "Commencer". The board ignores every tap within 700 ms of the one
+  before (`TapGuard`), within 400 ms after the cards moved, and an action on any order while one still talks to the engine.
+  A dialog ignores the 700 ms after it opened, the board the 700 ms after it closed. The checkout opened from the board
+  ignores "Encaisser" for its first 700 ms: that button lies where "Carte" and "Espèces" were. A till on a slow FDM
+  therefore ignores a tap made while it signs; nothing is queued.
+- **OL-D9 A more urgent order is never out of sight unannounced.** A column at its top stays at its top. One that is
+  scrolled down does not move and says "1 commande plus urgente au-dessus" over its first card; a tap goes there. Only the
+  orders that were never on screen count. New, in the kitchen and ready alike; the finished orders only stay at the top.
+- **OL-D10 In Chinese the options carry their menu names.** `WebshopOption.name_zh` holds the Chinese of each option,
+  found by the keys of the product and of the option as on the kitchen slip; without one the order's text shows. Read when
+  the board is listed, never stored: the signed request, the archive, the ticket and the slips are unchanged
+  (`the_chinese_of_an_option_stays_on_the_board`).
+- **OL-D11 A removed option always says so.** HubRise and pili-api send an option the customer took out as an ordinary one
+  with `removed: true`; the card and the kitchen slip showed its name alone, so "no wasabi" read as "wasabi". The engine now
+  gives each option its `quantity` and `removed` (`commands/online_options.rs`), and a "sans", "no", "zonder", "不要"... that
+  the name of a removed option already starts with is taken off, so the word is said once. The card writes "SANS Wasabi" in
+  red ("WITHOUT", "不要"), the slip "SANS Wasabi" in bold, "不要" on a Chinese printer even when the menu has no Chinese for
+  the option. An option taken twice reads "2× ..." on the card, "2x ..." on the slip. An item with a removed option is never
+  folded away on a long order. The signed wording ("sans Wasabi", "2x ...", `pos-hubrise/src/webshop.rs`) was right and is
+  unchanged (`the_signed_wording_of_a_removed_and_a_double_option_is_fixed`). An option named "Sans wasabi" that is ordered,
+  not removed, keeps the order's text. The Vue board shows the same words: the engine's shape is shared.
+- **OL-D12 A double tap does not reach the button that signs.** The guard of OL-D8 (`TapGuard`, 700 ms) now covers the
+  buttons that end in an FDM signature and lie where the button before them was: "Encaisser" after "PAYER" whatever
+  opened the checkout, and after the part before of a split bill; the Z after it was armed; the confirmation of a
+  refund, of an invoice and of a sale left unpaid; the presence button, which turns from "in" to "out". A deliberate tap
+  a second later works. Android only: the Vue screens have no such guard (`src-tauri/LINUX_RELEASE_GAP.md`). Not
+  guarded, because the same button is pressed twice and no money moves: "Ouvrir le tiroir" and the X reports, where a
+  double tap can sign the event twice.
+- **OL-D13 The "Ticket client" of the board shows the signed lines.** The VAT ticket, its copy and the digital ticket of an
+  online order always carried the options as signed; the non-fiscal customer slip did not: it was written from the
+  platform's order, with the product's bare name and price, so an option with a price, a delivery charge or a discount
+  was in the total and in no line. Its rows now come from the archived signed event (N, else the P of an order to collect,
+  `pos_fiscal::ticket::signed_ticket_lines`): same names, options, amounts and discounts as the VAT ticket, and they add
+  up to the total. A long name wraps instead of being cut. Without a signed event there is no slip (`event_not_found`;
+  the board only offers it once the order is accepted). Nothing signed or archived changed
+  (`every_paper_of_an_online_order_shows_the_signed_lines`).
+- **OL-D14 The done step says where it really goes.** "Retour aux commandes en ligne" after an online order, "Addition
+  suivante" after the separate bill of one person, "Retour aux tables" after a table or a takeaway (its card is on that
+  screen).
+- **OL-D15 Every paper but the VAT ticket ends with the decree's mention.** "CECI N'EST PAS UN TICKET DE CAISSE T.V.A.
+  VALABLE" (AM of 29 April 2024, art. 38; `invalid_disclaimer`, in the language of the tickets, also on a slip in Chinese)
+  was missing on the kitchen slip of online orders and on the report per user (M182 to M184), in other words on the "Ticket
+  client" and with "TVA" on the sales report. `crates/pos-print/src/papers.rs` prints every paper of the POS in every
+  language and width and checks the bottom line; a new paper that is not listed there fails the test. Without it: the VAT
+  ticket, and the copy of a VAT ticket (POS description v2.2, event COPY).
+- **OL-D16 "Réimprimer" asks in a dialog.** The two tickets opened as a row under the buttons of the card: on a card at the
+  bottom of a column the row was out of sight, and it pushed the cards below it. They are now a dialog like the one of
+  "Retarder", with the order they are about. The board does not move, so the notice of OL-D9 is not touched, and the guard
+  of OL-D8 covers the dialog: a double tap on "Réimprimer" prints nothing.
 
 ## Lost FDM answers (2026-12-25)
 

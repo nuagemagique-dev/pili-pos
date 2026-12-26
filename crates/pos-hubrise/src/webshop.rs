@@ -340,37 +340,40 @@ fn sold_by_weight(conn: &Connection, menu_item_id: i64) -> Result<bool> {
     )?)
 }
 
-/// An active option of `menu_item_id` whose key ends in `|{option_ref}`:
-/// its catalog price.
+/// The id and catalog price of the active option of `menu_item_id` an
+/// online order names `option_ref`: the option with that very key, else
+/// the only one whose key ends in `|{option_ref}` (a bare ref). Two
+/// options that end the same are ambiguous: `None`, staff look at it.
+fn find_option(
+    conn: &Connection,
+    menu_item_id: i64,
+    option_ref: &str,
+) -> Result<Option<(i64, i64)>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT m.id, m.price_cents, m.external_id = ?2 FROM modifiers m
+         JOIN modifier_groups g ON g.id = m.group_id
+         WHERE g.menu_item_id = ?1 AND g.active = 1 AND m.active = 1
+           AND (m.external_id = ?2 OR substr(m.external_id, -length(?3)) = ?3)",
+    )?;
+    let found = stmt
+        .query_map(
+            params![menu_item_id, option_ref, format!("|{option_ref}")],
+            |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)),
+        )?
+        .collect::<rusqlite::Result<Vec<((i64, i64), bool)>>>()?;
+    Ok(match found.as_slice() {
+        [(only, _)] => Some(*only),
+        several => several.iter().find(|(_, exact)| *exact).map(|(o, _)| *o),
+    })
+}
+
 fn option_price(conn: &Connection, menu_item_id: i64, option_ref: &str) -> Result<Option<i64>> {
-    let suffix = format!("|{option_ref}");
-    Ok(conn
-        .query_row(
-            "SELECT m.price_cents FROM modifiers m
-             JOIN modifier_groups g ON g.id = m.group_id
-             WHERE g.menu_item_id = ?1 AND g.active = 1 AND m.active = 1
-               AND substr(m.external_id, -length(?2)) = ?2
-             LIMIT 1",
-            params![menu_item_id, suffix],
-            |r| r.get(0),
-        )
-        .optional()?)
+    Ok(find_option(conn, menu_item_id, option_ref)?.map(|(_, price)| price))
 }
 
 /// The active option of `menu_item_id` an online order names `option_ref`.
 pub fn option_id(conn: &Connection, menu_item_id: i64, option_ref: &str) -> Result<Option<i64>> {
-    let suffix = format!("|{option_ref}");
-    Ok(conn
-        .query_row(
-            "SELECT m.id FROM modifiers m
-             JOIN modifier_groups g ON g.id = m.group_id
-             WHERE g.menu_item_id = ?1 AND g.active = 1 AND m.active = 1
-               AND substr(m.external_id, -length(?2)) = ?2
-             LIMIT 1",
-            params![menu_item_id, suffix],
-            |r| r.get(0),
-        )
-        .optional()?)
+    Ok(find_option(conn, menu_item_id, option_ref)?.map(|(id, _)| id))
 }
 
 fn cents(money: &str, at: &str, attention: &mut Vec<Attention>) -> i64 {

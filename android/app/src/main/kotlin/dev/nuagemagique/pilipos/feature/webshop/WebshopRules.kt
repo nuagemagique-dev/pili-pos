@@ -1,8 +1,13 @@
 package dev.nuagemagique.pilipos.feature.webshop
 
+import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
+import dev.nuagemagique.pilipos.ui.state.delayedTime
+import dev.nuagemagique.pilipos.ui.state.promisedTime
 import dev.nuagemagique.pilipos.ui.state.restaurantDelivers
 import uniffi.pos_ffi.Attention
+import uniffi.pos_ffi.WebshopOption
+import uniffi.pos_ffi.WebshopOrderItem
 import uniffi.pos_ffi.WebshopOrderSummary
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -70,6 +75,14 @@ internal enum class PaymentBadge(
     DUE("webshop_badge_unpaid"),
 }
 
+/** Why an order needs a check. */
+internal data class ReviewReason(
+    /** The Vue key of its text. */
+    val key: String,
+    /** What it is about (the reference of a product, the name of a charge), when the engine says so. */
+    val subject: String? = null,
+)
+
 /** The one time that matters for the stage of a card, shown top right. */
 internal sealed interface KeyTime {
     /** A new order waits since [minutes]; [late] after the alarm delay. */
@@ -96,6 +109,12 @@ internal sealed interface KeyTime {
         val labelKey: String,
     ) : KeyTime
 }
+
+/** An order with more items than this is folded on its card. */
+internal const val ITEMS_BEFORE_FOLD = 6
+
+/** The items a folded card still shows; the ones with a note come on top. */
+internal const val ITEMS_WHEN_FOLDED = 5
 
 /** An order nobody answered for this long raises the alarm: platforms cancel orders left unanswered. */
 internal const val ALARM_MINUTES = 5L
@@ -168,19 +187,80 @@ internal object WebshopRules {
             else -> Stage.NEW
         }
 
-    /** [orders] grouped by column, each keeping the engine's order. */
+    /**
+     * [orders] grouped by column, the one to handle first on top: the longest waiting among the new ones, the earliest
+     * promised time in the kitchen and among the ready ones (without a time last, then by age), the latest among the
+     * finished ones. An unreadable date comes last.
+     */
     fun byStage(orders: List<WebshopOrderSummary>): Map<Stage, List<WebshopOrderSummary>> {
         val grouped = orders.groupBy(::stageOf)
-        return Stage.entries.associateWith { grouped[it].orEmpty() }
+        return Stage.entries.associateWith { grouped[it].orEmpty().sortedWith(orderIn(it)) }
     }
 
-    /** The restaurant's own webshop (the others are aggregators). */
-    fun isOwnWebshop(order: WebshopOrderSummary): Boolean = order.source.lowercase().contains("web")
+    private fun orderIn(stage: Stage): Comparator<WebshopOrderSummary> {
+        val oldest = compareBy(nullsLast<Instant>()) { order: WebshopOrderSummary -> PosDateTime.parseTimestamp(order.createdAt) }
+        val newest =
+            compareBy(nullsLast(reverseOrder<Instant>())) { order: WebshopOrderSummary -> PosDateTime.parseTimestamp(order.createdAt) }
+        val promised =
+            compareBy(nullsLast<Instant>()) { order: WebshopOrderSummary -> order.confirmedTime?.let(PosDateTime::parseTimestamp) }
+        return when (stage) {
+            Stage.NEW -> oldest
+            Stage.KITCHEN, Stage.READY -> promised.then(oldest)
+            Stage.DONE -> newest
+        }
+    }
+
+    /**
+     * True when a card that was on the board under [before] is at another place, or has another main button, under
+     * [after]: a finger on its way may now land on another button. An order that arrives below the others moves none,
+     * and the finished ones have no button.
+     */
+    fun cardsMoved(
+        before: List<WebshopOrderSummary>,
+        after: List<WebshopOrderSummary>,
+    ): Boolean {
+        val old = byStage(before)
+        val new = byStage(after)
+        return (Stage.entries - Stage.DONE).any { stage ->
+            val was = old.getValue(stage).map(::buttonsOf)
+            new.getValue(stage).map(::buttonsOf).take(was.size) != was
+        }
+    }
+
+    private fun buttonsOf(order: WebshopOrderSummary) = Triple(order.id, statusOf(order), fiscalOf(order))
+
+    /**
+     * The name of [option] in [language]: in Chinese the one the menu has, else the text of the order. The engine finds
+     * the option by its key, never by its text. The name alone does not say that the option was removed.
+     */
+    fun optionName(
+        option: WebshopOption,
+        language: AppLanguage,
+    ): String = option.nameZh?.takeIf { language == AppLanguage.ZH && it.isNotBlank() } ?: option.name
+
+    /**
+     * The items [order]'s card shows, with their place in the order: all of them, or when the order is long and not
+     * [expanded] the first [ITEMS_WHEN_FOLDED] and every later one with a customer note or a removed
+     * option, which are never hidden.
+     */
+    fun visibleItems(
+        order: WebshopOrderSummary,
+        expanded: Boolean,
+    ): List<IndexedValue<WebshopOrderItem>> {
+        val all = order.items.withIndex().toList()
+        if (expanded || all.size <= ITEMS_BEFORE_FOLD) return all
+        return all.filter { (index, item) ->
+            index < ITEMS_WHEN_FOLDED || !item.customerNotes.isNullOrBlank() || item.options.any { it.removed }
+        }
+    }
+
+    /** True when [order]'s card has items to fold away. */
+    fun canFold(order: WebshopOrderSummary): Boolean = visibleItems(order, expanded = false).size < order.items.size
 
     /** Waiting for its money: registered (P), not sold yet. */
     fun isUnpaid(order: WebshopOrderSummary): Boolean = fiscalOf(order) == FISCAL_SIGNED_P
 
-    /** An order the engine could not match with the menu: never signed, only refused or resynchronised. */
+    /** An order the engine could not match with the menu: never signed, only refused or matched again. */
     fun needsReview(order: WebshopOrderSummary): Boolean = fiscalOf(order) == FISCAL_PENDING && order.webshop?.resolution != RESOLUTION_OK
 
     /** Card payment, offered next to cash when collecting. */
@@ -277,11 +357,32 @@ internal object WebshopRules {
     fun changedAfterSigning(order: WebshopOrderSummary): Boolean =
         fiscalOf(order) != FISCAL_PENDING && order.webshop?.attention.orEmpty().any { it is Attention.ChangedAfterSigning }
 
-    /** The Vue keys of the reasons an order needs a check, without doubles; one generic reason when the engine gave none. */
-    fun reviewReasonKeys(order: WebshopOrderSummary): List<String> {
-        val codes = order.webshop?.attention.orEmpty().map(::attentionCode).distinct()
-        return if (codes.isEmpty()) listOf("webshop_attention_unknown_product") else codes.map { "webshop_attention_$it" }
-    }
+    /** The reasons an order needs a check, without doubles; one generic reason when the engine gave none. */
+    fun reviewReasons(order: WebshopOrderSummary): List<ReviewReason> =
+        order.webshop
+            ?.attention
+            .orEmpty()
+            .map { ReviewReason("webshop_attention_" + attentionCode(it), attentionSubject(it)?.trim()?.ifEmpty { null }) }
+            .distinct()
+            .ifEmpty { listOf(ReviewReason("webshop_attention_unknown_product")) }
+
+    /** What [attention] is about, as the engine names it, or null when it is about the whole order. */
+    @Suppress("CyclomaticComplexMethod") // One branch per variant of the engine's Attention.
+    private fun attentionSubject(attention: Attention): String? =
+        when (attention) {
+            is Attention.UnknownChannel -> attention.channel
+            is Attention.ItemWithoutRef -> attention.name
+            is Attention.UnknownProduct -> attention.skuRef
+            is Attention.UnknownOption -> listOf(attention.optionRef, attention.skuRef).filter { it.isNotBlank() }.joinToString(" · ")
+            is Attention.UnknownCharge -> attention.chargeRef
+            is Attention.FractionalQuantity -> attention.skuRef
+            is Attention.SoldByWeight -> attention.skuRef
+            is Attention.BadPrice -> attention.at
+            is Attention.VatMismatch -> attention.at
+            is Attention.Discount -> attention.name
+            Attention.MissingServiceType, Attention.NoItems, Attention.ChangedAfterSigning -> null
+            is Attention.TotalMismatch, is Attention.PaymentUnclear -> null
+        }
 
     /** The code of an attention (`attention.code` of the Vue records), which names the key of its text. */
     @Suppress("CyclomaticComplexMethod") // One branch per variant of the engine's Attention.
@@ -304,13 +405,13 @@ internal object WebshopRules {
             Attention.ChangedAfterSigning -> "changed_after_signing"
         }
 
-    /** The Vue key naming the service of [order]. */
-    fun serviceLabelKey(order: WebshopOrderSummary): String =
+    /** The Vue key naming the service of [order], or null when it is not known. */
+    fun serviceLabelKey(order: WebshopOrderSummary): String? =
         when (order.serviceType) {
             SERVICE_DELIVERY -> "webshop_service_delivery"
             "collection" -> "webshop_service_collection"
             "eat_in" -> "webshop_service_eat_in"
-            else -> "webshop_service_unknown"
+            else -> null
         }
 
     /**
@@ -348,8 +449,45 @@ internal object WebshopRules {
             else -> "webshop_status_completed"
         }
 
-    /** The time of [iso] as `HH:mm` in Europe/Brussels, or null when it does not parse. */
-    fun clock(iso: String?): String? = iso?.let(PosDateTime::parseTimestamp)?.let(PosDateTime::formatTime)
+    /** `#4821`: the number the customer and the driver give, never our own id; null when the order has none. */
+    fun orderNumber(order: WebshopOrderSummary): String? = order.orderNumber?.takeIf { it.isNotBlank() }?.let { "#" + it.removePrefix("#") }
+
+    /** The time asked for, on an order not answered yet; with its day when that is not today. */
+    fun requestedTime(
+        order: WebshopOrderSummary,
+        now: Instant,
+    ): String? {
+        val at = order.requestedTime?.takeIf { stageOf(order) == Stage.NEW }?.let(PosDateTime::parseTimestamp) ?: return null
+        return clock(at, now)
+    }
+
+    /** [at] as `HH:mm`, with its day when that is not the day of [now]. */
+    private fun clock(
+        at: Instant,
+        now: Instant,
+    ): String {
+        val today = PosDateTime.formatDate(at) == PosDateTime.formatDate(now)
+        return if (today) PosDateTime.formatTime(at) else PosDateTime.formatDayTime(at)
+    }
+
+    /** The time promised to the customer so far, or null when the order has none. */
+    fun confirmedClock(
+        order: WebshopOrderSummary,
+        now: Instant,
+    ): String? = order.confirmedTime?.let(PosDateTime::parseTimestamp)?.let { clock(it, now) }
+
+    /** The time "Accepter" promises when it is tapped at [now]: the one [promisedTime] sends. Null when it does not parse. */
+    fun acceptClock(
+        order: WebshopOrderSummary,
+        now: Instant,
+    ): String? = PosDateTime.parseTimestamp(promisedTime(order, now))?.let { clock(it, now) }
+
+    /** The time a delay of [minutes] tapped at [now] promises: the one [delayedTime] sends. */
+    fun delayClock(
+        order: WebshopOrderSummary,
+        minutes: Int,
+        now: Instant,
+    ): String = clock(delayedTime(order.confirmedTime, minutes, now), now)
 
     /**
      * The one time that matters for the stage of [order]: age for new orders, the target time in the kitchen, the
@@ -361,9 +499,9 @@ internal object WebshopRules {
     ): KeyTime? =
         when (stageOf(order)) {
             Stage.NEW -> waitingMinutes(order, now)?.let { KeyTime.Waiting(it, isLate(order, now)) }
-            Stage.KITCHEN -> clock(order.confirmedTime)?.let { KeyTime.ReadyAt(it) }
+            Stage.KITCHEN -> confirmedClock(order, now)?.let { KeyTime.ReadyAt(it) }
             Stage.READY ->
-                if (statusOf(order) == STATUS_IN_DELIVERY) KeyTime.InDelivery else clock(order.confirmedTime)?.let { KeyTime.Ready(it) }
+                if (statusOf(order) == STATUS_IN_DELIVERY) KeyTime.InDelivery else confirmedClock(order, now)?.let { KeyTime.Ready(it) }
             Stage.DONE -> KeyTime.Finished(doneLabelKey(order))
         }
 }

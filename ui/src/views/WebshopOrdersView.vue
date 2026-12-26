@@ -14,7 +14,7 @@ import { useToastStore } from '../stores/toast'
 import { describeError } from '../utils/errorMessages'
 import { useI18n } from '../i18n'
 import { formatPrice } from '../utils/format'
-import { formatTime, parseTimestamp } from '../utils/datetime'
+import { formatDate, formatDayTime, formatTime, parseTimestamp } from '../utils/datetime'
 import { useBilingualName } from '../utils/names'
 import AppHeader from '../components/AppHeader.vue'
 import WebshopRejectDialog from '../components/WebshopRejectDialog.vue'
@@ -24,7 +24,7 @@ import {
   waitingMinutes as minutesWaited,
   lateCount as countLate,
 } from '../utils/webshopLate'
-import type { WebshopOrderItem, WebshopOrderSummary } from '../api/ipc'
+import type { WebshopOption, WebshopOrderItem, WebshopOrderSummary } from '../api/ipc'
 // Bundled through this view only, so builds without HubRise ship none
 // of the aggregator logos.
 import deliverooLogo from '../assets/webshop/logos/deliveroo.svg'
@@ -152,6 +152,21 @@ function metaLine(order: WebshopOrderSummary): string {
   return [serviceTypeLabel(order), order.customer_name].filter(Boolean).join(' · ')
 }
 
+/** "#4821": the number the customer and the driver give, never our own id. */
+function orderNumber(order: WebshopOrderSummary): string {
+  const number = order.order_number ?? ''
+  return number && !number.startsWith('#') ? `#${number}` : number
+}
+
+/** The time asked for, on an order not answered yet; with its day when that is not today. */
+function requestedTime(order: WebshopOrderSummary): string {
+  if (stageOf(order) !== 'new' || !order.requested_time) return ''
+  const at = parseTimestamp(order.requested_time)
+  if (!at) return ''
+  const today = formatDate(at) === formatDate(new Date(now.value))
+  return t('webshop_time_requested', { time: today ? formatTime(at) : formatDayTime(at) })
+}
+
 function doneLabel(order: WebshopOrderSummary): string {
   if (fiscalOf(order) === 'refunded') return t('webshop_status_refunded')
   switch (statusOf(order)) {
@@ -248,6 +263,13 @@ function itemName(item: WebshopOrderItem) {
     name_fr: item.product_name,
     name_zh: item.product_name_zh,
   })
+}
+
+/** An option taken out by the customer always says so: read as an ordered one it can hurt someone. */
+function optionLabel(option: WebshopOption) {
+  const name = (uiIsZh.value && option.name_zh) || option.name
+  if (option.removed) return t('webshop_option_removed', { name })
+  return option.quantity > 1 ? `${option.quantity}× ${name}` : name
 }
 
 // ── Actions ──────────────────────────────────────────────────────
@@ -524,7 +546,7 @@ onUnmounted(() => clearInterval(nowTimer))
     <p v-else-if="store.error" class="state-msg state-error">{{ store.error }}</p>
 
     <p v-if="lateCount > 0" class="alarm" role="alert" data-testid="stale-alarm">
-      {{ t('webshop_stale_alarm', { count: lateCount }) }}
+      {{ lateCount === 1 ? t('online_late_one') : t('online_late_many', { count: lateCount }) }}
     </p>
 
     <main class="board">
@@ -564,6 +586,9 @@ onUnmounted(() => clearInterval(nowTimer))
                 {{ t('webshop_own_label') }}
               </span>
               <span v-else class="card-source">{{ order.source }}</span>
+              <span v-if="orderNumber(order)" class="order-number" data-testid="order-number">{{
+                orderNumber(order)
+              }}</span>
               <span
                 v-if="keyTime(order)"
                 class="key-time"
@@ -581,6 +606,10 @@ onUnmounted(() => clearInterval(nowTimer))
                 data-testid="pay-badge"
                 >{{ paymentBadge(order)!.text }}</span
               >
+            </div>
+
+            <div v-if="requestedTime(order)" class="requested-time" data-testid="requested-time">
+              {{ requestedTime(order) }}
             </div>
 
             <div v-if="cancelledBanner(order)" class="fiscal-banner" data-testid="cancelled-banner">
@@ -623,7 +652,7 @@ onUnmounted(() => clearInterval(nowTimer))
                   </span>
                 </div>
                 <div v-if="item.options.length > 0" class="item-options">
-                  {{ item.options.join(' · ') }}
+                  {{ item.options.map(optionLabel).join(' · ') }}
                 </div>
                 <div v-if="item.customer_notes" class="item-notes">“{{ item.customer_notes }}”</div>
               </li>
@@ -942,6 +971,19 @@ onUnmounted(() => clearInterval(nowTimer))
 }
 .card-source {
   font-size: 17px;
+  font-weight: 700;
+}
+.order-number {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+}
+.requested-time {
+  font-size: 20px;
   font-weight: 700;
 }
 .key-time {

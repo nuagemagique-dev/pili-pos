@@ -813,3 +813,296 @@ async fn the_driver_reads_the_time_and_the_door_instructions() {
     assert!(printed.contains("Code: 4321. Sonner fort"), "{printed}");
     assert!(printed.contains("Livreur"), "{printed}");
 }
+
+#[tokio::test]
+async fn the_chinese_of_an_option_stays_on_the_board() {
+    let w = world().await;
+    w.app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "INSERT OR REPLACE INTO translations (entity_type, entity_id, field, lang, value)
+             SELECT 'modifier', id, 'name', 'zh', '甜酱油' FROM modifiers
+             WHERE external_id LIKE '%SAUCE-SUCREE'",
+            [],
+        )
+        .unwrap();
+    let (id, _) = w
+        .order_of(
+            pos_hubrise_mock::builders::OrderBuilder::new("Deliveroo", "delivery")
+                .item("MAKI-SAUMON-12", "Maki saumon", 1000, 1)
+                .option("Sauce", "Soja sucrée", "SAUCE-SUCREE", 50)
+                .paid_by("DELIVEROO", "Deliveroo")
+                .build(),
+        )
+        .await;
+    let board = pos_engine::commands::hubrise::do_list_webshop_orders(&w.app.state).unwrap();
+    let board = serde_json::to_string(&board).unwrap();
+    assert!(board.contains("甜酱油"), "{board}");
+
+    let result = do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+    assert!(result.kitchen_printed);
+
+    // The signed request, everything archived with it, the VAT ticket and
+    // the kitchen slip: the order's text, neither Chinese nor its pinyin.
+    let request = w.request(result.fiscal_event_id).to_string();
+    assert!(request.contains("Soja sucree"), "{request}");
+    let archived = format!("{:?}", w.app.fiscal_events());
+    let printed = w.printer.settle(2).await.join("\n");
+    assert!(printed.contains("Soja sucr"), "{printed}");
+    for text in [&request, &archived, &printed] {
+        for foreign in ["甜酱油", "Tian", "Jiang"] {
+            assert!(!text.contains(foreign), "{foreign} in {text}");
+        }
+    }
+}
+
+/// An order with an option taken out by the customer and one taken twice.
+fn order_with_a_removed_and_a_double_option() -> Value {
+    pos_hubrise_mock::builders::OrderBuilder::new("Deliveroo", "delivery")
+        .item("CALIFORNIA-8", "California", 890, 1)
+        .option("Suppléments", "Avocat", "EXTRA-AVOCAT", 0)
+        .removed()
+        .option("Sauce", "Soja sucrée", "SAUCE-SUCREE", 50)
+        .times(2)
+        .paid_by("DELIVEROO", "Deliveroo")
+        .build()
+}
+
+#[tokio::test]
+async fn the_kitchen_slip_never_reads_a_removed_option_as_ordered() {
+    use pos_core::config::{PaperWidth, SlipLanguage};
+    use pos_engine::commands::print::do_print_webshop_kitchen;
+    use pos_engine::commands::slip_printers::{SlipPrinter, SlipPrinters, do_set_slip_printers};
+
+    let w = world().await;
+    w.app.login_as(INSZ, pos_core::user::UserRole::Admin);
+    w.app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "INSERT OR REPLACE INTO translations (entity_type, entity_id, field, lang, value)
+             SELECT 'modifier', id, 'name', 'zh', '甜酱油' FROM modifiers
+             WHERE external_id LIKE '%SAUCE-SUCREE'",
+            [],
+        )
+        .unwrap();
+    let (id, _) = w.order_of(order_with_a_removed_and_a_double_option()).await;
+
+    for (language, removed, double) in [
+        (SlipLanguage::Ticket, "> SANS Avocat", "> 2x Soja sucr"),
+        // The menu has no Chinese for the avocado: the word alone is Chinese.
+        (SlipLanguage::Chinese, "Avocat", "> 2x "),
+        (SlipLanguage::Both, "SANS Avocat", "> 2x "),
+    ] {
+        let printer = PrinterSink::start().await;
+        let printers = SlipPrinters {
+            printers: vec![SlipPrinter {
+                id: 1,
+                name: "Cuisine".into(),
+                address: printer.addr.clone(),
+                paper_mm: PaperWidth::Mm80,
+                language,
+            }],
+            ..Default::default()
+        };
+        do_set_slip_printers(&w.app.state, printers).unwrap();
+        do_print_webshop_kitchen(&w.app.state, id).await.unwrap();
+        let slip = printer.settle(1).await.remove(0);
+        assert!(slip.contains(removed), "{language:?}: {slip}");
+        assert!(slip.contains(double), "{language:?}: {slip}");
+        let chinese = language != SlipLanguage::Ticket;
+        assert_eq!(slip.contains("不要"), chinese, "{language:?}: {slip}");
+        assert_eq!(slip.contains("甜酱油"), chinese, "{language:?}: {slip}");
+        assert!(!slip.contains("> Avocat"), "{language:?}: {slip}");
+    }
+}
+
+/// What the FDM signs and the ticket shows for such an order: written down
+/// so that the wording of the card and of the slips never reaches it.
+#[tokio::test]
+async fn the_signed_wording_of_a_removed_and_a_double_option_is_fixed() {
+    let w = world().await;
+    let (id, _) = w.order_of(order_with_a_removed_and_a_double_option()).await;
+    let result = do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+
+    let request = w.request(result.fiscal_event_id);
+    let line = &request["transaction"]["transactionLines"][0];
+    assert_eq!(
+        line["mainProduct"]["productName"], "California roll (sans Avocat, 2x Soja sucree)",
+        "{request}"
+    );
+    assert_eq!(line["lineTotal"].to_string().trim_matches('"'), "9.9");
+    let archived = format!("{:?}", w.app.fiscal_events());
+    assert!(!archived.contains("SANS"), "{archived}");
+}
+
+/// An order whose lines need every part of the signed text to add up: a free
+/// option, one taken out, one with a price taken twice, a delivery charge and
+/// a discount.
+fn order_with_priced_options() -> pos_hubrise_mock::builders::OrderBuilder {
+    pos_hubrise_mock::builders::OrderBuilder::new("Website", "delivery")
+        .item("CALIFORNIA-8", "California", 890, 2)
+        .tax_rate("6.0")
+        .option("Sauce", "Soja", "SAUCE-SOJA", 0)
+        .option("Suppléments", "Avocat", "EXTRA-AVOCAT", 0)
+        .removed()
+        .option("Suppléments", "Cheese", "EXTRA-CHEESE", 80)
+        .times(2)
+        .item("COCA-33", "Coca", 300, 1)
+        .tax_rate("6.0")
+        .charge("DELIVERY", "Livraison", 250)
+        .discount("PROMO", "Promo été", 200)
+}
+
+/// The article rows of a customer slip and its total, in cents.
+fn slip_amounts(slip: &str) -> (Vec<i64>, i64) {
+    let last_cents = |line: &str| -> Option<i64> {
+        let amount = line.split_whitespace().last()?;
+        let (euros, cents) = amount.split_once('.')?;
+        format!("{euros}{cents}").parse().ok()
+    };
+    let total = slip
+        .lines()
+        .find(|l| l.starts_with("TOTAL"))
+        .and_then(last_cents)
+        .unwrap();
+    let rows = slip
+        .lines()
+        .skip_while(|l| !l.starts_with("Ref:"))
+        .take_while(|l| !l.starts_with("TOTAL"))
+        .skip(1)
+        .filter_map(last_cents)
+        .collect();
+    (rows, total)
+}
+
+/// Rename the products and options of the menu, as an edit after the sale.
+fn rename_menu(app: &TestApp) {
+    let db = app.state.db.lock().unwrap();
+    db.execute(
+        "UPDATE translations SET value = 'Autre nom' WHERE field = 'name'",
+        [],
+    )
+    .unwrap();
+}
+
+/// What the customer reads is what was signed, on every paper: the VAT
+/// ticket, its copy, the digital ticket and the customer slip printed again
+/// from the board.
+#[tokio::test]
+async fn every_paper_of_an_online_order_shows_the_signed_lines() {
+    let w = world().await;
+    w.app.login_as(INSZ, pos_core::user::UserRole::Admin);
+    let body = order_with_priced_options()
+        .paid_by("ONLINE", "Paiement en ligne")
+        .build();
+    let (id, _) = w.order_of(body).await;
+    let accepted = do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+    let archived = format!("{:?}", w.app.fiscal_events());
+    rename_menu(&w.app);
+
+    let signed =
+        pos_fiscal::ticket::signed_ticket_lines(&w.request(accepted.fiscal_event_id)).unwrap();
+    let signed = serde_json::to_value(signed).unwrap();
+    assert_eq!(
+        signed[0]["description"],
+        "California roll (Soja, sans Avocat, 2x Cheese)"
+    );
+
+    let first = accepted.sale.unwrap().ticket.unwrap();
+    assert_eq!(serde_json::to_value(&first).unwrap()["lines"], signed);
+    let digital = pos_mail::render::render_ticket_text(&first);
+
+    pos_engine::commands::print::do_print_webshop_customer(&w.app.state, id)
+        .await
+        .unwrap();
+    w.printer.settle(3).await;
+    assert_eq!(format!("{:?}", w.app.fiscal_events()), archived);
+    let slip = w
+        .printer
+        .rendered()
+        .into_iter()
+        .find(|d| d.contains("Canal:"))
+        .unwrap();
+    let copy = pos_engine::commands::copy::do_copy_ticket(
+        &w.app.state,
+        accepted.fiscal_event_id,
+        INSZ.into(),
+    )
+    .await
+    .unwrap();
+    assert!(copy.success, "{:?}", copy.error);
+    assert_eq!(
+        serde_json::to_value(copy.ticket.unwrap()).unwrap()["lines"],
+        signed
+    );
+
+    for paper in [&digital, &slip] {
+        for text in [
+            "California roll (Soja, sans Avocat, 2x Cheese)",
+            "Promo ete",
+            "Coca-Cola 33cl",
+        ] {
+            let words = pos_print::render::one_line(paper);
+            assert!(words.contains(text), "{text}:\n{paper}");
+        }
+    }
+    assert_eq!(
+        slip_amounts(&slip),
+        (vec![2100, -175, 300, -25, 250], 2450),
+        "{slip}"
+    );
+}
+
+/// The slip of an unpaid order: from its P until the money is taken, then
+/// from its N.
+#[tokio::test]
+async fn the_customer_slip_of_an_unpaid_order_adds_up_too() {
+    let w = world().await;
+    let (id, _) = w.order_of(order_with_priced_options().build()).await;
+    // Nothing signed yet: there is no ticket to print again.
+    assert_eq!(
+        pos_engine::commands::print::do_print_webshop_customer(&w.app.state, id)
+            .await
+            .unwrap_err(),
+        errors::EVENT_NOT_FOUND
+    );
+    do_accept_webshop_order(&w.app.state, id, None)
+        .await
+        .unwrap();
+    pos_engine::commands::print::do_print_webshop_customer(&w.app.state, id)
+        .await
+        .unwrap();
+    let paid = [PaymentPart::of(CheckoutPaymentMethod::Card, 2450)];
+    let sale = do_handover_webshop_order(&w.app.state, id, &paid, None)
+        .await
+        .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    pos_engine::commands::print::do_print_webshop_customer(&w.app.state, id)
+        .await
+        .unwrap();
+    w.printer.settle(4).await;
+    let slips: Vec<_> = w
+        .printer
+        .rendered()
+        .into_iter()
+        .filter(|d| d.contains("Canal:"))
+        .collect();
+    assert_eq!(slips.len(), 2);
+    for slip in slips {
+        let words = pos_print::render::one_line(&slip);
+        assert!(words.contains("(Soja, sans Avocat, 2x Cheese)"), "{slip}");
+        assert_eq!(slip_amounts(&slip).0, [2100, -175, 300, -25, 250], "{slip}");
+    }
+}

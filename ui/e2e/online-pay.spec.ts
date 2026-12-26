@@ -53,6 +53,7 @@ function unpaidOrder(id: number, over: Record<string, unknown> = {}) {
     customer_notes: null,
     customer_name: 'Alice Martin',
     confirmed_time: null,
+    requested_time: null,
     customer_address_1: null,
     customer_address_2: null,
     customer_postal_code: null,
@@ -290,7 +291,9 @@ test.describe('O3: late online orders on every staff screen', () => {
     await expect(page).toHaveURL(/tables/u)
 
     const banner = page.getByTestId('late-online-banner')
-    await expect(banner).toContainText('2 commandes en ligne attendent depuis plus de 5 min')
+    await expect(banner).toContainText(
+      '2 commandes en ligne attendent une réponse depuis trop longtemps',
+    )
     await page.getByTestId('late-online-view').click()
     await expect(page).toHaveURL(/webshop-orders/u)
     // The board keeps its own alarm, not the banner.
@@ -302,7 +305,7 @@ test.describe('O3: late online orders on every staff screen', () => {
     await board(page, [late(10, 6), late(12, 1)])
     await page.getByRole('button', { name: 'Tables' }).click()
     await expect(page.getByTestId('late-online-banner')).toContainText(
-      '1 commande en ligne attend depuis plus de 5 min',
+      '1 commande en ligne attend une réponse depuis trop longtemps',
     )
   })
 

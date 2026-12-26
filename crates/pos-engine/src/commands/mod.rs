@@ -37,6 +37,8 @@ pub mod menu_sync;
 #[cfg(feature = "hubrise")]
 pub mod modifiers;
 pub mod network_devices;
+#[cfg(feature = "hubrise")]
+pub mod online_options;
 pub mod open_day;
 pub mod order;
 pub mod owner_settings;

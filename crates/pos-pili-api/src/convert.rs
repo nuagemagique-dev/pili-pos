@@ -6,7 +6,7 @@
 //! who delivers); this is a plain field mapping:
 //!
 //! - keys: `item_key` is the menu item's `external_id`; `option_key` is
-//!   the full option key, matched on its last `|` part as the rules do;
+//!   the full option key (`Choice.key`), as the menu export sent it;
 //!   a charge's `item_key` is `charge:<ref>`;
 //! - a platform's own fee (`kept_by_restaurant: false`) is not the
 //!   restaurant's turnover: it is left out, and out of the total;
@@ -36,11 +36,6 @@ fn status(s: Status) -> &'static str {
         Status::Rejected => "rejected",
         Status::Cancelled => "cancelled",
     }
-}
-
-/// The option ref the rules match: the part after the last `|`.
-fn option_ref(key: &str) -> &str {
-    key.rsplit('|').next().unwrap_or(key)
 }
 
 /// The charge ref the rules match (`charge:<ref>` without the prefix).
@@ -98,7 +93,7 @@ pub fn to_order(o: &ExternalOrder) -> serde_json::Result<Order> {
                 "options": i.options.iter().map(|op| json!({
                     "option_list_name": op.group_name.clone().unwrap_or_default(),
                     "name": op.name,
-                    "ref": op.option_key.as_deref().map(option_ref),
+                    "ref": op.option_key,
                     "price": format_cents(op.price_cents),
                     "quantity": op.quantity,
                     "removed": op.removed,
@@ -211,7 +206,7 @@ mod tests {
         assert_eq!(o.ref_.as_deref(), Some("#4821"));
         assert_eq!(o.items[0].sku_ref.as_deref(), Some("p-12"));
         assert_eq!(parse_cents(&o.items[0].price).unwrap(), 650);
-        assert_eq!(o.items[0].options[0].ref_.as_deref(), Some("o-7"));
+        assert_eq!(o.items[0].options[0].ref_.as_deref(), Some("g-3|o-7"));
         assert_eq!(o.charges.len(), 1, "the platform fee is left out");
         assert_eq!(o.charges[0].ref_.as_deref(), Some("delivery"));
         assert_eq!(parse_cents(o.total.as_deref().unwrap()).unwrap(), 1619 - 99);
