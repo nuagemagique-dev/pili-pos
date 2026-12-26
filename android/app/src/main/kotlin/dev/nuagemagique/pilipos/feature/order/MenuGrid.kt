@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,9 +59,18 @@ private data class ButtonLook(
     val categoryColor: Color?,
     val inCart: Int,
     val highlighted: Boolean,
+    val wholeName: Boolean,
 )
 
 private const val NAME_LINES = 2
+
+/**
+ * A name written whole: the longest names of the menu ("Tokyo hot Nouilles Udon sautées au poulet croustillant") take four
+ * lines of 20 sp, and the price keeps its place under them, clear of the badges at the bottom.
+ */
+private const val WHOLE_NAME_LINES = 4
+private val WholeNameHeight = 144.dp
+private val WholeNameLine = 24.sp
 
 /** Tight lines: a name on two lines and its price stay inside [ButtonMinHeight], so no row of products is lost. */
 private val NameLineHeight = 26.sp
@@ -89,20 +100,38 @@ internal fun MenuGrid(
     emptyText: String? = null,
     categoryColors: Map<Long, Color?>? = null,
     columns: Int = GRID_COLUMNS,
+    /** The same products cut by category, each part under its title; null for one plain grid. */
+    sections: List<MenuSection>? = null,
+    /** What is shown: another one starts at its top. */
+    view: Any? = null,
+    /** The names are written whole, on up to four lines: beside the code pad the tiles are the only menu. */
+    wholeNames: Boolean = false,
 ) {
     val d = PiliTheme.dimens
+    val scroll = remember(view) { LazyGridState() }
     Box(modifier.testTag("menu_grid")) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
+            state = scroll,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(d.spaceMd),
             horizontalArrangement = Arrangement.spacedBy(d.spaceSm),
             verticalArrangement = Arrangement.spacedBy(d.spaceSm),
         ) {
-            items(items, key = { it.id }) { item ->
+            val tile: @Composable (MenuItem) -> Unit = { item ->
                 val color = categoryColors?.get(item.categoryId) ?: categoryColor
-                val look = ButtonLook(color, cartQuantities[item.id] ?: 0, item.id == highlightId)
+                val look = ButtonLook(color, cartQuantities[item.id] ?: 0, item.id == highlightId, wholeNames)
                 MenuItemButton(item, look, language, labelMode) { onAdd(item) }
+            }
+            if (sections == null) {
+                items(items, key = { it.id }) { tile(it) }
+            } else {
+                sections.forEach { section ->
+                    item(key = "title_${section.category.id}", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionTitle(section.category, language)
+                    }
+                    items(section.items, key = { it.id }) { tile(it) }
+                }
             }
         }
         if (loaded && items.isEmpty()) {
@@ -137,7 +166,7 @@ private fun MenuItemButton(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = ButtonMinHeight)
+                .heightIn(min = if (look.wholeName) WholeNameHeight else ButtonMinHeight)
                 .tapScale(source)
                 .clip(shape)
                 .alpha(if (item.soldOut) SOLD_OUT_ALPHA else 1f)
@@ -147,20 +176,10 @@ private fun MenuItemButton(
                 .testTag("menu_item_${item.id}"),
     ) {
         Box(Modifier.width(ColorBand).fillMaxHeight().background(look.categoryColor ?: c.border))
-        ItemLabel(item, language, labelMode)
-        if (item.soldOut) {
-            Text(
-                text = vueText("soldout_badge"),
-                style = PiliTheme.typography.body.copy(fontSize = PiliTheme.typography.sizeSm, fontWeight = FontWeight.Bold),
-                color = c.textOnAccent,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(PiliTheme.dimens.spaceSm)
-                        .background(c.accentWarning, RoundedCornerShape(6.dp))
-                        .padding(horizontal = PiliTheme.dimens.spaceSm, vertical = 2.dp)
-                        .testTag("menu_item_${item.id}_soldout"),
-            )
+        ItemLabel(item, language, labelMode, look.wholeName)
+        // Over a whole name the mark takes the place of the price ([ItemLabel]).
+        if (item.soldOut && !look.wholeName) {
+            SoldOutBadge(item.id, Modifier.align(Alignment.TopEnd).padding(PiliTheme.dimens.spaceSm))
         }
         if (item.allergens.isNotEmpty()) {
             AllergenBadges(
@@ -173,6 +192,25 @@ private fun MenuItemButton(
         }
         if (look.inCart > 0) CartBadge(item.id, look.inCart, Modifier.align(Alignment.BottomEnd))
     }
+}
+
+/** "Épuisé" on the button of a sold-out product. */
+@Composable
+private fun SoldOutBadge(
+    id: Long,
+    modifier: Modifier = Modifier,
+) {
+    val t = PiliTheme.typography
+    Text(
+        text = vueText("soldout_badge"),
+        style = t.body.copy(fontSize = t.sizeSm, fontWeight = FontWeight.Bold),
+        color = PiliTheme.colors.textOnAccent,
+        modifier =
+            modifier
+                .background(PiliTheme.colors.accentWarning, RoundedCornerShape(6.dp))
+                .padding(horizontal = PiliTheme.dimens.spaceSm, vertical = 2.dp)
+                .testTag("menu_item_${id}_soldout"),
+    )
 }
 
 /** The quantity of a product already in the cart, bottom right of its button. */
@@ -204,16 +242,18 @@ private fun ItemLabel(
     item: MenuItem,
     language: AppLanguage,
     labelMode: ProductLabelMode,
+    whole: Boolean,
 ) {
     val c = PiliTheme.colors
     val d = PiliTheme.dimens
     val t = PiliTheme.typography
+    val lines = if (whole) WHOLE_NAME_LINES else NAME_LINES
     val names = bilingualName(item, language, labelMode)
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = ButtonMinHeight)
+                .heightIn(min = if (whole) WholeNameHeight else ButtonMinHeight)
                 .padding(horizontal = d.spaceSm + ColorBand, vertical = d.spaceXs),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(LabelGap, Alignment.CenterVertically),
@@ -223,11 +263,13 @@ private fun ItemLabel(
             style =
                 if (names.isCode) {
                     t.figure.copy(fontSize = t.sizeCode, fontWeight = t.weightBold)
+                } else if (whole) {
+                    t.body.copy(fontSize = t.sizeMd, lineHeight = WholeNameLine, fontWeight = t.weightBold)
                 } else {
                     t.body.copy(fontSize = t.sizeLg, lineHeight = NameLineHeight, fontWeight = t.weightBold)
                 },
             color = c.textPrimary,
-            maxLines = NAME_LINES,
+            maxLines = lines,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
@@ -236,12 +278,14 @@ private fun ItemLabel(
                 text = it,
                 style = t.body.copy(fontSize = t.sizeMd, lineHeight = SecondaryLineHeight),
                 color = c.textSecondary,
-                maxLines = NAME_LINES,
+                maxLines = lines,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
         }
-        if (item.openPrice) {
+        if (item.soldOut && whole) {
+            SoldOutBadge(item.id)
+        } else if (item.openPrice) {
             Text(
                 text = vueText("open_price_badge"),
                 style = t.body.copy(fontSize = t.sizeSm, fontWeight = t.weightBold),

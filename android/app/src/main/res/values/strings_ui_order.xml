@@ -7,6 +7,11 @@
     <!-- UX study 2026-12-22: search by name, options picked several times, "Modifier", undo of a removal. -->
     <string name="ui_order_code_by_name">Chercher par nom</string>
     <string name="ui_order_code_by_code">Retour aux codes</string>
+    <string name="ui_order_code_close">Fermer</string>
+    <!-- Beside the open code pad: the categories as tiles, with their number of products. -->
+    <string name="ui_order_whole_menu">Toute la carte</string>
+    <string name="ui_order_dishes">{n} plats</string>
+    <string name="ui_order_dish_one">1 plat</string>
     <string name="ui_order_name_placeholder">Nom du plat</string>
     <string name="ui_order_name_hint">Tapez le début d\'un mot du nom</string>
     <string name="ui_order_name_none">Aucun plat avec ce nom</string>

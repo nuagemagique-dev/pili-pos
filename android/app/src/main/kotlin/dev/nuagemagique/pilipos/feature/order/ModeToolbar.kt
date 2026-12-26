@@ -61,7 +61,8 @@ internal data class ModeToolbarActions(
 )
 
 /**
- * The one row of mode buttons between the category tabs and the product grid (`ModeToolbar.vue`, UX audit C1): "Épuisé"
+ * With the code pad closed: the one row of mode buttons between the category tabs and the product grid
+ * (`ModeToolbar.vue`, UX audit C1): "Épuisé"
  * (cashier and manager), "Saisie code", "Allergènes", "Bon cadeau" (gift vouchers on) and, on the right, "Produits
  * épuisés (n)", each with an icon and a short label. A mode that takes over a tap on a product shows its hint at the end
  * of the row; the allergen legend opens in a strip under the row while that mode is on.
@@ -137,7 +138,7 @@ internal fun ModeToolbar(
 
 /** The hint of the mode that is on, at the end of the row (two lines at most); empty room when no mode is on. */
 @Composable
-private fun ModeHint(
+internal fun ModeHint(
     menu: MenuState,
     modifier: Modifier,
 ) {
@@ -169,7 +170,7 @@ private fun ModeHint(
 /** One compact button of the row: a Material icon and a short label; [on] colours it, amber when [warn]. */
 @Composable
 @Suppress("LongParameterList")
-private fun ModeButton(
+internal fun ModeButton(
     icon: ImageVector,
     label: String,
     on: Boolean,
@@ -220,7 +221,7 @@ private fun ModeButton(
 /** The error of a legend that could not be read, then the 14 numbers with their names, under the row. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AllergenLegend(
+internal fun AllergenLegend(
     menu: MenuState,
     modifier: Modifier,
 ) {

@@ -2384,7 +2384,7 @@ shared and the Linux shell keeps the full command list (`change_line_modifiers` 
   in four rows of three on the columns of the digits, 4 or 5 columns past that. The
   letter keys are a shade lighter than the digits and a wider gap parts the two blocks. It opens as each user left it.
   "Chercher par nom" searches the whole menu without accents.
-  A category name that is too long for its tab takes two lines (the tabs are narrower while the pad is open).
+  With the pad open there are no category tabs any more (SD-D6).
 - **UX-D5 A digit after an add.** It sets the quantity of that add, unless a menu code starts with a digit: then it
   starts the next code.
 - **UX-D6 Favourites keep their places.** The list is computed once per business day (hourly until it is full); a product
@@ -2540,3 +2540,9 @@ M182 to M184 stay to be checked on a device.
   ticks from it, lives in memory and goes away with the training mode, whose switch, PIN and open-order rule are unchanged.
 - **SD-D4 A slip that did not print is told on the order screen**, and the screen then stays on the order instead of going back to
   the tables.
+- **SD-D6 While the code pad is open, its letters replace the category tabs** (owner's choice, 2026-12-26). A letter key carries
+  the name and colour of the category with the most products under that letter (`letterCategories`), computed from the menu,
+  never configured. Past 12 letters, or when the keys would be under 76 dp, they stay plain. The middle shows the favourites, the
+  whole menu as category tiles, or the products of the typed letter under one title per category (`PadCentre`). The list of the
+  sold-out products is reached from the "Épuisé" mode. With the pad closed nothing changes. Display only: no command, no signed
+  data. The minimum sizes are held by `PadLettersScreenTest`, on a real-size menu (`demo_menu.tsv`).

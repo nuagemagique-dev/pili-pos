@@ -33,7 +33,7 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
 // The field of the code pad (`.field` of `CodePad.vue`): the code, the quantity as a pill, a clear button.
 
-private val ClearSize = 44.dp
+private val ClearSize = 56.dp
 private val CodeSize = 34.sp
 private val QtyFirst = Regex("^(\\d{1,2})\\*(.*)$")
 private val CodeFirst = Regex("^(.+)\\*(\\d*)$")
