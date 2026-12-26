@@ -1,12 +1,14 @@
 package dev.nuagemagique.pilipos.feature.checkout
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,7 +22,6 @@ import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -514,15 +515,28 @@ class CheckoutContentTest {
     // ── Line notes ────────────────────────────────────────────────
 
     @Test
-    fun lineNotesReadAJsonListOrAPlainStringAndShowOtherTextAsIs() {
-        assertNull(lineNotes(null))
-        assertNull(lineNotes(""))
-        assertEquals("sans piment · bien cuit", lineNotes("[\"sans piment\",\"bien cuit\"]"))
-        assertNull(lineNotes("[]"))
-        assertEquals("extra", lineNotes("\"extra\""))
-        assertNull(lineNotes("\"\""))
-        assertEquals("not json", lineNotes("not json"))
-        assertEquals("{\"a\":1}", lineNotes("{\"a\":1}"))
+    fun theOptionsOfADishAreInItsNameAndNeverShownAsRawData() {
+        val bowl =
+            cartLine(
+                1,
+                name = "Poke bowl Saumon (Salade mix, Goma sésame)",
+                modifiersJson = """[{"id":30,"name":"Salade mix","price_cents":0},{"id":33,"name":"Goma sésame","price_cents":0}]""",
+            )
+        show(base.copy(summary = base.summary.copy(lines = listOf(bowl), amounts = listOf(LineAmount.Total(1580L)))))
+
+        compose.onNodeWithTag("checkout_line_1").assertTextContains("Salade mix, Goma sésame", substring = true)
+        compose.onAllNodesWithText("price_cents", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theOptionsOfAWeighedBowlShowTheirNames() {
+        val bowl =
+            cartLine(1, name = "Malatang", modifiersJson = """[{"id":7,"name":"Miso","price_cents":0}]""")
+                .copy(weightGrams = 412L, bowlOptions = listOf("Miso", "Piment doux"))
+        show(base.copy(summary = base.summary.copy(lines = listOf(bowl), amounts = listOf(LineAmount.Total(900L)))))
+
+        compose.onNodeWithTag("checkout_line_1").assertTextContains("Miso · Piment doux", substring = true)
+        compose.onAllNodesWithText("price_cents", substring = true).assertCountEquals(0)
     }
 
     @Test

@@ -67,6 +67,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
+import uniffi.pos_ffi.CartLine
 
 private val ControlSize = 56.dp
 private val QuantityWidth = 40.dp
@@ -327,7 +328,7 @@ private fun RowChips(
     val line = row.line
     val id = line.id
     val c = PiliTheme.colors
-    val options = line.bowlOptions.joinToString(" · ").ifEmpty { lineNotes(line.modifiersJson) }
+    val options = lineDetail(line)
     if (options.isNotEmpty()) RowChip(options, c.accentWarning, open, "cart_line_${id}_options")
     if (!line.kitchenNote.isNullOrEmpty()) {
         RowChip(
@@ -407,7 +408,7 @@ private fun DetailInfo(
     val voucher = line.departmentId == GIFT_VOUCHER_DEPARTMENT
     val weight = line.weightGrams
     val category = if (voucher) null else lineCategory(line, state.language)
-    val options = line.bowlOptions.joinToString(" · ").ifEmpty { lineNotes(line.modifiersJson) }
+    val options = lineDetail(line)
     Column(Modifier.padding(start = DetailInset)) {
         category?.let {
             Text(
@@ -626,6 +627,9 @@ internal fun amountText(amount: LineAmount?): String =
         is LineAmount.PerUnit -> "${amount.quantity} × ${formatEuro(amount.unitCents)}"
         null -> ""
     }
+
+/** What a line says under its name: the options of a weighed bowl, else its notes (other options are in the name). */
+internal fun lineDetail(line: CartLine): String = line.bowlOptions.joinToString(" · ").ifEmpty { lineNotes(line.modifiersJson) }
 
 /**
  * The notes of a line ("Sans sésame"): `modifiers_json` holds a string or a list of strings, shown joined by a
