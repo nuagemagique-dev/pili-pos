@@ -11,6 +11,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import dev.nuagemagique.pilipos.i18n.AppLanguage
+import dev.nuagemagique.pilipos.i18n.I18nTestSupport
+import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -46,6 +49,15 @@ class UpdateScreenTest {
         compose.onNodeWithTag("update_root").assertIsDisplayed()
         tag("update_installed").assertIsDisplayed()
         tag("update_installed_sha1").assertTextContains("f".repeat(40), substring = true)
+    }
+
+    @Test
+    fun theAccessKeyButtonOpensTheKeypad() {
+        compose.setContent {
+            PiliTheme { ProvideUiText(AppLanguage.FR, I18nTestSupport.catalog()) { UpdateContent(base, UpdateActions()) } }
+        }
+        tag("update_token").performClick()
+        compose.onNodeWithTag("update_token_dialog").assertIsDisplayed()
     }
 
     @Test

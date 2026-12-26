@@ -47,7 +47,8 @@ class MessageCatalog
             vars: Map<String, Any> = emptyMap(),
         ): String = fill(resourcesFor(lang).getString(id), vars)
 
-        private fun resourcesFor(lang: AppLanguage): Resources =
+        /** The string resources in [lang], whatever the system locale is. */
+        fun resourcesFor(lang: AppLanguage): Resources =
             resources.getOrPut(lang) {
                 val configuration = Configuration(context.resources.configuration)
                 configuration.setLocale(lang.locale)
