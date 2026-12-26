@@ -11,25 +11,35 @@ internal const val FAVOURITES_TAB: Long = -1L
 /** The most products a manager's selection holds (`MAX_SELECTION` of `utils/favourites.ts`, the engine checks it). */
 internal const val FAVOURITES_MAX: Int = 30
 
-/** The tab to open when nothing is selected yet: "Favoris" when it has products, else the first category. */
+/**
+ * The tab to open when nothing is selected yet: "Favoris" when it has products, else the first category, or the whole
+ * menu beside the open code pad ([padOpen]), where no tab is drawn.
+ */
 internal fun defaultTab(
     categories: List<Category>,
     favouriteCount: Int,
-): Long? = if (favouriteCount > 0) FAVOURITES_TAB else categories.firstOrNull()?.id
+    padOpen: Boolean = false,
+): Long? =
+    when {
+        favouriteCount > 0 -> FAVOURITES_TAB
+        padOpen -> WHOLE_MENU_TAB
+        else -> categories.firstOrNull()?.id
+    }
 
 /**
  * The tab to keep after the categories and the favourites were read again (`keepTab` of `utils/favourites.ts`):
  * "Favoris" that became empty (the manager changed the setting, the products sold out) falls back to the first
- * category, a missing selection takes the default tab, a category that is gone takes the default tab too.
+ * category, a missing selection takes the default tab, a category that is gone takes the default tab too. "Toute la
+ * carte" lives beside the open code pad only ([padOpen]).
  */
 internal fun keepTab(
     selected: Long?,
     categories: List<Category>,
     favouriteCount: Int,
+    padOpen: Boolean = false,
 ): Long? =
-    when {
-        selected == null -> defaultTab(categories, favouriteCount)
-        selected == FAVOURITES_TAB -> if (favouriteCount == 0) categories.firstOrNull()?.id else FAVOURITES_TAB
-        categories.any { it.id == selected } -> selected
-        else -> defaultTab(categories, favouriteCount)
+    if (categories.any { it.id == selected } || (padOpen && selected == WHOLE_MENU_TAB)) {
+        selected
+    } else {
+        defaultTab(categories, favouriteCount, padOpen)
     }

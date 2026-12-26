@@ -7,6 +7,11 @@
     <!-- UX study 2026-12-22: search by name, options picked several times, "Modifier", undo of a removal. -->
     <string name="ui_order_code_by_name">按名称查找</string>
     <string name="ui_order_code_by_code">返回编号</string>
+    <string name="ui_order_code_close">关闭</string>
+    <!-- Beside the open code pad: the categories as tiles, with their number of products. -->
+    <string name="ui_order_whole_menu">全部菜单</string>
+    <string name="ui_order_dishes">{n} 个菜品</string>
+    <string name="ui_order_dish_one">1 个菜品</string>
     <string name="ui_order_name_placeholder">菜品名称</string>
     <string name="ui_order_name_hint">输入名称中单词的开头（法语）</string>
     <string name="ui_order_name_none">没有此名称的菜品</string>

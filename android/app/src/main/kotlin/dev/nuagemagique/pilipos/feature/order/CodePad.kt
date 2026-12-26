@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,9 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,46 +33,44 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.tapScale
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
+import uniffi.pos_ffi.Category
 
 /** Width of the pad, a narrow column on the left edge of the order screen. */
 internal val CodePadWidth = 360.dp
 
 internal val CodeFieldHeight = 64.dp
-private val KeyHeight = 64.dp
+internal val KeyHeight = 64.dp
 
 private val OkHeight = 72.dp
-private val ModeHeight = 56.dp
 
-/** The alphabet of the name search: five letters a row. */
-private const val NAMES_PER_ROW = 5
+/** "Chercher par nom" is twice as wide as "Fermer". */
+private const val SEARCH_WEIGHT = 2f
 
-/** "Z", backspace and a wide space key fill the last row of the alphabet. */
-private const val SPACE_WEIGHT = 3f
+/** The alphabet of the name search: four letters a row, "Y", "Z", the space and backspace on the last one. */
+private const val NAMES_PER_ROW = 4
 
 private val PadPadding = 12.dp
 
-/** How far the letter keys go from Ardoise towards Brume, at rest and pressed: a shade lighter than the digits. */
-private const val LETTER_TINT = 0.12f
-private const val LETTER_TINT_PRESSED = 0.24f
+/** The digits and the row of "0", and how many gaps part the pieces of the pad. */
+private const val DIGIT_ROWS = 4
+private const val GAPS = 6
 private val DigitRows = listOf(listOf("7", "8", "9"), listOf("4", "5", "6"), listOf("1", "2", "3"))
 
 /** What the pad can ask for. */
@@ -84,16 +81,20 @@ internal data class CodePadActions(
     val onSubmit: () -> Unit = {},
     /** To the search by name, and back to the codes. */
     val onNameMode: () -> Unit = {},
+    /** "Fermer": the tabs come back in the middle of the screen. */
+    val onClose: () -> Unit = {},
 )
 
 /**
  * The pad of the order entry by menu code, a narrow column on the left edge of the order screen (owner request
  * 2026-12-22): the field (the code, the quantity as a pill, a clear button), the line telling what OK will do, the
- * letters the menu codes use, the digits under them and OK at the bottom, the order a code is typed in. Only the letters
- * scroll when the screen is short: the digits and OK never leave it. The grid shows the products whose code starts with
- * the typed text. "Chercher par nom" (`code_pad_mode`) turns the same column into a search by name: the whole alphabet
+ * letters the menu codes use, the digits under them and OK at the bottom, the order a code is typed in. The letters carry
+ * the names and colours of the categories, in place of the tabs (owner's choice, 2026-12-26, [CodeLetters]). Only the
+ * letters scroll when the screen is short: the digits and OK never leave it. The grid shows the products whose code starts
+ * with the typed text. "Chercher par nom" (`code_pad_mode`) turns the same column into a search by name: the whole alphabet
  * instead of the letters and digits, OK at the same place. A physical keyboard types into the pad while it has the focus
- * (taken when it opens). The Linux till still draws the pad of `CodePad.vue` (`docs/android/DECISIONS.md`).
+ * (taken when it opens). "Fermer" (`code_pad_toggle`) closes it. The Linux till still draws the pad of
+ * `CodePad.vue` (`docs/android/DECISIONS.md`).
  * Test tags: `code_pad`, `code_pad_display`, `code_pad_qty`, `code_pad_message`, `code_key_<digit|letter>`,
  * `code_key_times`, `code_key_clear`, `code_key_back`, `code_key_ok`.
  */
@@ -102,13 +103,13 @@ internal fun CodePad(
     pad: CodePadState,
     actions: CodePadActions,
     modifier: Modifier = Modifier,
+    categories: List<Category> = emptyList(),
+    language: AppLanguage = AppLanguage.FR,
 ) {
-    val d = PiliTheme.dimens
     val c = PiliTheme.colors
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val tone = codeTone(pad.message)
-    Column(
+    BoxWithConstraints(
         modifier =
             modifier
                 .width(CodePadWidth)
@@ -120,50 +121,48 @@ internal fun CodePad(
                 .onKeyEvent { hardwareKey(it, actions) }
                 .padding(PadPadding)
                 .testTag("code_pad"),
-        verticalArrangement = Arrangement.spacedBy(d.spaceSm),
     ) {
+        val named = namedKeyHeight(pad.letters.size, lettersRoom(maxHeight, PiliTheme.dimens.spaceSm), PiliTheme.dimens.spaceSm)
+        PadColumn(pad, actions, named) { CodeLetters(pad, categories, language, named, actions) }
+    }
+}
+
+/** The height left for the letters once every other part of the pad and the gaps between them ([gap]) are placed. */
+private fun lettersRoom(
+    height: Dp,
+    gap: Dp,
+): Dp {
+    val digits = KeyHeight * DIGIT_ROWS + gap * (DIGIT_ROWS - 1)
+    val others = CodeFieldHeight + MessageRoom + KeyHeight + digits + OkHeight
+    // One gap more: the wider room between the letters and the digits.
+    return height - others - gap * (GAPS + 1)
+}
+
+/** The parts of the pad from top to bottom, with the [letters] in the middle; the message keeps its room while they are [named]. */
+@Composable
+private fun PadColumn(
+    pad: CodePadState,
+    actions: CodePadActions,
+    named: Dp?,
+    letters: @Composable ColumnScope.() -> Unit,
+) {
+    val d = PiliTheme.dimens
+    val tone = codeTone(pad.message)
+    Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(d.spaceSm)) {
         CodeField(pad.text, pad.name, tone, actions.onClear)
-        CodeMessageLine(pad.message, tone)
-        ModeKey(pad.name != null, actions.onNameMode)
+        CodeMessageLine(pad.message, tone, if (named != null) Modifier.height(MessageRoom) else Modifier)
+        ModeKeys(pad.name != null, actions)
         if (pad.name != null) {
             Spacer(Modifier.weight(1f))
             NameKeys(actions)
         } else {
-            CodeLetters(pad, actions)
+            letters()
             // Letters and digits read as two blocks: the shade of the keys and this gap (owner, 2026-12-22).
             Spacer(Modifier.height(d.spaceSm))
             DigitKeys(actions)
         }
         KeyRow(Modifier.height(OkHeight)) {
-            PadKey("OK", "code_key_ok", c.textOnAccent, fill = c.accentSuccess) { actions.onSubmit() }
-        }
-    }
-}
-
-/** The letters the menu codes use, right above the digits (they alone scroll), or that no product has a code. */
-@Composable
-private fun ColumnScope.CodeLetters(
-    pad: CodePadState,
-    actions: CodePadActions,
-) {
-    if (pad.noCodes) {
-        Text(
-            text = uiText(R.string.ui_order_code_none),
-            style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
-            color = PiliTheme.colors.accentWarning,
-            modifier = Modifier.testTag("code_pad_no_codes"),
-        )
-    }
-    Column(
-        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm, Alignment.Bottom),
-    ) {
-        val columns = letterColumns(pad.letters.size)
-        pad.letters.chunked(columns).forEach { row ->
-            KeyRow(Modifier.fillMaxWidth()) {
-                row.forEach { l -> PadKey(l, "code_key_$l", height = KeyHeight, small = true, letter = true) { actions.onKey(l) } }
-                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
-            }
+            PadKey("OK", "code_key_ok", PiliTheme.colors.textOnAccent, fill = PiliTheme.colors.accentSuccess) { actions.onSubmit() }
         }
     }
 }
@@ -183,73 +182,43 @@ private fun DigitKeys(actions: CodePadActions) {
     }
 }
 
-/** The search by name: the alphabet on five columns, then backspace and the space key. */
+/** The search by name: the alphabet on four columns, then the space key and backspace. */
 @Composable
 private fun NameKeys(actions: CodePadActions) {
     val c = PiliTheme.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
         NameLetters.chunked(NAMES_PER_ROW).forEach { row ->
             KeyRow(Modifier.height(KeyHeight)) {
-                row.forEach { l -> PadKey(l, "code_key_$l", small = true, letter = true) { actions.onKey(l) } }
+                row.forEach { l -> PadKey(l, "code_key_$l", letter = true) { actions.onKey(l) } }
                 if (row.size < NAMES_PER_ROW) {
-                    PadKey("⌫", "code_key_back", c.textSecondary, small = true, description = vueText("code_pad_backspace")) {
-                        actions.onBackspace()
-                    }
-                    PadKey(vueText("keyboard_space"), "code_key_space", weight = SPACE_WEIGHT, small = true) { actions.onKey(NAME_BLANK) }
+                    PadKey(vueText("keyboard_space"), "code_key_space", size = PiliTheme.typography.sizeXs) { actions.onKey(NAME_BLANK) }
+                    PadKey("⌫", "code_key_back", c.textSecondary, description = vueText("code_pad_backspace")) { actions.onBackspace() }
                 }
             }
         }
     }
 }
 
-/** "Chercher par nom" / "Retour aux codes". */
+/** "Chercher par nom" / "Retour aux codes", and "Fermer". */
 @Composable
-private fun ModeKey(
+private fun ModeKeys(
     naming: Boolean,
-    onClick: () -> Unit,
+    actions: CodePadActions,
 ) {
-    KeyRow(Modifier.height(ModeHeight)) {
+    val size = PiliTheme.typography.sizeMd
+    KeyRow(Modifier.height(KeyHeight)) {
         PadKey(
             uiText(if (naming) R.string.ui_order_code_by_code else R.string.ui_order_code_by_name),
             "code_pad_mode",
-            small = true,
-        ) { onClick() }
+            weight = SEARCH_WEIGHT,
+            size = size,
+        ) { actions.onNameMode() }
+        PadKey(uiText(R.string.ui_order_code_close), "code_pad_toggle", size = size) { actions.onClose() }
     }
 }
 
-/** A key of a physical keyboard: Enter, Backspace, Escape, a digit, a letter or `*`; true when the pad took it. */
-private fun hardwareKey(
-    event: KeyEvent,
-    actions: CodePadActions,
-): Boolean {
-    val action: (() -> Unit)? =
-        if (event.type != KeyEventType.KeyDown) {
-            null
-        } else {
-            when (event.key) {
-                Key.Enter, Key.NumPadEnter -> actions.onSubmit
-                Key.Backspace -> actions.onBackspace
-                Key.Escape -> actions.onClear
-                else -> padChar(event.utf16CodePoint)?.let { key -> { actions.onKey(key) } }
-            }
-        }
-    action?.invoke()
-    return action != null
-}
-
-private const val ASCII_END = 128
-
-/**
- * The pad key a typed character stands for: an ASCII letter or digit, `*` or a blank (the name search takes it, a code
- * ignores it); null for anything else.
- */
-private fun padChar(codePoint: Int): String? {
-    val ch = codePoint.toChar()
-    return ch.toString().takeIf { codePoint in 0 until ASCII_END && (ch.isLetterOrDigit() || it == TIMES || it == NAME_BLANK) }
-}
-
 @Composable
-private fun KeyRow(
+internal fun KeyRow(
     modifier: Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -264,15 +233,15 @@ private fun RowScope.CharKey(
 
 @Suppress("LongParameterList")
 @Composable
-private fun RowScope.PadKey(
+internal fun RowScope.PadKey(
     label: String,
     tag: String,
     color: Color = PiliTheme.colors.textPrimary,
     fill: Color? = null,
     weight: Float = 1f,
-    height: androidx.compose.ui.unit.Dp? = null,
-    small: Boolean = false,
+    height: Dp? = null,
     letter: Boolean = false,
+    size: TextUnit = if (letter) PiliTheme.typography.sizeCode else PiliTheme.typography.sizeXl,
     description: String? = null,
     sub: String? = null,
     onClick: () -> Unit,
@@ -302,7 +271,7 @@ private fun RowScope.PadKey(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = label,
-                style = t.body.copy(fontSize = if (small) t.sizeLg else t.sizeXl, fontWeight = FontWeight.Bold),
+                style = t.body.copy(fontSize = size, fontWeight = FontWeight.Bold),
                 color = color,
                 textAlign = TextAlign.Center,
             )
