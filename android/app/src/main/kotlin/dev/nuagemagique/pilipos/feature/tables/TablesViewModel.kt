@@ -48,6 +48,8 @@ internal data class TablesUiState(
     val move: MoveState = MoveState(),
     /** The action sheet of the occupied table that was long pressed (UX audit T7), null when closed. */
     val sheet: TableSheet? = null,
+    /** From how many minutes a waiting table shows in amber (`getServiceSettings`); 0 switches it off. */
+    val tableWaitMinutes: Long = 0L,
 )
 
 /**

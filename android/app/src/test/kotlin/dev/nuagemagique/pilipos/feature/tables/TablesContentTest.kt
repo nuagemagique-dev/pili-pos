@@ -3,14 +3,18 @@ package dev.nuagemagique.pilipos.feature.tables
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,7 +79,8 @@ class TablesContentTest {
         show(base)
 
         compose.onNodeWithTag("table_2_total", useUnmergedTree = true).assertTextEquals("25,50 €")
-        compose.onNodeWithTag("table_2_meta", useUnmergedTree = true).assertTextEquals("3 art. · 30 min")
+        compose.onNodeWithTag("table_2_meta", useUnmergedTree = true).assertTextEquals("3 art.")
+        compose.onNodeWithTag("table_2_wait", useUnmergedTree = true).assertTextEquals("30 min")
     }
 
     @Test
@@ -84,6 +89,36 @@ class TablesContentTest {
 
         compose.onNodeWithTag("table_3_total", useUnmergedTree = true).assertTextEquals("1 234,56 €")
         compose.onNodeWithTag("table_3_meta", useUnmergedTree = true).assertTextEquals("1 art.")
+        compose.onNodeWithTag("table_3_wait", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aTableThatWaitsAsLongAsTheLimitIsMarkedLate() {
+        show(base.copy(tableWaitMinutes = 30))
+
+        compose.onNodeWithTag("table_2_wait_late", useUnmergedTree = true).assertTextEquals("30 min")
+    }
+
+    @Test
+    fun aTableUnderTheLimitOrWithTheLimitOffIsNotLate() {
+        show(base.copy(tableWaitMinutes = 31))
+
+        compose.onNodeWithTag("table_2_wait", useUnmergedTree = true).assertTextEquals("30 min")
+        assertTrue(waitedLong(minutes = 30, limit = 30))
+        assertFalse(waitedLong(minutes = 29, limit = 30))
+        assertFalse(waitedLong(minutes = 500, limit = 0))
+    }
+
+    @Test
+    fun theWaitAndALargeAmountStayInsideTheirCard() {
+        val large = table(2, orderId = 40, lines = 12, totalCents = 123_456, openedAt = "2026-10-09 08:40:00", preBill = true, covers = 12)
+        show(base.copy(tables = listOf(large)))
+
+        val card = compose.onNodeWithTag("table_2").getUnclippedBoundsInRoot()
+        listOf("total", "wait", "meta", "bill").forEach {
+            val part = compose.onNodeWithTag("table_2_$it", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue("$it: $part in $card", part.right <= card.right && part.bottom <= card.bottom && part.bottom - part.top >= 21.dp)
+        }
     }
 
     @Test
@@ -318,13 +353,13 @@ class TablesContentTest {
             base.copy(tables = listOf(table(2, orderId = 40, lines = 3, totalCents = 2_550, openedAt = "2026-10-09 10:00:00", covers = 4))),
         )
 
-        compose.onNodeWithTag("table_2_meta", useUnmergedTree = true).assertTextEquals("3 art. \u00B7 30 min \u00B7 4 couv.")
+        compose.onNodeWithTag("table_2_meta", useUnmergedTree = true).assertTextEquals("3 art. \u00B7 4 couv.")
     }
 
     @Test
     fun withoutCoversTheCardSaysNothingAboutThem() {
         show(base)
 
-        compose.onNodeWithTag("table_2_meta", useUnmergedTree = true).assertTextEquals("3 art. \u00B7 30 min")
+        compose.onNodeWithTag("table_2_meta", useUnmergedTree = true).assertTextEquals("3 art.")
     }
 }
