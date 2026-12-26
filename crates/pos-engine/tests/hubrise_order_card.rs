@@ -157,6 +157,26 @@ async fn a_webshop_order_offers_the_minutes_of_the_kitchen() {
 }
 
 #[tokio::test]
+async fn a_requested_time_is_kept_or_moved_up_to_an_hour_and_an_estimate_is_not() {
+    let w = world().await;
+    let time = in_minutes(45);
+    let planned = webshop_cash(&[("asap", json!(false)), ("expected_time", json!(time))]);
+    let order = w.order(planned).await;
+    assert_eq!(order.requested_time.as_deref(), Some(time.as_str()));
+    let choices = order.accept_choices.unwrap();
+    assert_eq!(choices.from, AcceptFrom::Promised);
+    assert_eq!(choices.minutes, [0, 10, 20, 30, 40, 50, 60]);
+    assert_eq!(choices.proposed, 0, "nobody chose: the customer's time");
+
+    let estimated = webshop_cash(&[("asap", json!(true)), ("expected_time", json!(time))]);
+    let order = w.order(estimated).await;
+    assert_eq!(order.requested_time, None);
+    let choices = order.accept_choices.unwrap();
+    assert_eq!(choices.from, AcceptFrom::Now);
+    assert_eq!(choices.proposed, 40);
+}
+
+#[tokio::test]
 async fn the_number_to_call_is_apart_from_the_notes() {
     let w = world().await;
     let order = w.order(deliveroo()).await;

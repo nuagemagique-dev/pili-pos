@@ -661,7 +661,7 @@ class WebshopContentTest {
         compose.setContent { PiliTheme { ProvideUiText(AppLanguage.FR, catalog) { WebshopContent(state, callbacks) } } }
 
         text("webshop_card_1_primary").assertTextEquals("Accepter · prête à 12:45")
-        text("webshop_card_1_minutes_15").assertIsSelected()
+        text("webshop_card_1_minutes_15").assertTextEquals("15 min", "12:45").assertIsSelected()
         compose.onNodeWithTag("webshop_card_1_minutes_30").performClick()
         assertEquals(listOf("pick:1:30"), tapped)
 

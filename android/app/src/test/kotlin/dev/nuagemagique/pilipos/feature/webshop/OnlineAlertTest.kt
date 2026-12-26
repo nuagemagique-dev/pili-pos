@@ -5,11 +5,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -79,6 +82,37 @@ class OnlineAlertTest {
         node("online_alert_reject").performClick()
 
         assertEquals(listOf("minutes:30", "accept", "later", "reject"), tapped)
+    }
+
+    @Test
+    fun everyTimeToPromiseShowsItsClock() {
+        show(base)
+        node("online_alert_minutes_15").assertTextEquals("15 min", "12:45").assertIsSelected()
+        node("online_alert_minutes_30").assertTextEquals("30 min", "13:00").assertIsNotSelected()
+        compose.onNodeWithText("Prête à quelle heure ?").assertIsDisplayed()
+        node("online_alert_time_fixed").assertDoesNotExist()
+    }
+
+    @Test
+    fun anOrderWithItsTimeOffersThatTimeAndLaterOnes() {
+        val later = AcceptChoices(AcceptFrom.PROMISED, listOf(0L, 10L, 20L, 30L, 40L, 50L, 60L), proposed = 0L)
+        show(base.copy(order = order.copy(acceptChoices = later, confirmedTime = "2026-10-09T11:00:00Z"), minutes = 60L))
+
+        node("online_alert_minutes_0").assertTextEquals("Prévue", "13:00").assertIsNotSelected()
+        node("online_alert_minutes_10").assertTextEquals("+10 min", "13:10").performClick()
+        node("online_alert_minutes_60").assertTextEquals("+60 min", "14:00").assertIsSelected()
+        node("online_alert_accept").assertTextEquals("Accepter · prête à 14:00")
+        assertEquals(listOf("minutes:10"), tapped)
+    }
+
+    @Test
+    fun aSourceThatTakesNoOtherTimeSaysSo() {
+        val fixed = order.copy(source = "takeaway", acceptChoices = null, confirmedTime = "2026-10-09T11:00:00Z")
+        show(base.copy(order = fixed))
+
+        node("online_alert_time_fixed").assertTextEquals("L’heure est fixée par Takeaway.com.")
+        compose.onNodeWithText("Prête à quelle heure ?").assertDoesNotExist()
+        node("online_alert_accept").assertTextEquals("Accepter · prête à 13:00")
     }
 
     @Test

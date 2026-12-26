@@ -12,8 +12,10 @@
     <string name="ui_online_alert_expired">已超过回复时限 {time}</string>
     <string name="ui_online_alert_later">稍后</string>
     <string name="ui_online_alert_see">查看订单</string>
-    <string name="ui_online_times_from_now">几分钟后？</string>
-    <string name="ui_online_times_from_promised">推迟时间（分钟）</string>
+    <string name="ui_online_times_title">几点备好？</string>
+    <string name="ui_online_times_minutes">{minutes} 分钟</string>
+    <string name="ui_online_times_planned">原定</string>
+    <string name="ui_online_times_fixed">时间由 {source} 决定。</string>
     <string name="ui_online_strip_one">有新的线上订单待接受</string>
     <string name="ui_online_strip_one_by">有新的线上订单，请在 {time} 前接受</string>
     <string name="ui_online_strip_many">有 {count} 个新的线上订单待接受</string>

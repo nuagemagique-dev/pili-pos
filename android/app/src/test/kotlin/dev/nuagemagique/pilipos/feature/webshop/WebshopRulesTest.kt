@@ -257,6 +257,20 @@ class WebshopRulesTest {
         assertEquals(listOf(AcceptChoice(0L, "13:00"), AcceptChoice(10L, "13:10")), WebshopRules.acceptChoices(promised, NOW))
         assertEquals("13:00", WebshopRules.acceptClock(promised, NOW))
         assertEquals(emptyList<AcceptChoice>(), WebshopRules.acceptChoices(webshopOrder(3), NOW))
+
+        // Another day: the buttons keep to the hour, "Accepter" says the day.
+        val tomorrow = promised.copy(confirmedTime = "2026-10-10T11:00:00Z")
+        assertEquals(listOf(AcceptChoice(0L, "13:00"), AcceptChoice(10L, "13:10")), WebshopRules.acceptChoices(tomorrow, NOW))
+        assertEquals("10/10 13:00", WebshopRules.acceptClock(tomorrow, NOW))
+    }
+
+    @Test
+    fun theTimeIsFixedOnlyWhenTheSourceSetOneAndTakesNoOther() {
+        val timed = webshopOrder(1, confirmed = "2026-10-09T11:00:00Z")
+        val choices = AcceptChoices(AcceptFrom.PROMISED, listOf(0L, 10L), proposed = 0L)
+        assertTrue(WebshopRules.hasFixedTime(timed))
+        assertFalse(WebshopRules.hasFixedTime(timed.copy(acceptChoices = choices)))
+        assertFalse(WebshopRules.hasFixedTime(webshopOrder(2).copy(confirmedTime = null)))
     }
 
     @Test

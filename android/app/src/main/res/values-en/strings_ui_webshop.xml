@@ -12,8 +12,10 @@
     <string name="ui_online_alert_expired">Answer was due at {time}</string>
     <string name="ui_online_alert_later">Later</string>
     <string name="ui_online_alert_see">See the order</string>
-    <string name="ui_online_times_from_now">In how many minutes?</string>
-    <string name="ui_online_times_from_promised">Push the time back (minutes)</string>
+    <string name="ui_online_times_title">Ready at what time?</string>
+    <string name="ui_online_times_minutes">{minutes} min</string>
+    <string name="ui_online_times_planned">Planned</string>
+    <string name="ui_online_times_fixed">The time is set by {source}.</string>
     <string name="ui_online_strip_one">New online order to accept</string>
     <string name="ui_online_strip_one_by">New online order to accept before {time}</string>
     <string name="ui_online_strip_many">{count} new online orders to accept</string>

@@ -94,8 +94,8 @@ internal fun OnlineAlertHost(
  * "Nouvelle commande en ligne": where it comes from, whose it is, how long is left to answer, what is ordered, the times
  * to promise, and the answer. A tap beside it does nothing: a new order is answered or put aside, never lost.
  * Test tags: `online_alert`, `online_alert_more`, `online_alert_countdown`, `online_alert_minutes_<minutes>`,
- * `online_alert_accept`, `online_alert_reject`, `online_alert_later`, `online_alert_see`, `online_alert_cashier_only`, and
- * the parts of a card under `online_alert_order`.
+ * `online_alert_accept`, `online_alert_reject`, `online_alert_later`, `online_alert_see`, `online_alert_cashier_only`,
+ * `online_alert_time_fixed`, and the parts of a card under `online_alert_order`.
  */
 @Composable
 internal fun OnlineAlert(
@@ -127,7 +127,11 @@ internal fun OnlineAlert(
         if (WebshopRules.needsReview(order)) {
             AlertNote(vueText("webshop_review_title"), PiliTheme.colors.accentDanger, "online_alert_review")
         } else {
-            AcceptTimes(order, state.now, state.minutes, callbacks.onPickMinutes, "online_alert_minutes")
+            AcceptTimes(order, state.now, state.minutes, callbacks.onPickMinutes, "online_alert_minutes", ALERT_TIMES_PER_ROW)
+            if (WebshopRules.hasFixedTime(order)) {
+                val note = uiText(R.string.ui_online_times_fixed, "source" to WebshopRules.sourceName(order))
+                AlertNote(note, PiliTheme.colors.textSecondary, "online_alert_time_fixed")
+            }
         }
         if (!state.canTakePayment) {
             AlertNote(vueText("webshop_cashier_only"), PiliTheme.colors.textSecondary, "online_alert_cashier_only")

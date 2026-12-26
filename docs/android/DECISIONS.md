@@ -2726,6 +2726,11 @@ Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What 
 - **OT-D6 A kitchen slip that did not come out stays on the card** until it is printed or dismissed, also after a restart: a till
   that died while printing cannot tell, so it asks. No slip is printed for a cancellation.
 - **OT-D7 The contact of a settled order is still cleared after 72 h**, the new `customer_comment` included.
+- **OT-D8 A time to promise shows its clock** (« Prête à quelle heure ? », owner's trial of 2026-12-26: a row of bare minutes went
+  unseen, and +30 was too little). As soon as possible: the minutes of pili-handheld, 30 to 90 for the restaurant's own delivery, 20
+  to 60 else, also when a webshop order carries an estimate. With a requested time: that time (« Prévue ») and up to 60 minutes
+  later, never earlier than asked. A platform's own estimate stays its proposed time; Deliveroo keeps 10 minutes at most. A source
+  that takes no other time says so on the alert.
 
 ## Leaving the kiosk (2026-12-26)
 

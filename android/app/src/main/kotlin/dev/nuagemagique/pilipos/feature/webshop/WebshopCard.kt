@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,7 @@ import java.time.Instant
 
 private val CardPadding = 18.dp
 private val CardGap = 10.dp
+private val TimesGap = 6.dp
 private val EdgeBorder = 3.dp
 private val ChipShape = RoundedCornerShape(8.dp)
 private val ChipBorder = 2.dp
@@ -440,9 +442,14 @@ private fun ActionRow(content: @Composable RowScope.() -> Unit) {
     )
 }
 
+/** The most times on one row of a card (a third of the board) and of the alert. */
+private const val CARD_TIMES_PER_ROW = 5
+internal const val ALERT_TIMES_PER_ROW = 7
+
 /**
- * The times beside "Accepter" (`accept_choices`), the [picked] one or the proposed one filled: a tap only changes the time
- * the button shows and sends. Nothing for a source that takes no other time. Test tags: [tag] followed by the minutes.
+ * "Prête à quelle heure ?" (`accept_choices`), the [picked] time or the proposed one filled: a tap only changes the time
+ * "Accepter" shows and sends. More than [perRow] times take two rows. Nothing for a source that takes no other time.
+ * Test tags: [tag] followed by the minutes.
  */
 @Composable
 internal fun AcceptTimes(
@@ -451,30 +458,44 @@ internal fun AcceptTimes(
     picked: Long?,
     onPick: (Long) -> Unit,
     tag: String,
+    perRow: Int = CARD_TIMES_PER_ROW,
 ) {
-    val choices = WebshopRules.acceptChoices(order, now)
     val offer = order.acceptChoices ?: return
+    val choices = WebshopRules.acceptChoices(order, now)
     if (choices.isEmpty()) return
-    val fromNow = offer.from == AcceptFrom.NOW
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = uiText(if (fromNow) R.string.ui_online_times_from_now else R.string.ui_online_times_from_promised),
-            style = plainText(),
-            color = PiliTheme.colors.textSecondary,
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            choices.forEach { choice ->
-                val on = choice.minutes == (picked ?: offer.proposed)
-                WebshopButton(
-                    text = if (fromNow || choice.minutes == 0L) choice.minutes.toString() else "+${choice.minutes}",
-                    onClick = { onPick(choice.minutes) },
-                    variant = if (on) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
-                    modifier = Modifier.weight(1f).semantics { selected = on }.testTag("${tag}_${choice.minutes}"),
-                )
+    val columns = if (choices.size <= perRow) choices.size else (choices.size + 1) / 2
+    Column(verticalArrangement = Arrangement.spacedBy(TimesGap)) {
+        Text(uiText(R.string.ui_online_times_title), style = strongText(), color = PiliTheme.colors.textPrimary)
+        choices.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TimesGap)) {
+                row.forEach { choice ->
+                    val on = choice.minutes == (picked ?: offer.proposed)
+                    TimeButton(
+                        label = acceptLabel(offer.from, choice.minutes),
+                        time = choice.clock,
+                        onClick = { onPick(choice.minutes) },
+                        variant = if (on) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
+                        modifier = Modifier.weight(1f).semantics { selected = on }.testTag("${tag}_${choice.minutes}"),
+                    )
+                }
+                // The times of a shorter second row keep the width of the first.
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
+
+/** "30 min" from now, "Prévue" for the time the order has, "+10 min" after it. */
+@Composable
+private fun acceptLabel(
+    from: AcceptFrom,
+    minutes: Long,
+): String =
+    when {
+        from == AcceptFrom.NOW -> uiText(R.string.ui_online_times_minutes, "minutes" to minutes)
+        minutes == 0L -> uiText(R.string.ui_online_times_planned)
+        else -> uiText(R.string.ui_webshop_delay_minutes, "minutes" to minutes)
+    }
 
 @Composable
 private fun SideButtons(

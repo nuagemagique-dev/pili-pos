@@ -395,14 +395,20 @@ internal object WebshopRules {
         }
     }
 
-    /** The times beside "Accepter" at [now]; empty when the source takes no other time than its own. */
+    /**
+     * The times beside "Accepter" at [now], as `HH:mm`: the day, when it is another one, is on the button. Empty when the
+     * source takes no other time than its own.
+     */
     fun acceptChoices(
         order: WebshopOrderSummary,
         now: Instant,
     ): List<AcceptChoice> =
         order.acceptChoices?.minutes.orEmpty().mapNotNull { minutes ->
-            acceptClock(order, now, minutes)?.let { AcceptChoice(minutes, it) }
+            PosDateTime.parseTimestamp(acceptedTime(order, minutes, now))?.let { AcceptChoice(minutes, PosDateTime.formatTime(it)) }
         }
+
+    /** True when [order] is accepted with the time its source set: it takes no other one. */
+    fun hasFixedTime(order: WebshopOrderSummary): Boolean = order.acceptChoices == null && order.confirmedTime != null
 
     /** When the platform gives up on [order], or null when it does not say. */
     fun answerBy(order: WebshopOrderSummary): Instant? = order.answerBy?.let(PosDateTime::parseTimestamp)
