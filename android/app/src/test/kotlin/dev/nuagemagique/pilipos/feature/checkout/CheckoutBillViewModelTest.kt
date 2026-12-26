@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.feature.checkout
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.engine.EngineFixture
+import dev.nuagemagique.pilipos.ui.state.ServiceAct
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +134,7 @@ class CheckoutBillViewModelTest {
             coEvery { f.engine.checkout(billId, any(), any()) } returns sale()
             val r = billCheckout(f)
             assertEquals(SeparateBill(ORDER_ID, 3_700L), r.state.bill)
+            val acts = actsOf(r)
 
             r.model.validate()
             runCurrent()
@@ -141,6 +143,7 @@ class CheckoutBillViewModelTest {
             runCurrent()
 
             coVerify(exactly = 1) { f.engine.checkout(billId, any(), any()) }
+            assertEquals(listOf(ServiceAct.PAID_SEPARATELY), acts)
             assertEquals(listOf(CheckoutEffect.NextBill(ORDER_ID)), r.effects)
         }
 

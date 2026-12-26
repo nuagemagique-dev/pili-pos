@@ -93,6 +93,7 @@ internal abstract class ManagerPanelsRules {
                                 fdmToken = { FdmTokenSection(FdmTokenUiState(), FdmTokenCallbacks()) },
                                 favourites = { FavouritesSection(FavouritesUiState(), FavouritesCallbacks()) },
                                 slipPrinters = { SlipPrintersSection(SlipPrintersUiState(), SlipPrintersCallbacks()) },
+                                lesson = { LessonPanel(running = false, onStart = {}) },
                                 staffSwitch = { StaffSwitchSection(StaffSwitchUiState(), onEnabled = {}) },
                             ),
                     )
@@ -104,7 +105,7 @@ internal abstract class ManagerPanelsRules {
 
     private val panels =
         mapOf(
-            SettingsGroup.TEAM to listOf("staff_switch_section"),
+            SettingsGroup.TEAM to listOf("settings_lesson", "staff_switch_section"),
             SettingsGroup.MENU to listOf("gv_settings", "quick_notes_section", "favourites_section"),
             SettingsGroup.DEVICES to listOf("fdm_token_section", "slip_printers_section"),
             SettingsGroup.ADVANCED to listOf("alerts_section"),

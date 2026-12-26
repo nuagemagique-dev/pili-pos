@@ -116,6 +116,8 @@ C'est l'écran où le staff passe 80% de son temps. Il doit être parfait.
 
 **Panier dense (audit C2, C11).** Une ligne de 56 px par article (marque cuisine, quantité, code, nom, pastilles, prix) : une douzaine de lignes tiennent dans le panier à 1080 p. Les actions d'une ligne (−, +, Note, Offrir, service, Supprimer) ne s'ouvrent que sous la ligne choisie : la plus récente l'est par défaut, un tap choisit ou replie, un ajout choisit sa ligne. La fenêtre de note propose des pastilles de notes fréquentes (Config, « Notes rapides », 24 au plus) ; un tap ajoute la pastille à la note, séparée par une virgule, et la limite de 60 caractères reste la même.
 
+**Android (décembre 2026) : le pied du panier.** Tant que des plats attendent, le bouton Volt est « Envoyer en cuisine » et PAYER reste à côté, en contour. Une fois tout envoyé, trois touches règlent la commande : « Carte » (tout le montant, en un appui), « Espèces » et « Autre » (l'écran de paiement). Après « Envoyer en cuisine », une table revient seule au plan de salle (Config, « Service » ; pas si un bon n'est pas sorti, ni pour un À emporter). La ligne choisie propose ses premières notes rapides sans ouvrir la fenêtre, tant que la cuisine ne l'a pas. « Remettre une tournée » reprend les plats déjà servis d'une table ; ce sont des commandes ordinaires, sans leurs notes.
+
 **Quantité et retour à l'ajout (audit C7, C9).** Juste après l'ajout d'un produit simple (grille ou pavé de code), pendant 3 s, un chiffre tapé sur le pavé ou le clavier fixe la quantité de cet ajout (un second chiffre prolonge, jusqu'à 99) : « plat puis 3 » donne trois portions. Les produits pesés, à options ou à prix libre n'ouvrent pas cette fenêtre. Chaque ajout fait un bip court et fait clignoter sa ligne 200 ms ; le bip se coupe par terminal dans Config (« Bip à chaque ajout »).
 
 **Proportions :** menu grid = ~65% de l'écran, cart sidebar = ~35%. Sur 1920px, ça donne ~1250px pour le menu et ~670px pour le cart.
@@ -131,6 +133,8 @@ C'est l'écran où le staff passe 80% de son temps. Il doit être parfait.
 - **Emporter numéroté (T2).** Chaque vente à emporter reçoit un numéro du jour, « E-61 », qui repart chaque jour au premier numéro du réglage (61 par défaut, Config, « Plan de salle »). L'en-tête dit « À emporter E-61 · Dupont » ; « Ajouter un nom » demande le nom (clavier à l'écran) puis le téléphone (pavé), tous deux facultatifs. Le numéro et le nom sont en gros sur les bons cuisine et bar ; le téléphone ne s'imprime jamais, nom et téléphone sont effacés 72 h après la vente, le numéro reste. Les commandes en ligne gardent la référence de leur plateforme.
 - **Déplacer (T3, C8).** La puce de table de l'en-tête (commande et paiement) est un bouton de 48 px qui ouvre le sélecteur : une table libre déplace la commande aussitôt, sans fenêtre de validation, et un message « Table 4 déplacée en 9 » reste 5 s avec « Annuler » (un second transfert, signé comme tout autre). « Déplacer » du menu Plus et du plan de salle suit le même geste.
 - **Appui long (T7).** Un appui de 500 ms sur une carte occupée ouvre une feuille « Ouvrir · Addition · Déplacer · Payer » ; un appui court ouvre la table comme avant. « Addition » et « Payer » demandent les droits d'encaissement (un Apprenti ne voit que « Ouvrir » et « Déplacer »). « Addition » imprime l'addition de cette commande sans l'ouvrir. L'appui long est un raccourci : chaque action existe aussi sans lui (§11).
+
+- **Temps d'attente (Android).** Une carte occupée dit depuis combien de temps la table attend, sur sa propre ligne, en orange au-delà de la limite choisie dans Config, « Service » (jamais, 15, 20, 30, 45 ou 60 minutes ; 30 par défaut).
 
 ### 3.2 - En-tête, session et langue (audit L1, R5, T6)
 
@@ -245,10 +249,12 @@ L'écran de fin affiche « OK » et le rendu monnaie en très grand, puis retour
 |---|---|---|
 | Ajouter un plat | 1 | la grille (au pavé de code : le code puis OK, 2) |
 | Ajouter 3 portions | 2 | le plat, puis le chiffre 3 (fenêtre de 3 s) |
-| Envoyer en cuisine | 1 | le bouton principal Volt tant que des lignes attendent |
+| Envoyer en cuisine | 1 | le bouton principal Volt tant que des lignes attendent ; retour aux Tables compris (Android) |
+| Note fréquente sur la ligne choisie (Android) | 1 | sa pastille sous la ligne |
 | Espèces, montant exact | 2 | Payer, Encaisser |
 | Espèces avec un billet rapide | 3 | Payer, le billet, Encaisser |
 | Carte (terminal ou saisie) | 3 | Payer, Carte, Encaisser (puis l'approbation du terminal) |
+| Carte, tout le montant, depuis le panier (Android) | 1 | Carte (puis l'approbation du terminal) |
 | Chèques-repas | 3 | Payer, Chèques-repas, Encaisser |
 | Payer depuis l'écran Tables | 3 | appui long sur la table, Payer, Encaisser |
 | Partage en 2, 3 ou 4 parts égales, espèces | 2 + N | Payer, le nombre de parts, puis Encaisser par part (la méthode reste choisie) |
@@ -304,6 +310,10 @@ Le bon cadeau imprimé (et son DUPLICATA) porte un code-barres CODE128 des 12 ch
 
 ---
 
+### 7.7 - Ouvrir et fermer la journée (Android)
+
+Rapports, onglet du jour, gérants. « Ouvrir la journée » n'est proposé que si la période n'a ni vente ni comptage : on compte le fond de caisse. « Fermer la journée » mène, une étape à la fois : commandes encore ouvertes, comptage du tiroir (montant attendu et écart), personnel encore en service, puis le Z avec les ventes, les espèces et la carte. Chaque étape est l'action ordinaire de la caisse (M133, M141, Z) : rien de nouveau n'est signé, et on peut passer une étape ou quitter. Les chiffres sont relus juste avant la confirmation du Z.
+
 ## 8. Gestion des erreurs et statut FDM
 
 ### 8.1 - Indicateur FDM permanent
@@ -349,6 +359,7 @@ Le mode training doit être **visuellement impossible à confondre** avec le mod
 - Watermark diagonal semi-transparent "TRAINING" sur tout l'écran
 - Tous les tickets imprimés portent "TRAINING" en haut et "THIS IS NOT A VALID VAT RECEIPT" en bas
 - **Le commutateur est gardé** (audit R4). Dans Settings, un premier toucher arme seulement l'interrupteur (il devient rouge et pose la question « Activer le mode formation ? », ou « Désactiver le mode formation ? »), il se désarme seul après 5 s. Le second toucher dans les 5 s désactive le mode, ou ouvre le PIN du gérant pour l'activer (aide : « Les ventes suivantes ne seront pas comptées. »). Le moteur vérifie ce PIN (`set_training_mode` accepte `operatorPin`, obligatoire pour activer) : une session de gérant laissée ouverte ne suffit pas à lancer des ventes non comptées.
+- **« Premier service » (Android).** Une leçon de cinq exercices, lancée par un gérant dans Config, « Équipe », en mode formation seulement (elle passe par le commutateur et son PIN). Une bande sous la bannière dit quoi faire ; elle a sa propre rangée et ne cache rien. Un exercice est coché quand la caisse l'a vraiment fait. « Passer » saute un exercice, « Quitter » va à la fin, qui propose de quitter le mode formation.
 
 ---
 
@@ -363,7 +374,7 @@ Tokyo Sushi Bar a besoin d'afficher des noms en chinois simplifié (三文鱼卷
 L'interface est en français par défaut, et passe en chinois (ou en anglais) dans Config. Les noms des produits et des catégories restent bilingues : la langue de l'interface en principal, l'autre langue (chinois ou français) en secondaire, pour que le staff francophone et sinophone lise le même bouton :
 ```
 ┌───────────────┐
-│ Saumon avocat │  ← nom principal (langue de l'interface), 17px bold
+│ Saumon avocat │  ← nom principal (langue de l'interface), 17px bold (22 sur Android)
 │ 三文鱼牛油果卷  │  ← nom secondaire (l'autre langue), 13px, text-secondary
 │     5,60      │  ← prix (mono, neutre)
 └───────────────┘
@@ -399,7 +410,7 @@ Cela simplifie énormément le CSS : pas de media queries, pas de breakpoints, l
 - ❌ Tooltips
 - ❌ Hover effects (pas de souris)
 - ❌ Scroll horizontal sur le cart
-- ❌ Texte plus petit que 12px
+- ❌ Texte utile plus petit que 18px sur Android (écran 1920 × 1080), 12px sur Linux
 - ❌ Boutons plus petits que 48×48px
 - ❌ Popups qui bloquent le flow pour des informations non-critiques
 - ❌ Double-tap ou long-press comme seul moyen d'accéder à une action

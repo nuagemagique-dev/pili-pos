@@ -211,6 +211,11 @@ class OrderStore
          */
         val discountWarnings: SharedFlow<Unit> = mutableDiscountWarnings.asSharedFlow()
 
+        private val mutableActs = MutableSharedFlow<ServiceAct>(extraBufferCapacity = BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+        /** What the staff really did, once the engine took it (the lesson ticks its exercises from it). */
+        val acts: SharedFlow<ServiceAct> = mutableActs.asSharedFlow()
+
         init {
             // Undispatched: the collector is subscribed when the constructor returns (events have no replay).
             scope.launch { gateway.ready.collect { ready -> if (ready) loadTablePlan() } }
@@ -472,7 +477,9 @@ class OrderStore
         /** Removes a line. @return false when the engine refused (the refusal is on [failures]) */
         suspend fun removeLine(lineId: Long): Boolean =
             reported {
+                val sent = sentUnits(lineId)
                 gateway.call { engine -> engine.removeOrderLine(lineId) }
+                if (sent > 0) mutableActs.tryEmit(ServiceAct.SENT_DISH_REMOVED)
                 mutableCurrent.value?.let { refresh(it.id) }
             }
 
@@ -488,7 +495,9 @@ class OrderStore
         ): Boolean {
             if (quantity < 1) return false
             return reported {
+                val sent = sentUnits(lineId)
                 gateway.call { engine -> engine.updateOrderLineQuantity(lineId, quantity) }
+                if (quantity < sent) mutableActs.tryEmit(ServiceAct.SENT_DISH_REMOVED)
                 mutableCurrent.value?.let { refresh(it.id) }
             }
         }
@@ -505,6 +514,7 @@ class OrderStore
         ): Boolean =
             reported {
                 val outcome = gateway.call { engine -> engine.setLineNote(lineId, note.trim().ifEmpty { null }) }
+                if (note.isNotBlank()) mutableActs.tryEmit(ServiceAct.NOTE_WRITTEN)
                 warnIfSlipFailed(outcome)
                 mutableCurrent.value?.let { refresh(it.id) }
             }
@@ -842,7 +852,9 @@ class OrderStore
                 return null
             }
             val seen = generation.get()
+            val sends = order.orderType == OrderType.DINE_IN && mutableUnsentCount.value > 0
             val outcome = gateway.call { engine -> engine.leaveOrder(order.id, reason) }
+            if (sends) mutableActs.tryEmit(ServiceAct.TABLE_SENT)
             warnIfSlipFailed(outcome)
             // The lines carry the new unsent quantities.
             publishLines(gateway.call { engine -> engine.listCartLines(order.id) }, seen)
@@ -896,6 +908,19 @@ class OrderStore
             mutableLines.value = cart
             val units = cart.sumOf { it.unsentQuantity.coerceAtLeast(0L) }
             mutableUnsentCount.value = units.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+
+        /** The units of a cart line the kitchen already has. */
+        private fun sentUnits(lineId: Long): Int =
+            mutableLines.value.firstOrNull { it.id == lineId }?.let { it.quantity - it.unsentQuantity.coerceAtLeast(0L).toInt() } ?: 0
+
+        /** A sale was signed ([takeaway] of the till; paid [separately] in parts or as one person's ticket). */
+        fun noteSale(
+            takeaway: Boolean,
+            separately: Boolean,
+        ) {
+            if (takeaway) mutableActs.tryEmit(ServiceAct.TAKEAWAY_SOLD)
+            if (separately) mutableActs.tryEmit(ServiceAct.PAID_SEPARATELY)
         }
 
         private fun requireCurrent(): Order = mutableCurrent.value ?: error("No active order")

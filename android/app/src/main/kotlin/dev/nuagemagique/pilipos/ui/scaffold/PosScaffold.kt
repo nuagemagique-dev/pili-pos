@@ -45,8 +45,8 @@ import java.time.Instant
 private const val CLOCK_TICK_MS = 10_000L
 
 /**
- * The frame of every staff screen: the header, the training banner and the idle lock countdown under it and the [content], with the FDM
- * blocking veil over the content of the sales screens (PD209: Reports, Settings and the online orders stay
+ * The frame of every staff screen: the header, the training banner, the lesson in progress and the idle lock countdown
+ * under it and the [content], with the FDM blocking veil over the content of the sales screens (PD209: Reports, Settings and the online orders stay
  * reachable) and the [overlay] slot above everything for the dialogs of the screen (PD214).
  *
  * It takes its dependencies from [ScaffoldEntryPoint], builds [HeaderViewModel] with `viewModel { }` and performs the
@@ -102,6 +102,7 @@ fun PosScaffold(
             training = training,
             clock = rememberClockText(),
             modifier = modifier,
+            lesson = { LessonBannerHost(entry, header.isManager) },
             lights = {
                 StatusLights(fdm, lights, header.hubriseVisible, eftPhase = eft.phase, onOpenDevice = { sheet.openKey = it })
             },
@@ -170,6 +171,7 @@ internal fun PosScaffoldContent(
     training: Boolean,
     clock: String,
     modifier: Modifier = Modifier,
+    lesson: @Composable () -> Unit = {},
     lights: @Composable () -> Unit = {},
     deviceSheet: @Composable BoxScope.() -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
@@ -179,6 +181,7 @@ internal fun PosScaffoldContent(
         Column(Modifier.fillMaxSize()) {
             AppHeader(header, actions, clock, lights = lights)
             if (training) TrainingBanner()
+            lesson()
             header.idleWarning?.let { IdleLockBanner(it) }
             // The board has its own alarm (O3).
             if (header.lateOrders > 0 && header.area != HeaderArea.WEBSHOP) {

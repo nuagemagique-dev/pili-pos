@@ -39,6 +39,8 @@ internal data class SaleRequest(
     val lastChangeCents: Long,
     /** A till takeaway (not an online order): the done step offers the next takeaway first. */
     val takeaway: Boolean = false,
+    /** Paid in several parts, or the ticket of one person of a table. */
+    val separately: Boolean = false,
 )
 
 /** How long the one-tap card payment of the cart waits for its checkout, in milliseconds. */
@@ -201,6 +203,7 @@ internal class CheckoutSaleStore
             }
             // The order leaves the store at once so it cannot be submitted twice; the done step reads from the answer.
             order.clearOrderIf(request.orderId)
+            order.noteSale(request.takeaway, request.separately)
             eft.clearOrder(request.orderId)
             delivery.resetIf(request.delivery)
         }

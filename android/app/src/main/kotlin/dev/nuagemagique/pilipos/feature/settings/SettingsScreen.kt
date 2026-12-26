@@ -183,6 +183,7 @@ internal fun SettingsRoute(
     val fdmToken by fdmTokenModel.state.collectAsState()
     val staffSwitch by staffSwitchModel.state.collectAsState()
     val service by serviceModel.state.collectAsState()
+    val lesson by entry.lesson().lesson.collectAsState()
     val pending by entry.webshop().pendingCount.collectAsState()
     LaunchedEffect(hubriseModel) {
         hubriseModel.effects.collect {
@@ -249,6 +250,7 @@ internal fun SettingsRoute(
                     fdmToken = { FdmTokenSection(fdmToken, fdmTokenCallbacks) },
                     slipPrinters = { SlipPrintersSection(slipPrinters, slipPrintersCallbacks) },
                     service = { ServiceSection(service, serviceModel::setReturnToTables, serviceModel::setWaitMinutes) },
+                    lesson = { LessonPanel(running = lesson != null, onStart = model::startLesson) },
                 ),
         )
     }
@@ -422,6 +424,7 @@ private fun NarrowLayout(
     ) {
         RowsPanel(state.rows, callbacks.onRow, Modifier, scroll = false)
         TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining, callbacks.onCancelTraining)
+        if (state.isManager) slots.lesson()
         LanguagePanel(state.language, callbacks.onLanguage)
         ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
         AddBeepPanel(state.addBeep, callbacks.onAddBeep)
@@ -485,6 +488,28 @@ internal fun TrainingPanel(
             onCancel = onCancel,
             training = true,
             modifier = Modifier.testTag("settings_training_dialog"),
+        )
+    }
+}
+
+/**
+ * "Premier service": the guided lesson, which needs the training mode and asks for it as the switch above does.
+ * Test tags: `settings_lesson`, `settings_lesson_start`.
+ */
+@Composable
+internal fun LessonPanel(
+    running: Boolean,
+    onStart: () -> Unit,
+) {
+    Panel(modifier = Modifier.testTag("settings_lesson")) {
+        PanelTitle(uiText(R.string.ui_lesson_name))
+        PanelText(uiText(R.string.ui_lesson_note))
+        PiliButton(
+            text = uiText(if (running) R.string.ui_lesson_running else R.string.ui_lesson_start),
+            onClick = onStart,
+            enabled = !running,
+            variant = PiliButtonVariant.Secondary,
+            modifier = Modifier.fillMaxWidth().testTag("settings_lesson_start"),
         )
     }
 }

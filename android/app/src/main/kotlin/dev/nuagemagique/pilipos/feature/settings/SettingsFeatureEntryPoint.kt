@@ -15,6 +15,7 @@ import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.state.DeliveryStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
+import dev.nuagemagique.pilipos.ui.state.LessonStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
@@ -48,6 +49,9 @@ internal interface SettingsFeatureEntryPoint {
 
     /** The order store, which holds the zones of the table plan: a saved plan is applied to it. */
     fun order(): OrderStore
+
+    /** The lesson "Premier service", started from its panel. */
+    fun lesson(): LessonStore
 
     /** The text of a refusal. */
     fun errors(): ErrorPresenter

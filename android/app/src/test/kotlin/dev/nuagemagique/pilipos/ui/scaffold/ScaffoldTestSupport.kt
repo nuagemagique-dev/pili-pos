@@ -18,6 +18,7 @@ import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
+import dev.nuagemagique.pilipos.ui.state.LessonStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
@@ -161,7 +162,10 @@ internal class TestScaffoldEntry(
     private val errors: ErrorPresenter,
     private val toasts: ToastStore,
     private val catalog: MessageCatalog,
+    private val lesson: LessonStore,
 ) : ScaffoldEntryPoint {
+    override fun lesson(): LessonStore = lesson
+
     override fun session(): SessionStore = session
 
     override fun settings(): PosSettingsStore = settings
@@ -295,7 +299,8 @@ internal suspend fun TestScope.startScaffold(
         f.holder.open()
         runCurrent()
     }
-    val entry = TestScaffoldEntry(session, settings, integrations, order, fdm, webshop, eft, gateway, errors, toasts, catalog)
+    val lesson = LessonStore(settings, order, backgroundScope)
+    val entry = TestScaffoldEntry(session, settings, integrations, order, fdm, webshop, eft, gateway, errors, toasts, catalog, lesson)
     val model = HeaderViewModel(entry, area)
     val seen = mutableListOf<HeaderEffect>()
     val collector = CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch { model.effects.collect { seen += it } }

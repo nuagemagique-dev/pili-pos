@@ -33,6 +33,7 @@ import dev.nuagemagique.pilipos.ui.state.DeliveryStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.EventFeed
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
+import dev.nuagemagique.pilipos.ui.state.LessonStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
@@ -170,7 +171,10 @@ internal class TestSettingsEntryPoint(
     private val fdm: FdmStore,
     private val badges: BadgeStore,
     private val order: OrderStore,
+    private val lesson: LessonStore,
 ) : SettingsFeatureEntryPoint {
+    override fun lesson(): LessonStore = lesson
+
     override fun gateway(): EngineGateway = gateway
 
     override fun events(): EngineEvents = events
@@ -290,7 +294,7 @@ internal fun TestScope.settingsEnv(
     val entry =
         TestSettingsEntryPoint(
             gateway, f.events, helpers, session, settings, integrations, errors, toasts, catalog, testRegistry(), delivery, webshop, fdm,
-            badges.store, order,
+            badges.store, order, LessonStore(settings, order, backgroundScope),
         )
     return SettingsEnv(f, entry, feed, toasts, errors, catalog, session, settings, integrations, delivery, webshop, fdm, badges)
 }

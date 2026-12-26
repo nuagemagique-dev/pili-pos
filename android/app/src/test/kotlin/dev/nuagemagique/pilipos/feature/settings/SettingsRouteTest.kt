@@ -135,7 +135,7 @@ class SettingsRouteTest {
 
                 // The panel header, then the reader choice: the "off" lambda, not another one.
                 compose.onNodeWithTag("badge_toggle").performScrollTo().performClick()
-                compose.onNodeWithTag("badge_reader_off").performClick()
+                compose.onNodeWithTag("badge_reader_off").performScrollTo().performClick()
                 runCurrent()
                 coVerify(exactly = 1) { f.engine.setBadgeSettings(BadgeSettingsInput("off", false, 50L, 6L, 32L)) }
             } finally {

@@ -21,9 +21,11 @@ import dev.nuagemagique.pilipos.ui.state.DeliveryStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
+import dev.nuagemagique.pilipos.ui.state.ServiceAct
 import dev.nuagemagique.pilipos.ui.state.SessionStore
 import io.mockk.coEvery
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -429,3 +432,10 @@ internal fun vatRow(
     rate: Long,
     vatCents: Long,
 ): VatSplitRow = VatSplitRow(vat, rate, 0L, vatCents)
+
+/** What the order store tells the staff did in [r], from now on (the exercises of the lesson). */
+internal fun TestScope.actsOf(r: CheckoutRig): List<ServiceAct> {
+    val acts = mutableListOf<ServiceAct>()
+    backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { r.order.acts.toList(acts) }
+    return acts
+}

@@ -823,7 +823,8 @@ internal class CheckoutViewModel(
         // The engine call runs in the application scope (review P34): leaving the screen never loses a signed sale.
         // An online order is sold by its handover (its P is closed by the sale N); the parts are the same.
         val takeaway = !online && current.orderType == OrderType.TAKEAWAY
-        sales.start(SaleRequest(current.id, online, payload(parts), request, totalCents, lastChangeCents, takeaway))
+        val separately = parts.size > 1 || own.value.bill != null
+        sales.start(SaleRequest(current.id, online, payload(parts), request, totalCents, lastChangeCents, takeaway, separately))
         awaitSale(current.id)
     }
 

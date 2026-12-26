@@ -78,6 +78,7 @@ internal class SettingsSlots(
     val fdmToken: @Composable () -> Unit = {},
     val slipPrinters: @Composable () -> Unit = {},
     val service: @Composable () -> Unit = {},
+    val lesson: @Composable () -> Unit = {},
 )
 
 /** The till's own width: the group menu on the left, then the panels of the group in two columns that scroll. */
@@ -161,6 +162,7 @@ private fun RowScope.TeamGroup(
     if (state.isManager) GroupColumn { EmployeesPanel(state, callbacks, Modifier, scrollList = false) }
     GroupColumn {
         TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining, callbacks.onCancelTraining)
+        if (state.isManager) slots.lesson()
         LanguagePanel(state.language, callbacks.onLanguage)
         if (state.isManager) {
             slots.staffSwitch()

@@ -68,7 +68,10 @@ class SettingsScreenshotTest {
 
     @Test
     fun main() {
-        capture("settings_main") { SettingsContent(managerState(), SettingsCallbacks()) }
+        capture("settings_main") {
+            val slots = SettingsSlots(lesson = { LessonPanel(running = false, onStart = {}) })
+            SettingsContent(managerState(), SettingsCallbacks(), slots = slots)
+        }
     }
 
     @Test

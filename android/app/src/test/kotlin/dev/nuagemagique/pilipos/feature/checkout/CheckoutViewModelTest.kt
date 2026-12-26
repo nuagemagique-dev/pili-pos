@@ -7,6 +7,7 @@ import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.state.EFT_APPROVED
+import dev.nuagemagique.pilipos.ui.state.ServiceAct
 import dev.nuagemagique.pilipos.ui.state.eftPayment
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -881,10 +882,12 @@ class CheckoutViewModelTest {
             coEvery { f.engine.getOrder(ORDER_ID) } returns checkoutOrder(1_152, table = null)
             f.engine.stubSale()
             val r = startCheckout(f, context)
+            val acts = actsOf(r)
             r.type("2000")
             r.model.validate()
             runCurrent()
             assertEquals(true, r.state.done?.takeaway)
+            assertEquals(listOf(ServiceAct.TAKEAWAY_SOLD), acts)
 
             coEvery { f.engine.createOrder(any()) } returns checkoutOrder(0, id = NEXT_ORDER_ID, table = null)
             r.model.newTakeaway()
@@ -899,11 +902,29 @@ class CheckoutViewModelTest {
     fun aTableSaleIsNotATakeaway() =
         runTest {
             val r = started(1_152)
+            val acts = actsOf(r)
             r.type("2000")
             r.model.validate()
             runCurrent()
 
             assertEquals(false, r.state.done?.takeaway)
+            assertEquals(emptyList<ServiceAct>(), acts)
+        }
+
+    @Test
+    fun aSaleInTwoCashPartsIsASeparatePayment() =
+        runTest {
+            val r = started(6_000)
+            val acts = actsOf(r)
+            r.model.selectSplit(2)
+            r.model.validate()
+            runCurrent()
+            assertEquals(emptyList<ServiceAct>(), acts)
+            r.model.validate()
+            runCurrent()
+
+            assertEquals(CheckoutStep.DONE, r.state.step)
+            assertEquals(listOf(ServiceAct.PAID_SEPARATELY), acts)
         }
 
     @Test

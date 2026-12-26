@@ -218,7 +218,7 @@ class SettingsContentTest {
         show(managerState())
         open(SettingsGroup.ADVANCED)
 
-        compose.onNodeWithTag("settings_row_a.open").assertTextContains("Aucune table configurée.")
+        compose.onNodeWithTag("settings_row_a.open").assertTextContains("Service")
     }
 
     // ── Training, language, product label ────────────────────────
