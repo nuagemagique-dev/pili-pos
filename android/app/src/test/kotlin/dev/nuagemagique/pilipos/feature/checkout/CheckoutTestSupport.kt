@@ -17,6 +17,7 @@ import dev.nuagemagique.pilipos.ui.fdm.FdmStore
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.format.CartAmounts
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.DeliveryStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
@@ -378,6 +379,7 @@ internal suspend fun TestScope.startCheckout(
     startOnCard: Boolean = false,
     startOnDishes: Boolean = false,
     scans: FakeScanClaims = FakeScanClaims(),
+    uptime: () -> Long = unhurried(),
     beforeModel: suspend (CheckoutEntryPoint) -> Unit = {},
 ): CheckoutRig {
     val gateway = f.gateway(this)
@@ -419,7 +421,7 @@ internal suspend fun TestScope.startCheckout(
             scans,
         )
     beforeModel(entry)
-    val model = CheckoutViewModel(entry, orderId, online, startOnCard, startOnDishes)
+    val model = CheckoutViewModel(entry, orderId, online, startOnCard, startOnDishes, uptime)
     val seen = mutableListOf<CheckoutEffect>()
     val collector = CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch { model.effects.collect { seen += it } }
     runCurrent()

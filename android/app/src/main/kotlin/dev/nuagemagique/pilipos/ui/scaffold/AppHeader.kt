@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,9 +84,10 @@ private enum class NavStyle { Segment, Admin, Lock }
 
 /**
  * The one header of every staff screen (`AppHeader.vue`, UX guide sections 2.3 and 3): logo, device lights, the
- * operator, the table, the clock, the workspaces and the lock, 72 dp high so its buttons can be 56 dp (10 mm on the D3 PRO). Stateless:
- * [lights] is the slot of the device lights, [clock] the text of the time. Test tags: `app_header`, `header_logo`,
- * `header_user`, `header_table`, `header_takeaway_badge`, `header_clock`, `header_nav_tables`, `header_nav_takeaway`,
+ * operator, the table, the clock (when it fits), the workspaces and the lock, 72 dp high so its buttons can be 56 dp
+ * (10 mm on the D3 PRO). Stateless: [lights] is the slot of the device lights, [clock] the text of the time.
+ * Test tags: `app_header`, `header_logo`, `header_user`, `header_table`, `header_takeaway_badge`, `header_clock`,
+ * `header_nav_tables`, `header_nav_takeaway`,
  * `header_nav_online`, `header_online_badge`, `header_nav_reports`, `header_nav_settings`, `header_lock`.
  */
 @Composable
@@ -114,66 +114,50 @@ internal fun AppHeader(
         horizontalArrangement = Arrangement.spacedBy(d.spaceMd + d.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The left part takes what the buttons leave: however many lights there are, the buttons and the lock always show.
-        Row(
+        val gap = d.spaceMd + d.spaceXs
+        HeaderStart(
+            gap = gap,
+            fixed = {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                    LogoButton(actions.onTables)
+                    HeaderDivider()
+                    lights()
+                    HeaderDivider()
+                }
+            },
+            user = { UserButton(state, actions) },
+            badge = { OrderBadge(state, actions) },
+            clock = {
+                Text(
+                    text = clock,
+                    style = PiliTheme.typography.figure,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("header_clock"),
+                )
+            },
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(d.spaceMd),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeaderStart(state, actions, clock, lights)
-        }
+        )
         Navigation(state, actions)
     }
 }
 
-/** Left of the buttons: the logo, the lights, who is ordering, the table or the takeaway (its long name ends in "...") and the clock. */
+/** Where the operator is: the online order collected, the table or the takeaway of the current order; nothing elsewhere. */
 @Composable
-private fun RowScope.HeaderStart(
+private fun OrderBadge(
     state: HeaderUiState,
     actions: HeaderActions,
-    clock: String,
-    lights: @Composable () -> Unit,
 ) {
-    val c = PiliTheme.colors
-    LogoButton(actions.onTables)
-    HeaderDivider()
-    lights()
-    HeaderDivider()
-    UserButton(state, actions)
     when {
-        state.onlineCollect ->
-            TableBadge(vueText("online_orders"), warning = false, tag = "header_online")
+        state.onlineCollect -> TableBadge(vueText("online_orders"), tag = "header_online")
         state.tableNumber != null ->
             TableBadge(
                 vueText("table") + " " + (state.tableLabel ?: state.tableNumber.toString()),
-                warning = false,
                 tag = "header_table",
                 onClick = if (state.canMoveTable) actions.onMoveTable else null,
             )
-        state.takeawayActive -> {
-            TableBadge(
-                TakeawayText.title(vueText("takeaway_badge"), state.takeawayLabel, state.customerName),
-                warning = true,
-                tag = "header_takeaway_badge",
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (state.customerEditable) {
-                CustomerButton(
-                    text = vueText(if (state.hasCustomer) "takeaway_edit_customer" else "takeaway_add_name"),
-                    onClick = actions.onAddCustomer,
-                    // Once there is a name, a pencil beside it: the header needs the room for the name itself.
-                    iconOnly = state.hasCustomer,
-                )
-            }
-        }
+        state.takeawayActive -> TakeawayBadge(state, actions.onAddCustomer)
     }
-    Text(
-        text = clock,
-        style = PiliTheme.typography.figure,
-        color = c.textSecondary,
-        maxLines = 1,
-        modifier = Modifier.testTag("header_clock"),
-    )
 }
 
 /** The mark at the far left goes to the tables, as the Tables button does. Test tag: `header_logo`. */
@@ -202,16 +186,16 @@ private fun HeaderDivider() {
  * The Pili wordmark ("Frappe" with the pinyin tones, `PiliLogo.vue`), converted from the Vue paths into three vector
  * drawables: the ink in the text colour, the bolt that strikes the p, and the tone marks in Volt. A vector has no
  * mask, so the gap the bolt cuts in the Vue logo is the bolt drawn over the ink in the colour of what lies behind
- * the logo ([backdrop], the header colour).
+ * the logo ([backdrop], the header colour). [description] is what a screen reader says.
  */
 @Composable
 internal fun PiliLogo(
     modifier: Modifier = Modifier,
     backdrop: Color = PiliTheme.colors.bgSecondary,
     height: Dp = LogoHeight,
+    description: String = uiText(R.string.ui_common_header_logo),
 ) {
     val c = PiliTheme.colors
-    val description = uiText(R.string.ui_common_header_logo)
     Box(
         modifier =
             modifier
@@ -318,26 +302,24 @@ private fun UserButton(
 }
 
 /**
- * The current table outlined in the text colour, or the amber takeaway tag: "you are here" (UX guide 2.3). With an
+ * The current table outlined in the text colour: "you are here" (UX guide 2.3). With an
  * [onClick] the table is a button, 56 dp high, that opens the table picker (UX audit C8); the tag [tag] is then on
  * the button, which merges its text, instead of on the text.
  */
 @Composable
 private fun TableBadge(
     text: String,
-    warning: Boolean,
     tag: String,
-    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
-    val tone = if (warning) c.accentWarning else c.textPrimary
+    val tone = c.textPrimary
     val source = remember { MutableInteractionSource() }
     val label = vueText("transfer_table") + " · " + text
     Box(
         modifier =
-            modifier
+            Modifier
                 .height(if (onClick != null) ControlHeight else BadgeHeight)
                 .then(
                     if (onClick != null) {

@@ -122,6 +122,7 @@ internal fun lateWebshopOrder(
 ) = uniffi.pos_ffi.WebshopOrderSummary(
     id = id,
     hubriseOrderId = "h$id",
+    orderNumber = null,
     status = "open",
     hubriseStatus = hubriseStatus,
     source = "web",
@@ -132,6 +133,7 @@ internal fun lateWebshopOrder(
     customerNotes = null,
     customerName = "Client",
     confirmedTime = null,
+    requestedTime = null,
     customerAddress1 = null,
     customerAddress2 = null,
     customerPostalCode = null,

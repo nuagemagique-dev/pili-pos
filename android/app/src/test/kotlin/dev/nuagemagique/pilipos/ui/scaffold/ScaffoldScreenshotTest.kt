@@ -1,13 +1,16 @@
 package dev.nuagemagique.pilipos.ui.scaffold
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -114,6 +117,24 @@ class ScaffoldScreenshotTest {
         }
         rule.waitForIdle()
         rule.onNodeWithTag("app_header").captureRoboImage("src/test/screenshots/components/header_takeaway.png")
+    }
+
+    /** The fullest header in the three languages: every light, a 30 character name, the online badge. */
+    @Test
+    fun headerFull() {
+        rule.setContent {
+            PiliTheme {
+                Column(Modifier.testTag("headers"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(AppLanguage.FR, AppLanguage.EN, AppLanguage.ZH).forEach { language ->
+                        ProvideUiText(language, catalog) {
+                            AppHeader(fullHeader(), HeaderActions(), clock = "14:05") { AllLights() }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("headers").captureRoboImage("src/test/screenshots/components/header_full.png")
     }
 
     @Test

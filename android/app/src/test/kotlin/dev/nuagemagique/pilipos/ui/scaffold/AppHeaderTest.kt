@@ -3,8 +3,10 @@ package dev.nuagemagique.pilipos.ui.scaffold
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
+import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
@@ -37,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.FdmSeverity
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
@@ -311,11 +315,11 @@ class AppHeaderTest {
             ),
         )
 
-        compose.onNodeWithTag("header_takeaway_badge").assertTextContains("E-61", substring = true)
-        compose.onNodeWithTag("header_takeaway_customer").assertTextContains("Ajouter un nom")
-        compose.onNodeWithTag("header_takeaway_customer").assertHasClickAction()
-        assertTrue(compose.onNodeWithTag("header_takeaway_customer").getUnclippedBoundsInRoot().height >= 48.dp)
-        compose.onNodeWithTag("header_takeaway_customer").performClick()
+        val badge = compose.onNodeWithTag("header_takeaway_badge")
+        badge.assertTextEquals("E-61", "· Ajouter un nom").assertHasClickAction()
+        badge.assertContentDescriptionEquals("À emporter E-61 · Ajouter un nom")
+        assertTrue(badge.getUnclippedBoundsInRoot().height >= 48.dp)
+        badge.performClick()
         assertEquals(listOf("add-customer"), calls)
     }
 
@@ -331,8 +335,8 @@ class AppHeaderTest {
             ),
         )
 
-        compose.onNodeWithTag("header_takeaway_badge").assertTextContains("E-61 · Dupont", substring = true)
-        compose.onNodeWithTag("header_takeaway_customer").assertContentDescriptionEquals("Modifier le client")
+        compose.onNodeWithTag("header_takeaway_badge").assertTextEquals("E-61", "· Dupont")
+        compose.onNodeWithTag("header_takeaway_badge").assertContentDescriptionEquals("À emporter E-61 · Dupont · Modifier le client")
     }
 
     @Test
@@ -366,6 +370,76 @@ class AppHeaderTest {
     fun anOrderWithoutANumberOffersNoCustomerButton() {
         show(manager.copy(area = HeaderArea.ORDER, takeawayOrder = true))
 
-        compose.onNodeWithTag("header_takeaway_customer").assertDoesNotExist()
+        compose.onNodeWithTag("header_takeaway_badge").assertTextEquals("À emporter").assertHasNoClickAction()
     }
+
+    private fun assertTheFullHeaderKeepsItsButtons(language: AppLanguage) {
+        val state = fullHeader()
+        // Without the lights there is room to spare: every button and the number at their full width.
+        var crowded by mutableStateOf(false)
+        compose.setContent {
+            PiliTheme {
+                ProvideUiText(language, catalog) {
+                    AppHeader(state, actions, clock = "14:05") {
+                        if (crowded) AllLights()
+                    }
+                }
+            }
+        }
+        val tags =
+            listOf("tables", "takeaway", "online", "reports", "settings").map { "header_nav_$it" } + "header_lock"
+
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+
+        fun numberWidth() = compose.onNodeWithText("E-9999", useUnmergedTree = true).getUnclippedBoundsInRoot().width.value
+        val full = tags.associateWith { bounds(it).width }
+        val fullNumber = numberWidth()
+        crowded = true
+        compose.waitForIdle()
+
+        full.forEach { (tag, width) -> assertEquals(tag, width.value, bounds(tag).width.value, 0.5f) }
+        assertEquals("the lock ends at the padding", 1900f, bounds("header_lock").right.value, 0.5f)
+        val badge = bounds("header_takeaway_badge")
+        assertTrue("the badge stops before the navigation", badge.right < bounds("header_nav_tables").left)
+        assertEquals("the number is whole", fullNumber, numberWidth(), 0.5f)
+    }
+
+    @Test
+    fun theFullestHeaderKeepsItsButtonsInFrench() = assertTheFullHeaderKeepsItsButtons(AppLanguage.FR)
+
+    @Test
+    fun theFullestHeaderKeepsItsButtonsInEnglish() = assertTheFullHeaderKeepsItsButtons(AppLanguage.EN)
+
+    @Test
+    fun theFullestHeaderKeepsItsButtonsInChinese() = assertTheFullHeaderKeepsItsButtons(AppLanguage.ZH)
+}
+
+/** A takeaway with the longest number and a customer name of 30 characters, a long operator name and online orders waiting. */
+internal fun fullHeader(): HeaderUiState =
+    HeaderUiState(
+        area = HeaderArea.ORDER,
+        userName = "Maximilienne Vandenberghe",
+        roleKey = "role_admin",
+        isManager = true,
+        hubriseVisible = true,
+        pendingOrders = 12,
+        takeawayOrder = true,
+        takeawayLabel = "E-9999",
+        customerName = "Jean-Baptiste de Vandenberghen",
+        customerEditable = true,
+    )
+
+/** The five device lights: FDM, ticket, kitchen, card terminal, online orders. */
+@Composable
+internal fun AllLights() {
+    val lights =
+        remember {
+            DeviceLights(
+                FakeProbe().apply {
+                    kitchenAnswer = { false }
+                    terminalAnswer = { noTerminal().copy(configured = true, kind = "ccv_opi", detail = "connection refused") }
+                },
+            )
+        }
+    StatusLights(FdmUiState(connected = true, severity = FdmSeverity.INFO), lights, hubriseVisible = true)
 }

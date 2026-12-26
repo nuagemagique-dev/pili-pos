@@ -3589,9 +3589,9 @@
       "area": "core"
     },
     "integrations_hubrise_text": {
-      "fr": "Commandes en ligne (Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par la caisse ; la carte reste celle de la caisse.",
-      "en": "Online orders (Deliveroo, Uber Eats, webshop) received through the Pili server and signed by the till; the menu stays the till’s own.",
-      "zh": "线上订单（Deliveroo、Uber Eats、网店）经 Pili 服务器接收并由收银机签署；菜单仍以收银机为准。",
+      "fr": "Commandes en ligne (Takeaway.com, Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par le POS ; la carte reste celle du POS.",
+      "en": "Online orders (Takeaway.com, Deliveroo, Uber Eats, webshop) received through the Pili server and signed by the till; the menu stays the till’s own.",
+      "zh": "线上订单（Takeaway.com、Deliveroo、Uber Eats、网店）经 Pili 服务器接收并由收银机签署；菜单仍以收银机为准。",
       "area": "webshop"
     },
     "integrations_log": {
@@ -5155,15 +5155,15 @@
       "area": "core"
     },
     "online_late_many": {
-      "fr": "{count} commandes en ligne attendent depuis plus de 5 min",
-      "en": "{count} online orders have been waiting for over 5 min",
-      "zh": "有 {count} 个在线订单已等待超过5分钟",
+      "fr": "{count} commandes en ligne attendent une réponse depuis trop longtemps",
+      "en": "{count} online orders have been waiting too long for an answer",
+      "zh": "有 {count} 个线上订单等待回复时间过长",
       "area": "webshop"
     },
     "online_late_one": {
-      "fr": "1 commande en ligne attend depuis plus de 5 min",
-      "en": "1 online order has been waiting for over 5 min",
-      "zh": "有 1 个在线订单已等待超过5分钟",
+      "fr": "1 commande en ligne attend une réponse depuis trop longtemps",
+      "en": "1 online order has been waiting too long for an answer",
+      "zh": "有 1 个线上订单等待回复时间过长",
       "area": "webshop"
     },
     "online_late_view": {
@@ -7542,10 +7542,28 @@
       "zh": "增值税",
       "area": "core"
     },
+    "webshop_above_many": {
+      "fr": "{count} commandes plus urgentes au-dessus",
+      "en": "{count} more urgent orders above",
+      "zh": "上方有 {count} 个更急的订单",
+      "area": "webshop"
+    },
+    "webshop_above_one": {
+      "fr": "1 commande plus urgente au-dessus",
+      "en": "1 more urgent order above",
+      "zh": "上方有 1 个更急的订单",
+      "area": "webshop"
+    },
     "webshop_action_accept": {
       "fr": "Accepter",
       "en": "Accept",
       "zh": "接受",
+      "area": "webshop"
+    },
+    "webshop_action_accept_at": {
+      "fr": "Accepter · prête à {time}",
+      "en": "Accept · ready at {time}",
+      "zh": "接受 · {time} 备好",
       "area": "webshop"
     },
     "webshop_action_close_cancelled": {
@@ -7579,9 +7597,9 @@
       "area": "webshop"
     },
     "webshop_action_prepare": {
-      "fr": "Préparer",
-      "en": "Prepare",
-      "zh": "开始准备",
+      "fr": "Commencer",
+      "en": "Start",
+      "zh": "开始制作",
       "area": "webshop"
     },
     "webshop_action_print_customer": {
@@ -7621,9 +7639,15 @@
       "area": "webshop"
     },
     "webshop_action_resync": {
-      "fr": "Resynchroniser",
-      "en": "Resync",
-      "zh": "重新同步",
+      "fr": "Vérifier à nouveau",
+      "en": "Check again",
+      "zh": "重新核对",
+      "area": "webshop"
+    },
+    "webshop_attention_about": {
+      "fr": "{reason} : {what}",
+      "en": "{reason}: {what}",
+      "zh": "{reason}：{what}",
       "area": "webshop"
     },
     "webshop_attention_bad_price": {
@@ -7674,6 +7698,12 @@
       "zh": "按重量销售的商品：无法远程称重。",
       "area": "webshop"
     },
+    "webshop_attention_sold_by_weight_named": {
+      "fr": "Produit vendu au poids ({what}) : personne ne le pèse à distance.",
+      "en": "Product sold by weight ({what}): nobody weighs it from a distance.",
+      "zh": "按重量销售的商品（{what}）：无法远程称重。",
+      "area": "webshop"
+    },
     "webshop_attention_total_mismatch": {
       "fr": "Les lignes ne font pas le total.",
       "en": "Lines do not add up to the total.",
@@ -7684,6 +7714,12 @@
       "fr": "Canal inconnu : à configurer dans les réglages.",
       "en": "Unknown channel: set it up in Settings.",
       "zh": "未知渠道：请在设置中配置。",
+      "area": "webshop"
+    },
+    "webshop_attention_unknown_channel_named": {
+      "fr": "Canal inconnu « {what} » : à configurer dans les réglages.",
+      "en": "Unknown channel \"{what}\": set it up in Settings.",
+      "zh": "未知渠道“{what}”：请在设置中配置。",
       "area": "webshop"
     },
     "webshop_attention_unknown_charge": {
@@ -7764,6 +7800,12 @@
       "zh": "待取",
       "area": "webshop"
     },
+    "webshop_delay_current": {
+      "fr": "Heure annoncée au client : {time}",
+      "en": "Time given to the customer: {time}",
+      "zh": "已告知顾客的时间：{time}",
+      "area": "webshop"
+    },
     "webshop_delay_label": {
       "fr": "Retarder",
       "en": "Delay",
@@ -7788,6 +7830,18 @@
       "zh": "已结束",
       "area": "webshop"
     },
+    "webshop_items_less": {
+      "fr": "Réduire la liste",
+      "en": "Show fewer items",
+      "zh": "收起列表",
+      "area": "webshop"
+    },
+    "webshop_items_more": {
+      "fr": "Voir les {count} articles",
+      "en": "Show all {count} items",
+      "zh": "查看全部 {count} 项",
+      "area": "webshop"
+    },
     "webshop_loading": {
       "fr": "Chargement…",
       "en": "Loading…",
@@ -7798,6 +7852,12 @@
       "fr": "Un manager doit se connecter pour rembourser.",
       "en": "A manager must log in to refund.",
       "zh": "需经理登录才能退款。",
+      "area": "webshop"
+    },
+    "webshop_option_removed": {
+      "fr": "SANS {name}",
+      "en": "WITHOUT {name}",
+      "zh": "不要 {name}",
       "area": "webshop"
     },
     "webshop_own_label": {
@@ -7855,9 +7915,9 @@
       "area": "webshop"
     },
     "webshop_review_title": {
-      "fr": "À vérifier",
-      "en": "To check",
-      "zh": "需核对",
+      "fr": "À vérifier avant d'accepter",
+      "en": "Check before accepting",
+      "zh": "接受前请核对",
       "area": "webshop"
     },
     "webshop_service_collection": {
@@ -7882,12 +7942,6 @@
       "fr": "-",
       "en": "-",
       "zh": "-",
-      "area": "webshop"
-    },
-    "webshop_stale_alarm": {
-      "fr": "{count} commande(s) en ligne attendent depuis plus de 5 minutes",
-      "en": "{count} online order(s) waiting for over 5 minutes",
-      "zh": "{count} 个在线订单已等待超过5分钟",
       "area": "webshop"
     },
     "webshop_status_cancelled": {
@@ -7936,6 +7990,18 @@
       "fr": "prêt à {time}",
       "en": "ready at {time}",
       "zh": "预计 {time}",
+      "area": "webshop"
+    },
+    "webshop_time_requested": {
+      "fr": "Demandée pour {time}",
+      "en": "Requested for {time}",
+      "zh": "要求 {time}",
+      "area": "webshop"
+    },
+    "webshop_time_waiting": {
+      "fr": "{n} min",
+      "en": "{n} min",
+      "zh": "{n} 分钟",
       "area": "webshop"
     },
     "webshop_toast_delay_ok": {

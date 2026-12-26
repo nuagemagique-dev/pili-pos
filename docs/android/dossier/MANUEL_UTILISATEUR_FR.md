@@ -46,10 +46,10 @@ refuse de toute façon une action interdite au profil
 |---|:-:|:-:|:-:|
 | Se connecter, pointer, prendre des commandes, "Envoyer en cuisine" | ☑ | ☑ | ☑ |
 | Changer son propre PIN | ☑ | ☑ | ☑ |
-| Commandes en ligne : "Préparer", "Prête", "Retarder" (§12.8) | ☑ | ☑ | ☑ |
+| Commandes en ligne : "Commencer", "Prête", "Retarder" (§12.8) | ☑ | ☑ | ☑ |
 | Changer une commande de table (§5.1 bis) | ☑ | ☑ | ☑ |
 | Imprimer l'addition, encaisser, "Imprimer le ticket" (§7.3) | - | ☑ | ☑ |
-| Commandes en ligne : "Accepter", "Refuser", "Terminer", "Encaisser espèces", "Encaisser carte", "Clôturer" | - | ☑ | ☑ |
+| Commandes en ligne : "Accepter", "Refuser", "Terminer", "Espèces", "Carte", "Clôturer" | - | ☑ | ☑ |
 | Rapports X / Z, copies, remboursements, corrections de paiement (§9 bis), mouvements de caisse, tiroir, comptage du tiroir | - | - | ☑ |
 | Déclarer un produit épuisé, le remettre en vente (§5.4) | - | ☑ | ☑ |
 | Établir une facture à un client professionnel (§8 bis, par "Rapports") | - | ☑ | ☑ |
@@ -1377,15 +1377,21 @@ synchronisé.
 
 Le bouton "En ligne" de l'en-tête (seulement si les commandes en ligne sont activées)
 ouvre le tableau des commandes reçues, en trois colonnes : "Nouvelles",
-"En cuisine" et "Prêtes". Un filtre "Terminées" montre les commandes
-closes. Une alarme s'affiche quand des commandes attendent depuis plus
-de 5 minutes. Chaque carte porte l'heure, le canal, le type de service
-("Livraison", "À emporter", "Sur place"), les articles et le total, et
-l'étiquette "Payée" ou "À encaisser". (capture A52 : tableau des commandes en ligne ; capture A112 : commandes à vérifier ; capture de la confirmation du refus à reprendre ; capture A114 : commandes terminées).
+"En cuisine" et "Prêtes". Un bouton "Terminées" montre les commandes
+closes. Une alarme s'affiche quand des commandes attendent une réponse
+depuis trop longtemps (2 minutes sur une plateforme, 5 minutes sinon).
+Chaque carte porte le logo du canal (Deliveroo, Uber Eats,
+Takeaway.com, ou le logo Pili pour le webshop du restaurant), le temps
+d'attente ou l'heure annoncée, le numéro, le client et le total, le type
+de service ("Livraison", "À emporter", "Sur place"), l'étiquette "Payée"
+ou "À encaisser", et les articles. Au-delà de 6 articles, le bouton
+"Voir les 12 articles" (leur nombre) déplie la liste ; un article avec
+une remarque reste toujours visible. (capture A52 : tableau des commandes en ligne ; capture A112 : commandes à vérifier ; capture de la confirmation du refus à reprendre ; capture A114 : commandes terminées).
 
 L'avancement d'une commande suit ces boutons :
 
-- **"Accepter"** (Serveur ou Gérant) : une commande déjà payée sur la
+- **"Accepter · prête à 13:10"** (Serveur ou Gérant ; l'heure est celle
+  annoncée au client) : une commande déjà payée sur la
   plateforme ou le webshop est vendue (événement N) et son ticket de
   caisse TVA imprimé ; une commande "À encaisser" est enregistrée
   (événement P) et le bon part en cuisine. **"Refuser"** : la caisse
@@ -1394,22 +1400,24 @@ L'avancement d'une commande suit ces boutons :
   de stock", "Trop de commandes", "Restaurant fermé" ou "Autre"), puis
   la commande est refusée ; le motif part au serveur Pili ; rien n'est
   signé.
-- **"Préparer"** (la commande passe en "En cuisine"), puis **"Prête"**
+- **"Commencer"** (la commande passe en "En cuisine"), puis **"Prête"**
   (colonne "Prêtes"), pour tous les profils.
 - **"Retarder"** (commande acceptée ou en préparation) : une fenêtre
-  propose "+15 min", "+30 min" et "+45 min" ; un appui repousse l'heure
+  montre l'heure annoncée et propose "+15 min", "+30 min" et "+45 min",
+  chacun avec la nouvelle heure ; un appui repousse l'heure
   promise de ce nombre de minutes (message "Délai appliqué") et ferme la
   fenêtre. (capture A91 : fenêtre Retarder).
 - Pour une livraison du webshop, **"En livraison"** précède
   **"Terminer"** (commande déjà payée). Pour une commande "À encaisser",
-  la remise se fait par **"Encaisser espèces"** ou **"Encaisser carte"** :
+  la remise se fait par **"Espèces"** ou **"Carte"** :
   vente (événement N) et ticket, comme au §7.
 - **"Réimprimer"** ouvre "Ticket cuisine" et "Ticket client" pour
-  réimprimer les bons ("Ticket envoyé à l'imprimante").
-- **"À vérifier"** : la commande ne correspond pas au menu (produit
+  réimprimer les bons ("Ticket envoyé à l'imprimante"). Le "Ticket client"
+  reprend les lignes signées : options, frais et remises compris.
+- **"À vérifier avant d'accepter"** : la commande ne correspond pas au menu (produit
   absent, total incohérent...) ; elle ne peut pas être
   acceptée. Corriger la carte (§12 bis) ou le canal (§12.7), puis
-  "Resynchroniser" : la caisse relit les commandes et les rapproche à
+  "Vérifier à nouveau" : la caisse relit les commandes et les rapproche à
   nouveau du menu. Sinon, la refuser.
 - **"Rembourser"** (Gérant) : une commande annulée par la plateforme
   après la vente ; la caisse demande de confirmer le montant
@@ -1848,7 +1856,7 @@ Les captures ci-dessous ont été prises le 18.10.2026 sur le profil `sunmi_d3_p
 
 | Id | Ce que montre l'écran | Section |
 |---|---|---|
-| A112 | Écran « En ligne » : deux commandes « Nouvelles » (Webshop et Deliveroo, payées) avec l'encadré « À vérifier · Produit absent du menu » et les boutons « Refuser » et « Resynchroniser » | §12.8 |
+| A112 | Écran « En ligne » : deux commandes « Nouvelles » (Webshop et Deliveroo, payées) avec l'encadré « À vérifier avant d'accepter » (« Produit absent du menu ») et les boutons « Refuser » et « Vérifier à nouveau » | §12.8 |
 | A127b | Config, lecteur de badges : fenêtre « Saisir le PIN » (« Confirmez avec votre PIN de gérant ») ouverte avant de lier un badge, sur le panneau « Lecteur de badges » réglé sur « Lecteur USB », « Connexion par badge » activée et réglages du lecteur | §12.13 |
 | A130 | Config, panneau « Service en plusieurs temps » à « Inactif » : liste « Temps de chaque catégorie » (Direct, Entrées, Plats, Desserts) ; à côté, les panneaux « Plan de salle », « Lecteur de badges » et « Alertes sur téléphone » (inactives, « Robot Telegram absent ») | §12 ter.2 |
 | A131 | Même panneau à « Actif » : la catégorie « Starters » est réglée sur « Entrées » | §12 ter.2 |

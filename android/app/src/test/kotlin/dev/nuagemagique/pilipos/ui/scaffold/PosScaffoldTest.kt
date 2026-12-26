@@ -142,7 +142,7 @@ class PosScaffoldTest {
         late(HeaderArea.TABLES, 3)
 
         compose.onNodeWithTag("late_online_banner").assertIsDisplayed()
-        compose.onNodeWithTag("late_online_text").assertTextEquals("3 commandes en ligne attendent depuis plus de 5 min")
+        compose.onNodeWithTag("late_online_text").assertTextEquals("3 commandes en ligne attendent une réponse depuis trop longtemps")
         val header = compose.onNodeWithTag("app_header").getUnclippedBoundsInRoot()
         val banner = compose.onNodeWithTag("late_online_banner").getUnclippedBoundsInRoot()
         assertTrue("the banner starts under the header", banner.top >= header.bottom)
@@ -156,7 +156,7 @@ class PosScaffoldTest {
     fun theLateBannerUsesTheSingularForOneOrder() {
         late(HeaderArea.ORDER, 1)
 
-        compose.onNodeWithTag("late_online_text").assertTextEquals("1 commande en ligne attend depuis plus de 5 min")
+        compose.onNodeWithTag("late_online_text").assertTextEquals("1 commande en ligne attend une réponse depuis trop longtemps")
     }
 
     @Test

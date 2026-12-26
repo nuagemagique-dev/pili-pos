@@ -441,6 +441,7 @@ test.describe('card payment on the linked terminal', () => {
 const UNPAID = {
   id: 4,
   hubrise_order_id: 'hr-4',
+  order_number: null,
   status: 'open',
   hubrise_status: 'awaiting_collection',
   source: 'Website',
@@ -460,6 +461,7 @@ const UNPAID = {
   customer_notes: null,
   customer_name: 'Alice Martin',
   confirmed_time: null,
+  requested_time: null,
   customer_address_1: null,
   customer_address_2: null,
   customer_postal_code: null,

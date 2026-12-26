@@ -262,6 +262,70 @@ fn a_product_sold_by_weight_is_held_nobody_weighs_from_a_distance() {
     assert_eq!(codes(&state.attention), vec!["sold_by_weight"]);
 }
 
+/// A menu loaded without group parts in its option keys (plain keys), next
+/// to a product whose two groups offer the same choice.
+fn with_plain_and_twin_options() -> Connection {
+    let conn = seeded();
+    conn.execute_batch(
+        "INSERT INTO menu_items (id, external_id, category_id, price_cents, vat_code)
+            SELECT 900 + n, 'x-item' || n, (SELECT MIN(id) FROM categories WHERE active = 1), 1000, 'C'
+            FROM (SELECT 1 AS n UNION SELECT 2 UNION SELECT 3);
+         INSERT INTO modifier_groups (id, external_id, menu_item_id, max_select) VALUES
+            (901, 'x-base', 901, 1), (902, 'x-sauces', 902, 1),
+            (903, 'x-first', 903, 1), (904, 'x-second', 903, 1);
+         INSERT INTO modifiers (id, external_id, group_id, price_cents, active) VALUES
+            (901, 'x-rice', 901, 50, 1), (902, 'x-soy', 902, 70, 1),
+            (903, 'x-first|SOY', 903, 10, 1), (904, 'x-second|SOY', 904, 200, 1),
+            (905, 'x-second|MAYO', 904, 30, 1), (906, 'x-salad', 901, 0, 0),
+            (907, 'x-first|x-rice', 901, 990, 1);",
+    )
+    .unwrap();
+    conn
+}
+
+/// The resolved unit price of `item` with `option` charged at `cents`, or
+/// the reasons the order is held.
+fn unit_price(conn: &Connection, item: &str, option: &str, cents: i64) -> Result<i64, Vec<String>> {
+    let body = OrderBuilder::new("Deliveroo", "delivery")
+        .item(item, "Plat", 1000, 1)
+        .option("Choix", "Choix", option, cents)
+        .payment("ONLINE", "Deliveroo", 1000 + cents)
+        .build();
+    let r = resolve(conn, &as_order(body)).unwrap();
+    // A warning is a catalog price that is not the option's: another option.
+    if r.attention.is_empty() && r.warnings.is_empty() {
+        Ok(r.lines[0].unit_price_cents)
+    } else {
+        Err(codes(&r.attention))
+    }
+}
+
+#[test]
+fn an_option_is_found_by_its_whole_key_plain_or_with_its_group() {
+    let conn = with_plain_and_twin_options();
+    // A plain key wins over another option that only ends the same.
+    assert_eq!(unit_price(&conn, "x-item1", "x-rice", 50), Ok(1050));
+    assert_eq!(unit_price(&conn, "x-item2", "x-soy", 70), Ok(1070));
+    assert_eq!(unit_price(&conn, "x-item3", "x-first|SOY", 10), Ok(1010));
+    assert_eq!(unit_price(&conn, "x-item3", "x-second|SOY", 200), Ok(1200));
+    assert_eq!(unit_price(&conn, "x-item3", "MAYO", 30), Ok(1030));
+}
+
+#[test]
+fn an_ambiguous_foreign_or_inactive_option_is_held() {
+    let conn = with_plain_and_twin_options();
+    let held = Err(vec!["unknown_option".to_owned()]);
+    // The same choice in two groups, without saying which.
+    assert_eq!(unit_price(&conn, "x-item3", "SOY", 10), held);
+    // An option of another product.
+    assert_eq!(unit_price(&conn, "x-item1", "x-soy", 70), held);
+    assert_eq!(unit_price(&conn, "x-item1", "x-second|SOY", 200), held);
+    // An inactive option, a group the product does not have, half a key.
+    assert_eq!(unit_price(&conn, "x-item1", "x-salad", 0), held);
+    assert_eq!(unit_price(&conn, "x-item3", "x-gone|SOY", 10), held);
+    assert_eq!(unit_price(&conn, "x-item1", "rice", 50), held);
+}
+
 #[test]
 fn an_unknown_option_or_charge_is_held() {
     let conn = seeded();

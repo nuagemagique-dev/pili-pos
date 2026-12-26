@@ -13,6 +13,7 @@
 //! No test reaches a real pili-api or `HubRise` host: only the testkit mock and refusals.
 
 use pos_engine::commands::hubrise as engine_hubrise;
+use pos_engine::commands::online_options::WebshopOption;
 use pos_engine::commands::webshop as engine_webshop;
 use pos_engine_testkit::pili_api::{PiliApiMock, connected_app, drain_outbox, poller};
 use pos_engine_testkit::{PrinterSink, TestApp};
@@ -366,12 +367,30 @@ fn a_webshop_order_item_and_summary_convert_with_every_option_set() {
         quantity: 2,
         unit_price_cents: 550,
         line_total_cents: 1100,
-        options: vec!["Sauce soja".into(), "Extra wasabi".into()],
+        options: vec![
+            WebshopOption {
+                name: "Sauce soja".into(),
+                name_zh: Some("酱油".into()),
+                quantity: 2,
+                removed: false,
+            },
+            WebshopOption {
+                name: "Wasabi".into(),
+                name_zh: None,
+                quantity: 1,
+                removed: true,
+            },
+        ],
         customer_notes: Some("sans gingembre".into()),
         product_name_zh: Some("三文鱼寿司".into()),
     };
     let record: rec::WebshopOrderItem = out_equal(&item);
     assert_eq!(record.options.len(), 2);
+    assert_eq!(record.options[0].quantity, 2);
+    assert!(record.options[1].removed && !record.options[0].removed);
+    assert!(refuses_unknown_key::<rec::WebshopOption>(json_of(
+        &record.options[0]
+    )));
     assert_eq!(record.product_name_zh.as_deref(), Some("三文鱼寿司"));
     assert!(refuses_unknown_key::<rec::WebshopOrderItem>(json_of(
         &record
@@ -380,6 +399,7 @@ fn a_webshop_order_item_and_summary_convert_with_every_option_set() {
     let summary = engine_hubrise::WebshopOrderSummary {
         id: 5,
         hubrise_order_id: Some("hr-5".into()),
+        order_number: Some("4821".into()),
         status: "open".into(),
         hubrise_status: Some("new".into()),
         source: "Website".into(),
@@ -390,6 +410,7 @@ fn a_webshop_order_item_and_summary_convert_with_every_option_set() {
         customer_notes: Some("sonner".into()),
         customer_name: Some("Alex Test".into()),
         confirmed_time: Some("2026-09-30T12:30:00Z".into()),
+        requested_time: Some("2026-09-30T12:15:00Z".into()),
         customer_address_1: Some("Rue de Test 1".into()),
         customer_address_2: Some("2e".into()),
         customer_postal_code: Some("4000".into()),
@@ -397,6 +418,11 @@ fn a_webshop_order_item_and_summary_convert_with_every_option_set() {
         webshop: None,
     };
     let record: rec::WebshopOrderSummary = out_equal(&summary);
+    assert_eq!(record.order_number.as_deref(), Some("4821"));
+    assert_eq!(
+        record.requested_time.as_deref(),
+        Some("2026-09-30T12:15:00Z")
+    );
     assert_eq!(record.customer_address_2.as_deref(), Some("2e"));
     assert_eq!(record.webshop, None);
     assert!(refuses_unknown_key::<rec::WebshopOrderSummary>(json_of(

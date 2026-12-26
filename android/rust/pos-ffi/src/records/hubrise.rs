@@ -9,7 +9,7 @@
 //! `CatalogSyncOutcome`, `CatalogSyncStatus`, `RefusedChange`, `WaitingEntry`, `PublishState` (the
 //! menu sync, engine module `menu_sync`), `Channel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
 //! `PatchStatusRequest`, `PiliApiHealth`, `RefundRequest` (the webshop one), `ResolvedLine`,
-//! `SetConfirmedTimeRequest`, `Warning`, `WebshopOrderItem`, `WebshopOrderSummary` and
+//! `SetConfirmedTimeRequest`, `Warning`, `WebshopOption`, `WebshopOrderItem`, `WebshopOrderSummary` and
 //! `WebshopState`. No type outside the table is needed.
 //!
 //! `Value`, chrono and unsigned fields do not occur in these types.
@@ -18,6 +18,20 @@ use super::common::{CheckoutResult, PaymentPart, TicketDeliveryRequest, VatCode}
 use crate::error::PosError;
 
 // ───────────────────────────── Online orders board ─────────────────────────────
+
+/// `pos_engine::commands::online_options::WebshopOption`: one option of an online order's item.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct WebshopOption {
+    /// As the order has it; without its own "sans" when `removed`.
+    pub name: String,
+    /// The menu's Chinese for it, when there is one.
+    pub name_zh: Option<String>,
+    /// How many times it was taken for one unit of the item, at least 1.
+    pub quantity: i64,
+    /// Taken out by the customer: never to be shown as an ordered option.
+    pub removed: bool,
+}
 
 /// `pos_engine::commands::hubrise::WebshopOrderItem`: one line of an online order, flattened for
 /// the board.
@@ -28,8 +42,8 @@ pub struct WebshopOrderItem {
     pub quantity: i64,
     pub unit_price_cents: i64,
     pub line_total_cents: i64,
-    /// Names of the applied options; empty when the item has none.
-    pub options: Vec<String>,
+    /// The options of the item, those the customer took out included; empty when it has none.
+    pub options: Vec<WebshopOption>,
     pub customer_notes: Option<String>,
     /// Chinese name of the menu product whose French name matches, when there is one.
     pub product_name_zh: Option<String>,
@@ -42,6 +56,8 @@ pub struct WebshopOrderItem {
 pub struct WebshopOrderSummary {
     pub id: i64,
     pub hubrise_order_id: Option<String>,
+    /// The number the customer and the driver know.
+    pub order_number: Option<String>,
     pub status: String,
     pub hubrise_status: Option<String>,
     pub source: String,
@@ -53,6 +69,8 @@ pub struct WebshopOrderSummary {
     pub customer_name: Option<String>,
     /// `HubRise` `confirmed_time` (RFC 3339).
     pub confirmed_time: Option<String>,
+    /// The time the customer asked for (RFC 3339); `None` for as soon as possible.
+    pub requested_time: Option<String>,
     pub customer_address_1: Option<String>,
     pub customer_address_2: Option<String>,
     pub customer_postal_code: Option<String>,

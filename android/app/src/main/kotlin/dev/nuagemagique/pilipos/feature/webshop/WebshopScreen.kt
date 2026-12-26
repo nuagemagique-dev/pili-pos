@@ -1,32 +1,28 @@
 package dev.nuagemagique.pilipos.feature.webshop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -42,8 +38,7 @@ import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.WebshopOrderSummary
 
-private val DotSize = 12.dp
-private val ColumnHeadHeight = 56.dp
+private val AlarmTextSize = 26.sp
 
 /** Everything the operator can do on the webshop screen. */
 @Suppress("LongParameterList") // One callback per button of the board; a holder class would only rename them.
@@ -53,10 +48,12 @@ internal data class WebshopCallbacks(
     val onResync: (WebshopOrderSummary) -> Unit = {},
     val onCollectCard: (WebshopOrderSummary) -> Unit = {},
     val onDelay: (WebshopOrderSummary) -> Unit = {},
-    val onToggleReprint: (WebshopOrderSummary) -> Unit = {},
-    val onPrintKitchen: (WebshopOrderSummary) -> Unit = {},
-    val onPrintCustomer: (WebshopOrderSummary) -> Unit = {},
+    val onReprint: (WebshopOrderSummary) -> Unit = {},
+    val onPrintKitchen: () -> Unit = {},
+    val onPrintCustomer: () -> Unit = {},
     val onToggleDone: () -> Unit = {},
+    /** A tap the screen handled by itself moved the cards: a list was folded, a column scrolled. */
+    val onBoardMoved: () -> Unit = {},
     val onPickRejectReason: (RejectReason) -> Unit = {},
     val onConfirmReject: () -> Unit = {},
     val onConfirmRefund: () -> Unit = {},
@@ -91,10 +88,11 @@ internal fun WebshopRoute(navigator: AppNavigator) {
             onResync = model::resync,
             onCollectCard = model::collectCard,
             onDelay = model::askDelay,
-            onToggleReprint = model::toggleReprint,
+            onReprint = model::askReprint,
             onPrintKitchen = model::printKitchen,
             onPrintCustomer = model::printCustomer,
             onToggleDone = model::toggleDone,
+            onBoardMoved = model::boardMoved,
             onPickRejectReason = model::pickRejectReason,
             onConfirmReject = model::confirmReject,
             onConfirmRefund = model::confirmRefund,
@@ -118,7 +116,8 @@ internal fun WebshopRoute(navigator: AppNavigator) {
  * The online orders screen, stateless: the stale alarm, the loading or error line and the board of three columns
  * (new, in the kitchen, ready or finished), laid out for 1920 x 1080 dp. Without a user, and while HubRise is off, it
  * shows an empty state instead. Test tags: `webshop_empty` (no user), `webshop_off`, `webshop_alarm`, `webshop_message`,
- * `webshop_board`, `webshop_col_<stage>` (`new`, `kitchen`, `ready`, `done`), `_count`, `_empty`, `webshop_done_toggle`.
+ * `webshop_board`, `webshop_board_empty` (no order in any of the three columns), `webshop_col_<stage>` (`new`, `kitchen`,
+ * `ready`, `done`), `_count`, `_empty`, `_above` (a more urgent order out of sight), `webshop_done_toggle`.
  */
 @Composable
 internal fun WebshopContent(
@@ -154,15 +153,26 @@ private fun Board(
     val grouped = WebshopRules.byStage(state.orders)
     val late = state.orders.count { WebshopRules.isLate(it, state.now) }
     Column(modifier.fillMaxSize().background(PiliTheme.colors.bgPrimary)) {
-        if (late > 0) Alarm(vueText("webshop_stale_alarm", "count" to late))
+        if (late > 0) Alarm(if (late == 1) vueText("online_late_one") else vueText("online_late_many", "count" to late))
         Message(state)
-        Row(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(d.spaceMd).testTag("webshop_board"),
-            horizontalArrangement = Arrangement.spacedBy(d.spaceMd),
-        ) {
-            val third = if (state.showDone) Stage.DONE else Stage.READY
-            listOf(Stage.NEW, Stage.KITCHEN, third).forEach { stage ->
-                StageColumn(stage, grouped[stage].orEmpty(), grouped[Stage.DONE].orEmpty().size, state, callbacks, Modifier.weight(1f))
+        val stages = listOf(Stage.NEW, Stage.KITCHEN, if (state.showDone) Stage.DONE else Stage.READY)
+        val empty = stages.all { grouped[it].orEmpty().isEmpty() }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(d.spaceMd).testTag("webshop_board"),
+                horizontalArrangement = Arrangement.spacedBy(d.spaceMd),
+            ) {
+                stages.forEach { stage ->
+                    val orders = grouped[stage].orEmpty()
+                    // Its own scroll for each column: the finished orders take the place of the ready ones.
+                    key(stage) {
+                        StageColumn(stage, orders, grouped[Stage.DONE].orEmpty().size, !empty, state, callbacks, Modifier.weight(1f))
+                    }
+                }
+            }
+            // One message for the whole board; none while the list is not known (the line above says why).
+            if (empty && !state.loading && state.error == null) {
+                EmptyText(Modifier.align(Alignment.Center).testTag("webshop_board_empty"))
             }
         }
     }
@@ -174,7 +184,7 @@ private fun Alarm(text: String) {
     val d = PiliTheme.dimens
     Text(
         text = text,
-        style = PiliTheme.typography.body.copy(fontSize = PiliTheme.typography.sizeLg, fontWeight = PiliTheme.typography.weightBold),
+        style = PiliTheme.typography.body.copy(fontSize = AlarmTextSize, fontWeight = PiliTheme.typography.weightBold),
         color = c.textOnAccent,
         modifier =
             Modifier
@@ -205,7 +215,7 @@ private fun Message(state: WebshopUiState) {
     }
     Text(
         text = text,
-        style = PiliTheme.typography.body,
+        style = PiliTheme.typography.body.copy(fontSize = PiliTheme.typography.sizeLg),
         color = color,
         modifier =
             Modifier.padding(
@@ -213,99 +223,5 @@ private fun Message(state: WebshopUiState) {
                 end = PiliTheme.dimens.spaceMd,
                 top = PiliTheme.dimens.spaceMd,
             ).testTag("webshop_message"),
-    )
-}
-
-@Composable
-private fun StageColumn(
-    stage: Stage,
-    orders: List<WebshopOrderSummary>,
-    doneCount: Int,
-    state: WebshopUiState,
-    callbacks: WebshopCallbacks,
-    modifier: Modifier,
-) {
-    val tag = "webshop_col_" + stage.name.lowercase()
-    Column(modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ColumnHead(stage, orders.size, doneCount, state.showDone, callbacks.onToggleDone, tag)
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm + 4.dp),
-        ) {
-            if (orders.isEmpty()) {
-                item {
-                    Text(
-                        text = vueText("webshop_empty"),
-                        style = PiliTheme.typography.body,
-                        color = PiliTheme.colors.textSecondary,
-                        modifier = Modifier.padding(PiliTheme.dimens.spaceSm).testTag("${tag}_empty"),
-                    )
-                }
-            }
-            items(orders, key = { it.id }) { order ->
-                val context =
-                    CardContext(
-                        now = state.now,
-                        isManager = state.isManager,
-                        busy = order.id in state.busy,
-                        reprintOpen = state.reprintOpenId == order.id,
-                        canTakePayment = state.canTakePayment,
-                    )
-                WebshopCard(order, context, callbacks)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColumnHead(
-    stage: Stage,
-    count: Int,
-    doneCount: Int,
-    showDone: Boolean,
-    onToggleDone: () -> Unit,
-    tag: String,
-) {
-    val c = PiliTheme.colors
-    val t = PiliTheme.typography
-    val (titleKey, dot) =
-        when (stage) {
-            Stage.NEW -> "webshop_col_new" to c.accentWarning
-            Stage.KITCHEN -> "webshop_col_kitchen" to c.accentInfo
-            Stage.READY -> "webshop_col_ready" to c.accentSuccess
-            Stage.DONE -> "webshop_filter_done" to c.textSecondary
-        }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(ColumnHeadHeight),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(DotSize).background(dot, CircleShape))
-        Text(vueText(titleKey), style = t.title.copy(fontSize = t.sizeLg), color = c.textPrimary)
-        Text(count.toString(), style = t.figure, color = c.textSecondary, modifier = Modifier.testTag("${tag}_count"))
-        Box(Modifier.weight(1f))
-        if (stage == Stage.READY || stage == Stage.DONE) DoneToggle(doneCount, showDone, onToggleDone)
-    }
-}
-
-/** The "Terminees" button of the third column head: shows the finished orders in place of the ready ones. */
-@Composable
-private fun DoneToggle(
-    doneCount: Int,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    val c = PiliTheme.colors
-    val t = PiliTheme.typography
-    Text(
-        text = vueText("webshop_filter_done") + " · " + doneCount,
-        style = t.label,
-        color = if (active) c.selectedFg else c.textPrimary,
-        modifier =
-            Modifier
-                .background(if (active) c.selectedBg else c.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusMd))
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .testTag("webshop_done_toggle"),
     )
 }

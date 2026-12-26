@@ -241,7 +241,7 @@ test(
         const found = await cardOf(column, '14,90')
         return found && (await inCard(found, '.btn-primary:not([disabled])', label))
       })
-    await click(await primary('kitchen', 'Préparer'))
+    await click(await primary('kitchen', 'Commencer'))
     // In preparation: still in the kitchen column, the next action shows.
     await click(await primary('kitchen', 'Prête'))
     await waitFor('the card to leave the kitchen', async () => !(await cardOf('kitchen', '14,90')))

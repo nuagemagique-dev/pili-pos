@@ -325,7 +325,7 @@ fn vat_row(
 /// description too long for one line wraps between words, with the
 /// amount on its last line: the full product name is printed, never
 /// cut.
-fn item_line(p: &mut EscPosBuilder, desc: &str, price: &str) {
+pub(crate) fn item_line(p: &mut EscPosBuilder, desc: &str, price: &str) {
     let width = usize::from(p.chars_per_line());
     let room = width.saturating_sub(price.chars().count() + 1);
     let mut lines = wrap(desc, width);

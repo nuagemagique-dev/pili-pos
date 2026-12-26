@@ -10,16 +10,20 @@ use pos_print::customer_slip::{CustomerInfo, CustomerLine, CustomerSlip, format_
 #[cfg(feature = "hubrise")]
 use pos_print::escpos::PaperWidth;
 #[cfg(feature = "hubrise")]
-use pos_print::kitchen_ticket::{KitchenItem, KitchenTicket, format_kitchen_ticket};
+use pos_print::kitchen_ticket::{KitchenItem, KitchenOption, KitchenTicket, format_kitchen_ticket};
 #[cfg(feature = "hubrise")]
 use pos_print::slip_text::ItemZh;
 use pos_print::transport;
 #[cfg(feature = "hubrise")]
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 #[cfg(feature = "hubrise")]
 use crate::commands::bar_slip::SlipOutcome;
+#[cfg(feature = "hubrise")]
+use crate::commands::errors;
 use crate::commands::network_devices::{self, Role};
+#[cfg(feature = "hubrise")]
+use crate::commands::online_options::WebshopOption;
 #[cfg(feature = "hubrise")]
 use crate::commands::slip_chinese;
 #[cfg(feature = "hubrise")]
@@ -138,16 +142,12 @@ fn service_type_label(svc: Option<ServiceType>) -> String {
     .to_string()
 }
 
-/// First 8 chars of a `HubRise` order id, or `"--------"` if absent.
+/// The order number the customer and the driver give, or the first 8
+/// chars of our own order id for an order that came without one.
 #[cfg(feature = "hubrise")]
 fn short_ref(order: &Order) -> String {
-    order.id.chars().take(8).collect::<String>()
-}
-
-/// Parse a `HubRise` money string like `"12.50 EUR"` into eurocents.
-#[cfg(feature = "hubrise")]
-fn money_cents(money: &str) -> i64 {
-    pos_hubrise_types::money::parse_cents(money).unwrap_or(0)
+    super::hubrise::customer_order_number(order.ref_.as_deref(), order.collection_code.as_deref())
+        .unwrap_or_else(|| order.id.chars().take(8).collect())
 }
 
 /// "HH:MM" in Brussels time of an RFC3339 timestamp (`HubRise` sends UTC),
@@ -199,16 +199,36 @@ pub(crate) async fn print_webshop_kitchen_ticket(
             let target = routing
                 .target(&db, product)
                 .ok_or(ERR_PRINTER_NOT_CONFIGURED)?;
-            let zh = if target.language == SlipLanguage::Ticket {
+            let mut zh = if target.language == SlipLanguage::Ticket {
                 ItemZh::default()
             } else {
                 let keys: Vec<_> = it.options.iter().map(|o| o.ref_.clone()).collect();
                 slip_chinese::online_item(&db, product, &keys)
             };
+            let mut names_zh = std::mem::take(&mut zh.options).into_iter();
+            let options = it
+                .options
+                .iter()
+                .map(|o| {
+                    let option = WebshopOption {
+                        name: o.name.clone(),
+                        name_zh: names_zh.next().flatten(),
+                        quantity: o.quantity.into(),
+                        removed: o.removed,
+                    }
+                    .tidied();
+                    KitchenOption {
+                        name: option.name,
+                        name_zh: option.name_zh,
+                        quantity: option.quantity,
+                        removed: option.removed,
+                    }
+                })
+                .collect();
             by_printer.entry(target).or_default().push(KitchenItem {
                 quantity: it.quantity.parse::<i64>().unwrap_or(1),
                 product_name: it.product_name.clone(),
-                options: it.options.iter().map(|o| o.name.clone()).collect(),
+                options,
                 notes: it.customer_notes.clone(),
                 zh,
             });
@@ -251,6 +271,44 @@ pub(crate) async fn print_webshop_kitchen_ticket(
     }
 }
 
+/// The article rows and the total of an online order's customer slip, read
+/// from its archived signed event: the sale N, or the P of an order still to
+/// be collected. The options, their price, the charges and the discounts are
+/// on it, so the rows add up to the total like those of the VAT ticket.
+#[cfg(feature = "hubrise")]
+fn signed_slip_lines(state: &AppState, order_id: i64) -> Result<(Vec<CustomerLine>, i64), String> {
+    use pos_core::money::{cents_from_eur, round_to_i64};
+
+    let archived: Option<String> = {
+        let db = state.db.lock().map_err(errors::internal)?;
+        db.query_row(
+            "SELECT e.event_data_json FROM webshop_orders w
+             JOIN fiscal_events e ON e.id = COALESCE(w.n_event_id, w.p_event_id)
+             WHERE w.order_id = ?1",
+            params![order_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(errors::internal)?
+    };
+    let archived = archived.ok_or(errors::EVENT_NOT_FOUND)?;
+    let request: serde_json::Value = serde_json::from_str(&archived).map_err(errors::internal)?;
+    let total = errors::archived_cents(
+        &request["transaction"]["transactionTotal"],
+        "transactionTotal",
+    )?;
+    let lines = pos_fiscal::ticket::signed_ticket_lines(&request)
+        .ok_or_else(|| errors::internal("archived transaction"))?
+        .into_iter()
+        .map(|line| CustomerLine {
+            quantity: round_to_i64(line.quantity),
+            product_name: line.description,
+            line_total_cents: cents_from_eur(line.total),
+        })
+        .collect();
+    Ok((lines, total))
+}
+
 /// Print a customer slip (items + total + customer, non-fiscal).
 ///
 /// Print a customer slip: a logged-in staff member, integration on.
@@ -268,29 +326,7 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
         (cfg.restaurant_name.clone(), cfg.restaurant_address.clone())
     };
 
-    let lines: Vec<CustomerLine> = order
-        .items
-        .iter()
-        .map(|it| {
-            let qty = it.quantity.parse::<i64>().unwrap_or(1);
-            let unit = money_cents(&it.price);
-            CustomerLine {
-                quantity: qty,
-                product_name: it.product_name.clone(),
-                // HubRise strings: saturate rather than wrap on absurd values.
-                line_total_cents: unit.saturating_mul(qty),
-            }
-        })
-        .collect();
-
-    let total_cents = order.total.as_deref().map_or_else(
-        || {
-            lines
-                .iter()
-                .fold(0_i64, |sum, l| sum.saturating_add(l.line_total_cents))
-        },
-        money_cents,
-    );
+    let (lines, total_cents) = signed_slip_lines(state, order_id)?;
 
     let customer = order
         .customer
@@ -343,7 +379,28 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
 
 #[cfg(all(test, feature = "hubrise"))]
 mod tests {
-    use super::hhmm_from_rfc3339;
+    use super::{Order, hhmm_from_rfc3339, short_ref};
+
+    #[test]
+    fn a_slip_carries_the_number_the_customer_knows() {
+        let order = |fields: serde_json::Value| -> Order {
+            let mut body = serde_json::json!({
+                "id": "ord_01HXYZ",
+                "location_id": "loc",
+                "status": "new",
+                "created_at": "2026-04-11T09:30:00Z",
+            });
+            body.as_object_mut()
+                .unwrap()
+                .extend(fields.as_object().unwrap().clone());
+            serde_json::from_value(body).unwrap()
+        };
+        let both = order(serde_json::json!({ "ref": "4821", "collection_code": "C7" }));
+        assert_eq!(short_ref(&both), "4821");
+        let code = order(serde_json::json!({ "ref": " ", "collection_code": "C7" }));
+        assert_eq!(short_ref(&code), "C7");
+        assert_eq!(short_ref(&order(serde_json::json!({}))), "ord_01HX");
+    }
 
     #[test]
     fn a_ready_time_prints_in_brussels_time() {

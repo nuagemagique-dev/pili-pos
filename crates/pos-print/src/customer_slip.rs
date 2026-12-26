@@ -7,10 +7,12 @@
 //! order is signed by the FDM.
 
 use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle};
+use crate::receipt::item_line;
 
 #[derive(Debug, Clone)]
 pub struct CustomerLine {
     pub quantity: i64,
+    /// The signed name, with its options: "California roll (sans Avocat)".
     pub product_name: String,
     /// Total for this line in eurocents.
     pub line_total_cents: i64,
@@ -72,7 +74,7 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
     // ── Line items ───────────────────────────────────────────────
     for line in &slip.lines {
         let qty_desc = format!("{}x {}", line.quantity, line.product_name);
-        p.text_columns(&qty_desc, &format_eur(line.line_total_cents));
+        item_line(&mut p, &qty_desc, &format_eur(line.line_total_cents));
     }
     p.separator('-');
 
@@ -166,9 +168,9 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
 /// Format an integer cents amount as `"12.50"` (no currency symbol;
 /// the slip layout already implies EUR).
 fn format_eur(cents: i64) -> String {
-    let euros = cents / 100;
-    let frac = (cents % 100).abs();
-    format!("{euros}.{frac:02}")
+    let sign = if cents < 0 { "-" } else { "" };
+    let abs = cents.unsigned_abs();
+    format!("{sign}{}.{:02}", abs / 100, abs % 100)
 }
 
 #[cfg(test)]
@@ -285,6 +287,28 @@ mod tests {
     fn format_eur_negative_cents() {
         // A refund/adjustment slip could carry a negative total.
         assert_eq!(format_eur(-500), "-5.00");
+        // Under one euro the sign has no digit to stand on.
+        assert_eq!(format_eur(-25), "-0.25");
+    }
+
+    #[test]
+    fn a_long_line_keeps_its_options_whole() {
+        let mut slip = sample();
+        slip.lines = vec![CustomerLine {
+            quantity: 2,
+            product_name: "California roll (Soja, sans Avocat, 2x Cheese, sans Sesame)".into(),
+            line_total_cents: 2100,
+        }];
+        for paper in [PaperWidth::Mm80, PaperWidth::Mm58] {
+            let text =
+                crate::render::render_plain_text_for(&format_customer_slip(&slip, paper), paper);
+            let words = crate::render::one_line(&text);
+            assert!(
+                words.contains("2x California roll (Soja, sans Avocat, 2x Cheese, sans Sesame)"),
+                "{text}"
+            );
+            assert!(words.contains("21.00"), "{text}");
+        }
     }
 
     #[test]

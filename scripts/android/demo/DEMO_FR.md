@@ -41,7 +41,7 @@ Valider envoie le montant au terminal ; un écran bloquant « Paiement sur le te
 
 Chaque commande `card` ne vaut que pour un paiement. Quitter l'application pendant un paiement ne l'annule pas :
 à la réouverture du paiement, la part acceptée revient verrouillée, ou « Vérifier » est proposé.
-Commandes en ligne payables par carte (webshop « À encaisser ») : « Encaisser carte » passe aussi par le terminal.
+Commandes en ligne payables par carte (webshop « À encaisser ») : « Carte » passe aussi par le terminal.
 En mode formation, la saisie manuelle reste la seule voie.
 
 ## Codes PIN
@@ -80,8 +80,8 @@ En mode formation, la saisie manuelle reste la seule voie.
    CCV réseau local ») : la carte part au terminal à la validation (voir « Payer par carte sur le terminal »).
 7. **Commandes en ligne** : bouton « En ligne ». Accepter la commande Deliveroo : elle est déjà
    payée, le ticket T.V.A. (événement N) est signé à l'acceptation et le bon part en cuisine.
-   Accepter la commande webshop « À encaisser » : addition provisoire (P), puis Préparer, Prête,
-   « Encaisser espèces » au retrait (N). Pendant la démo, `demo.sh order ubereats` fait arriver
+   Accepter la commande webshop « À encaisser » : addition provisoire (P), puis Commencer, Prête,
+   « Espèces » au retrait (N). Pendant la démo, `demo.sh order ubereats` fait arriver
    une nouvelle commande. La carte est gérée par HubRise : la modification locale du menu est verrouillée.
 8. **Langue** : Config, Langue 中文 (interface pour le personnel), puis retour en Français.
 9. **Rapports** : Rapport X (chiffre du jour, TVA, départements).

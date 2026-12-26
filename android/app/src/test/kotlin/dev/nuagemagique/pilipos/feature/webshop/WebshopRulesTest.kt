@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.pos_ffi.Attention
+import uniffi.pos_ffi.WebshopOrderSummary
 import java.time.Instant
 
 /** The pure rules of the board: the column of an order, its buttons, its notices and its key time. */
@@ -49,8 +50,13 @@ class WebshopRulesTest {
         assertEquals("new", WebshopRules.statusOf(order.copy(hubriseStatus = null)))
     }
 
+    private fun ids(
+        orders: List<WebshopOrderSummary>,
+        stage: Stage,
+    ) = WebshopRules.byStage(orders).getValue(stage).map { it.id }
+
     @Test
-    fun theOrdersAreGroupedByColumnKeepingTheirOrder() {
+    fun theOrdersAreGroupedByColumn() {
         val orders =
             listOf(
                 webshopOrder(1, hubrise = "accepted", fiscal = "signed_n"),
@@ -59,19 +65,111 @@ class WebshopRulesTest {
                 webshopOrder(4, hubrise = "completed", fiscal = "signed_n"),
             )
 
-        val grouped = WebshopRules.byStage(orders)
-
-        assertEquals(listOf(2L), grouped.getValue(Stage.NEW).map { it.id })
-        assertEquals(listOf(1L, 3L), grouped.getValue(Stage.KITCHEN).map { it.id })
-        assertEquals(emptyList<Long>(), grouped.getValue(Stage.READY).map { it.id })
-        assertEquals(listOf(4L), grouped.getValue(Stage.DONE).map { it.id })
+        assertEquals(listOf(2L), ids(orders, Stage.NEW))
+        assertEquals(listOf(1L, 3L), ids(orders, Stage.KITCHEN))
+        assertEquals(emptyList<Long>(), ids(orders, Stage.READY))
+        assertEquals(listOf(4L), ids(orders, Stage.DONE))
     }
 
     @Test
-    fun theOwnWebshopIsToldApartFromTheAggregators() {
-        assertTrue(WebshopRules.isOwnWebshop(webshopOrder(1, source = "Webshop")))
-        assertTrue(WebshopRules.isOwnWebshop(webshopOrder(1, source = "web")))
-        assertFalse(WebshopRules.isOwnWebshop(webshopOrder(1, source = "deliveroo")))
+    fun theNewOrderThatWaitsLongestComesFirst() {
+        val orders =
+            listOf(
+                webshopOrder(1, createdAt = "2026-10-09T10:25:00Z"),
+                webshopOrder(2, createdAt = "?"),
+                // SQLite's own format, without a zone: UTC.
+                webshopOrder(3, createdAt = "2026-10-09 10:20:00"),
+                webshopOrder(4, createdAt = "2026-10-09T10:28:00Z"),
+            )
+
+        assertEquals(listOf(3L, 1L, 4L, 2L), ids(orders, Stage.NEW))
+    }
+
+    @Test
+    fun theKitchenAndTheReadyColumnFollowThePromisedTime() {
+        for ((status, stage) in listOf("accepted" to Stage.KITCHEN, "awaiting_collection" to Stage.READY)) {
+            fun order(
+                id: Long,
+                confirmed: String?,
+                created: String,
+            ) = webshopOrder(id, hubrise = status, fiscal = "signed_n", confirmed = confirmed, createdAt = created)
+            val orders =
+                listOf(
+                    order(1, null, "2026-10-09T10:05:00Z"),
+                    order(2, "2026-10-09T11:00:00Z", "2026-10-09T10:00:00Z"),
+                    // The same instant written with an offset is not sorted as text.
+                    order(3, "2026-10-09T12:45:00+02:00", "2026-10-09T10:10:00Z"),
+                    order(4, null, "2026-10-09T10:01:00Z"),
+                    order(5, "2026-10-09T11:00:00Z", "2026-10-09T09:00:00Z"),
+                )
+
+            assertEquals(listOf(3L, 5L, 2L, 4L, 1L), ids(orders, stage))
+        }
+    }
+
+    @Test
+    fun theLastFinishedOrderComesFirst() {
+        val orders =
+            listOf("2026-10-09T10:00:00Z", "?", "2026-10-09T10:20:00Z", "2026-10-09T10:10:00Z").mapIndexed { i, created ->
+                webshopOrder(i + 1L, hubrise = "completed", fiscal = "signed_n", createdAt = created)
+            }
+
+        assertEquals(listOf(3L, 4L, 1L, 2L), ids(orders, Stage.DONE))
+    }
+
+    @Test
+    fun theChannelIsReadFromTheSourceWhateverItsCase() {
+        fun logo(source: String) = (OrderChannel.of(source) as? OrderChannel.Platform)?.logo
+
+        assertEquals(PlatformLogo.DELIVEROO, logo("deliveroo"))
+        assertEquals(PlatformLogo.DELIVEROO, logo("Deliveroo BE"))
+        assertEquals(PlatformLogo.UBER_EATS, logo("UBEREATS"))
+        assertEquals(PlatformLogo.UBER_EATS, logo("Uber Eats"))
+        assertEquals(PlatformLogo.TAKEAWAY, logo("Takeaway.com"))
+        assertEquals(PlatformLogo.TAKEAWAY, logo("Just Eat"))
+        assertEquals(OrderChannel.OwnWebshop, OrderChannel.of("Webshop"))
+        assertEquals(OrderChannel.OwnWebshop, OrderChannel.of("web"))
+        assertEquals(OrderChannel.Other("Wolt"), OrderChannel.of("Wolt"))
+    }
+
+    private fun longOrder(
+        count: Int,
+        notedPlaces: Set<Int> = emptySet(),
+    ) = webshopOrder(1, items = List(count) { item("Article $it", notes = if (it in notedPlaces) "sans sel" else null) })
+
+    @Test
+    fun aLongOrderIsFoldedToItsFirstFiveItems() {
+        fun places(
+            order: WebshopOrderSummary,
+            expanded: Boolean = false,
+        ) = WebshopRules.visibleItems(order, expanded).map { it.index }
+
+        assertEquals((0..5).toList(), places(longOrder(6)))
+        assertFalse(WebshopRules.canFold(longOrder(6)))
+        assertEquals((0..4).toList(), places(longOrder(12)))
+        assertTrue(WebshopRules.canFold(longOrder(12)))
+        assertEquals((0..11).toList(), places(longOrder(12), expanded = true))
+    }
+
+    @Test
+    fun anItemWithANoteIsNeverFoldedAway() {
+        val noted = longOrder(12, notedPlaces = setOf(8, 11))
+
+        assertEquals(listOf(0, 1, 2, 3, 4, 8, 11), WebshopRules.visibleItems(noted, expanded = false).map { it.index })
+        assertTrue(WebshopRules.canFold(noted))
+        // Every later item has a note: nothing is hidden, so there is no button.
+        assertFalse(WebshopRules.canFold(longOrder(7, notedPlaces = setOf(5, 6))))
+    }
+
+    @Test
+    fun anItemWithARemovedOptionIsNeverFoldedAway() {
+        val order = longOrder(12)
+        val without = order.items[9].copy(options = listOf(option("Wasabi", removed = true)))
+        val items = order.items.mapIndexed { place, item -> if (place == 9) without else item }
+
+        val shown = WebshopRules.visibleItems(order.copy(items = items), expanded = false)
+
+        assertEquals(listOf(0, 1, 2, 3, 4, 9), shown.map { it.index })
     }
 
     @Test
@@ -197,16 +295,27 @@ class WebshopRulesTest {
     @Test
     fun anOrderToCheckListsItsReasonsWithoutDoublesAndFallsBackToOne() {
         val reasons =
-            listOf(Attention.NoItems, Attention.UnknownProduct("sku"), Attention.UnknownProduct("other"), Attention.MissingServiceType)
+            listOf(
+                Attention.NoItems,
+                Attention.UnknownProduct("sku"),
+                Attention.UnknownProduct("other"),
+                Attention.UnknownProduct("sku"),
+                Attention.MissingServiceType,
+            )
         val review = webshopOrder(1, state = webshopState(1, "pending", resolution = "review", attention = reasons))
         val silent = webshopOrder(2, state = webshopState(2, "pending", resolution = "review"))
 
         assertTrue(WebshopRules.needsReview(review))
         assertEquals(
-            listOf("webshop_attention_no_items", "webshop_attention_unknown_product", "webshop_attention_missing_service_type"),
-            WebshopRules.reviewReasonKeys(review),
+            listOf(
+                ReviewReason("webshop_attention_no_items"),
+                ReviewReason("webshop_attention_unknown_product", "sku"),
+                ReviewReason("webshop_attention_unknown_product", "other"),
+                ReviewReason("webshop_attention_missing_service_type"),
+            ),
+            WebshopRules.reviewReasons(review),
         )
-        assertEquals(listOf("webshop_attention_unknown_product"), WebshopRules.reviewReasonKeys(silent))
+        assertEquals(listOf(ReviewReason("webshop_attention_unknown_product")), WebshopRules.reviewReasons(silent))
         assertFalse(WebshopRules.needsReview(webshopOrder(3)))
         assertFalse(
             WebshopRules.needsReview(
@@ -237,6 +346,25 @@ class WebshopRulesTest {
             )
 
         all.forEach { (attention, code) -> assertEquals(code, WebshopRules.attentionCode(attention)) }
+    }
+
+    @Test
+    fun aReasonNamesWhatItIsAbout() {
+        fun subject(attention: Attention) =
+            WebshopRules
+                .reviewReasons(webshopOrder(1, state = webshopState(1, "pending", resolution = "review", attention = listOf(attention))))
+                .single()
+                .subject
+
+        assertEquals("Wolt", subject(Attention.UnknownChannel("Wolt")))
+        assertEquals("Poke", subject(Attention.ItemWithoutRef("Poke")))
+        assertEquals("OPT-3 · T-104", subject(Attention.UnknownOption(skuRef = "T-104", optionRef = "OPT-3")))
+        assertEquals("Sac", subject(Attention.UnknownCharge("Sac")))
+        assertEquals("T-1", subject(Attention.SoldByWeight("T-1")))
+        assertEquals("Poke", subject(Attention.BadPrice("Poke")))
+        assertNull(subject(Attention.UnknownProduct(" ")))
+        assertNull(subject(Attention.TotalMismatch(1L, 2L)))
+        assertNull(subject(Attention.NoItems))
     }
 
     @Test
@@ -284,7 +412,7 @@ class WebshopRulesTest {
         assertEquals("webshop_service_delivery", WebshopRules.serviceLabelKey(webshopOrder(1, service = "delivery")))
         assertEquals("webshop_service_collection", WebshopRules.serviceLabelKey(webshopOrder(1, service = "collection")))
         assertEquals("webshop_service_eat_in", WebshopRules.serviceLabelKey(webshopOrder(1, service = "eat_in")))
-        assertEquals("webshop_service_unknown", WebshopRules.serviceLabelKey(webshopOrder(1, service = null)))
+        assertNull(WebshopRules.serviceLabelKey(webshopOrder(1, service = null)))
     }
 
     @Test
@@ -358,6 +486,28 @@ class WebshopRulesTest {
     }
 
     @Test
+    fun theOrderNumberIsTheOneTheCustomerKnows() {
+        assertEquals("#4821", WebshopRules.orderNumber(webshopOrder(1, number = "4821")))
+        assertEquals("#A7", WebshopRules.orderNumber(webshopOrder(1, number = "#A7")))
+        assertNull(WebshopRules.orderNumber(webshopOrder(1)))
+    }
+
+    @Test
+    fun theRequestedTimeShowsUntilTheOrderIsAnswered() {
+        val now = Instant.parse("2026-10-09T10:30:00Z")
+        val scheduled = webshopOrder(1, requested = "2026-10-09T17:30:00Z")
+
+        assertEquals("19:30", WebshopRules.requestedTime(scheduled, now))
+        assertEquals("10/10 19:30", WebshopRules.requestedTime(scheduled.copy(requestedTime = "2026-10-10T17:30:00Z"), now))
+        // 22:30 UTC is already tomorrow in Brussels.
+        assertEquals("10/10 00:30", WebshopRules.requestedTime(scheduled.copy(requestedTime = "2026-10-09T22:30:00Z"), now))
+        assertNull(WebshopRules.requestedTime(webshopOrder(1), now))
+        assertNull(WebshopRules.requestedTime(scheduled.copy(requestedTime = "soon"), now))
+        val accepted = webshopOrder(2, hubrise = "accepted", fiscal = "signed_n", requested = "2026-10-09T17:30:00Z")
+        assertNull(WebshopRules.requestedTime(accepted, now))
+    }
+
+    @Test
     fun theOutcomeOfAFinishedOrderHasAVueKey() {
         assertEquals("webshop_status_refunded", WebshopRules.doneLabelKey(webshopOrder(1, hubrise = "cancelled", fiscal = "refunded")))
         assertEquals("webshop_status_rejected", WebshopRules.doneLabelKey(webshopOrder(2, hubrise = "rejected", fiscal = "signed_n")))
@@ -366,9 +516,48 @@ class WebshopRulesTest {
     }
 
     @Test
-    fun clockFormatsBrusselsTimeAndAnswersNullWhenUnreadable() {
-        assertEquals("12:45", WebshopRules.clock("2026-10-09T10:45:00Z"))
-        assertNull(WebshopRules.clock(null))
-        assertNull(WebshopRules.clock("soon"))
+    fun thePromisedTimesAreShownInBrusselsTimeWithTheirDayWhenNotToday() {
+        val now = Instant.parse("2026-10-09T10:30:00Z")
+        val order = webshopOrder(1, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T10:45:00Z")
+
+        assertEquals("12:45", WebshopRules.confirmedClock(order, now))
+        assertEquals("10/10 12:45", WebshopRules.confirmedClock(order.copy(confirmedTime = "2026-10-10T10:45:00Z"), now))
+        assertNull(WebshopRules.confirmedClock(order.copy(confirmedTime = null), now))
+        assertNull(WebshopRules.confirmedClock(order.copy(confirmedTime = "soon"), now))
+        assertEquals("13:00", WebshopRules.delayClock(order, 15, now))
+        // A promised time already past: the delay counts from now.
+        assertEquals("12:45", WebshopRules.delayClock(order.copy(confirmedTime = "2026-10-09T09:00:00Z"), 15, now))
+    }
+
+    @Test
+    fun acceptPromisesThirtyMinutesFortyWithOurDriverOrThePlatformsOwnTime() {
+        val now = Instant.parse("2026-10-09T10:30:00Z")
+
+        assertEquals("13:00", WebshopRules.acceptClock(webshopOrder(1), now))
+        assertEquals("13:10", WebshopRules.acceptClock(webshopOrder(2, source = "Webshop", service = "delivery"), now))
+        assertEquals("14:15", WebshopRules.acceptClock(webshopOrder(3, confirmed = "2026-10-09T12:15:00Z"), now))
+        assertNull(WebshopRules.acceptClock(webshopOrder(4, confirmed = "soon"), now))
+    }
+
+    // ── What moves under a finger ─────────────────────────────────
+
+    @Test
+    fun theCardsMoveWhenOneLeavesChangesItsButtonOrLandsAboveAnother() {
+        val first = webshopOrder(1, createdAt = "2026-10-09T10:20:00Z")
+        val second = webshopOrder(2, createdAt = "2026-10-09T10:21:00Z")
+        val board = listOf(first, second)
+
+        assertTrue(WebshopRules.cardsMoved(board, listOf(second)))
+        assertTrue(WebshopRules.cardsMoved(board, listOf(first.copy(hubriseStatus = "accepted"), second)))
+        assertTrue(WebshopRules.cardsMoved(board, board + webshopOrder(3, createdAt = "2026-10-09T10:10:00Z")))
+    }
+
+    @Test
+    fun anOrderBelowTheOthersOrAFinishedOneMovesNoCard() {
+        val board = listOf(webshopOrder(1, createdAt = "2026-10-09T10:20:00Z"))
+
+        assertFalse(WebshopRules.cardsMoved(board, board))
+        assertFalse(WebshopRules.cardsMoved(board, board + webshopOrder(2, createdAt = "2026-10-09T10:21:00Z")))
+        assertFalse(WebshopRules.cardsMoved(board, board + webshopOrder(3, hubrise = "completed", fiscal = "signed_n")))
     }
 }

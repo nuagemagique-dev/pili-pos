@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
@@ -31,10 +32,11 @@ private val BannerHeight = 56.dp
 private val BangSize = 28.dp
 private val ViewButtonHeight = 48.dp
 private val ViewButtonMinWidth = 96.dp
+private val TextSize = 26.sp
 
 /**
- * `LateOnlineBanner.vue` (UX audit O3): under the header, "N commandes en ligne attendent depuis plus de 5 min"
- * with a "Voir" button to the online orders board. Amber like every waiting state, with an ink button (a cyan
+ * `LateOnlineBanner.vue` (UX audit O3): under the header, "N commandes en ligne attendent une réponse depuis trop
+ * longtemps" with a "Voir" button to the online orders board. Amber like every waiting state, with an ink button (a cyan
  * one has the same luminance as the amber and its shape disappears). The caller shows it only for a [count] above 0
  * and not on the board itself (which has its own alarm).
  * Test tags: `late_online_banner`, `late_online_text`, `late_online_view`.
@@ -68,7 +70,7 @@ fun LateOnlineBanner(
         }
         Text(
             text = text,
-            style = typography.body.copy(fontSize = typography.sizePrice, fontWeight = typography.weightBold),
+            style = typography.body.copy(fontSize = TextSize, fontWeight = typography.weightBold),
             color = colors.textOnAccent,
             maxLines = 1,
             modifier = Modifier.weight(1f).testTag("late_online_text"),
@@ -86,7 +88,7 @@ fun LateOnlineBanner(
         ) {
             Text(
                 text = vueText("online_late_view"),
-                style = typography.body.copy(fontSize = typography.sizePrice, fontWeight = typography.weightHeavy),
+                style = typography.body.copy(fontSize = typography.sizeLg, fontWeight = typography.weightHeavy),
                 color = colors.textPrimary,
                 maxLines = 1,
             )

@@ -83,7 +83,7 @@ internal data class HeaderUiState(
     val hubriseVisible: Boolean = false,
     /** Online orders waiting for the operator (the red badge). */
     val pendingOrders: Int = 0,
-    /** Online orders nobody answered for 5 minutes (the banner under the header, O3). */
+    /** Online orders nobody answered for 5 minutes, 2 on a platform (the banner under the header, O3). */
     val lateOrders: Int = 0,
     /** True while an unpaid online order is collected at the checkout (O2): the header says "En ligne". */
     val onlineCollect: Boolean = false,

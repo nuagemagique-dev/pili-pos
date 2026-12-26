@@ -5,9 +5,9 @@ export const webshopMessages: Messages = {
   // Settings, the integration switch.
   integrations_title: { fr: 'Intégrations', en: 'Integrations', zh: '集成' },
   integrations_hubrise_text: {
-    fr: 'Commandes en ligne (Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par la caisse ; la carte reste celle de la caisse.',
-    en: 'Online orders (Deliveroo, Uber Eats, webshop) received through the Pili server and signed by the till; the menu stays the till’s own.',
-    zh: '线上订单（Deliveroo、Uber Eats、网店）经 Pili 服务器接收并由收银机签署；菜单仍以收银机为准。',
+    fr: 'Commandes en ligne (Takeaway.com, Deliveroo, Uber Eats, webshop) reçues par le serveur Pili et signées par le POS ; la carte reste celle du POS.',
+    en: 'Online orders (Takeaway.com, Deliveroo, Uber Eats, webshop) received through the Pili server and signed by the till; the menu stays the till’s own.',
+    zh: '线上订单（Takeaway.com、Deliveroo、Uber Eats、网店）经 Pili 服务器接收并由收银机签署；菜单仍以收银机为准。',
   },
   integrations_on: { fr: 'Activé', en: 'On', zh: '已开启' },
   integrations_off: { fr: 'Désactivé', en: 'Off', zh: '已关闭' },
@@ -41,11 +41,24 @@ export const webshopMessages: Messages = {
   webshop_col_ready: { fr: 'Prêtes', en: 'Ready', zh: '待取' },
   // Key time at the top right of a card
   webshop_time_ago: { fr: 'il y a {n} min', en: '{n} min ago', zh: '{n} 分钟前' },
+  // The same age alone, in large figures on the Android card
+  webshop_time_waiting: { fr: '{n} min', en: '{n} min', zh: '{n} 分钟' },
+  // The time a customer asked for, on an order not answered yet
+  webshop_time_requested: {
+    fr: 'Demandée pour {time}',
+    en: 'Requested for {time}',
+    zh: '要求 {time}',
+  },
   webshop_time_ready_at: { fr: 'prêt à {time}', en: 'ready at {time}', zh: '预计 {time}' },
   webshop_time_ready: { fr: 'prête {time}', en: 'ready {time}', zh: '{time} 已备好' },
   // The restaurant's own webshop, in place of a channel logo
   webshop_own_label: { fr: 'Webshop', en: 'Webshop', zh: '网店' },
   webshop_delay_label: { fr: 'Retarder', en: 'Delay', zh: '延迟' },
+  webshop_delay_current: {
+    fr: 'Heure annoncée au client : {time}',
+    en: 'Time given to the customer: {time}',
+    zh: '已告知顾客的时间：{time}',
+  },
   webshop_action_reprint: { fr: 'Réimprimer', en: 'Reprint', zh: '重新打印' },
 
   // WebshopOrdersView - status shown on in-delivery and finished cards
@@ -62,7 +75,13 @@ export const webshopMessages: Messages = {
 
   // WebshopOrdersView - primary + reject actions
   webshop_action_accept: { fr: 'Accepter', en: 'Accept', zh: '接受' },
-  webshop_action_prepare: { fr: 'Préparer', en: 'Prepare', zh: '开始准备' },
+  // The same button with the time it promises to the customer
+  webshop_action_accept_at: {
+    fr: 'Accepter · prête à {time}',
+    en: 'Accept · ready at {time}',
+    zh: '接受 · {time} 备好',
+  },
+  webshop_action_prepare: { fr: 'Commencer', en: 'Start', zh: '开始制作' },
   webshop_action_ready: { fr: 'Prête', en: 'Ready', zh: '完成' },
   webshop_action_out_for_delivery: {
     fr: 'En livraison',
@@ -107,7 +126,25 @@ export const webshopMessages: Messages = {
     zh: '仅限服务员或经理',
   },
 
-  // WebshopOrdersView - row labels
+  // A long order shows its first items; this button shows the others or hides them again.
+  webshop_items_more: {
+    fr: 'Voir les {count} articles',
+    en: 'Show all {count} items',
+    zh: '查看全部 {count} 项',
+  },
+  // An option the customer took out of the product; {name} never holds its own "sans".
+  webshop_option_removed: { fr: 'SANS {name}', en: 'WITHOUT {name}', zh: '不要 {name}' },
+  webshop_above_one: {
+    fr: '1 commande plus urgente au-dessus',
+    en: '1 more urgent order above',
+    zh: '上方有 1 个更急的订单',
+  },
+  webshop_above_many: {
+    fr: '{count} commandes plus urgentes au-dessus',
+    en: '{count} more urgent orders above',
+    zh: '上方有 {count} 个更急的订单',
+  },
+  webshop_items_less: { fr: 'Réduire la liste', en: 'Show fewer items', zh: '收起列表' },
 
   // WebshopOrdersView - state messages
   webshop_loading: { fr: 'Chargement…', en: 'Loading…', zh: '加载中…' },
@@ -239,8 +276,12 @@ export const webshopMessages: Messages = {
   // Fiscal side of an online order (signed by the FDM).
   webshop_badge_prepaid: { fr: 'Payée', en: 'Paid', zh: '已付款' },
   webshop_badge_unpaid: { fr: 'À encaisser', en: 'To collect', zh: '待收款' },
-  webshop_review_title: { fr: 'À vérifier', en: 'To check', zh: '需核对' },
-  webshop_action_resync: { fr: 'Resynchroniser', en: 'Resync', zh: '重新同步' },
+  webshop_review_title: {
+    fr: "À vérifier avant d'accepter",
+    en: 'Check before accepting',
+    zh: '接受前请核对',
+  },
+  webshop_action_resync: { fr: 'Vérifier à nouveau', en: 'Check again', zh: '重新核对' },
   webshop_action_collect_cash: { fr: 'Encaisser espèces', en: 'Collect cash', zh: '现金收款' },
   webshop_action_collect_card: { fr: 'Encaisser carte', en: 'Collect card', zh: '刷卡收款' },
   webshop_action_refund: { fr: 'Rembourser', en: 'Refund', zh: '退款' },
@@ -265,6 +306,22 @@ export const webshopMessages: Messages = {
     fr: 'Modifiée après la vente : la vente signée reste valable.',
     en: 'Changed after the sale: the signed sale stands.',
     zh: '售出后被修改：已签署的销售仍有效。',
+  },
+  // A reason followed by what it is about: a product, an option, a charge
+  webshop_attention_about: {
+    fr: '{reason} : {what}',
+    en: '{reason}: {what}',
+    zh: '{reason}：{what}',
+  },
+  webshop_attention_unknown_channel_named: {
+    fr: 'Canal inconnu « {what} » : à configurer dans les réglages.',
+    en: 'Unknown channel "{what}": set it up in Settings.',
+    zh: '未知渠道“{what}”：请在设置中配置。',
+  },
+  webshop_attention_sold_by_weight_named: {
+    fr: 'Produit vendu au poids ({what}) : personne ne le pèse à distance.',
+    en: 'Product sold by weight ({what}): nobody weighs it from a distance.',
+    zh: '按重量销售的商品（{what}）：无法远程称重。',
   },
   webshop_attention_unknown_channel: {
     fr: 'Canal inconnu : à configurer dans les réglages.',
@@ -355,21 +412,17 @@ export const webshopMessages: Messages = {
     en: '{count} update(s) refused by the Pili server',
     zh: '{count} 个更新被 Pili 服务器拒绝',
   },
-  webshop_stale_alarm: {
-    fr: '{count} commande(s) en ligne attendent depuis plus de 5 minutes',
-    en: '{count} online order(s) waiting for over 5 minutes',
-    zh: '{count} 个在线订单已等待超过5分钟',
-  },
-  // The banner under the header of every staff screen (UX audit O3).
+  // The alarm of the board and the banner under the header of every other staff screen (UX audit O3).
+  // No number of minutes: a platform's order is late after 2 minutes, the webshop's after 5.
   online_late_one: {
-    fr: '1 commande en ligne attend depuis plus de 5 min',
-    en: '1 online order has been waiting for over 5 min',
-    zh: '有 1 个在线订单已等待超过5分钟',
+    fr: '1 commande en ligne attend une réponse depuis trop longtemps',
+    en: '1 online order has been waiting too long for an answer',
+    zh: '有 1 个线上订单等待回复时间过长',
   },
   online_late_many: {
-    fr: '{count} commandes en ligne attendent depuis plus de 5 min',
-    en: '{count} online orders have been waiting for over 5 min',
-    zh: '有 {count} 个在线订单已等待超过5分钟',
+    fr: '{count} commandes en ligne attendent une réponse depuis trop longtemps',
+    en: '{count} online orders have been waiting too long for an answer',
+    zh: '有 {count} 个线上订单等待回复时间过长',
   },
   online_late_view: { fr: 'Voir', en: 'View', zh: '查看' },
   // Option picker on the order screen.

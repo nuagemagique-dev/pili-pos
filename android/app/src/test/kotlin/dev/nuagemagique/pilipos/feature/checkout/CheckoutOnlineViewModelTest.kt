@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.slot
@@ -44,11 +45,12 @@ class CheckoutOnlineViewModelTest {
     private suspend fun TestScope.online(
         totalCents: Long = 2_000L,
         startOnCard: Boolean = false,
+        uptime: () -> Long = unhurried(),
     ): CheckoutRig {
         val f = checkoutFixture(tmp.root, totalCents)
         coEvery { f.engine.webshopHandoverOrder(any()) } returns sale()
         coEvery { f.engine.checkout(any(), any(), any()) } returns sale()
-        return startCheckout(f, context, online = true, startOnCard = startOnCard)
+        return startCheckout(f, context, online = true, startOnCard = startOnCard, uptime = uptime)
     }
 
     private suspend fun TestScope.ordinary(totalCents: Long): CheckoutRig {
@@ -94,6 +96,25 @@ class CheckoutOnlineViewModelTest {
             assertEquals(listOf(PaymentPart(PaymentMethod.CASH, null)), request.captured.payments)
             assertEquals(CheckoutStep.DONE, r.state.step)
             coVerify(exactly = 0) { r.f.engine.checkout(any(), any(), any()) }
+        }
+
+    @Test
+    fun theSecondHalfOfADoubleTapOnTheBoardTakesNoPayment() =
+        runTest {
+            var uptime = 5_000L
+            val r = online(2_000L, uptime = { uptime })
+            coEvery { r.f.engine.webshopHandoverOrder(any()) } returns sale()
+
+            uptime += 300
+            r.model.validate()
+            runCurrent()
+            assertEquals(CheckoutStep.PAY, r.state.step)
+            coVerify(exactly = 0) { r.f.engine.webshopHandoverOrder(any()) }
+
+            uptime += 700
+            r.model.validate()
+            runCurrent()
+            coVerify(exactly = 1) { r.f.engine.webshopHandoverOrder(any()) }
         }
 
     @Test

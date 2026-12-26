@@ -8,6 +8,41 @@
 use crate::escpos::{Alignment, PaperWidth, TextStyle};
 use crate::slip_text::{self, ItemZh, SlipLanguage, pair};
 
+/// An option of an online order's item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KitchenOption {
+    /// The plain name, without "sans" when `removed`.
+    pub name: String,
+    /// Its Chinese, when the menu has it.
+    pub name_zh: Option<String>,
+    pub quantity: i64,
+    /// The customer does not want it: prints as "SANS ...", in bold.
+    pub removed: bool,
+}
+
+impl KitchenOption {
+    /// "Riz", "2x Riz", "SANS Riz", in the language of the printer. The word
+    /// is in that language even when the menu has no Chinese for the option.
+    fn label(&self, language: SlipLanguage) -> String {
+        if self.removed {
+            let ticket = format!("SANS {}", self.name);
+            return match (language, &self.name_zh) {
+                (SlipLanguage::Ticket, _) => ticket,
+                (SlipLanguage::Chinese, Some(zh)) => format!("不要{zh}"),
+                (SlipLanguage::Chinese, None) => format!("不要 {}", self.name),
+                (SlipLanguage::Both, Some(zh)) => format!("不要{zh} / {ticket}"),
+                (SlipLanguage::Both, None) => format!("不要 {ticket}"),
+            };
+        }
+        let name = pair(language, &self.name, self.name_zh.as_deref(), " / ");
+        if self.quantity > 1 {
+            format!("{}x {name}", self.quantity)
+        } else {
+            name
+        }
+    }
+}
+
 /// Owned, formatter-friendly view of a `HubRise` order line. The
 /// caller (the Tauri command layer) parses the raw `HubRise` JSON and
 /// hands us only what we need to print, so this crate stays free of
@@ -16,12 +51,10 @@ use crate::slip_text::{self, ItemZh, SlipLanguage, pair};
 pub struct KitchenItem {
     pub quantity: i64,
     pub product_name: String,
-    /// Free-form option labels ("Sauce soja sucrée", "Extra wasabi"…)
-    pub options: Vec<String>,
+    pub options: Vec<KitchenOption>,
     /// Per-item customer comment, if any.
     pub notes: Option<String>,
-    /// The product and its options in Chinese; the customer's comment
-    /// prints as typed.
+    /// The product in Chinese; the customer's comment prints as typed.
     pub zh: ItemZh,
 }
 
@@ -103,9 +136,18 @@ pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u
         }
 
         // Options indented with a chevron
-        for (i, opt) in item.options.iter().enumerate() {
-            let zh = item.zh.options.get(i).and_then(Option::as_deref);
-            p.textln(&format!("    > {}", pair(ticket.language, opt, zh, " / ")));
+        for option in &item.options {
+            let line = format!("    > {}", option.label(ticket.language));
+            if option.removed {
+                p.style(TextStyle {
+                    bold: true,
+                    ..Default::default()
+                });
+                p.textln(&line);
+                p.style_reset();
+            } else {
+                p.textln(&line);
+            }
         }
 
         // Per-item customer note in quotes
@@ -136,6 +178,85 @@ pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u
 mod tests {
     use super::*;
 
+    fn option(name: &str) -> KitchenOption {
+        KitchenOption {
+            name: name.to_string(),
+            name_zh: None,
+            quantity: 1,
+            removed: false,
+        }
+    }
+
+    /// The option lines of a slip whose item has `options`.
+    fn option_lines(language: SlipLanguage, options: Vec<KitchenOption>) -> Vec<String> {
+        let mut ticket = sample();
+        ticket.language = language;
+        ticket.items.truncate(1);
+        ticket.items[0].options = options;
+        crate::render::render_plain_text(&format_kitchen_ticket(&ticket, PaperWidth::Mm80))
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("> ").map(str::to_string))
+            .collect()
+    }
+
+    #[test]
+    fn a_removed_option_says_so_in_the_language_of_the_printer() {
+        let options = || {
+            vec![
+                KitchenOption {
+                    name_zh: Some("芥末".into()),
+                    removed: true,
+                    ..option("Wasabi")
+                },
+                KitchenOption {
+                    removed: true,
+                    quantity: 2,
+                    ..option("Gingembre")
+                },
+            ]
+        };
+        for (language, expected) in [
+            (SlipLanguage::Ticket, ["SANS Wasabi", "SANS Gingembre"]),
+            (SlipLanguage::Chinese, ["不要芥末", "不要 Gingembre"]),
+            (
+                SlipLanguage::Both,
+                ["不要芥末 / SANS Wasabi", "不要 SANS Gingembre"],
+            ),
+        ] {
+            assert_eq!(option_lines(language, options()), expected);
+        }
+    }
+
+    #[test]
+    fn an_option_taken_twice_says_so() {
+        let options = || {
+            vec![KitchenOption {
+                name_zh: Some("米饭".into()),
+                quantity: 2,
+                ..option("Riz")
+            }]
+        };
+        for (language, expected) in [
+            (SlipLanguage::Ticket, "2x Riz"),
+            (SlipLanguage::Chinese, "2x 米饭"),
+            (SlipLanguage::Both, "2x 米饭 / Riz"),
+        ] {
+            assert_eq!(option_lines(language, options()), [expected]);
+        }
+    }
+
+    #[test]
+    fn a_removed_option_prints_on_58_mm_too() {
+        let mut ticket = sample();
+        ticket.items[0].options = vec![KitchenOption {
+            removed: true,
+            ..option("Wasabi")
+        }];
+        crate::render::assert_58_mm_prints_the_80_mm_words(|paper| {
+            format_kitchen_ticket(&ticket, paper)
+        });
+    }
+
     fn sample() -> KitchenTicket {
         KitchenTicket {
             source: "Deliveroo".to_string(),
@@ -146,7 +267,7 @@ mod tests {
                 KitchenItem {
                     quantity: 2,
                     product_name: "Maki saumon x8".to_string(),
-                    options: vec!["Sauce soja sucree".to_string()],
+                    options: vec![option("Sauce soja sucree")],
                     notes: Some("sans gingembre".to_string()),
                     zh: ItemZh::default(),
                 },
@@ -226,7 +347,7 @@ mod tests {
         ticket.items.push(KitchenItem {
             quantity: 1,
             product_name: "寿司盛り合わせ".to_string(),
-            options: vec!["わさび抜き".to_string()],
+            options: vec![option("わさび抜き")],
             notes: None,
             zh: ItemZh::default(),
         });

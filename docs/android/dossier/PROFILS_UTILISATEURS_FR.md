@@ -168,7 +168,7 @@ Profil restreint. Peut :
   `signOrder`).
 - Changer une commande de table (Événement P - `signCostCenterChange`), comme un Serveur : le
   transfert ne déplace aucun argent.
-- Faire avancer une commande en ligne : "Préparer", "Prête" et
+- Faire avancer une commande en ligne : "Commencer", "Prête" et
   "Retarder".
 - **NE peut PAS** imprimer l'addition ni encaisser : les boutons
   « Addition » et « Payer » ne lui sont pas présentés, et le backend

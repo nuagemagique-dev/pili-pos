@@ -352,9 +352,7 @@ test.describe('Settings - online orders and channels', () => {
       online_orders_status: () => ({ ...HEALTHY, auth_error: true }),
     })
     await expect(page.getByText('Le serveur Pili refuse la clé').first()).toBeVisible()
-    await expect(page.locator('.lights .light', { hasText: 'Commandes en ligne' })).toHaveClass(
-      /err/u,
-    )
+    await expect(page.locator('.lights .light', { hasText: 'En ligne' })).toHaveClass(/err/u)
   })
 })
 

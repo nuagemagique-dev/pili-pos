@@ -4,6 +4,7 @@ import { mockTauriIPC, loginAndGoto, DEFAULT_USER, live, ipcCalls } from './fixt
 const SAMPLE_ORDER = {
   id: 1,
   hubrise_order_id: 'abc12345-6789',
+  order_number: null,
   status: 'open',
   hubrise_status: 'new',
   source: 'Deliveroo',
@@ -24,13 +25,17 @@ const SAMPLE_ORDER = {
       quantity: 1,
       unit_price_cents: 450,
       line_total_cents: 450,
-      options: ['Sauce soja'],
+      options: [
+        { name: 'Sauce soja', name_zh: null, quantity: 2, removed: false },
+        { name: 'Wasabi', name_zh: '芥末', quantity: 1, removed: true },
+      ],
       customer_notes: 'Extra hot',
     },
   ],
   customer_notes: 'Ring the bell',
   customer_name: 'Alice Martin',
   confirmed_time: null,
+  requested_time: null,
   customer_address_1: null,
   customer_address_2: null,
   customer_postal_code: null,
@@ -175,6 +180,10 @@ test.describe('Webshop Orders View', () => {
     await expect(page.locator('.item-main')).toHaveCount(2)
   })
 
+  test('a removed option and a double one say so', async ({ page }) => {
+    await expect(page.locator('.item-options')).toHaveText('2× Sauce soja · SANS Wasabi')
+  })
+
   test('shows customer name', async ({ page }) => {
     await expect(page.getByText('Alice Martin')).toBeVisible()
   })
@@ -202,7 +211,7 @@ test.describe('Webshop Orders View', () => {
     await page.locator('.btn-primary').click()
     await expect(page.locator('.column-kitchen .card')).toHaveCount(1)
     await expect(page.locator('.column-kitchen .chip-delay')).toHaveCount(3)
-    await expect(page.locator('.column-kitchen .btn-primary')).toContainText('Préparer')
+    await expect(page.locator('.column-kitchen .btn-primary')).toContainText('Commencer')
   })
 
   test('pending badge shows count', async ({ page }) => {
@@ -215,6 +224,39 @@ const at = (status: string, extra: Record<string, unknown> = {}) => ({
   hubrise_status: status,
   ...extra,
   webshop: { ...SAMPLE_ORDER.webshop, fiscal_state: 'signed_n' },
+})
+
+test.describe('Webshop Orders View - number and requested time', () => {
+  const scheduled = (time: string) => ({
+    ...SAMPLE_ORDER,
+    order_number: '4821',
+    requested_time: time,
+  })
+
+  test('a new order shows its number and the time asked for', async ({ page }) => {
+    const soon = new Date(Date.now() + 60_000)
+    const day = (d: Date) => d.toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels' })
+    test.skip(day(soon) !== day(new Date()), 'one minute before midnight')
+    await board(page, [scheduled(soon.toISOString())])
+    const card = page.locator('.column-new .card')
+    await expect(card.getByTestId('order-number')).toHaveText('#4821')
+    await expect(card.getByTestId('requested-time')).toHaveText(
+      /^\s*Demandée pour \d{2}:\d{2}\s*$/u,
+    )
+  })
+
+  test('another day is named', async ({ page }) => {
+    await board(page, [scheduled('2030-04-12T17:50:00Z')])
+    await expect(page.getByTestId('requested-time')).toContainText('12/04')
+    await expect(page.getByTestId('requested-time')).toContainText('19:50')
+  })
+
+  test('without a number or a time nothing is made up', async ({ page }) => {
+    await board(page, [SAMPLE_ORDER])
+    await expect(page.locator('.column-new .card')).toHaveCount(1)
+    await expect(page.getByTestId('order-number')).toHaveCount(0)
+    await expect(page.getByTestId('requested-time')).toHaveCount(0)
+  })
 })
 
 test.describe('Webshop Orders View - stages', () => {
@@ -335,7 +377,7 @@ test.describe('Webshop Orders View - signing', () => {
     await expect(card.getByTestId('review')).toContainText('À vérifier')
     await expect(card.getByTestId('review')).toContainText('Produit absent du menu.')
     await expect(card.locator('.btn-primary')).toHaveCount(0)
-    await card.getByRole('button', { name: 'Resynchroniser' }).click()
+    await card.getByRole('button', { name: 'Vérifier à nouveau' }).click()
     expect(await ipcCalls(page, 'pull_online_orders')).toHaveLength(1)
     await expect(card.getByTestId('review')).toHaveCount(0)
     await expect(card.locator('.btn-primary')).toContainText('Accepter')
@@ -578,7 +620,9 @@ test.describe('Webshop Orders View - signing', () => {
       variant(10, { created_at: sqlite(new Date(Date.now() - 7 * 60_000)) }),
       variant(11, { created_at: sqlite(new Date()) }),
     ])
-    await expect(page.getByTestId('stale-alarm')).toContainText('1 commande(s) en ligne attendent')
+    await expect(page.getByTestId('stale-alarm')).toContainText(
+      '1 commande en ligne attend une réponse',
+    )
     await expect(page.locator('.key-time-alarm')).toHaveCount(1)
     await page.locator('.column-new .card').first().locator('.btn-primary').click()
     await expect(page.getByTestId('stale-alarm')).toHaveCount(0)

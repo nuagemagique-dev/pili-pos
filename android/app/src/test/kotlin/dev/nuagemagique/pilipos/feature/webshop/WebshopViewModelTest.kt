@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.engine.EngineFixture
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.format.PosDateTime
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.slot
@@ -26,6 +27,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import uniffi.pos_ffi.AcceptRequest
 import uniffi.pos_ffi.Attention
 import uniffi.pos_ffi.PatchStatusRequest
 import uniffi.pos_ffi.PosException
@@ -562,6 +564,50 @@ class WebshopViewModelTest {
         }
 
     @Test
+    fun theTimesShownOnTheButtonsAreTheTimesSent() =
+        runTest {
+            // Our own driver (40 minutes) and an order in the kitchen; 5 seconds before the minute turns.
+            val new = webshopOrder(1, source = "Webshop", service = "delivery")
+            val kitchen = webshopOrder(2, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T09:00:00Z")
+            val f = fixture(new, kitchen)
+            val r = startWebshop(f, context, clock = HandClock(Instant.parse("2026-10-09T10:30:55Z")))
+            r.login()
+            val accept = slot<AcceptRequest>()
+            val delay = slot<SetConfirmedTimeRequest>()
+            coEvery { f.engine.webshopAcceptOrder(capture(accept)) } returns accepted()
+            coEvery { f.engine.hubriseSetConfirmedTime(capture(delay)) } returns Unit
+            val shownAccept = WebshopRules.acceptClock(r.order(1), r.state.now)
+            val shownDelay = WebshopRules.delayClock(r.order(2), 15, r.state.now)
+
+            // The minute turns between the last tick of the screen and the taps.
+            r.clock.now = Instant.parse("2026-10-09T10:31:05Z")
+            r.model.primary(r.order(1))
+            runCurrent()
+            r.model.askDelay(r.order(2))
+            r.model.delay(15)
+            runCurrent()
+
+            fun clock(iso: String) = PosDateTime.formatTime(Instant.parse(iso))
+            assertEquals("13:10", shownAccept)
+            assertEquals(shownAccept, clock(requireNotNull(accept.captured.confirmedTime)))
+            assertEquals("12:45", shownDelay)
+            assertEquals(shownDelay, clock(delay.captured.confirmedTime))
+        }
+
+    @Test
+    fun comingBackToTheScreenSetsItsClock() =
+        runTest {
+            val r = startWebshop(fixture(webshopOrder(1)), context)
+            r.login()
+            r.clock.now = NOW.plusSeconds(600)
+
+            r.model.refresh()
+            runCurrent()
+
+            assertEquals(NOW.plusSeconds(600), r.state.now)
+        }
+
+    @Test
     fun aNewOrderCannotBeDelayed() =
         runTest {
             val f = fixture(webshopOrder(1))
@@ -660,27 +706,25 @@ class WebshopViewModelTest {
         }
 
     @Test
-    fun theReprintChoicesOpenOnTheFirstTapAndCloseOnTheSecond() =
+    fun reprintingAsksWhichTicketAndClosesWithoutPrinting() =
         runTest {
-            val f =
-                fixture(
-                    webshopOrder(1, hubrise = "accepted", fiscal = "signed_n"),
-                    webshopOrder(2, hubrise = "accepted", fiscal = "signed_n"),
-                )
+            val f = fixture(webshopOrder(1, hubrise = "accepted", fiscal = "signed_n"), webshopOrder(2))
             val r = startWebshop(f, context)
             r.login()
 
-            r.model.toggleReprint(r.order(1))
-            runCurrent()
-            assertEquals(1L, r.state.reprintOpenId)
+            r.model.askReprint(r.order(2))
+            assertNull("an order not accepted yet has no ticket", r.state.dialog)
 
-            r.model.toggleReprint(r.order(2))
+            r.model.askReprint(r.order(1))
             runCurrent()
-            assertEquals(2L, r.state.reprintOpenId)
+            assertEquals(WebshopDialog.Reprint(1L), r.state.dialog)
 
-            r.model.toggleReprint(r.order(2))
+            r.model.dismissDialog()
             runCurrent()
-            assertNull(r.state.reprintOpenId)
+            assertNull(r.state.dialog)
+            r.model.printKitchen()
+            runCurrent()
+            coVerify(exactly = 0) { f.engine.printWebshopKitchen(any()) }
         }
 
     @Test
@@ -692,16 +736,16 @@ class WebshopViewModelTest {
             coEvery { f.engine.printWebshopKitchen(1L) } returns Unit
             coEvery { f.engine.printWebshopCustomer(1L) } returns Unit
 
-            r.model.toggleReprint(r.order(1))
-            r.model.printKitchen(r.order(1))
+            r.model.askReprint(r.order(1))
+            r.model.printKitchen()
             runCurrent()
-            assertNull(r.state.reprintOpenId)
+            assertNull(r.state.dialog)
             coVerify(exactly = 1) { f.engine.printWebshopKitchen(1L) }
 
-            r.model.toggleReprint(r.order(1))
-            r.model.printCustomer(r.order(1))
+            r.model.askReprint(r.order(1))
+            r.model.printCustomer()
             runCurrent()
-            assertNull(r.state.reprintOpenId)
+            assertNull(r.state.dialog)
             coVerify(exactly = 1) { f.engine.printWebshopCustomer(1L) }
             assertEquals(ToastVariant.Success, r.lastToast().variant)
         }
@@ -714,7 +758,8 @@ class WebshopViewModelTest {
             r.login()
             coEvery { f.engine.printWebshopKitchen(1L) } throws PosException.Coded("printer_not_configured", emptyMap())
 
-            r.model.printKitchen(r.order(1))
+            r.model.askReprint(r.order(1))
+            r.model.printKitchen()
             runCurrent()
 
             assertEquals(ToastVariant.Warning, r.lastToast().variant)
