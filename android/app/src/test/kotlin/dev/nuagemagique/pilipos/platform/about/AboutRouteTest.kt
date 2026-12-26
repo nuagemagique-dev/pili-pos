@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -32,7 +33,8 @@ class AboutRouteTest {
     val chain: RuleChain = RuleChain.outerRule(hiltRule).around(compose)
 
     @Test
-    fun theAboutRouteRendersTheAboutScreen() {
+    @Config(qualifiers = "en")
+    fun theAboutRouteRendersTheAboutScreenInTheLanguageOfTheTill() {
         hiltRule.inject()
         lateinit var navigator: AppNavigator
         val registry = registryOf(setOf(FakeEntry("login", "login"), PlatformEntry()))
@@ -40,5 +42,6 @@ class AboutRouteTest {
         compose.waitForIdle()
         compose.runOnUiThread { navigator.navigate(PlatformRoutes.ABOUT) }
         compose.onNodeWithTag("about_root").assertIsDisplayed()
+        compose.onNodeWithText("À propos").assertIsDisplayed()
     }
 }

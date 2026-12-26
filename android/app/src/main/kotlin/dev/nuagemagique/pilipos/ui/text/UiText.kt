@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.intl.LocaleList
 import dev.nuagemagique.pilipos.i18n.AppLanguage
@@ -42,7 +43,8 @@ fun uiText(
 
 /**
  * Provides [language] and [catalog] to [content] and tags the text runs with the language, so that Chinese text
- * gets the simplified Han glyphs and the right TalkBack voice whatever the system locale is (Q19).
+ * gets the simplified Han glyphs and the right TalkBack voice whatever the system locale is (Q19). `stringResource`
+ * follows the language too, for the screens that use it instead of [uiText].
  */
 @Composable
 fun ProvideUiText(
@@ -50,7 +52,11 @@ fun ProvideUiText(
     catalog: MessageCatalog,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalUiLanguage provides language, LocalMessageCatalog provides catalog) {
+    CompositionLocalProvider(
+        LocalUiLanguage provides language,
+        LocalMessageCatalog provides catalog,
+        LocalResources provides catalog.resourcesFor(language),
+    ) {
         // ProvideTextStyle merges into the style already in scope.
         ProvideTextStyle(TextStyle(localeList = LocaleList(language.languageTag))) {
             // The keypads of the fields (C13 / R6) are drawn here, in the screen's theme and language.

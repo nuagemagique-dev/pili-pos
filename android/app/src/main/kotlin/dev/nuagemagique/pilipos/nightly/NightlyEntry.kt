@@ -4,6 +4,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.nav.FeatureEntry
+import dev.nuagemagique.pilipos.ui.text.PosUiRoot
 import javax.inject.Inject
 
 /** Navigation entry of the nightly export screen. */
@@ -17,6 +18,6 @@ internal class NightlyEntry
             builder: NavGraphBuilder,
             navigator: AppNavigator,
         ) {
-            builder.composable(NightlyRoutes.NIGHTLY) { NightlyScreen(onBack = navigator::back) }
+            builder.composable(NightlyRoutes.NIGHTLY) { PosUiRoot { NightlyScreen(onBack = navigator::back) } }
         }
     }
