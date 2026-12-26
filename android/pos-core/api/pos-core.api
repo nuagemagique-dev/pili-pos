@@ -1149,6 +1149,37 @@ public final class uniffi/pos_ffi/CartPriceChange {
 public final class uniffi/pos_ffi/CartPriceChange$Companion {
 }
 
+public final class uniffi/pos_ffi/CashPosition {
+	public static final field Companion Luniffi/pos_ffi/CashPosition$Companion;
+	public fun <init> (Ljava/lang/Long;Ljava/lang/String;JJJLjava/lang/Long;)V
+	public final fun component1 ()Ljava/lang/Long;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()Ljava/lang/Long;
+	public final fun copy (Ljava/lang/Long;Ljava/lang/String;JJJLjava/lang/Long;)Luniffi/pos_ffi/CashPosition;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/CashPosition;Ljava/lang/Long;Ljava/lang/String;JJJLjava/lang/Long;ILjava/lang/Object;)Luniffi/pos_ffi/CashPosition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCashInCents ()J
+	public final fun getCashOutCents ()J
+	public final fun getCashSalesCents ()J
+	public final fun getCountedAt ()Ljava/lang/String;
+	public final fun getCountedCents ()Ljava/lang/Long;
+	public final fun getExpectedCents ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public final fun setCashInCents (J)V
+	public final fun setCashOutCents (J)V
+	public final fun setCashSalesCents (J)V
+	public final fun setCountedAt (Ljava/lang/String;)V
+	public final fun setCountedCents (Ljava/lang/Long;)V
+	public final fun setExpectedCents (Ljava/lang/Long;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/CashPosition$Companion {
+}
+
 public final class uniffi/pos_ffi/CatalogExportOutcome {
 	public static final field Companion Luniffi/pos_ffi/CatalogExportOutcome$Companion;
 	public fun <init> (Ljava/lang/String;JJLjava/util/List;JLuniffi/pos_ffi/PublishState;)V
@@ -1458,19 +1489,21 @@ public final class uniffi/pos_ffi/CopyResult$Companion {
 
 public final class uniffi/pos_ffi/CopyableTicket {
 	public static final field Companion Luniffi/pos_ffi/CopyableTicket$Companion;
-	public fun <init> (JLjava/lang/String;JLjava/lang/Integer;JLjava/lang/String;)V
+	public fun <init> (JLjava/lang/String;JLjava/lang/Integer;JLjava/lang/String;Ljava/util/List;)V
 	public final fun component1 ()J
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()J
 	public final fun component4 ()Ljava/lang/Integer;
 	public final fun component5 ()J
 	public final fun component6 ()Ljava/lang/String;
-	public final fun copy (JLjava/lang/String;JLjava/lang/Integer;JLjava/lang/String;)Luniffi/pos_ffi/CopyableTicket;
-	public static synthetic fun copy$default (Luniffi/pos_ffi/CopyableTicket;JLjava/lang/String;JLjava/lang/Integer;JLjava/lang/String;ILjava/lang/Object;)Luniffi/pos_ffi/CopyableTicket;
+	public final fun component7 ()Ljava/util/List;
+	public final fun copy (JLjava/lang/String;JLjava/lang/Integer;JLjava/lang/String;Ljava/util/List;)Luniffi/pos_ffi/CopyableTicket;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/CopyableTicket;JLjava/lang/String;JLjava/lang/Integer;JLjava/lang/String;Ljava/util/List;ILjava/lang/Object;)Luniffi/pos_ffi/CopyableTicket;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCreatedAt ()Ljava/lang/String;
 	public final fun getEventLabel ()Ljava/lang/String;
 	public final fun getFiscalEventId ()J
+	public final fun getPaymentMethods ()Ljava/util/List;
 	public final fun getTableNumber ()Ljava/lang/Integer;
 	public final fun getTicketNumber ()J
 	public final fun getTotalCents ()J
@@ -1478,6 +1511,7 @@ public final class uniffi/pos_ffi/CopyableTicket {
 	public final fun setCreatedAt (Ljava/lang/String;)V
 	public final fun setEventLabel (Ljava/lang/String;)V
 	public final fun setFiscalEventId (J)V
+	public final fun setPaymentMethods (Ljava/util/List;)V
 	public final fun setTableNumber (Ljava/lang/Integer;)V
 	public final fun setTicketNumber (J)V
 	public final fun setTotalCents (J)V
@@ -5623,6 +5657,26 @@ public final class uniffi/pos_ffi/FfiConverterTypeCartPriceChange : uniffi/pos_f
 	public fun write (Luniffi/pos_ffi/CartPriceChange;Ljava/nio/ByteBuffer;)V
 }
 
+public final class uniffi/pos_ffi/FfiConverterTypeCashPosition : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeCashPosition;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/CashPosition;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/CashPosition;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/CashPosition;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/CashPosition;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/CashPosition;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/CashPosition;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/CashPosition;Ljava/nio/ByteBuffer;)V
+}
+
 public final class uniffi/pos_ffi/FfiConverterTypeCatalogExportOutcome : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeCatalogExportOutcome;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
@@ -8119,6 +8173,26 @@ public final class uniffi/pos_ffi/FfiConverterTypeScaleWeighInput : uniffi/pos_f
 	public fun write (Luniffi/pos_ffi/ScaleWeighInput;Ljava/nio/ByteBuffer;)V
 }
 
+public final class uniffi/pos_ffi/FfiConverterTypeServiceSettings : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeServiceSettings;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/ServiceSettings;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/ServiceSettings;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/ServiceSettings;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/ServiceSettings;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/ServiceSettings;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/ServiceSettings;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/ServiceSettings;Ljava/nio/ByteBuffer;)V
+}
+
 public final class uniffi/pos_ffi/FfiConverterTypeSessionLocked : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeSessionLocked;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
@@ -10567,6 +10641,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun generateZReport (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getAllergenSheet (Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getBadgeSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getCashPosition (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getCategories (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun getCleanable ()Luniffi/pos_ffi/UniffiCleaner$Cleanable;
 	public fun getCurrentUser (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10584,6 +10659,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun getOwnerAlerts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getQuickNotes (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getScaleStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getServiceSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getSlipPrinters (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getStaffSwitch (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10676,6 +10752,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun setOwnerAlerts (Luniffi/pos_ffi/OwnerAlertsInput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setPin (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setQuickNotes (Luniffi/pos_ffi/QuickNotes;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setServiceSettings (Luniffi/pos_ffi/ServiceSettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setSlipPrinters (Luniffi/pos_ffi/SlipPrinters;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setSoldOut (JZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun setStaffSwitch (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10757,6 +10834,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun generateZReport (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getAllergenSheet (Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getBadgeSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getCashPosition (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getCategories (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getCurrentUser (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getFavouritesSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10772,6 +10850,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun getOwnerAlerts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getQuickNotes (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getScaleStatus (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getServiceSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getSettings (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getSlipPrinters (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getStaffSwitch (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10863,6 +10942,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun setOwnerAlerts (Luniffi/pos_ffi/OwnerAlertsInput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setPin (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setQuickNotes (Luniffi/pos_ffi/QuickNotes;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun setServiceSettings (Luniffi/pos_ffi/ServiceSettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setSlipPrinters (Luniffi/pos_ffi/SlipPrinters;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setSoldOut (JZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun setStaffSwitch (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -12066,6 +12146,25 @@ public final class uniffi/pos_ffi/ScaleWeighInput {
 }
 
 public final class uniffi/pos_ffi/ScaleWeighInput$Companion {
+}
+
+public final class uniffi/pos_ffi/ServiceSettings {
+	public static final field Companion Luniffi/pos_ffi/ServiceSettings$Companion;
+	public fun <init> (ZJ)V
+	public final fun component1 ()Z
+	public final fun component2 ()J
+	public final fun copy (ZJ)Luniffi/pos_ffi/ServiceSettings;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/ServiceSettings;ZJILjava/lang/Object;)Luniffi/pos_ffi/ServiceSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReturnToTables ()Z
+	public final fun getTableWaitMinutes ()J
+	public fun hashCode ()I
+	public final fun setReturnToTables (Z)V
+	public final fun setTableWaitMinutes (J)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/ServiceSettings$Companion {
 }
 
 public final class uniffi/pos_ffi/SessionLocked {

@@ -46,6 +46,7 @@ import java.time.Instant
 /** Goldens of the order screen at 1920 x 1080 dp: the menu with a cart, the options dialog, the empty state. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
+@Suppress("LargeClass") // One image per state of the screen.
 class OrderScreenshotTest {
     @get:Rule
     val rule = createComposeRule()
