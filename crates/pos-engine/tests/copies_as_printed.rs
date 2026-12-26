@@ -363,16 +363,22 @@ async fn a_printer_that_stopped_is_said_for_every_paper() {
 async fn a_report_names_every_fdm_of_its_period() {
     let (app, _fdm, printer) = app().await;
     app.sell_cash(1_250).await;
-    app.state
-        .db
-        .lock()
-        .unwrap()
-        .execute_batch(
+    // The FDM's own id: the suite also runs against another FDM.
+    let present: String = {
+        let conn = app.state.db.lock().unwrap();
+        conn.execute_batch(
             "DROP TRIGGER fiscal_events_no_rewrite;
-             UPDATE fiscal_events SET fdm_id = 'OLD00000009',
-                 fdm_response_json = replace(fdm_response_json, 'MCK00000001', 'OLD00000009');",
+             UPDATE fiscal_events SET
+                 fdm_response_json = replace(fdm_response_json, fdm_id, 'OLD00000009');",
         )
         .unwrap();
+        let id = conn
+            .query_row("SELECT fdm_id FROM fiscal_events LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+        conn.execute("UPDATE fiscal_events SET fdm_id = 'OLD00000009'", [])
+            .unwrap();
+        id
+    };
     app.sell_cash(700).await;
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     let before = printer.rendered().len();
@@ -381,7 +387,7 @@ async fn a_report_names_every_fdm_of_its_period() {
         .unwrap();
     assert!(x.success, "{:?}", x.error);
     let paper = &new_papers(&printer, before, 1).await[0];
-    for fdm in ["OLD00000009", "MCK00000001"] {
+    for fdm in ["OLD00000009", present.as_str()] {
         assert!(paper.contains(fdm), "{fdm}\n{paper}");
     }
 }
