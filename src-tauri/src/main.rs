@@ -248,6 +248,7 @@ fn main() {
         ipc::auth::get_current_user,
         ipc::auth::logout,
         ipc::auth::deactivate_user,
+        ipc::auth::confirm_manager,
         // Checkout
         ipc::checkout::checkout,
         ipc::unpaid::close_unpaid,

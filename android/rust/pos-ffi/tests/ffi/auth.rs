@@ -569,6 +569,19 @@ async fn users_and_pins_are_wired() {
         .await
         .unwrap();
 
+    // A manager confirms with their own PIN.
+    assert_eq!(
+        code_of(e.confirm_manager(MANAGER_INSZ.into(), "0000".into()).await),
+        "pin_wrong"
+    );
+    assert_eq!(
+        e.confirm_manager(MANAGER_INSZ.into(), MANAGER_PIN.into())
+            .await
+            .unwrap()
+            .insz,
+        MANAGER_INSZ
+    );
+
     // Deactivate: never oneself; the others leave the login tiles.
     assert_eq!(
         code_of(e.deactivate_user(MANAGER_INSZ.into()).await),

@@ -68,6 +68,17 @@ pub fn deactivate_user(state: State<'_, Managed>, insz: String) -> Result<(), St
     pos_engine::commands::auth::do_deactivate_user(state.inner(), insz)
 }
 
+/// The logged-in manager, confirmed by their PIN, for an action the
+/// platform carries out by itself.
+#[tauri::command(async)]
+pub fn confirm_manager(
+    state: State<'_, Managed>,
+    insz: String,
+    pin: String,
+) -> Result<User, String> {
+    pos_engine::commands::auth::do_confirm_manager(state.inner(), insz, pin)
+}
+
 /// The logged-in operator, if any.
 #[tauri::command(async)]
 pub fn get_current_user(state: State<'_, Managed>) -> Result<Option<User>, String> {

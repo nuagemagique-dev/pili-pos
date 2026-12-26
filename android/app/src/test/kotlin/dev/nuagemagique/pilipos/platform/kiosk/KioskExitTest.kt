@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import uniffi.pos_ffi.PosException
 
 @RunWith(RobolectricTestRunner::class)
 class KioskExitTest {
@@ -18,7 +19,7 @@ class KioskExitTest {
     val tmp = TemporaryFolder()
 
     private val calls = mutableListOf<String>()
-    private var manager = true
+    private var refusal: Exception? = null
     private var owner = true
     private var clearFails = false
 
@@ -26,7 +27,11 @@ class KioskExitTest {
 
     private fun exit() =
         KioskExit(
-            isManager = { manager },
+            confirmManager = { pin ->
+                calls += "pin $pin"
+                refusal?.let { throw it }
+                "Marie"
+            },
             isOwner = { owner },
             revertPolicies = {
                 calls += "revert"
@@ -41,15 +46,21 @@ class KioskExitTest {
             endSupport = { calls += "support" },
         )
 
+    private suspend fun KioskExit.confirmedExit(stopLockTask: () -> Unit) = exit(confirm(PIN), stopLockTask)
+
+    private suspend fun KioskExit.refused(): Throwable? = runCatching { confirm(PIN) }.exceptionOrNull()
+
     private fun events(): List<String> = audit.files().first().readLines().map { JSONObject(it).getString("event") }
 
     @Test
     fun aManagerLeavesTheKioskInOrderAndTheRunIsAudited() =
         runTest {
-            val result = exit().exit { calls += "stopLockTask" }
+            val result = exit().confirmedExit { calls += "stopLockTask" }
             assertEquals(KioskExitResult.Done, result)
-            assertEquals(listOf("support", "revert", "release", "stopLockTask", "clear"), calls)
+            assertEquals(listOf("pin $PIN", "support", "revert", "release", "stopLockTask", "clear"), calls)
             assertEquals(listOf("exit_started", "exited"), events())
+            val started = JSONObject(audit.files().first().readLines().first())
+            assertEquals("Marie", started.getJSONObject("detail").getString("by"))
             val last = JSONObject(audit.files().first().readLines().last())
             assertEquals("kiosk", last.getString("kind"))
             assertEquals("show:x", last.getJSONObject("detail").getString("policy_failed"))
@@ -58,29 +69,39 @@ class KioskExitTest {
     @Test
     fun aNonManagerChangesNothing() =
         runTest {
-            manager = false
-            assertEquals(KioskExitResult.NotManager, exit().exit { calls += "stopLockTask" })
-            assertTrue(calls.isEmpty())
+            refusal = PosException.Coded("forbidden", emptyMap())
+            assertEquals(refusal, exit().refused())
+            assertEquals(listOf("pin $PIN"), calls)
             assertEquals(listOf("exit_refused"), events())
+        }
+
+    @Test
+    fun aWrongPinChangesNothingAndIsAudited() =
+        runTest {
+            refusal = PosException.Coded("pin_wrong", emptyMap())
+            assertEquals(refusal, exit().refused())
+            assertEquals(listOf("pin $PIN"), calls)
+            val row = JSONObject(audit.files().first().readLines().single())
+            assertEquals("pin_wrong", row.getJSONObject("detail").getString("code"))
         }
 
     @Test
     fun anEngineThatDoesNotAnswerIsNotAManager() =
         runTest {
-            val exit =
-                KioskExit({ error("engine down") }, { owner }, { emptyList() }, { calls += "release" }, { calls += "clear" }, audit)
-            assertEquals(KioskExitResult.NotManager, exit.exit {})
-            assertTrue(calls.isEmpty())
+            refusal = IllegalStateException("engine down")
+            assertEquals(refusal, exit().refused())
+            assertEquals(listOf("pin $PIN"), calls)
+            assertEquals(listOf("exit_refused"), events())
         }
 
     @Test
     fun aRefusedClearIsReportedAfterTheKioskIsReleased() =
         runTest {
             clearFails = true
-            val result = exit().exit { error("not in lock task") }
+            val result = exit().confirmedExit { error("not in lock task") }
             assertTrue(result is KioskExitResult.Failed)
             assertTrue((result as KioskExitResult.Failed).detail.contains("SecurityException"))
-            assertEquals(listOf("support", "revert", "release", "clear"), calls)
+            assertEquals(listOf("pin $PIN", "support", "revert", "release", "clear"), calls)
             assertEquals(listOf("exit_started", "exit_failed"), events())
         }
 
@@ -88,7 +109,11 @@ class KioskExitTest {
     fun withoutTheOwnerRoleTheKioskIsStillReleasedAndNothingIsCleared() =
         runTest {
             owner = false
-            assertEquals(KioskExitResult.Done, exit().exit { calls += "stopLockTask" })
-            assertEquals(listOf("support", "revert", "release", "stopLockTask"), calls)
+            assertEquals(KioskExitResult.Done, exit().confirmedExit { calls += "stopLockTask" })
+            assertEquals(listOf("pin $PIN", "support", "revert", "release", "stopLockTask"), calls)
         }
+
+    private companion object {
+        const val PIN = "4321"
+    }
 }

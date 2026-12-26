@@ -2726,3 +2726,9 @@ Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What 
 - **OT-D6 A kitchen slip that did not come out stays on the card** until it is printed or dismissed, also after a restart: a till
   that died while printing cannot tell, so it asks. No slip is printed for a cancellation.
 - **OT-D7 The contact of a settled order is still cleared after 72 h**, the new `customer_comment` included.
+
+## Leaving the kiosk (2026-12-26)
+
+- **KE-D1 The manager's PIN confirms it.** "Quitter le mode kiosque" asks for the logged-in manager's PIN after the question, as
+  remote support does (`confirm_manager`, `platform/kiosk/`). The audit row `exit_started` names who confirmed. Linux has the
+  command too, for the same map of commands, but no screen calls it.
