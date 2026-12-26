@@ -28,6 +28,8 @@ internal data class HeaderActions(
     val onTables: () -> Unit = {},
     val onNewTakeaway: () -> Unit = {},
     val onOnlineOrders: () -> Unit = {},
+    /** "Voir" on the strip of the unanswered online orders: their alert, or the board while it cannot answer. */
+    val onOnlineAlert: () -> Unit = {},
     val onReports: () -> Unit = {},
     val onSettings: () -> Unit = {},
     val onLock: () -> Unit = {},

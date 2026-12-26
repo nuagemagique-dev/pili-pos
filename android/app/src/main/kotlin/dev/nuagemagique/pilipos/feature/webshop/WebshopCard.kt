@@ -19,20 +19,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
+import dev.nuagemagique.pilipos.ui.format.formatCents
+import dev.nuagemagique.pilipos.ui.text.LocalUiLanguage
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
+import uniffi.pos_ffi.AcceptFrom
 import uniffi.pos_ffi.WebshopOrderSummary
 import java.time.Instant
 
 private val CardPadding = 18.dp
 private val CardGap = 10.dp
-private val LateBorder = 3.dp
+private val EdgeBorder = 3.dp
 private val ChipShape = RoundedCornerShape(8.dp)
 private val ChipBorder = 2.dp
 private val TimeTextSize = 32.sp
@@ -46,14 +55,17 @@ internal data class CardContext(
     val busy: Boolean,
     /** False for an Apprenti (role waiter): accept, refuse, collect and complete are shown disabled (UX audit L6). */
     val canTakePayment: Boolean = true,
+    /** The minutes picked beside "Accepter"; null for the proposed ones. */
+    val minutes: Long? = null,
 )
 
 /**
  * One online order (`<li class="card">` of `WebshopOrdersView.vue`), read from the top as the counter needs it: where
  * it comes from and its time, whose it is and the total, the service and the payment, the notices, the items and the
  * buttons. Test tags are prefixed `webshop_card_<id>`: `_channel`, `_time`, `_number`, `_customer`, `_total`,
- * `_service`, `_pay`, `_requested`, `_banner`, `_changed`, `_review`, `_address`, `_item_<place>`, `_items_toggle`,
- * `_notes`, `_cashier_only`, `_reject`, `_resync`, `_collect_card`, `_delay`, `_reprint`, `_primary`.
+ * `_service`, `_pay`, `_requested`, `_slip` and `_slip_print` (a kitchen ticket that did not come out), `_banner`,
+ * `_changed`, `_review`, `_address`, `_phone`, `_item_<place>`, `_items_toggle`, `_extras`, `_change`, `_notes`,
+ * `_cashier_only`, `_minutes_<minutes>`, `_reject`, `_resync`, `_collect_card`, `_delay`, `_reprint`, `_cancel`, `_primary`.
  */
 @Composable
 internal fun WebshopCard(
@@ -65,13 +77,13 @@ internal fun WebshopCard(
     val c = PiliTheme.colors
     val shape = RoundedCornerShape(PiliTheme.dimens.radiusLg)
     val tag = "webshop_card_${order.id}"
-    val late = WebshopRules.isLate(order, context.now)
+    val edge = edgeColor(order, context.now)
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .background(c.bgSecondary, shape)
-                .border(if (late) LateBorder else 1.dp, if (late) c.accentDanger else c.border, shape)
+                .border(if (edge != null) EdgeBorder else 1.dp, edge ?: c.border, shape)
                 .padding(CardPadding)
                 .testTag(tag),
         verticalArrangement = Arrangement.spacedBy(CardGap),
@@ -79,9 +91,10 @@ internal fun WebshopCard(
         CardHead(order, context, tag)
         OrderIdentity(order, tag)
         CardChips(order, context.now, tag)
-        CardNotices(order, context, tag)
+        CardNotices(order, context, callbacks, tag)
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         CardItems(order, callbacks.onBoardMoved, tag)
+        OrderExtras(order, tag)
         order.customerNotes?.takeIf { it.isNotBlank() }?.let {
             Text("“$it”", style = strongText(), color = c.accentWarning, modifier = Modifier.testTag("${tag}_notes"))
         }
@@ -95,6 +108,69 @@ internal fun WebshopCard(
         }
         CardActions(order, context, callbacks, tag)
     }
+}
+
+/** The edge of a card: red for a new order nobody answers, green, amber or red against the promised time once accepted. */
+@Composable
+private fun edgeColor(
+    order: WebshopOrderSummary,
+    now: Instant,
+): Color? =
+    if (WebshopRules.isLate(order, now)) PiliTheme.colors.accentDanger else WebshopRules.pace(order, now)?.let { paceColor(it) }
+
+@Composable
+private fun paceColor(pace: Pace): Color =
+    when (pace) {
+        Pace.OnTime -> PiliTheme.colors.accentSuccess
+        Pace.Soon -> PiliTheme.colors.accentWarning
+        is Pace.Late -> PiliTheme.colors.accentDanger
+    }
+
+/**
+ * What goes with the food and is no note: the extras (chopsticks, sauce) and the change to prepare. Test tags: [tag]
+ * followed by `_extras` and `_change`.
+ */
+@Composable
+internal fun OrderExtras(
+    order: WebshopOrderSummary,
+    tag: String,
+) {
+    val extras = WebshopRules.extras(order, LocalUiLanguage.current)
+    if (extras.isNotEmpty()) {
+        Text(
+            text = vueText("webshop_extras", "list" to extras.joinToString(", ")),
+            style = strongText(),
+            color = PiliTheme.colors.textPrimary,
+            modifier = Modifier.testTag("${tag}_extras"),
+        )
+    }
+    val given = order.cashTenderedCents
+    val change = order.cashChangeCents
+    if (given != null && change != null) {
+        Text(
+            text = vueText("webshop_cash_change", "change" to formatCents(change), "given" to formatCents(given)),
+            style = strongText(),
+            color = PiliTheme.colors.accentWarning,
+            modifier = Modifier.testTag("${tag}_change"),
+        )
+    }
+}
+
+/** Whom to call about the order: the customer, or the support of the platform with the code it asks for. */
+@Composable
+internal fun OrderPhoneText(
+    phone: OrderPhone,
+    modifier: Modifier = Modifier,
+) {
+    val support = phone.support
+    val line =
+        if (support == null) {
+            vueText("webshop_phone_customer", "phone" to phone.number)
+        } else {
+            vueText("webshop_phone_support", "source" to support, "phone" to phone.number)
+        }
+    val code = phone.code?.let { vueText("webshop_phone_code", "code" to it) }
+    Text(listOfNotNull(line, code).joinToString(" · "), style = strongText(), color = PiliTheme.colors.textPrimary, modifier = modifier)
 }
 
 /** 20 sp: the smallest text of a card. */
@@ -134,16 +210,35 @@ private fun KeyTimeText(
             val color = if (keyTime.late) c.accentDanger else c.accentWarning
             Text(vueText("webshop_time_waiting", "n" to keyTime.minutes), style = clock, color = color, modifier = modifier)
         }
-        is KeyTime.ReadyAt -> Text(keyTime.time, style = clock, color = c.textPrimary, modifier = modifier)
-        is KeyTime.Ready -> Text(keyTime.time, style = clock, color = c.textPrimary, modifier = modifier)
+        is KeyTime.ReadyAt -> PromisedTime(keyTime.time, keyTime.pace, modifier)
+        is KeyTime.Ready -> PromisedTime(keyTime.time, keyTime.pace, modifier)
         KeyTime.InDelivery -> Text(vueText("webshop_status_in_delivery"), style = state, color = c.accentInfo, modifier = modifier)
         is KeyTime.Finished -> Text(vueText(keyTime.labelKey), style = state, color = c.textSecondary, modifier = modifier)
     }
 }
 
+/** The promised [time]; once it is past, how late the order is comes before it, in red. */
+@Composable
+private fun PromisedTime(
+    time: String,
+    pace: Pace?,
+    modifier: Modifier,
+) {
+    val c = PiliTheme.colors
+    val clock = PiliTheme.typography.price.copy(fontSize = TimeTextSize)
+    val late = (pace as? Pace.Late)?.let { uiText(R.string.ui_webshop_late_by, "minutes" to it.minutes) }
+    val text =
+        buildAnnotatedString {
+            late?.let { withStyle(SpanStyle(color = c.accentDanger, fontSize = StateTextSize)) { append("$it  ") } }
+            append(time)
+        }
+    val color = if (pace == null || pace == Pace.OnTime) c.textPrimary else paceColor(pace)
+    Text(text, style = clock, color = color, modifier = modifier)
+}
+
 /** The service, the payment and, on an order not answered yet, the time the customer asked for. */
 @Composable
-private fun CardChips(
+internal fun CardChips(
     order: WebshopOrderSummary,
     now: Instant,
     tag: String,
@@ -203,13 +298,44 @@ private fun Chip(
 private fun CardNotices(
     order: WebshopOrderSummary,
     context: CardContext,
+    callbacks: WebshopCallbacks,
     tag: String,
 ) {
+    if (order.kitchenSlipMissing) MissingSlip(context, { callbacks.onPrintMissing(order) }, tag)
     WebshopRules.cancelledBannerKey(order, context.isManager)?.let { Banner(vueText(it), "${tag}_banner") }
     if (WebshopRules.changedAfterSigning(order)) Banner(vueText("webshop_changed_after_signing"), "${tag}_changed")
     if (WebshopRules.needsReview(order)) ReviewBlock(order, "${tag}_review")
     WebshopRules.deliveryAddress(order)?.let {
         Text(it, style = plainText(), color = PiliTheme.colors.textPrimary, modifier = Modifier.testTag("${tag}_address"))
+    }
+    WebshopRules.phone(order)?.let { OrderPhoneText(it, Modifier.testTag("${tag}_phone")) }
+}
+
+/** "Ticket cuisine non imprimé", with the button that prints it: the kitchen does not know the order yet. */
+@Composable
+private fun MissingSlip(
+    context: CardContext,
+    onPrint: () -> Unit,
+    tag: String,
+) {
+    val c = PiliTheme.colors
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(c.accentDanger, RoundedCornerShape(PiliTheme.dimens.radiusSm))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("${tag}_slip"),
+        horizontalArrangement = Arrangement.spacedBy(CardGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(vueText("webshop_kitchen_missing"), style = strongText(), color = c.textOnAccent, modifier = Modifier.weight(1f))
+        WebshopButton(
+            text = vueText("webshop_action_reprint"),
+            onClick = onPrint,
+            enabled = !context.busy,
+            modifier = Modifier.testTag("${tag}_slip_print"),
+        )
     }
 }
 
@@ -267,8 +393,9 @@ private fun reasonText(reason: ReviewReason): String {
 }
 
 /**
- * The buttons: the side ones at their own width, then the main one over the rest of the row. Volt is kept for
- * "Accepter", the one tap a new order waits for; every other main action is filled in Brume.
+ * The buttons: the side ones at their own width, then the main one over the rest of the row; an order that may be
+ * cancelled has one side button more, so its main ones get a row of their own. Volt is kept for "Accepter", the one tap a
+ * new order waits for; every other main action is filled in Brume.
  */
 @Composable
 private fun CardActions(
@@ -278,13 +405,18 @@ private fun CardActions(
     tag: String,
 ) {
     val main = WebshopRules.nextAction(order, context.isManager)
-    val sides = WebshopRules.canReject(order) || WebshopRules.canDelay(order) || WebshopRules.canReprint(order)
+    val cancel = WebshopRules.cancelOffer(order) != null
+    val sides = WebshopRules.canReject(order) || WebshopRules.canDelay(order) || WebshopRules.canReprint(order) || cancel
     if (main == null && !sides) return
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(CardGap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    if (main == PrimaryAction.ACCEPT) {
+        AcceptTimes(order, context.now, context.minutes, { callbacks.onPickMinutes(order, it) }, "${tag}_minutes")
+    }
+    if (cancel) {
+        ActionRow { SideButtons(order, context, callbacks, tag, Modifier.weight(1f)) }
+        main?.let { ActionRow { MainButtons(it, order, context, callbacks, tag) } }
+        return
+    }
+    ActionRow {
         SideButtons(order, context, callbacks, tag)
         if (WebshopRules.needsReview(order)) {
             WebshopButton(
@@ -300,11 +432,58 @@ private fun CardActions(
 }
 
 @Composable
+private fun ActionRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(CardGap),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/**
+ * The times beside "Accepter" (`accept_choices`), the [picked] one or the proposed one filled: a tap only changes the time
+ * the button shows and sends. Nothing for a source that takes no other time. Test tags: [tag] followed by the minutes.
+ */
+@Composable
+internal fun AcceptTimes(
+    order: WebshopOrderSummary,
+    now: Instant,
+    picked: Long?,
+    onPick: (Long) -> Unit,
+    tag: String,
+) {
+    val choices = WebshopRules.acceptChoices(order, now)
+    val offer = order.acceptChoices ?: return
+    if (choices.isEmpty()) return
+    val fromNow = offer.from == AcceptFrom.NOW
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = uiText(if (fromNow) R.string.ui_online_times_from_now else R.string.ui_online_times_from_promised),
+            style = plainText(),
+            color = PiliTheme.colors.textSecondary,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            choices.forEach { choice ->
+                val on = choice.minutes == (picked ?: offer.proposed)
+                WebshopButton(
+                    text = if (fromNow || choice.minutes == 0L) choice.minutes.toString() else "+${choice.minutes}",
+                    onClick = { onPick(choice.minutes) },
+                    variant = if (on) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
+                    modifier = Modifier.weight(1f).semantics { selected = on }.testTag("${tag}_${choice.minutes}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SideButtons(
     order: WebshopOrderSummary,
     context: CardContext,
     callbacks: WebshopCallbacks,
     tag: String,
+    modifier: Modifier = Modifier,
 ) {
     // Refuser is the first button, outlined red and never filled, so it cannot be mistaken for Accepter (UX audit O1).
     if (WebshopRules.canReject(order)) {
@@ -313,14 +492,23 @@ private fun SideButtons(
             onClick = { callbacks.onReject(order) },
             variant = PiliButtonVariant.DangerOutline,
             enabled = !context.busy && context.canTakePayment,
-            modifier = Modifier.testTag("${tag}_reject"),
+            modifier = modifier.testTag("${tag}_reject"),
         )
     }
     if (WebshopRules.canDelay(order)) {
-        WebshopButton(vueText("webshop_delay_label"), { callbacks.onDelay(order) }, Modifier.testTag("${tag}_delay"))
+        WebshopButton(vueText("webshop_delay_label"), { callbacks.onDelay(order) }, modifier.testTag("${tag}_delay"))
     }
     if (WebshopRules.canReprint(order)) {
-        WebshopButton(vueText("webshop_action_reprint"), { callbacks.onReprint(order) }, Modifier.testTag("${tag}_reprint"))
+        WebshopButton(vueText("webshop_action_reprint"), { callbacks.onReprint(order) }, modifier.testTag("${tag}_reprint"))
+    }
+    if (WebshopRules.cancelOffer(order) != null) {
+        WebshopButton(
+            text = uiText(R.string.ui_webshop_cancel),
+            onClick = { callbacks.onCancel(order) },
+            variant = PiliButtonVariant.DangerOutline,
+            enabled = !context.busy,
+            modifier = modifier.testTag("${tag}_cancel"),
+        )
     }
 }
 
@@ -346,7 +534,7 @@ private fun RowScope.MainButtons(
         )
     }
     val accept = action == PrimaryAction.ACCEPT
-    val acceptTime = if (accept) WebshopRules.acceptClock(order, context.now) else null
+    val acceptTime = if (accept) WebshopRules.acceptClock(order, context.now, context.minutes) else null
     WebshopButton(
         text =
             when {

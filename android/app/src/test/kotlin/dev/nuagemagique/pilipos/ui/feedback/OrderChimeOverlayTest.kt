@@ -1,6 +1,7 @@
 package dev.nuagemagique.pilipos.ui.feedback
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.nuagemagique.pilipos.feature.webshop.webshopOrder
 import dev.nuagemagique.pilipos.ui.state.SessionStore
 import dev.nuagemagique.pilipos.ui.state.WebshopOrdersStore
 import io.mockk.every
@@ -32,28 +33,41 @@ class OrderChimeOverlayTest {
 
     private val player = FakePlayer()
     private val loaded = MutableStateFlow(true)
-    private val pending = MutableStateFlow(0)
     private val orders = MutableStateFlow<List<WebshopOrderSummary>>(emptyList())
     private val user = MutableStateFlow<User?>(null)
     private val start = Instant.parse("2026-10-09T10:00:00Z")
 
     private fun show() {
+        // The clock of the chime never stops by itself: the test moves it.
+        compose.mainClock.autoAdvance = false
         val store =
             mockk<WebshopOrdersStore> {
                 every { loaded } returns this@OrderChimeOverlayTest.loaded
-                every { pendingCount } returns this@OrderChimeOverlayTest.pending
                 every { orders } returns this@OrderChimeOverlayTest.orders
             }
         val session = mockk<SessionStore> { every { currentUser } returns this@OrderChimeOverlayTest.user }
         val overlay = OrderChimeOverlay(store, player, session)
         overlay.now = { start.plusMillis(compose.mainClock.currentTime) }
         compose.setContent { overlay.Content() }
-        compose.waitForIdle()
+        settle()
     }
 
-    private fun setPending(value: Int) {
-        pending.value = value
-        compose.waitForIdle()
+    private fun settle() = compose.mainClock.advanceTimeBy(1L)
+
+    private fun order(
+        id: Long,
+        waitedMinutes: Long = 0,
+        fiscal: String = "pending",
+    ) = webshopOrder(
+        id,
+        hubrise = if (fiscal == "pending") "new" else "cancelled",
+        fiscal = fiscal,
+        createdAt = start.minusSeconds(waitedMinutes * 60).toString(),
+    )
+
+    private fun list(vararg listed: WebshopOrderSummary) {
+        orders.value = listed.toList()
+        settle()
     }
 
     @Test
@@ -62,69 +76,56 @@ class OrderChimeOverlayTest {
     }
 
     @Test
-    fun theFirstValueMakesNoSound() {
-        pending.value = 3
+    fun aNewOrderRingsAtOnceThenEveryTenSecondsUntilItIsAnswered() {
+        user.value = mockk(relaxed = true)
         show()
         assertEquals(0, player.plays)
-    }
 
-    @Test
-    fun eachIncreasePlaysExactlyOnce() {
-        show()
-        setPending(1)
+        list(order(1))
         assertEquals(1, player.plays)
-        setPending(2)
+        compose.mainClock.advanceTimeBy(WAITING_CHIME_EVERY_MS + LATE_TICK_MS)
         assertEquals(2, player.plays)
-        setPending(5)
-        assertEquals(3, player.plays)
+
+        list()
+        compose.mainClock.advanceTimeBy(3 * WAITING_CHIME_EVERY_MS)
+        assertEquals(2, player.plays)
     }
 
     @Test
-    fun aDecreaseAndAnEqualValueMakeNoSound() {
-        pending.value = 4
-        show()
-        setPending(2)
-        assertEquals(0, player.plays)
-        setPending(2)
-        assertEquals(0, player.plays)
-        setPending(0)
-        assertEquals(0, player.plays)
-        setPending(1)
-        assertEquals(1, player.plays)
-    }
-
-    @Test
-    fun nothingPlaysWhileTheBoardIsNotLoaded() {
+    fun anOrderAlreadyWaitingWhenTheBoardLoadsRingsToo() {
         loaded.value = false
+        user.value = mockk(relaxed = true)
+        orders.value = listOf(order(1, waitedMinutes = 20))
         show()
-        setPending(2)
         assertEquals(0, player.plays)
-    }
 
-    @Test
-    fun theOrdersAlreadyWaitingWhenTheBoardLoadsAreNotAnnounced() {
-        loaded.value = false
-        show()
-        setPending(2)
         loaded.value = true
-        compose.waitForIdle()
-        assertEquals(0, player.plays)
-        setPending(3)
+        settle()
         assertEquals(1, player.plays)
     }
 
     @Test
-    fun theStartingPointIsTakenAgainWhenTheBoardIsReloaded() {
-        pending.value = 1
+    fun withNobodyLoggedInOnlyARecentOrderRings() {
+        orders.value = listOf(order(1, waitedMinutes = 10))
         show()
-        loaded.value = false
-        compose.waitForIdle()
-        pending.value = 0
-        loaded.value = true
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(3 * WAITING_CHIME_EVERY_MS)
         assertEquals(0, player.plays)
-        setPending(1)
+
+        list(order(1, waitedMinutes = 10), order(2))
         assertEquals(1, player.plays)
+    }
+
+    @Test
+    fun anOrderCancelledAfterItsSignatureRingsOnce() {
+        user.value = mockk(relaxed = true)
+        show()
+
+        list(order(1, fiscal = "refund_pending"))
+        assertEquals(1, player.plays)
+        compose.mainClock.advanceTimeBy(5 * WAITING_CHIME_EVERY_MS)
+        assertEquals(1, player.plays)
+        list(order(1, fiscal = "refund_pending"), order(2, fiscal = "cancel_pending"))
+        assertEquals(2, player.plays)
     }
 
     @Test
@@ -136,52 +137,4 @@ class OrderChimeOverlayTest {
 
             assertEquals(2, fake.plays)
         }
-
-    private fun lateOrder(waitedMinutes: Long) =
-        WebshopOrderSummary(
-            id = 1,
-            hubriseOrderId = "h1",
-            orderNumber = null,
-            status = "open",
-            hubriseStatus = "new",
-            source = "web",
-            serviceType = "collection",
-            totalCents = 2_000,
-            createdAt = start.minusSeconds(waitedMinutes * 60).toString(),
-            items = emptyList(),
-            customerNotes = null,
-            customerName = "Client",
-            confirmedTime = null,
-            requestedTime = null,
-            customerAddress1 = null,
-            customerAddress2 = null,
-            customerPostalCode = null,
-            customerCity = null,
-            webshop = null,
-        )
-
-    @Test
-    fun aLateOrderChimesAtOnceThenEveryTwoMinutesForALoggedInOperator() {
-        compose.mainClock.autoAdvance = false
-        orders.value = listOf(lateOrder(6))
-        user.value = mockk(relaxed = true)
-        show()
-        compose.mainClock.advanceTimeBy(1L)
-        assertEquals(1, player.plays)
-
-        compose.mainClock.advanceTimeBy(LATE_CHIME_EVERY_MS - LATE_TICK_MS)
-        assertEquals(1, player.plays)
-        compose.mainClock.advanceTimeBy(LATE_TICK_MS + 1L)
-        assertEquals(2, player.plays)
-    }
-
-    @Test
-    fun theLateChimeIsSilentWithNobodyLoggedIn() {
-        compose.mainClock.autoAdvance = false
-        orders.value = listOf(lateOrder(6))
-        show()
-        compose.mainClock.advanceTimeBy(2 * LATE_CHIME_EVERY_MS)
-
-        assertEquals(0, player.plays)
-    }
 }

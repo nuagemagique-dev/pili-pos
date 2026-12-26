@@ -37,6 +37,7 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.WebshopOrderSummary
+import java.time.Instant
 
 private val AlarmTextSize = 26.sp
 
@@ -57,7 +58,16 @@ internal data class WebshopCallbacks(
     val onPickRejectReason: (RejectReason) -> Unit = {},
     val onConfirmReject: () -> Unit = {},
     val onConfirmRefund: () -> Unit = {},
-    val onDelayMinutes: (Int) -> Unit = {},
+    val onDelayMinutes: (Long) -> Unit = {},
+    val onPickMinutes: (WebshopOrderSummary, Long) -> Unit = { _, _ -> },
+    /** The red line of a card whose kitchen ticket did not come out. */
+    val onPrintMissing: (WebshopOrderSummary) -> Unit = {},
+    val onCancel: (WebshopOrderSummary) -> Unit = {},
+    val onPickCancelReason: (CancelReason) -> Unit = {},
+    val onConfirmCancel: () -> Unit = {},
+    val onCancelPin: suspend (String) -> Unit = {},
+    val describeError: (Throwable) -> String = { it.message.orEmpty() },
+    val onCancelDone: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
 )
 
@@ -97,6 +107,14 @@ internal fun WebshopRoute(navigator: AppNavigator) {
             onConfirmReject = model::confirmReject,
             onConfirmRefund = model::confirmRefund,
             onDelayMinutes = model::delay,
+            onPickMinutes = model::pickMinutes,
+            onPrintMissing = model::printMissingKitchen,
+            onCancel = model::askCancel,
+            onPickCancelReason = model::pickCancelReason,
+            onConfirmCancel = model::confirmCancel,
+            onCancelPin = model::cancelWithPin,
+            describeError = model::describe,
+            onCancelDone = model::cancelDone,
             onDismissDialog = model::dismissDialog,
         )
     PosScaffold(
@@ -115,7 +133,8 @@ internal fun WebshopRoute(navigator: AppNavigator) {
 /**
  * The online orders screen, stateless: the stale alarm, the loading or error line and the board of three columns
  * (new, in the kitchen, ready or finished), laid out for 1920 x 1080 dp. Without a user, and while HubRise is off, it
- * shows an empty state instead. Test tags: `webshop_empty` (no user), `webshop_off`, `webshop_alarm`, `webshop_message`,
+ * shows an empty state instead. Test tags: `webshop_empty` (no user), `webshop_off`, `webshop_link` (pili-api does not
+ * answer), `webshop_alarm`, `webshop_message`,
  * `webshop_board`, `webshop_board_empty` (no order in any of the three columns), `webshop_col_<stage>` (`new`, `kitchen`,
  * `ready`, `done`), `_count`, `_empty`, `_above` (a more urgent order out of sight), `webshop_done_toggle`.
  */
@@ -153,7 +172,8 @@ private fun Board(
     val grouped = WebshopRules.byStage(state.orders)
     val late = state.orders.count { WebshopRules.isLate(it, state.now) }
     Column(modifier.fillMaxSize().background(PiliTheme.colors.bgPrimary)) {
-        if (late > 0) Alarm(if (late == 1) vueText("online_late_one") else vueText("online_late_many", "count" to late))
+        state.link?.let { Alarm(linkText(it, state.now), "webshop_link") }
+        if (late > 0) Alarm(if (late == 1) vueText("online_late_one") else vueText("online_late_many", "count" to late), "webshop_alarm")
         Message(state)
         val stages = listOf(Stage.NEW, Stage.KITCHEN, if (state.showDone) Stage.DONE else Stage.READY)
         val empty = stages.all { grouped[it].orEmpty().isEmpty() }
@@ -179,7 +199,22 @@ private fun Board(
 }
 
 @Composable
-private fun Alarm(text: String) {
+private fun linkText(
+    problem: LinkProblem,
+    now: Instant,
+): String =
+    when (problem) {
+        LinkProblem.Refused -> uiText(R.string.ui_webshop_link_refused)
+        is LinkProblem.Down ->
+            problem.since?.let { uiText(R.string.ui_webshop_link_down, "time" to WebshopRules.clock(it, now)) }
+                ?: uiText(R.string.ui_webshop_link_never)
+    }
+
+@Composable
+private fun Alarm(
+    text: String,
+    tag: String,
+) {
     val c = PiliTheme.colors
     val d = PiliTheme.dimens
     Text(
@@ -192,7 +227,7 @@ private fun Alarm(text: String) {
                 .fillMaxWidth()
                 .background(c.accentDanger, RoundedCornerShape(d.radiusSm))
                 .padding(horizontal = d.spaceMd, vertical = 12.dp)
-                .testTag("webshop_alarm"),
+                .testTag(tag),
     )
 }
 

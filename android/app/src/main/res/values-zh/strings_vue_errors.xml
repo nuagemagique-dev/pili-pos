@@ -237,6 +237,7 @@
     <string name="err_webshop_needs_review">订单需核对：与菜单不符。</string>
     <string name="err_webshop_not_awaiting_payment">该订单无需收款。</string>
     <string name="err_webshop_not_cancelled">只有已签署后被取消的订单才能退款或结清。</string>
+    <string name="err_webshop_cancel_not_possible">平台不接受在此取消：请致电平台客服。</string>
     <string name="err_webshop_payment_not_at_till">收银台不接受此支付方式。</string>
     <string name="err_hubrise_channel_invalid">渠道设置无效。</string>
     <string name="err_modifier_unknown">该产品没有此选项。</string>

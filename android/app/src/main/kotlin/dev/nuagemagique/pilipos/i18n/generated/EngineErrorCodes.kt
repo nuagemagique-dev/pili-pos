@@ -245,6 +245,7 @@ object EngineErrorCodes {
             "webshop_not_awaiting_payment",
             "webshop_payment_not_at_till",
             "webshop_not_cancelled",
+            "webshop_cancel_not_possible",
             "modifier_unknown",
             "modifier_count",
             "modifier_open_price",

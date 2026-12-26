@@ -78,12 +78,12 @@ class LateOrdersTest {
     }
 
     @Test
-    fun theChimeIsDueAtOnceThenEveryTwoMinutes() {
-        assertFalse(lateChimeDue(0, null, 0L))
-        assertTrue(lateChimeDue(1, null, 0L))
-        assertFalse(lateChimeDue(1, 1_000L, 1_000L + LATE_CHIME_EVERY_MS - 1))
-        assertTrue(lateChimeDue(2, 1_000L, 1_000L + LATE_CHIME_EVERY_MS))
-        assertFalse(lateChimeDue(0, 1_000L, 1_000L + 10 * LATE_CHIME_EVERY_MS))
+    fun theChimeIsDueAtOnceThenEveryTenSeconds() {
+        assertFalse(chimeDue(0, null, 0L))
+        assertTrue(chimeDue(1, null, 0L))
+        assertFalse(chimeDue(1, 1_000L, 1_000L + WAITING_CHIME_EVERY_MS - 1))
+        assertTrue(chimeDue(2, 1_000L, 1_000L + WAITING_CHIME_EVERY_MS))
+        assertFalse(chimeDue(0, 1_000L, 1_000L + 10 * WAITING_CHIME_EVERY_MS))
     }
 
     @Test
@@ -109,7 +109,7 @@ class LateOrdersTest {
             val samples = mutableListOf<LateSample>()
             lateSamples(orders, { start.plusMillis(currentTime) }).onEach { samples += it }.launchIn(backgroundScope)
 
-            advanceTimeBy(10 * LATE_CHIME_EVERY_MS)
+            advanceTimeBy(10 * WAITING_CHIME_EVERY_MS)
             runCurrent()
 
             assertEquals(1, samples.size)
@@ -134,31 +134,44 @@ class LateOrdersTest {
         }
 
     @Test
-    fun theLateChimeSoundsAtOnceThenEveryTwoMinutesWhileAnOrderIsLate() =
+    fun everyUnansweredOrderRingsWhileSomebodyIsLoggedInAndTheRecentOnesOtherwise() {
+        val orders = listOf(order(1, 0), order(2, 9), order(3, 10), order(4, 1, hubrise = "accepted"), order(5, 1, fiscal = "signed_n"))
+
+        assertEquals(3, ringingOrderCount(orders, start, attended = true))
+        assertEquals(2, ringingOrderCount(orders, start, attended = false))
+        // An order whose date does not read never rings in an empty restaurant.
+        val undated = listOf(order(6, 0).copy(createdAt = "?"))
+        assertEquals(1, ringingOrderCount(undated, start, attended = true))
+        assertEquals(0, ringingOrderCount(undated, start, attended = false))
+    }
+
+    @Test
+    fun theChimeSoundsAtOnceThenEveryTenSecondsUntilTheOrderIsAnswered() =
         runTest {
-            val orders = MutableStateFlow(listOf(order(1, 5)))
+            val orders = MutableStateFlow(listOf(order(1, 0)))
             val player = CountingPlayer()
-            val job = backgroundScope.launchChime(lateSamples(orders, { start.plusMillis(currentTime) }), player)
+            val samples = lateSamples(orders, { start.plusMillis(currentTime) }) { list, at -> ringingOrderCount(list, at, true) }
+            val job = backgroundScope.launchChime(samples, player)
             runCurrent()
             assertEquals(1, player.plays)
 
-            advanceTimeBy(LATE_CHIME_EVERY_MS - 1)
+            advanceTimeBy(WAITING_CHIME_EVERY_MS - 1)
             runCurrent()
             assertEquals(1, player.plays)
-            advanceTimeBy(LATE_TICK_MS)
+            advanceTimeBy(1)
             runCurrent()
             assertEquals(2, player.plays)
-            advanceTimeBy(LATE_CHIME_EVERY_MS)
+            advanceTimeBy(WAITING_CHIME_EVERY_MS)
             runCurrent()
             assertEquals(3, player.plays)
 
-            orders.value = emptyList()
+            orders.value = listOf(order(1, 0, hubrise = "accepted"))
             runCurrent()
-            advanceTimeBy(5 * LATE_CHIME_EVERY_MS)
+            advanceTimeBy(5 * WAITING_CHIME_EVERY_MS)
             runCurrent()
             assertEquals(3, player.plays)
 
-            orders.value = listOf(order(2, 8))
+            orders.value = listOf(order(2, 0))
             runCurrent()
             assertEquals(4, player.plays)
             job.cancel()
@@ -175,5 +188,5 @@ class LateOrdersTest {
     private fun CoroutineScope.launchChime(
         samples: Flow<LateSample>,
         player: OrderChimePlayer,
-    ) = launch { playLateChime(samples, player) }
+    ) = launch { playWaitingChime(samples, player) }
 }

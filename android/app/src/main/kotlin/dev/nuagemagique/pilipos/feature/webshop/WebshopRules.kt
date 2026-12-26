@@ -1,9 +1,11 @@
 package dev.nuagemagique.pilipos.feature.webshop
 
+import androidx.annotation.StringRes
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
+import dev.nuagemagique.pilipos.ui.state.acceptedTime
 import dev.nuagemagique.pilipos.ui.state.delayedTime
-import dev.nuagemagique.pilipos.ui.state.promisedTime
 import dev.nuagemagique.pilipos.ui.state.restaurantDelivers
 import uniffi.pos_ffi.Attention
 import uniffi.pos_ffi.WebshopOption
@@ -66,6 +68,22 @@ internal enum class RejectReason(
     OTHER("webshop_reject_reason_other", null),
 }
 
+/** Why an accepted order is cancelled; [code] goes to pili-api, null for none. */
+internal enum class CancelReason(
+    /** The Vue key of its chip, or null for [labelRes]. */
+    val labelKey: String?,
+    /** The Android text of its chip, or null for [labelKey]. */
+    @StringRes val labelRes: Int?,
+    /** What the engine receives, null for none. */
+    val code: String?,
+) {
+    OUT_OF_STOCK("webshop_reject_reason_out_of_stock", null, "out_of_stock"),
+    TOO_BUSY("webshop_reject_reason_too_busy", null, "too_busy"),
+    CLOSED("webshop_reject_reason_closed", null, "closed"),
+    CUSTOMER(null, R.string.ui_webshop_cancel_by_customer, "customer_request"),
+    OTHER("webshop_reject_reason_other", null, null),
+}
+
 /** How an order is paid, once known ("Payee" / "A encaisser"). */
 internal enum class PaymentBadge(
     /** The Vue key of its caption. */
@@ -91,14 +109,16 @@ internal sealed interface KeyTime {
         val late: Boolean,
     ) : KeyTime
 
-    /** The kitchen target time, already formatted. */
+    /** The kitchen target time, already formatted, and where the card stands against it. */
     data class ReadyAt(
         val time: String,
+        val pace: Pace? = null,
     ) : KeyTime
 
-    /** The time the order was ready, already formatted. */
+    /** The time the order was promised for, already formatted, once it is ready. */
     data class Ready(
         val time: String,
+        val pace: Pace? = null,
     ) : KeyTime
 
     /** The order left for delivery. */
@@ -122,12 +142,48 @@ internal const val ALARM_MINUTES = 5L
 /** On a platform: Just Eat and Deliveroo give up on an order after 3 minutes. */
 internal const val PLATFORM_ALARM_MINUTES = 2L
 
-private const val DELAY_SHORT_MINUTES = 15
-private const val DELAY_MEDIUM_MINUTES = 30
-private const val DELAY_LONG_MINUTES = 45
+/** A kitchen or ready card turns amber this long before its promised time. */
+internal const val SOON_MINUTES = 5L
 
-/** The delays offered on a kitchen card, in minutes (`delayChoices`). +60 is two taps on +30. */
-internal val DELAY_CHOICES: List<Int> = listOf(DELAY_SHORT_MINUTES, DELAY_MEDIUM_MINUTES, DELAY_LONG_MINUTES)
+/** Where a card in hand stands against its promised time; it colours the edge of the card. */
+internal sealed interface Pace {
+    /** More than [SOON_MINUTES] left. */
+    data object OnTime : Pace
+
+    /** [SOON_MINUTES] or less left. */
+    data object Soon : Pace
+
+    /** The promised time is past since [minutes]. */
+    data class Late(
+        val minutes: Long,
+    ) : Pace
+}
+
+/** One time offered beside "Accepter". */
+internal data class AcceptChoice(
+    /** The minutes the engine offers. */
+    val minutes: Long,
+    /** The time it promises, already formatted. */
+    val clock: String,
+)
+
+/** Whom to call about an order. */
+internal data class OrderPhone(
+    val number: String,
+    /** The platform whose support answers, or null for the customer. */
+    val support: String?,
+    /** The code the support asks for. */
+    val code: String?,
+)
+
+/** What "Annuler" does on an accepted order. */
+internal enum class CancelOffer {
+    /** A manager cancels it here. */
+    HERE,
+
+    /** The platform takes no cancellation from the POS: only its support cancels. */
+    BY_PHONE,
+}
 
 /**
  * The rules of the online orders board, ported from the script of `ui/src/views/WebshopOrdersView.vue`. Pure: no
@@ -157,6 +213,7 @@ internal object WebshopRules {
     private const val FISCAL_REJECTED = "rejected"
 
     private const val RESOLUTION_OK = "ok"
+    private const val SECONDS_PER_MINUTE = 60L
     private const val SERVICE_DELIVERY = "delivery"
 
     /** The HubRise status of [order]; a missing one counts as new. */
@@ -257,6 +314,10 @@ internal object WebshopRules {
     /** True when [order]'s card has items to fold away. */
     fun canFold(order: WebshopOrderSummary): Boolean = visibleItems(order, expanded = false).size < order.items.size
 
+    /** Signed, then cancelled: it waits for its refund or its closing. */
+    fun waitsForSettling(order: WebshopOrderSummary): Boolean =
+        fiscalOf(order) == FISCAL_REFUND_PENDING || fiscalOf(order) == FISCAL_CANCEL_PENDING
+
     /** Waiting for its money: registered (P), not sold yet. */
     fun isUnpaid(order: WebshopOrderSummary): Boolean = fiscalOf(order) == FISCAL_SIGNED_P
 
@@ -281,18 +342,67 @@ internal object WebshopRules {
     /** Refusing is only possible before the order is signed. */
     fun canReject(order: WebshopOrderSummary): Boolean = fiscalOf(order) == FISCAL_PENDING && isNew(statusOf(order))
 
-    /**
-     * Delaying the ready time only makes sense while the kitchen works on it and the customer can hear of it: a
-     * platform takes no new time once the order is accepted, except Deliveroo until the kitchen starts.
-     */
-    fun canDelay(order: WebshopOrderSummary): Boolean {
-        val status = statusOf(order)
+    /** True when the source of [order] still hears of another time (`delay_choices`, the engine's rule by source). */
+    fun canDelay(order: WebshopOrderSummary): Boolean = order.delayChoices.isNotEmpty()
+
+    /** What "Annuler" does on [order], or null when there is nothing to cancel here. */
+    fun cancelOffer(order: WebshopOrderSummary): CancelOffer? =
+        when {
+            order.canCancel -> CancelOffer.HERE
+            canReprint(order) && isPlatform(order) -> CancelOffer.BY_PHONE
+            else -> null
+        }
+
+    /** The name of the platform [order] comes from, as staff know it. */
+    fun sourceName(order: WebshopOrderSummary): String =
+        (OrderChannel.of(order.source) as? OrderChannel.Platform)?.logo?.label ?: order.source
+
+    /** Whom to call about [order]: a platform gives the number of its support, never the customer's. */
+    fun phone(order: WebshopOrderSummary): OrderPhone? {
+        val number = order.customerPhone?.takeIf { it.isNotBlank() } ?: return null
+        if (!isPlatform(order)) return OrderPhone(number, support = null, code = null)
+        return OrderPhone(number, support = sourceName(order), code = order.phoneAccessCode?.takeIf { it.isNotBlank() })
+    }
+
+    /** The extras of [order] in [language], else in French. */
+    fun extras(
+        order: WebshopOrderSummary,
+        language: AppLanguage,
+    ): List<String> =
+        order.extras.map { extra ->
+            when (language) {
+                AppLanguage.ZH -> extra.nameZh
+                AppLanguage.EN -> extra.nameEn
+                else -> extra.name
+            }.ifBlank { extra.name }
+        }
+
+    /** Where [order] stands against its promised time while it is in the kitchen or waits to be collected, else null. */
+    fun pace(
+        order: WebshopOrderSummary,
+        now: Instant,
+    ): Pace? {
+        val inHand = canReprint(order) && statusOf(order) != STATUS_IN_DELIVERY
+        val at = order.confirmedTime?.takeIf { inHand }?.let(PosDateTime::parseTimestamp) ?: return null
+        val left = ChronoUnit.SECONDS.between(now, at)
         return when {
-            status != STATUS_ACCEPTED && status != STATUS_IN_PREPARATION -> false
-            !isPlatform(order) -> true
-            else -> status == STATUS_ACCEPTED && order.source.contains("deliveroo", ignoreCase = true)
+            left <= -SECONDS_PER_MINUTE -> Pace.Late(-left / SECONDS_PER_MINUTE)
+            left <= SOON_MINUTES * SECONDS_PER_MINUTE -> Pace.Soon
+            else -> Pace.OnTime
         }
     }
+
+    /** The times beside "Accepter" at [now]; empty when the source takes no other time than its own. */
+    fun acceptChoices(
+        order: WebshopOrderSummary,
+        now: Instant,
+    ): List<AcceptChoice> =
+        order.acceptChoices?.minutes.orEmpty().mapNotNull { minutes ->
+            acceptClock(order, now, minutes)?.let { AcceptChoice(minutes, it) }
+        }
+
+    /** When the platform gives up on [order], or null when it does not say. */
+    fun answerBy(order: WebshopOrderSummary): Instant? = order.answerBy?.let(PosDateTime::parseTimestamp)
 
     private fun isPlatform(order: WebshopOrderSummary): Boolean = order.webshop?.channelKind == "platform"
 
@@ -462,7 +572,7 @@ internal object WebshopRules {
     }
 
     /** [at] as `HH:mm`, with its day when that is not the day of [now]. */
-    private fun clock(
+    fun clock(
         at: Instant,
         now: Instant,
     ): String {
@@ -476,16 +586,20 @@ internal object WebshopRules {
         now: Instant,
     ): String? = order.confirmedTime?.let(PosDateTime::parseTimestamp)?.let { clock(it, now) }
 
-    /** The time "Accepter" promises when it is tapped at [now]: the one [promisedTime] sends. Null when it does not parse. */
+    /**
+     * The time "Accepter" promises when it is tapped at [now] with the choice [minutes] (null: the proposed one): the one
+     * [acceptedTime] sends. Null when it does not parse.
+     */
     fun acceptClock(
         order: WebshopOrderSummary,
         now: Instant,
-    ): String? = PosDateTime.parseTimestamp(promisedTime(order, now))?.let { clock(it, now) }
+        minutes: Long? = null,
+    ): String? = PosDateTime.parseTimestamp(acceptedTime(order, minutes, now))?.let { clock(it, now) }
 
     /** The time a delay of [minutes] tapped at [now] promises: the one [delayedTime] sends. */
     fun delayClock(
         order: WebshopOrderSummary,
-        minutes: Int,
+        minutes: Long,
         now: Instant,
     ): String = clock(delayedTime(order.confirmedTime, minutes, now), now)
 
@@ -499,9 +613,13 @@ internal object WebshopRules {
     ): KeyTime? =
         when (stageOf(order)) {
             Stage.NEW -> waitingMinutes(order, now)?.let { KeyTime.Waiting(it, isLate(order, now)) }
-            Stage.KITCHEN -> confirmedClock(order, now)?.let { KeyTime.ReadyAt(it) }
+            Stage.KITCHEN -> confirmedClock(order, now)?.let { KeyTime.ReadyAt(it, pace(order, now)) }
             Stage.READY ->
-                if (statusOf(order) == STATUS_IN_DELIVERY) KeyTime.InDelivery else confirmedClock(order, now)?.let { KeyTime.Ready(it) }
+                if (statusOf(order) == STATUS_IN_DELIVERY) {
+                    KeyTime.InDelivery
+                } else {
+                    confirmedClock(order, now)?.let { KeyTime.Ready(it, pace(order, now)) }
+                }
             Stage.DONE -> KeyTime.Finished(doneLabelKey(order))
         }
 }

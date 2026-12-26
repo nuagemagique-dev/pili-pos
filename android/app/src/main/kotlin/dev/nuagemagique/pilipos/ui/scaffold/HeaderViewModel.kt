@@ -6,7 +6,9 @@ import dev.nuagemagique.pilipos.feature.order.OrderRoutes
 import dev.nuagemagique.pilipos.feature.reports.ReportsRoutes
 import dev.nuagemagique.pilipos.feature.settings.SettingsRoutes
 import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
+import dev.nuagemagique.pilipos.feature.webshop.OnlineAlertModel
 import dev.nuagemagique.pilipos.feature.webshop.WebshopRoutes
+import dev.nuagemagique.pilipos.feature.webshop.WebshopRules
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.feedback.lateCounts
@@ -85,6 +87,10 @@ internal data class HeaderUiState(
     val pendingOrders: Int = 0,
     /** Online orders nobody answered for 5 minutes, 2 on a platform (the banner under the header, O3). */
     val lateOrders: Int = 0,
+    /** Online orders nobody answered yet, the late ones included. */
+    val waitingOrders: Int = 0,
+    /** When the platform gives up on the only order waiting; null with several, or when it does not say. */
+    val answerBy: Instant? = null,
     /** True while an unpaid online order is collected at the checkout (O2): the header says "En ligne". */
     val onlineCollect: Boolean = false,
     /** True while the own-PIN dialog is open. */
@@ -187,9 +193,13 @@ internal class HeaderViewModel(
                     Menu(open, armed, lang, option.enabled, crew)
                 },
             ) { over, menu -> over.copy(menu = menu) },
-            combine(session.idleWarning, lateOrders(), order.onlineCollect, order.tableZones) { warning, late, online, zones ->
-                Extras(warning, late, online != null, zones)
-            },
+            combine(
+                session.idleWarning,
+                lateOrders(),
+                waitingOrders(),
+                order.onlineCollect,
+                order.tableZones,
+            ) { warning, late, waiting, online, zones -> Extras(warning, late, online != null, zones, waiting) },
         ) { base, over, extras -> overlay(base, over, extras) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, initialState())
 
@@ -227,6 +237,18 @@ internal class HeaderViewModel(
                 if (user == null) flowOf(0) else lateCounts(entry.webshop().orders, { lateNow() })
             }.distinctUntilChanged()
 
+    /** The unanswered online orders, for a logged-in operator. */
+    private fun waitingOrders(): Flow<Waiting> =
+        combine(session.currentUser, entry.webshop().orders) { user, orders ->
+            val waiting = if (user == null) emptyList() else OnlineAlertModel.unanswered(orders)
+            Waiting(waiting.size, waiting.singleOrNull()?.let(WebshopRules::answerBy))
+        }.distinctUntilChanged()
+
+    private data class Waiting(
+        val count: Int = 0,
+        val answerBy: Instant? = null,
+    )
+
     /** The idle warning, the late online orders, the online collect and the zones, on top of the order's state. */
     private data class Extras(
         val warning: IdleWarning?,
@@ -234,6 +256,7 @@ internal class HeaderViewModel(
         val online: Boolean,
         /** Table number to zone letters, for the label of the table chip. */
         val zones: Map<Int, String> = emptyMap(),
+        val waiting: Waiting = Waiting(),
     )
 
     /** What does not come from the order: the open dialogs, the lines, the takeaway tag. */
@@ -277,6 +300,8 @@ internal class HeaderViewModel(
             pinOpen = over.pin && base.roleKey != null,
             idleWarning = extras.warning,
             lateOrders = extras.late,
+            waitingOrders = extras.waiting.count,
+            answerBy = extras.waiting.answerBy,
             onlineCollect = extras.online,
             tableLabel = base.tableNumber?.let { tableLabel(extras.zones[it], it) },
             tableZones = extras.zones,

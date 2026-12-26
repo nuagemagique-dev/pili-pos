@@ -55,6 +55,12 @@
     <string name="webshop_above_one">1 commande plus urgente au-dessus</string>
     <string name="webshop_above_many">{count} commandes plus urgentes au-dessus</string>
     <string name="webshop_items_less">Réduire la liste</string>
+    <string name="webshop_extras">Extras : {list}</string>
+    <string name="webshop_cash_change">Rendre {change} € sur {given} €</string>
+    <string name="webshop_phone_customer">Client : {phone}</string>
+    <string name="webshop_phone_support">Support {source} : {phone}</string>
+    <string name="webshop_phone_code">code à donner : {code}</string>
+    <string name="webshop_kitchen_missing">Ticket cuisine non imprimé</string>
     <string name="webshop_loading">Chargement…</string>
     <string name="webshop_empty">Aucune commande à afficher.</string>
     <string name="webshop_action_print_kitchen">Ticket cuisine</string>

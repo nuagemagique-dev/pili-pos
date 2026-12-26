@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.engine.EngineFixture
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
+import dev.nuagemagique.pilipos.ui.scaffold.quietHubrise
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.slot
@@ -27,8 +28,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import uniffi.pos_ffi.AcceptChoices
+import uniffi.pos_ffi.AcceptFrom
 import uniffi.pos_ffi.AcceptRequest
 import uniffi.pos_ffi.Attention
+import uniffi.pos_ffi.CancelRequest
 import uniffi.pos_ffi.PatchStatusRequest
 import uniffi.pos_ffi.PosException
 import uniffi.pos_ffi.RefundRequest
@@ -544,7 +548,8 @@ class WebshopViewModelTest {
     @Test
     fun theDelayDialogOpensOnAKitchenOrderAndPushesTheTimeForward() =
         runTest {
-            val f = fixture(webshopOrder(1, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T10:45:00Z"))
+            val kitchen = webshopOrder(1, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T10:45:00Z")
+            val f = fixture(kitchen.copy(delayChoices = listOf(15L, 30L, 45L)))
             val r = startWebshop(f, context)
             r.login()
             val request = slot<SetConfirmedTimeRequest>()
@@ -560,7 +565,6 @@ class WebshopViewModelTest {
             assertNull(r.state.dialog)
             assertEquals("h1", request.captured.hubriseOrderId)
             assertEquals("2026-10-09T11:15:00Z", request.captured.confirmedTime)
-            assertEquals(listOf(15, 30, 45), DELAY_CHOICES)
         }
 
     @Test
@@ -568,7 +572,9 @@ class WebshopViewModelTest {
         runTest {
             // Our own driver (40 minutes) and an order in the kitchen; 5 seconds before the minute turns.
             val new = webshopOrder(1, source = "Webshop", service = "delivery")
-            val kitchen = webshopOrder(2, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T09:00:00Z")
+            val kitchen =
+                webshopOrder(2, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T09:00:00Z")
+                    .copy(delayChoices = listOf(15L))
             val f = fixture(new, kitchen)
             val r = startWebshop(f, context, clock = HandClock(Instant.parse("2026-10-09T10:30:55Z")))
             r.login()
@@ -649,6 +655,182 @@ class WebshopViewModelTest {
             runCurrent()
 
             coVerify(exactly = 0) { f.engine.webshopRejectOrder(any(), any()) }
+        }
+
+    // ── The time before accepting ─────────────────────────────────
+
+    @Test
+    fun theMinutesPickedBesideAccepterAreTheOnesSentAndOnlyForThatOrder() =
+        runTest {
+            val choices = AcceptChoices(AcceptFrom.NOW, listOf(10L, 15L, 30L), proposed = 15L)
+            val f = fixture(webshopOrder(1).copy(acceptChoices = choices), webshopOrder(2).copy(acceptChoices = choices))
+            val r = startWebshop(f, context)
+            r.login()
+            val requests = mutableListOf<AcceptRequest>()
+            coEvery { f.engine.webshopAcceptOrder(capture(requests)) } returns accepted()
+
+            r.model.pickMinutes(r.order(1), 30L)
+            runCurrent()
+            assertEquals(mapOf(1L to 30L), r.state.minutes)
+            coVerify(exactly = 0) { f.engine.webshopAcceptOrder(any()) }
+
+            tap(r, 1)
+            tap(r, 2)
+
+            assertEquals(listOf("2026-10-09T11:00:00Z", "2026-10-09T10:45:00Z"), requests.map { it.confirmedTime })
+        }
+
+    // ── Cancelling an accepted order ──────────────────────────────
+
+    private fun cancellable(id: Long = 1L) =
+        webshopOrder(id, hubrise = "accepted", fiscal = "signed_n", source = "ubereats").copy(canCancel = true)
+
+    private suspend fun TestScope.cancelling(f: EngineFixture): WebshopRig {
+        val r = startWebshop(f, context)
+        r.login()
+        r.model.askCancel(r.order(1))
+        r.model.pickCancelReason(CancelReason.CUSTOMER)
+        r.model.confirmCancel()
+        runCurrent()
+        return r
+    }
+
+    @Test
+    fun cancellingAsksTheReasonThenThePinAndSendsBoth() =
+        runTest {
+            val f = fixture(cancellable())
+            val r = startWebshop(f, context)
+            r.login()
+            val request = slot<CancelRequest>()
+            coEvery { f.engine.webshopCancelOrder(capture(request)) } returns sale()
+
+            r.model.askCancel(r.order(1))
+            assertEquals(WebshopDialog.Cancel(1L), r.state.dialog)
+            // No reason yet: the PIN is not asked.
+            r.model.confirmCancel()
+            assertEquals(WebshopDialog.Cancel(1L), r.state.dialog)
+            r.model.pickCancelReason(CancelReason.OUT_OF_STOCK)
+            r.model.confirmCancel()
+            assertEquals(WebshopDialog.Cancel(1L, CancelReason.OUT_OF_STOCK, askingPin = true), r.state.dialog)
+            coVerify(exactly = 0) { f.engine.webshopCancelOrder(any()) }
+
+            r.model.cancelWithPin("1234")
+            r.model.cancelDone()
+            runCurrent()
+
+            assertEquals(CancelRequest(1L, ADMIN_INSZ, "1234", "out_of_stock", null), request.captured)
+            assertNull(r.state.dialog)
+            assertEquals(ToastVariant.Success, r.lastToast().variant)
+            assertEquals("Commande annulée", r.lastToast().message)
+        }
+
+    @Test
+    fun aWrongPinStaysOnThePadAndTheOrderStays() =
+        runTest {
+            val f = fixture(cancellable())
+            coEvery { f.engine.webshopCancelOrder(any()) } throws PosException.Coded("pin_wrong", emptyMap())
+            val r = cancelling(f)
+
+            val refusal = runCatching { r.model.cancelWithPin("0000") }.exceptionOrNull()
+
+            assertTrue(refusal is PosException.Coded)
+            assertTrue(r.model.describe(requireNotNull(refusal)).isNotBlank())
+            assertEquals(WebshopDialog.Cancel(1L, CancelReason.CUSTOMER, askingPin = true), r.state.dialog)
+        }
+
+    @Test
+    fun aCancellationWhoseRefundWaitsForTheFdmClosesThePadAndSaysSo() =
+        runTest {
+            val f = fixture(cancellable())
+            coEvery { f.engine.webshopCancelOrder(any()) } coAnswers {
+                coEvery { f.engine.hubriseListWebshopOrders() } returns
+                    listOf(webshopOrder(1, hubrise = "cancelled", fiscal = "refund_pending"))
+                sale(success = false, error = "fdm_unreachable")
+            }
+            val r = cancelling(f)
+
+            r.model.cancelWithPin("1234")
+
+            assertEquals(ToastVariant.Error, r.lastToast().variant)
+            assertEquals(PrimaryAction.REFUND, WebshopRules.nextAction(r.order(1), isManager = true))
+        }
+
+    @Test
+    fun aServerIsToldThatAManagerCancels() =
+        runTest {
+            val r = startWebshop(fixture(cancellable()), context)
+            r.login(cashier)
+
+            r.model.askCancel(r.order(1))
+
+            assertNull(r.state.dialog)
+            assertEquals(ToastVariant.Warning, r.lastToast().variant)
+        }
+
+    @Test
+    fun aDeliverooOrderIsCancelledByPhoneWhoeverIsLoggedIn() =
+        runTest {
+            val state = webshopState(1, "signed_n").copy(channelKind = "platform")
+            val r = startWebshop(fixture(webshopOrder(1, hubrise = "accepted", state = state)), context)
+            r.login(cashier)
+
+            r.model.askCancel(r.order(1))
+
+            assertEquals(WebshopDialog.CancelByPhone(1L), r.state.dialog)
+        }
+
+    // ── What failed: the kitchen ticket, the link ─────────────────
+
+    @Test
+    fun theRedLineOfACardPrintsItsKitchenTicketWithoutADialog() =
+        runTest {
+            val order = webshopOrder(1, hubrise = "accepted", fiscal = "signed_n").copy(kitchenSlipMissing = true)
+            val f = fixture(order)
+            val r = startWebshop(f, context)
+            r.login()
+            coEvery { f.engine.printWebshopKitchen(1L) } coAnswers {
+                coEvery { f.engine.hubriseListWebshopOrders() } returns listOf(order.copy(kitchenSlipMissing = false))
+            }
+
+            r.model.printMissingKitchen(r.order(1))
+            runCurrent()
+
+            coVerify(exactly = 1) { f.engine.printWebshopKitchen(1L) }
+            assertFalse(r.order(1).kitchenSlipMissing)
+        }
+
+    @Test
+    fun aLinkIsDownAfterAMinuteWithoutAnAnswer() {
+        fun status(
+            lastOk: String?,
+            error: String? = "timeout",
+        ) = quietHubrise().let { it.copy(sync = it.sync.copy(lastOkAt = lastOk, lastError = error)) }
+
+        assertNull(linkProblem(quietHubrise(), NOW))
+        assertNull(linkProblem(status("2026-10-09T10:29:30Z"), NOW))
+        assertNull(linkProblem(status("2026-10-09T10:00:00Z", error = null), NOW))
+        assertEquals(LinkProblem.Down(Instant.parse("2026-10-09T10:29:00Z")), linkProblem(status("2026-10-09T10:29:00Z"), NOW))
+        assertEquals(LinkProblem.Down(null), linkProblem(status(null), NOW))
+        assertEquals(LinkProblem.Refused, linkProblem(quietHubrise().copy(authError = true), NOW))
+        assertNull(linkProblem(quietHubrise().copy(configured = false, authError = true), NOW))
+    }
+
+    @Test
+    fun theBoardShowsTheCutLinkAndClearsItWhenItAnswersAgain() =
+        runTest {
+            val f = fixture(webshopOrder(1))
+            val r = startWebshop(f, context)
+            coEvery { f.engine.onlineOrdersStatus() } returns quietHubrise().copy(authError = true)
+            val job = backgroundScope.launch { r.model.runClock() }
+            runCurrent()
+            assertEquals(LinkProblem.Refused, r.state.link)
+
+            coEvery { f.engine.onlineOrdersStatus() } returns quietHubrise()
+            advanceTimeBy(WEBSHOP_CLOCK_TICK_MS + 1)
+            runCurrent()
+
+            assertNull(r.state.link)
+            job.cancel()
         }
 
     // ── Card, resync, prints, columns, clock ──────────────────────

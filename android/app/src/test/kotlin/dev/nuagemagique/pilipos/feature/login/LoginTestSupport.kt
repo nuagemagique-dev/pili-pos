@@ -6,6 +6,8 @@ import android.content.Context
 import dev.nuagemagique.pilipos.engine.DisposableEngine
 import dev.nuagemagique.pilipos.engine.EngineFixture
 import dev.nuagemagique.pilipos.engine.EngineGateway
+import dev.nuagemagique.pilipos.engine.EngineHelpers
+import dev.nuagemagique.pilipos.feature.checkout.CheckoutNatives
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.ErrorTexts
 import dev.nuagemagique.pilipos.i18n.FdmTexts
@@ -20,15 +22,23 @@ import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.fdm.FdmStore
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
+import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
 import dev.nuagemagique.pilipos.ui.state.MemoryKeptParts
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
+import dev.nuagemagique.pilipos.ui.state.WebshopOrdersStore
 import io.mockk.coEvery
+import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.setMain
 import uniffi.pos_ffi.Backlog
@@ -43,11 +53,6 @@ import uniffi.pos_ffi.PiliApiHealth
 import uniffi.pos_ffi.PosSettings
 import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
-import java.io.File
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 
 internal const val ADMIN_INSZ = "85010100123"
 internal const val CASHIER_INSZ = "90020200234"
@@ -176,6 +181,7 @@ internal class TestEntryPoint(
     private val errorTexts: ErrorTexts,
     private val badges: BadgeStore,
     private val order: OrderStore,
+    private val webshop: WebshopOrdersStore,
 ) : LoginEntryPoint {
     override fun session(): SessionStore = session
 
@@ -198,6 +204,8 @@ internal class TestEntryPoint(
     override fun badges(): BadgeStore = badges
 
     override fun order(): OrderStore = order
+
+    override fun webshop(): WebshopOrdersStore = webshop
 }
 
 /** An [AppNavigator] that records what it was asked. */
@@ -285,7 +293,21 @@ internal suspend fun TestScope.startLogin(
     }
     val badges = badgeRigOver(f, gateway, session, toasts, errors, settings, catalog)
     val order = OrderStore(gateway, f.events, backgroundScope, MemoryKeptParts())
-    val entry = TestEntryPoint(session, settings, integrations, fdm, gateway, errors, toasts, catalog, errorTexts, badges.store, order)
+    val webshop =
+        WebshopOrdersStore(
+            gateway,
+            f.events,
+            errors,
+            toasts,
+            integrations,
+            settings,
+            catalog,
+            EftStore(gateway, errors, settings, backgroundScope),
+            EngineHelpers(CheckoutNatives(), UnconfinedTestDispatcher(testScheduler)),
+            backgroundScope,
+        )
+    val entry =
+        TestEntryPoint(session, settings, integrations, fdm, gateway, errors, toasts, catalog, errorTexts, badges.store, order, webshop)
     val model = LoginViewModel(entry, clock = virtualClock())
     runCurrent()
     return LoginRig(f, model, toasts, settings, catalog, badges, session, order)

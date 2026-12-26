@@ -11,13 +11,16 @@ import kotlinx.coroutines.flow.map
 import uniffi.pos_ffi.WebshopOrderSummary
 import java.time.Instant
 
-/** The chime of the late orders repeats at this interval, in milliseconds (`LATE_CHIME_EVERY_MS` of `webshopLate.ts`). */
-internal const val LATE_CHIME_EVERY_MS: Long = 120_000L
+/** The chime repeats at this interval while an online order waits for its answer, in milliseconds. */
+internal const val WAITING_CHIME_EVERY_MS: Long = 10_000L
+
+/** With nobody logged in, an order rings for this long after it came in: a closed restaurant does not ring all night. */
+internal const val UNATTENDED_RING_MINUTES: Long = 10L
 
 /** How often the age of the waiting orders is looked at again, in milliseconds (`LATE_CLOCK_TICK_MS` of `webshopOrders.ts`). */
 internal const val LATE_TICK_MS: Long = 5_000L
 
-/** The number of late online orders at one moment. */
+/** The number of late, or unanswered, online orders at one moment. */
 internal data class LateSample(
     val count: Int,
     val nowMs: Long,
@@ -29,21 +32,32 @@ internal fun lateOrderCount(
     now: Instant,
 ): Int = orders.count { WebshopRules.isLate(it, now) }
 
+/** The orders that ring at [now]: every unanswered one; with nobody logged in (not [attended]) the recent ones only. */
+internal fun ringingOrderCount(
+    orders: List<WebshopOrderSummary>,
+    now: Instant,
+    attended: Boolean,
+): Int =
+    orders.count { order ->
+        val waited = WebshopRules.waitingMinutes(order, now)
+        WebshopRules.canReject(order) && (attended || (waited != null && waited < UNATTENDED_RING_MINUTES))
+    }
+
 /**
- * True when the late chime sounds: some order is late ([count] above 0) and either no chime sounded since the
- * orders became late ([lastChimeAtMs] null) or the last one is [LATE_CHIME_EVERY_MS] old (`lateChimeDue`).
+ * True when the chime sounds: some order waits ([count] above 0) and either no chime sounded since the first one came
+ * ([lastChimeAtMs] null) or the last one is [WAITING_CHIME_EVERY_MS] old.
  */
-internal fun lateChimeDue(
+internal fun chimeDue(
     count: Int,
     lastChimeAtMs: Long?,
     nowMs: Long,
-): Boolean = count > 0 && (lastChimeAtMs == null || nowMs - lastChimeAtMs >= LATE_CHIME_EVERY_MS)
+): Boolean = count > 0 && (lastChimeAtMs == null || nowMs - lastChimeAtMs >= WAITING_CHIME_EVERY_MS)
 
 /** True for an order that is not answered yet: it may become late, so the clock has to run. */
 private fun mayBecomeLate(order: WebshopOrderSummary): Boolean = WebshopRules.canReject(order)
 
 /**
- * The late count of [orders], looked at again every [tickMs] while an unanswered order exists (an idle board runs
+ * The [count] of [orders] (the late ones by default), looked at again every [tickMs] while an unanswered order exists (an idle board runs
  * no clock). Each tick emits, even when the count did not change: the chime repeats on the ticks.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -51,6 +65,7 @@ internal fun lateSamples(
     orders: Flow<List<WebshopOrderSummary>>,
     now: () -> Instant,
     tickMs: Long = LATE_TICK_MS,
+    count: (List<WebshopOrderSummary>, Instant) -> Int = ::lateOrderCount,
 ): Flow<LateSample> =
     orders.flatMapLatest { list ->
         flow {
@@ -59,7 +74,7 @@ internal fun lateSamples(
             } else {
                 while (true) {
                     val at = now()
-                    emit(LateSample(lateOrderCount(list, at), at.toEpochMilli()))
+                    emit(LateSample(count(list, at), at.toEpochMilli()))
                     delay(tickMs)
                 }
             }
@@ -74,10 +89,10 @@ internal fun lateCounts(
 ): Flow<Int> = lateSamples(orders, now, tickMs).map { it.count }.distinctUntilChanged()
 
 /**
- * Plays [player] when the late chime is due (see [lateChimeDue]): at once when orders become late, then every
- * [LATE_CHIME_EVERY_MS] while any is late; it starts over when none is late.
+ * Plays [player] when the chime is due (see [chimeDue]): at once when an order comes in, then every
+ * [WAITING_CHIME_EVERY_MS] until every order is answered; it starts over with the next one.
  */
-internal suspend fun playLateChime(
+internal suspend fun playWaitingChime(
     samples: Flow<LateSample>,
     player: OrderChimePlayer,
 ) {
@@ -85,7 +100,7 @@ internal suspend fun playLateChime(
     samples.collect { sample ->
         if (sample.count == 0) {
             last = null
-        } else if (lateChimeDue(sample.count, last, sample.nowMs)) {
+        } else if (chimeDue(sample.count, last, sample.nowMs)) {
             player.play()
             last = sample.nowMs
         }

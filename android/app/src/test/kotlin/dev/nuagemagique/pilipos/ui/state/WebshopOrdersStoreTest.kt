@@ -434,6 +434,19 @@ class WebshopOrdersStoreTest {
         }
 
     @Test
+    fun theOrdersPutAsideComeBackOnDemandAndAreForgottenOnceTheyLeaveTheList() =
+        runTest {
+            val r = rig(listOf(order(1), order(2)))
+            r.store.putAside(listOf(1L, 2L))
+            coEvery { r.f.engine.hubriseListWebshopOrders() } returns listOf(order(2))
+            r.store.fetchOrders()
+            assertEquals(setOf(2L), r.store.aside.value)
+
+            r.store.bringBack()
+            assertEquals(emptySet<Long>(), r.store.aside.value)
+        }
+
+    @Test
     fun delayStacksOnTheCurrentTimeAndShowsAToast() =
         runTest {
             val r = rig(listOf(order(1, confirmed = "2026-10-09T10:20:00Z")))
