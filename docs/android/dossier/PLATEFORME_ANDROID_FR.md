@@ -289,7 +289,7 @@ Aucun accès permanent : aucun port en écoute, aucun agent actif, adb coupé su
 
 | Règle | Mise en œuvre |
 |---|---|
-| Hors session, RustDesk est arrêté | paquet suspendu par le propriétaire de l'appareil (`setPackagesSuspended`) : aucun de ses écrans ne s'ouvre ; processus arrêté à la fin de la session. Android le réveille au démarrage du terminal ; la caisse l'arrête alors aussitôt qu'elle reçoit le même signal (quelques secondes). À la sortie du mode kiosque, il est masqué (`setApplicationHidden`) |
+| Hors session, RustDesk ne partage rien | paquet suspendu par le propriétaire de l'appareil (`setPackagesSuspended`) : aucun de ses écrans ne s'ouvre ; partage et processus arrêtés à la fin de la session. Le bouton flottant de RustDesk est coupé à la mise en service : s'il reste actif, Android peut relancer le processus, qui reste suspendu, sans partage ni connexion réseau. Android le réveille au démarrage du terminal ; la caisse l'arrête alors aussitôt qu'elle reçoit le même signal (quelques secondes). À la sortie du mode kiosque, il est masqué (`setApplicationHidden`) |
 | Un Gérant démarre | utilisateur connecté de rôle Gérant, confirmé par son PIN, contrôlé par le moteur (`commands/support.rs`) |
 | Quelqu'un est présent | sans le PIN d'un Gérant tapé sur la caisse, aucune session ne s'ouvre ; ce PIN vaut accord pour le partage de l'écran (la capture est autorisée à RustDesk seul, une fois, à l'installation) |
 | Accès du technicien | mot de passe propre à chaque caisse, choisi à l'installation, sans effet hors session |
