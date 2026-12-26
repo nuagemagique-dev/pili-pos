@@ -862,9 +862,10 @@ ou qui demande un double :
 3. "Communication FDM..." s'affiche, puis l'écran de résultat ; "Terminer"
    ferme la fenêtre.
 
-La copie est signée par le FDM (événement C) et marquée "**COPIE**" et
-"**CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE**". Un e-mail de copie
-ne contient ni lien ni QR code : le FDM n'en donne pas pour une copie.
+La copie est signée par le FDM (événement C) et marquée "**COPIE**" ; le
+reste est identique au ticket d'origine, QR code compris. Une copie faite
+en mode formation porte en plus "**TRAINING**" et "**CECI N'EST PAS UN
+TICKET DE CAISSE T.V.A. VALABLE**".
 C'est la **seule** façon de reproduire un ticket déjà remis : la caisse
 n'imprime jamais un original deux fois.
 

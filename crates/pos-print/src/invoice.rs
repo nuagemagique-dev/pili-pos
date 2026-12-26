@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle, wrap};
 use crate::labels::{Labels, labels};
+use crate::receipt::training_banner;
 
 /// The customer as printed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +246,12 @@ pub fn format_invoice(inv: &InvoicePrint, paper: PaperWidth) -> Vec<u8> {
     let mut p = EscPosBuilder::for_paper(paper);
     let l = labels(inv.lang);
     let il = invoice_labels(inv.lang);
+
+    // There is no invoice in training mode, but it can be copied there.
+    let training_copy = |c: &InvoiceCopy| c.control.event_label == "T";
+    if inv.copy.as_ref().is_some_and(training_copy) {
+        training_banner(&mut p);
+    }
 
     // Title and its mentions.
     p.align(Alignment::Center);
@@ -589,6 +596,21 @@ mod tests {
             assert!(original.contains(line) && text.contains(line), "{line}");
         }
         assert!(!original.contains("COPIE"));
+        assert!(!text.contains("TRAINING"));
+    }
+
+    #[test]
+    fn a_copy_made_in_training_mode_says_so() {
+        let mut inv = sample();
+        inv.copy = Some(InvoiceCopy {
+            made_at: "2026-10-18T09:05:00+02:00".into(),
+            control: control("T", 2),
+        });
+        let text = render_plain_text(&format_invoice(&inv, PaperWidth::Mm80));
+        assert!(
+            text.contains("TRAINING") && text.contains("COPIE"),
+            "{text}"
+        );
     }
 
     #[test]

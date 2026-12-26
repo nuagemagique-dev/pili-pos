@@ -2509,6 +2509,9 @@ An independent review broke the engine on purpose, one change at a time, and lis
 - **RV-D10 The Kotlin checks and JVM tests, and the real binary, run before a merge** (`android-rust.yml`, job `kotlin`, on the
   push of any branch but Dependabot's; `test.yml`, job `integration`). This replaces PD84 for those checks: the repository is
   public, its minutes are free. The APK builds stay in `android.yml`.
+- **RV-D11 A copy made in training mode is a training paper** (POS description v2.2 §1.5), whatever it copies: TRAINING on top,
+  the "not a VAT ticket" mention at the bottom. It printed like a real copy; seen on the till with a physical FDM on
+  2026-12-26. The copy of a VAT ticket in normal mode keeps no such mention (§1.8, SPF example ticket).
 
 Some guards the review could break unnoticed cannot be reached through the commands and have no test of their own: a line
 never carries two till discounts at once, and a discount first settles the request that waits. The clock is not injected into

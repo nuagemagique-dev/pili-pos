@@ -202,6 +202,47 @@ async fn the_copy_of_a_training_ticket_stays_a_training_ticket() {
     }
 }
 
+/// A real paper copied while the POS is in training mode: the copy is a
+/// training event (label T), and says so (POS description v2.2 §1.5).
+#[tokio::test]
+async fn a_copy_made_in_training_mode_says_so_on_every_paper() {
+    let (app, _fdm, printer) = app().await;
+    app.enable_peppol_section();
+    let customer = app.save_customer("BE0308357159", "Client Test SRL");
+    let sale = app.sell_cash(1_250).await;
+    let me = || OPERATOR.to_string();
+    let invoice = do_sign_invoice_fiscal(&app.state, vec![sale], customer, me())
+        .await
+        .unwrap()
+        .fiscal_event_id
+        .unwrap();
+    assert!(
+        do_generate_z_report(&app.state, me())
+            .await
+            .unwrap()
+            .success
+    );
+    let mut originals = vec![sale, invoice];
+    originals.extend(events(&app).iter().filter(|e| e.1 == "R").map(|e| e.0));
+    assert_eq!(originals.len(), 4, "a sale, an invoice, a Z, a user Z");
+    // Their own papers first: the slip, the ticket, the invoice, the two Z.
+    new_papers(&printer, 0, 5).await;
+    app.state.config.lock().unwrap().training_mode = true;
+    for event in originals {
+        let before = printer.rendered().len();
+        let copied = copy(&app, event).await;
+        assert!(copied.success, "{:?}", copied.error);
+        let paper = one_line(&new_papers(&printer, before, 1).await[0]);
+        for mention in [
+            "TRAINING",
+            "COPIE",
+            "CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE",
+        ] {
+            assert!(paper.contains(mention), "{mention}\n{paper}");
+        }
+    }
+}
+
 /// The printer is off at 05:00: the papers of the Z are printed later, both
 /// of them, with the amounts of that day.
 #[tokio::test]
