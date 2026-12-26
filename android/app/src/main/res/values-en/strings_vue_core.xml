@@ -70,6 +70,7 @@
     <string name="end_shift_action">End shift</string>
     <string name="login_action">Log in</string>
     <string name="pin_changed">PIN changed</string>
+    <string name="pin_confirm_current">Confirm with your current PIN</string>
     <string name="pin_confirm_manager">Confirm with your manager PIN</string>
     <string name="support_title">Remote support</string>
     <string name="support_desc">Starts RustDesk: read the ID and password it shows to the technician. Stop the session when they are done.</string>

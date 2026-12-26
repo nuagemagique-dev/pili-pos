@@ -56,6 +56,19 @@ use pos_fiscal::payment::PaymentMethod;
 
 // ── Setup ──────────────────────────────────────────────────────────
 
+/// The PIN the seed gives this person (`seed_spf_test.sql`): changing one's
+/// own PIN asks for the current one.
+fn seeded_pin(insz: &str) -> Option<String> {
+    let pin = match insz {
+        "94060242576" => "1111",
+        "84022899837" => "2222",
+        "75061189702" => "4444",
+        "80113078968" => "5555",
+        _ => return None,
+    };
+    Some(pin.to_string())
+}
+
 /// A `TestApp` with the manual's catalogue and the fixture's operator.
 async fn spf_app(operator_insz: &str) -> TestApp {
     let app = TestApp::new().await;
@@ -796,7 +809,13 @@ async fn m132_payment_correction() {
     let sale = variables("M110");
     let vars = variables("M132");
     let app = spf_app(&operator(&vars)).await;
-    do_set_pin(&app.state, operator(&vars), PIN.into(), None).unwrap();
+    do_set_pin(
+        &app.state,
+        operator(&vars),
+        PIN.into(),
+        seeded_pin(&operator(&vars)),
+    )
+    .unwrap();
     let order_id = order_from(&app, &sale, OrderType::DineIn, Some(1));
     // The sale's FDM response carries the reference the correction cites.
     mock_uc(&app, "M110", Some(&vars["fdmRef"])).await;
@@ -1243,7 +1262,13 @@ async fn uc4109_unpaid_table() {
 
     let manager = operator(&sale_vars);
     app.login_as(&manager, pos_core::user::UserRole::Admin);
-    do_set_pin(&app.state, manager.clone(), "4321".into(), None).unwrap();
+    do_set_pin(
+        &app.state,
+        manager.clone(),
+        "4321".into(),
+        seeded_pin(&manager),
+    )
+    .unwrap();
     mock_from_fixture(&app, &sale_uc).await;
     let result = do_close_unpaid(&app.state, order_id, &manager, Some("4321"))
         .await
@@ -1300,7 +1325,13 @@ async fn uc223_event_discount_at_the_till() {
     let fixture = load_uc(&advanced_set_root(), "UC223");
     let vars = read_variables(&fixture)["data"].clone();
     let app = spf_app(&operator(&vars)).await;
-    do_set_pin(&app.state, operator(&vars), MANAGER_PIN.into(), None).unwrap();
+    do_set_pin(
+        &app.state,
+        operator(&vars),
+        MANAGER_PIN.into(),
+        seeded_pin(&operator(&vars)),
+    )
+    .unwrap();
     let order_id = order_from(&app, &vars, OrderType::DineIn, Some(1));
     let done = do_apply_discount(
         &app.state,
@@ -1360,7 +1391,13 @@ async fn uc225a_discount_after_registration() {
     let second_vars = read_variables(&second)["data"].clone();
     let sale_vars = read_variables(&sale)["data"].clone();
     let app = spf_app(&operator(&first_vars)).await;
-    do_set_pin(&app.state, operator(&first_vars), MANAGER_PIN.into(), None).unwrap();
+    do_set_pin(
+        &app.state,
+        operator(&first_vars),
+        MANAGER_PIN.into(),
+        seeded_pin(&operator(&first_vars)),
+    )
+    .unwrap();
     let order_id = order_from(&app, &first_vars, OrderType::DineIn, Some(1));
     mock_from_fixture(&app, &first).await;
     mock_from_fixture(&app, &second).await;
@@ -1423,7 +1460,13 @@ async fn uc229b_free_line_at_the_till() {
     let fixture = load_uc(&advanced_set_root(), "UC229B");
     let vars = read_variables(&fixture)["data"].clone();
     let app = spf_app(&operator(&vars)).await;
-    do_set_pin(&app.state, operator(&vars), MANAGER_PIN.into(), None).unwrap();
+    do_set_pin(
+        &app.state,
+        operator(&vars),
+        MANAGER_PIN.into(),
+        seeded_pin(&operator(&vars)),
+    )
+    .unwrap();
     let order_id = order_from(&app, &vars, OrderType::DineIn, Some(1));
     let coca = pos_engine::commands::order::do_list_order_lines(&app.state, order_id)
         .unwrap()

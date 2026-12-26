@@ -184,3 +184,38 @@ fn a_later_ca_of_a_bundle_succeeds_after_an_earlier_name_match_fails() {
         Err(Error::InvalidCertificate(CertificateError::BadSignature))
     );
 }
+
+/// `fixtures/tls_usage`: a CA made for this test (its key is not kept)
+/// and two certificates it signed, for a server and for a client.
+#[test]
+fn only_a_server_certificate_answers_for_the_fdm() {
+    let der = |name: &str| {
+        let path = format!(
+            "{}/tests/fixtures/tls_usage/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        CertificateDer::from_pem_file(path).unwrap().to_vec()
+    };
+    let ca = SignedByCa::new(der("ca.crt")).unwrap();
+    ca.check(&der("server.crt"), UnixTime::now()).unwrap();
+    assert_eq!(
+        ca.check(&der("client.crt"), UnixTime::now()),
+        Err(Error::InvalidCertificate(CertificateError::InvalidPurpose))
+    );
+}
+
+#[test]
+fn certificate_files_with_a_plain_address_are_a_configuration_problem() {
+    let config = pos_core::config::PosConfig {
+        fdm_url: "http://192.168.1.50".into(),
+        fdm_ca_file: Some("ca.crt".into()),
+        ..Default::default()
+    };
+    let problems = pos_fiscal::fdm_client::FdmClient::config_problems(&config);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.to_string().contains("https:// expected")),
+        "{problems:?}"
+    );
+}

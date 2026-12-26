@@ -77,15 +77,15 @@ pub mod webshop;
 use crate::state::AppState;
 
 /// Name printed as the ticket's user identification (manual §VI row
-/// VIII). The INSZ itself is never printed on customer tickets; it is
-/// only used as a last resort when the user row is missing.
+/// VIII), also of an employee deactivated since. The INSZ itself is never
+/// printed on customer tickets: without a user row the name is a dash.
 pub(crate) fn operator_name(state: &AppState, insz: &str) -> String {
     state
         .db
         .lock()
         .ok()
-        .and_then(|db| pos_db::queries::users::get_user(&db, insz).ok().flatten())
-        .map_or_else(|| insz.to_string(), |u| u.name)
+        .and_then(|db| pos_db::queries::users::name_of(&db, insz).ok().flatten())
+        .unwrap_or_else(|| "-".to_string())
 }
 
 /// The business day `now` belongs to: a service that runs past

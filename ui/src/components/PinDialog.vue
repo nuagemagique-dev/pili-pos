@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Set or change a 4-digit PIN: typed twice, saved only when both
 // match. The backend allows the user's own PIN, or anyone's for a
-// manager (commands/auth.rs::do_set_pin).
+// manager (commands/auth.rs::do_set_pin). Someone who has a PIN confirms
+// the new one with the current one.
 //
 // `firstLogin`: a user without a PIN (a manager must have one) chooses
 // it at login; the PIN is stored and the session opened in one step
@@ -42,7 +43,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toast = useToastStore()
 
-const step = ref<'enter' | 'confirm'>('enter')
+const step = ref<'enter' | 'confirm' | 'current'>('enter')
 const first = ref('')
 const pin = ref('')
 const error = ref<string | null>(null)
@@ -76,6 +77,20 @@ async function onKey(key: string) {
     step.value = 'confirm'
     return
   }
+  if (step.value === 'current') {
+    saving.value = true
+    try {
+      await ipc.setPin(insz, first.value, pin.value)
+      toast.show(t('pin_changed'), 'success')
+      emit('done')
+    } catch (e) {
+      error.value = describeError(e)
+      pin.value = ''
+    } finally {
+      saving.value = false
+    }
+    return
+  }
   if (pin.value !== first.value) {
     error.value = t('pin_mismatch')
     first.value = ''
@@ -98,6 +113,12 @@ async function onKey(key: string) {
     toast.show(t(firstLogin ? 'pin_chosen' : 'pin_changed'), 'success')
     emit('done')
   } catch (e) {
+    if (!firstLogin && !save && e === 'pin_required') {
+      error.value = null
+      pin.value = ''
+      step.value = 'current'
+      return
+    }
     error.value = describeError(e)
     first.value = ''
     pin.value = ''
@@ -123,7 +144,8 @@ async function onKey(key: string) {
         }}
       </h2>
       <p class="who">{{ userName }}</p>
-      <p v-if="firstLogin" class="hint">{{ t('pin_first_login_hint') }}</p>
+      <p v-if="step === 'current'" class="hint">{{ t('pin_confirm_current') }}</p>
+      <p v-else-if="firstLogin" class="hint">{{ t('pin_first_login_hint') }}</p>
       <p v-else-if="hint" class="hint">{{ hint }}</p>
       <p v-if="error" class="error-msg shake">{{ error }}</p>
       <div class="pin-display">
