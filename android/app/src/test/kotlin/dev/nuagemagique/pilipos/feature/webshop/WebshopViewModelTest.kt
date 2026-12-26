@@ -559,7 +559,7 @@ class WebshopViewModelTest {
             runCurrent()
             assertEquals(WebshopDialog.Delay(1L), r.state.dialog)
 
-            r.model.delay(30)
+            r.model.delayOrder(30)
             runCurrent()
 
             assertNull(r.state.dialog)
@@ -590,7 +590,7 @@ class WebshopViewModelTest {
             r.model.primary(r.order(1))
             runCurrent()
             r.model.askDelay(r.order(2))
-            r.model.delay(15)
+            r.model.delayOrder(15)
             runCurrent()
 
             fun clock(iso: String) = PosDateTime.formatTime(Instant.parse(iso))
@@ -633,7 +633,7 @@ class WebshopViewModelTest {
             val r = startWebshop(f, context)
             r.login()
 
-            r.model.delay(15)
+            r.model.delayOrder(15)
             runCurrent()
 
             coVerify(exactly = 0) { f.engine.hubriseSetConfirmedTime(any()) }

@@ -311,7 +311,7 @@ class WebshopDoubleTapTest {
 
             r.model.askDelay(r.order(1))
             sameFinger()
-            r.model.delay(15)
+            r.model.delayOrder(15)
             sameFinger()
 
             coVerify(exactly = 0) { r.f.engine.hubriseSetConfirmedTime(any()) }
