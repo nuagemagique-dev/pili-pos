@@ -1,0 +1,23 @@
+name: Remote support probe
+on: { push: { branches: ['claude/remote-support-probe'] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { include: [ { mode: hide, ops: uid }, { mode: suspend, ops: uid } ] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - run: |
+          S=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin | tail -1); echo "$S" >> $GITHUB_PATH; echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH; echo "$ANDROID_HOME/emulator" >> $GITHUB_PATH
+          yes | $S/sdkmanager --install "platforms;android-33" "system-images;android-33;google_apis;x86_64" emulator platform-tools >/dev/null
+          bash probe/build.sh
+          curl -fsSL -o rd.apk https://github.com/rustdesk/rustdesk/releases/download/1.4.9/rustdesk-1.4.9-x86_64-signed.apk; sha256sum rd.apk
+      - run: |
+          echo no | avdmanager create avd -n t -k "system-images;android-33;google_apis;x86_64" -d pixel_c >/dev/null
+          (emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 3072 >emu.log 2>&1 &)
+          timeout 400 adb wait-for-device; timeout 400 bash -c 'while [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" != 1 ]; do sleep 3; done'; sleep 15
+          bash probe/run.sh ${{ matrix.mode }} ${{ matrix.ops }} || true
