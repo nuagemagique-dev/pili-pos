@@ -2,7 +2,7 @@ use pos_fiscal::types::Mode;
 use serde::Serialize;
 
 use pos_fiscal::event::build_sale_input_split;
-use pos_fiscal::fdm_client::{SignMutation, SignRequest};
+use pos_fiscal::fdm_client::{FdmError, SignMutation, SignRequest};
 use pos_fiscal::payment::{PaymentError, Settlement, payment_line_identity};
 use pos_fiscal::ticket::{FiscalTicket, TicketDraft, TicketPayment};
 use pos_fiscal::types::{EventLabel, PaymentType};
@@ -13,6 +13,7 @@ use crate::commands::delivery::{self, DeliveryOutcome, TicketDeliveryRequest};
 use crate::commands::eft;
 use crate::commands::errors;
 use crate::commands::gift_vouchers::{self, GiftVoucherPrint};
+use crate::commands::network_devices::{self, Role};
 use crate::commands::signing::{
     self, ArchiveSpec, BarSlip, Begin, Kind, Op, OrderBasis, PendingContext, Prepared, SignGuard,
     StoredDelivery, StoredPayment,
@@ -667,8 +668,20 @@ async fn query_fdm_status(
             answer = second;
         }
     }
-    if let Err(e) = &answer {
-        tracing::warn!(error = %e.detail(), "FDM status check failed");
+    match &answer {
+        Ok(status) => network_devices::note_fdm(
+            state,
+            &config.fdm_url,
+            config.fdm_id.as_deref(),
+            &status.device.fdm_id,
+        ),
+        Err(e) => {
+            tracing::warn!(error = %e.detail(), "FDM status check failed");
+            // Another machine at its address refuses the certificate check.
+            if e.is_unanswered() || matches!(e, FdmError::CertificateRefused(_)) {
+                network_devices::note(state, Role::Fdm, &config.fdm_url, false);
+            }
+        }
     }
     match answer {
         Ok(status) => serde_json::to_value(status).map_err(|e| e.to_string()),

@@ -101,6 +101,9 @@ pub struct AppState {
     /// (`commands::eft`). An abort never takes it: it reaches the
     /// payment's own instance, or opens its own connection.
     pub eft_line: tokio::sync::Mutex<()>,
+    /// The devices looked for on the local network
+    /// (`commands::network_devices`).
+    pub network: crate::commands::network_devices::NetworkState,
     /// The checkout scale's driver (`commands::scale`).
     pub scale: crate::commands::scale::ScaleSlot,
     /// Badge scans being handled or just handled, by badge hash

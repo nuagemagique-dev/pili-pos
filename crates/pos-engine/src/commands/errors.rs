@@ -51,6 +51,10 @@ pub const PRESENCE_NOT_IN: &str = "presence_not_in";
 /// open: they lock the screen first.
 pub const END_SHIFT_OTHER_SESSION: &str = "end_shift_other_session";
 
+// Devices on the local network (`commands::network_devices`).
+/// The device chosen is not (or no longer) one the search found.
+pub const NETWORK_DEVICE_GONE: &str = "network_device_gone";
+
 // Staff badges (`commands::badges`).
 /// The badge reader setting is `off`: nothing reads or links badges.
 pub const BADGE_READER_OFF: &str = "badge_reader_off";
@@ -664,6 +668,7 @@ pub const ALL: &[&str] = &[
     PRESENCE_ALREADY_IN,
     PRESENCE_NOT_IN,
     END_SHIFT_OTHER_SESSION,
+    NETWORK_DEVICE_GONE,
     BADGE_READER_OFF,
     BADGE_TOKEN_INVALID,
     BADGE_KEY_UNAVAILABLE,
