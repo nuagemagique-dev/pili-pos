@@ -185,6 +185,7 @@ private fun DelayDialog(
                     label = uiText(R.string.ui_webshop_delay_minutes, "minutes" to minutes),
                     time = WebshopRules.delayClock(order, minutes, now),
                     onClick = { callbacks.onDelayMinutes(minutes) },
+                    labelSize = PiliTheme.typography.sizeLg,
                     timeSize = DelayTimeSize,
                     modifier = Modifier.weight(1f).heightIn(min = ChoiceButtonHeight).testTag("webshop_delay_$minutes"),
                 )

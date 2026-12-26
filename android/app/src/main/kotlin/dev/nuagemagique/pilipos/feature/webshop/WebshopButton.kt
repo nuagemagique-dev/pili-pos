@@ -44,12 +44,13 @@ internal fun TimeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     variant: PiliButtonVariant = PiliButtonVariant.Secondary,
+    labelSize: TextUnit = PiliTheme.typography.sizeSm,
     timeSize: TextUnit = PiliTheme.typography.sizeCode,
 ) {
     val t = PiliTheme.typography
     PiliButton(onClick = onClick, modifier = modifier.heightIn(min = ButtonHeight), variant = variant) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = t.body.copy(fontSize = t.sizeSm, fontWeight = t.weightBold), color = LocalContentColor.current)
+            Text(label, style = t.body.copy(fontSize = labelSize, fontWeight = t.weightBold), color = LocalContentColor.current)
             Text(time, style = t.price.copy(fontSize = timeSize), color = LocalContentColor.current)
         }
     }
