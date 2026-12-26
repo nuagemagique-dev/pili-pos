@@ -144,8 +144,8 @@ internal data class CheckoutDone(
 ) {
     /**
      * Something must be read or decided, so the done step does not leave by itself (`doneNeedsAttention` of the Vue
-     * view): the paper ticket was not printed or the printer stopped on it, the digital ticket waits in the outbox, the FDM was not connected
-     * (unsigned ticket), or a gift voucher slip has a note.
+     * view): the paper ticket was not printed or the printer stopped on it, the digital ticket waits in the outbox, the
+     * FDM was not connected (unsigned ticket), or a gift voucher slip has a note.
      */
     val needsAttention: Boolean
         get() =

@@ -22,6 +22,7 @@ import uniffi.pos_ffi.DeliveryOutcome
 import uniffi.pos_ffi.EmailStatus
 import uniffi.pos_ffi.TicketMedium
 
+@Suppress("LongParameterList")
 internal fun deliveryOutcome(
     email: EmailStatus = EmailStatus.NOT_REQUESTED,
     paperPrinted: Boolean = false,

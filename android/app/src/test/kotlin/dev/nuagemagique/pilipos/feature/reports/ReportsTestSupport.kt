@@ -19,7 +19,6 @@ import dev.nuagemagique.pilipos.ui.state.EventFeed
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
 import io.mockk.coEvery
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -45,6 +44,7 @@ import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
 import uniffi.pos_ffi.VatCode
 import uniffi.pos_ffi.ZReportSummary
+import java.io.File
 
 /** The clock of the sales tab in the tests: Saturday 17 October 2026, 18:30 in Brussels. */
 internal val SALES_NOW: java.time.Instant = java.time.Instant.parse("2026-10-17T16:30:00Z")
@@ -193,8 +193,7 @@ internal fun copyResult(
     success: Boolean = true,
     error: String? = null,
     paper: PaperOutcome? = null,
-): CopyResult =
-    CopyResult(success = success, error = error, ticket = null, fiscalEventId = 7L, delivery = null, paper = paper)
+): CopyResult = CopyResult(success = success, error = error, ticket = null, fiscalEventId = 7L, delivery = null, paper = paper)
 
 internal fun checkoutResult(
     success: Boolean = true,

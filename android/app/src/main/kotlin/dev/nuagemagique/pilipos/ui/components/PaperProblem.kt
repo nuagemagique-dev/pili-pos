@@ -13,11 +13,16 @@ internal inline fun paperProblem(
     paper: PaperOutcome?,
     text: (key: String, vars: Map<String, String>) -> String,
 ): String? {
-    if (paper?.printed == false) return text("paper_not_printed", emptyMap())
-    val warning = paper?.printerWarning ?: return null
-    val causes = mutableListOf<String>()
-    for (code in warning.split(",")) causes += text(causeKey(code.trim()), emptyMap()).lowercase()
-    return text("paper_printer_stopped", mapOf("why" to causes.joinToString(", ")))
+    val warning = paper?.printerWarning
+    return when {
+        paper?.printed == false -> text("paper_not_printed", emptyMap())
+        warning == null -> null
+        else -> {
+            val causes = mutableListOf<String>()
+            for (code in warning.split(",")) causes += text(causeKey(code.trim()), emptyMap()).lowercase()
+            text("paper_printer_stopped", mapOf("why" to causes.joinToString(", ")))
+        }
+    }
 }
 
 /** The caption key of a code of `printerWarning`. */
@@ -29,6 +34,7 @@ internal fun causeKey(code: String): String =
     }
 
 /** [paperProblem] in the captions of the screen. Needs `ProvideUiText` above. */
+@Suppress("SpreadOperator")
 @Composable
 internal fun paperProblemText(paper: PaperOutcome?): String? =
     paperProblem(paper) { key, vars -> vueText(key, *vars.toList().toTypedArray()) }
