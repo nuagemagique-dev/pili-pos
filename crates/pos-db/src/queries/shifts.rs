@@ -3,7 +3,7 @@
 //! screen show who is on shift and since when.
 
 use chrono::Utc;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 /// An open shift: the employee clocked in and has not clocked out.
@@ -94,6 +94,87 @@ pub fn list_open_shifts(conn: &Connection) -> Result<Vec<OpenShift>, rusqlite::E
     rows.collect()
 }
 
+/// A shift with the hour the employee says they left at, when it is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShiftDeparture {
+    pub shift_id: i64,
+    pub user_insz: String,
+    pub name: String,
+    pub started_at: String,
+    /// The time of the signed clock-out; `None` while the shift is open.
+    pub ended_at: Option<String>,
+    /// The declared hour, the last one entered.
+    pub left_at: Option<String>,
+}
+
+const SHIFT_DEPARTURE: &str = "
+    SELECT s.id, s.user_insz, COALESCE(u.name, s.user_insz), s.started_at, s.ended_at,
+           (SELECT d.left_at FROM shift_departures d
+            WHERE d.shift_id = s.id ORDER BY d.id DESC LIMIT 1)
+    FROM staff_shifts s LEFT JOIN users u ON u.insz = s.user_insz";
+
+fn shift_departure(row: &Row<'_>) -> Result<ShiftDeparture, rusqlite::Error> {
+    Ok(ShiftDeparture {
+        shift_id: row.get(0)?,
+        user_insz: row.get(1)?,
+        name: row.get(2)?,
+        started_at: row.get(3)?,
+        ended_at: row.get(4)?,
+        left_at: row.get(5)?,
+    })
+}
+
+/// The employee's open shift, if any.
+pub fn open_shift_of(
+    conn: &Connection,
+    user_insz: &str,
+) -> Result<Option<ShiftDeparture>, rusqlite::Error> {
+    conn.query_row(
+        &format!("{SHIFT_DEPARTURE} WHERE s.user_insz = ?1 AND s.ended_at IS NULL"),
+        params![user_insz],
+        shift_departure,
+    )
+    .optional()
+}
+
+pub fn shift(conn: &Connection, shift_id: i64) -> Result<Option<ShiftDeparture>, rusqlite::Error> {
+    conn.query_row(
+        &format!("{SHIFT_DEPARTURE} WHERE s.id = ?1"),
+        params![shift_id],
+        shift_departure,
+    )
+    .optional()
+}
+
+/// The shifts still open, and those started at or after `since` (RFC 3339,
+/// UTC), the latest first.
+pub fn shifts_since(
+    conn: &Connection,
+    since: &str,
+) -> Result<Vec<ShiftDeparture>, rusqlite::Error> {
+    let mut stmt = conn.prepare(&format!(
+        "{SHIFT_DEPARTURE} WHERE s.ended_at IS NULL OR s.started_at >= ?1
+         ORDER BY s.started_at DESC, s.id DESC"
+    ))?;
+    let rows = stmt.query_map(params![since], shift_departure)?;
+    rows.collect()
+}
+
+/// Keep the hour the employee of `shift_id` left at. The earlier hours of
+/// the shift stay; the last one counts.
+pub fn insert_departure(
+    conn: &Connection,
+    shift_id: i64,
+    left_at: &str,
+    entered_by: &str,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "INSERT INTO shift_departures (shift_id, left_at, entered_by) VALUES (?1, ?2, ?3)",
+        params![shift_id, left_at, entered_by],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,6 +200,23 @@ mod tests {
         // A new clock-in starts a new shift.
         open_shift(&conn, "85073003328", None).unwrap();
         assert_eq!(list_open_shifts(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_last_declared_departure_counts_and_none_is_lost() {
+        let conn = db();
+        open_shift(&conn, "85073003328", None).unwrap();
+        let shift = open_shift_of(&conn, "85073003328").unwrap().unwrap();
+        assert_eq!((shift.left_at, shift.name.as_str()), (None, "85073003328"));
+        insert_departure(&conn, shift.shift_id, "2026-12-25T22:00:00Z", "1").unwrap();
+        insert_departure(&conn, shift.shift_id, "2026-12-25T21:30:00Z", "2").unwrap();
+        let shift = super::shift(&conn, shift.shift_id).unwrap().unwrap();
+        assert_eq!(shift.left_at.as_deref(), Some("2026-12-25T21:30:00Z"));
+        assert!(conn.execute("DELETE FROM shift_departures", []).is_err());
+        assert!(
+            conn.execute("UPDATE shift_departures SET left_at = 'x'", [])
+                .is_err()
+        );
     }
 
     #[test]

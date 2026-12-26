@@ -45,6 +45,9 @@ import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesViewModel
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenCallbacks
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenSection
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenViewModel
+import dev.nuagemagique.pilipos.feature.settings.forgotten.ForgottenShiftsSection
+import dev.nuagemagique.pilipos.feature.settings.forgotten.ForgottenShiftsViewModel
+import dev.nuagemagique.pilipos.feature.settings.forgotten.ShiftHourEditDialog
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncCallbacks
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncSection
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncViewModel
@@ -80,6 +83,7 @@ import dev.nuagemagique.pilipos.ui.scaffold.HeaderArea
 import dev.nuagemagique.pilipos.ui.scaffold.PosScaffold
 import dev.nuagemagique.pilipos.ui.state.LanguageChoices
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
+import dev.nuagemagique.pilipos.ui.text.sinceText
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
@@ -171,6 +175,7 @@ internal fun SettingsRoute(
     val fdmTokenModel = viewModel { FdmTokenViewModel(entry) }
     val staffSwitchModel = viewModel { StaffSwitchViewModel(entry) }
     val serviceModel = viewModel { ServiceViewModel(entry) }
+    val forgottenModel = viewModel { ForgottenShiftsViewModel(entry) }
     val loaded by model.state.collectAsState()
     val hubrise by hubriseModel.state.collectAsState()
     val peppol by peppolModel.state.collectAsState()
@@ -183,6 +188,7 @@ internal fun SettingsRoute(
     val fdmToken by fdmTokenModel.state.collectAsState()
     val staffSwitch by staffSwitchModel.state.collectAsState()
     val service by serviceModel.state.collectAsState()
+    val forgotten by forgottenModel.state.collectAsState()
     val lesson by entry.lesson().lesson.collectAsState()
     val pending by entry.webshop().pendingCount.collectAsState()
     LaunchedEffect(hubriseModel) {
@@ -204,6 +210,8 @@ internal fun SettingsRoute(
     val slipPrintersCallbacks = slipPrintersCallbacksOf(slipPrintersModel)
     val favouritesCallbacks = FavouritesCallbacks(onMode = favouritesModel::setMode, onRemove = favouritesModel::remove)
     val fdmTokenCallbacks = FdmTokenCallbacks(fdmTokenModel::enter, fdmTokenModel::confirm, fdmTokenModel::cancel)
+    // Somebody arrived or left: the list of the forgotten departures may have changed.
+    LaunchedEffect(forgottenModel, loaded.isManager, loaded.openShifts) { forgottenModel.refresh() }
     LaunchedEffect(model) { entry.delivery().refreshMailStatus() }
     // The menu sync status is read every 30 s while its panel is shown, and no longer once it is left.
     DisposableEffect(menuSyncModel, menuSync.shown) {
@@ -230,6 +238,7 @@ internal fun SettingsRoute(
             alerts.entry?.let { number ->
                 NumberEntryDialog(number, alertsActionsOf(alertsModel))
             }
+            forgotten.edit?.let { ShiftHourEditDialog(it, state.language, forgottenModel::confirm, forgottenModel::cancel) }
         },
     ) {
         SettingsContent(
@@ -250,6 +259,7 @@ internal fun SettingsRoute(
                     fdmToken = { FdmTokenSection(fdmToken, fdmTokenCallbacks) },
                     slipPrinters = { SlipPrintersSection(slipPrinters, slipPrintersCallbacks) },
                     service = { ServiceSection(service, serviceModel::setReturnToTables, serviceModel::setWaitMinutes) },
+                    forgottenShifts = { ForgottenShiftsSection(forgotten, forgottenModel::edit) },
                     lesson = { LessonPanel(running = lesson != null, onStart = model::startLesson) },
                 ),
         )
@@ -435,6 +445,7 @@ private fun NarrowLayout(
         if (state.isManager) slots.alerts()
         if (state.isManager) EmployeesPanel(state, callbacks, Modifier, scrollList = false)
         if (state.isManager) {
+            slots.forgottenShifts()
             slots.staffSwitch()
             slots.vouchers()
             slots.favourites()
@@ -795,7 +806,7 @@ private fun WorkerRow(
     }
 }
 
-/** "En service depuis HH:MM" (Brussels time of [since]) or "Hors service". */
+/** "En service depuis HH:MM" (Brussels time of [since], with its date when it is not today) or "Hors service". */
 @Composable
 private fun ShiftState(
     insz: String,
@@ -806,7 +817,7 @@ private fun ShiftState(
         if (since == null) {
             vueText("settings_off_shift")
         } else {
-            vueText("settings_on_shift_since", "time" to PosDateTime.formatTimestamp(since, PosDateTime::formatTime))
+            vueText("settings_on_shift_since", "time" to sinceText(since))
         },
         style = PiliTheme.typography.body,
         color = if (since == null) colors.textSecondary else colors.textPrimary,

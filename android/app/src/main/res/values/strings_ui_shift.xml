@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A forgotten "Fin de service": the question after a login, the list of the managers (no Vue key: Android only). -->
+    <string name="ui_shift_title">Fin de service oubliée</string>
+    <string name="ui_shift_question">{name}, vous êtes en service depuis le {weekday} {date} à {time}. À quelle heure avez-vous terminé ?</string>
+    <string name="ui_shift_note">Votre départ, puis votre arrivée d’aujourd’hui, sont signés maintenant, à l’heure actuelle. L’heure que vous donnez sert seulement à la paie.</string>
+    <string name="ui_shift_confirm">Enregistrer mon départ</string>
+    <string name="ui_shift_later">Plus tard</string>
+    <string name="ui_shift_list_title">Départs oubliés</string>
+    <string name="ui_shift_list_note">Services terminés après la fin de leur journée, sur les deux derniers mois. Touchez une ligne pour donner ou corriger l’heure de départ, pour la paie.</string>
+    <string name="ui_shift_list_none">Aucun départ oublié.</string>
+    <string name="ui_shift_arrived">Arrivée {at}</string>
+    <string name="ui_shift_signed">Départ signé {at}</string>
+    <string name="ui_shift_open">Encore en service</string>
+    <string name="ui_shift_missing">À compléter</string>
+    <string name="ui_shift_edit_title">Heure de départ</string>
+    <string name="ui_shift_edit_question">{name} : arrivée le {weekday} {date} à {time}. À quelle heure son service s’est-il terminé ?</string>
+    <string name="ui_shift_edit_note">Cette heure sert seulement à la paie : rien n’est signé.</string>
+</resources>

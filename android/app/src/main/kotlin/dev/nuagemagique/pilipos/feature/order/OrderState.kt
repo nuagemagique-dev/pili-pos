@@ -233,6 +233,10 @@ internal data class OrderCartState(
     val pickup: PickupView = PickupView(),
     /** The first quick notes, one tap away under the selected line ([LINE_QUICK_NOTES]). */
     val quickNotes: List<String> = emptyList(),
+    /** The products those notes are not proposed for ([noKitchenIds]): the drinks. */
+    val noKitchen: Set<Long> = emptySet(),
+    /** What the last "Remettre une tournée" could not add, one text for each product, until it is tapped away. */
+    val roundRefused: List<String> = emptyList(),
     /** An open table already got something that can be ordered again ("Remettre une tournée"). */
     val canRepeat: Boolean = false,
 ) {
@@ -305,6 +309,8 @@ internal data class OrderCartActions(
     val onEditOptions: (lineId: Long) -> Unit = {},
     /** The "Plus" button of the cart header: opens the menu of the rare cart actions. */
     val onMore: () -> Unit = {},
+    /** A tap on what the round could not add. */
+    val onRoundRefusedSeen: () -> Unit = {},
     /** The covers button of the cart header: opens the pad (UX audit T5). */
     val onCovers: () -> Unit = {},
     /** "Payer au retrait", or its time once it is set: opens the time pad. */

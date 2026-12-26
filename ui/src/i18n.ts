@@ -307,6 +307,11 @@ const coreMessages: Messages = {
     en: 'This employee is not on shift',
     zh: '该员工不在岗',
   },
+  err_shift_left_at_invalid: {
+    fr: "Heure de départ : après l'arrivée, avant la fin de cette journée",
+    en: 'Departure time: after the arrival, before the end of that day',
+    zh: '下班时间：须在到岗之后、当天营业结束之前',
+  },
   badge_link: { fr: 'Lier un badge', en: 'Link a badge', zh: '绑定工牌' },
   badge_revoke: { fr: 'Retirer le badge', en: 'Remove the badge', zh: '解除工牌' },
   badge_revoke_confirm: {

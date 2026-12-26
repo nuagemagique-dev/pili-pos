@@ -8,6 +8,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -16,6 +17,7 @@ import java.util.Locale
  * runs in (tickets and reports are fiscally in Europe/Brussels). The zone and the locale are fixed here; the
  * system ones are never read.
  */
+@Suppress("TooManyFunctions") // One short function per format the till shows.
 object PosDateTime {
     /** The zone of every displayed date and time. */
     val ZONE: ZoneId = ZoneId.of("Europe/Brussels")
@@ -25,6 +27,7 @@ object PosDateTime {
     private val TIME: DateTimeFormatter = formatter("HH:mm")
     private val TIME_SECONDS: DateTimeFormatter = formatter("HH:mm:ss")
     private val DATE: DateTimeFormatter = formatter("dd/MM/yyyy")
+    private val DAY: DateTimeFormatter = formatter("dd/MM")
     private val DAY_TIME: DateTimeFormatter = formatter("dd/MM HH:mm")
 
     /** The zone suffix the Vue code recognises: `Z`, `+02:00`, `+0200`. */
@@ -70,6 +73,15 @@ object PosDateTime {
 
     /** `25/09 14:05` */
     fun formatDayTime(instant: Instant): String = DAY_TIME.format(instant)
+
+    /** `vendredi`, in the language [locale] of the screen. */
+    fun formatWeekday(
+        instant: Instant,
+        locale: Locale,
+    ): String = instant.atZone(ZONE).dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+
+    /** `25/12` */
+    fun formatDay(instant: Instant): String = DAY.format(instant)
 
     /** A backend timestamp through [formatter], or the raw text when it does not parse. */
     fun formatTimestamp(

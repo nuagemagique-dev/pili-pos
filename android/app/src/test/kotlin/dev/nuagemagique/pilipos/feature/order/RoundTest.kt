@@ -85,7 +85,7 @@ class RoundFlowTest {
     fun theSentUnitsOfAProductAddUpAndTheDrinksComeFirst() {
         val rows = roundRows(listOf(cartLine(1, 10, "Maki", quantity = 2), drink(2, 3, unsent = 1), drink(3, 1)), sale)
 
-        assertEquals(listOf("Cola" to 3, "Maki saumon" to 2), rows.map { it.item.name to it.sent })
+        assertEquals(listOf("Cola" to 3, "Maki saumon" to 2), rows.map { it.item?.name to it.sent })
         assertEquals(listOf(true, false), rows.map { it.drink })
     }
 
@@ -111,13 +111,22 @@ class RoundFlowTest {
                 cartLine(3, 10, "Option de bol", bowlLineId = 2L),
                 cartLine(4, 10, "Bon").copy(departmentId = GIFT_VOUCHER_DEPARTMENT),
                 cartLine(5, 10, "En ligne", online = true),
-                cartLine(6, 77, "Ancien plat"),
             )
 
         assertTrue(roundRows(lines, sale).isEmpty())
-        assertTrue(roundRows(listOf(drink(1, 1)), listOf(menuItem(20, 2, "Cola", soldOut = true))).isEmpty())
-        assertTrue(roundRows(listOf(drink(1, 1)), listOf(menuItem(20, 2, "Cola").copy(active = false))).isEmpty())
         assertTrue(roundRows(listOf(drink(1, 1)), listOf(menuItem(20, 2, "Cola").copy(soldByWeight = true))).isEmpty())
+    }
+
+    @Test
+    fun aSoldOutProductOrOneOffTheMenuStaysInSightBlocked() {
+        val lines = listOf(drink(1, 2), cartLine(2, 77, "Ancien plat"), cartLine(3, 10, "Maki"))
+        val menu = listOf(menuItem(20, 2, "Cola", soldOut = true), menuItem(10, 1, "Maki"))
+
+        val blocks = roundRows(lines, menu).associate { it.line.name to it.block }
+
+        assertEquals(mapOf("Cola" to RoundBlock.SOLD_OUT, "Ancien plat" to RoundBlock.OFF_MENU, "Maki" to null), blocks)
+        val inactive = listOf(menuItem(20, 2, "Cola").copy(active = false))
+        assertEquals(RoundBlock.OFF_MENU, roundRows(listOf(drink(1, 1)), inactive).single().block)
     }
 
     @Test
@@ -146,25 +155,46 @@ class RoundFlowTest {
         }
 
     @Test
-    fun aRefusedProductIsSaidAndTheOthersStillGoIn() =
+    fun everyRefusedProductIsNamedWithItsReasonAndTheOthersStillGoIn() =
         runTest {
-            val r = ready(drink(1, 1), cartLine(2, 10, "Maki"))
+            val r = ready(drink(1, 1), cartLine(2, 10, "Maki"), cartLine(3, 10, "Ramen", modifiersJson = MISO))
             coEvery { r.f.engine.addOrderLine(match { it.menuItemId == 20L }) } throws
                 PosException.Coded("product_sold_out", emptyMap())
+            coEvery { r.f.engine.addOrderLineWithModifiers(any()) } throws
+                PosException.Coded("modifier_unknown", mapOf("modifier" to "7"))
             r.model.askRound()
             runCurrent()
 
-            r.model.confirmRound(listOf(1, 1))
+            r.model.confirmRound(listOf(1, 1, 1))
             runCurrent()
 
             coVerify(exactly = 1) { r.f.engine.addOrderLine(AddOrderLineInput(ORDER_ID, 10L, 1, null, null)) }
-            assertEquals(ToastVariant.Error, r.lastToast().variant)
+            // One message in the cart, no toast over the categories and the dishes.
+            assertEquals(listOf("Cola : épuisé", "Ramen : option qui n’existe plus"), r.state.cart.roundRefused)
+            assertTrue(r.toasts.toasts.value.isEmpty())
+
+            r.model.dismissRoundRefused()
+            runCurrent()
+            assertTrue(r.state.cart.roundRefused.isEmpty())
         }
 
     @Test
-    fun whenNothingIsOnSaleAnyMoreAToastSaysSo() =
+    fun aBlockedRowIsNeverOrdered() =
         runTest {
-            val r = ready(drink(1, 1), menu = emptyList())
+            val r = ready(drink(1, 1), menu = listOf(menuItem(20, 2, "Cola", soldOut = true)))
+            r.model.askRound()
+            runCurrent()
+
+            r.model.confirmRound(listOf(1))
+            runCurrent()
+
+            coVerify(exactly = 0) { r.f.engine.addOrderLine(any()) }
+        }
+
+    @Test
+    fun whenNothingCanBeListedAToastSaysSo() =
+        runTest {
+            val r = ready(drink(1, 1), menu = listOf(menuItem(20, 2, "Cola").copy(soldByWeight = true)))
 
             r.model.askRound()
             runCurrent()
@@ -196,7 +226,7 @@ class RoundDialogTest {
         )
     private val confirmed = mutableListOf<List<Int>>()
 
-    private fun show() {
+    private fun show(rows: List<RoundRow> = this.rows) {
         compose.setContent {
             PiliTheme {
                 ProvideUiText(AppLanguage.FR, I18nTestSupport.catalog()) {
@@ -218,6 +248,31 @@ class RoundDialogTest {
         compose.onNodeWithTag("round_confirm").assertTextEquals("Ajouter (2)").performClick()
 
         assertEquals(listOf(listOf(1, 1)), confirmed)
+    }
+
+    @Test
+    fun aSoldOutProductIsShownWithoutAWayToPickIt() {
+        show(roundRows(listOf(drink(1, 2)), listOf(menuItem(20, 2, "Cola", soldOut = true))))
+
+        compose.onNodeWithTag("round_blocked_0").assertTextEquals("Épuisé")
+        compose.onNodeWithTag("round_plus_0").assertDoesNotExist()
+        compose.onNodeWithTag("round_confirm").assertIsNotEnabled()
+    }
+
+    @Test
+    fun theMessageOfTheRoundLeavesWithATap() {
+        var seen = 0
+        compose.setContent {
+            PiliTheme {
+                ProvideUiText(AppLanguage.FR, I18nTestSupport.catalog()) {
+                    RoundRefused(listOf("Maki Avocat : épuisé")) { seen++ }
+                }
+            }
+        }
+
+        compose.onNodeWithTag("round_refused_0", useUnmergedTree = true).assertTextEquals("Maki Avocat : épuisé")
+        compose.onNodeWithTag("round_refused").performClick()
+        assertEquals(1, seen)
     }
 
     @Test

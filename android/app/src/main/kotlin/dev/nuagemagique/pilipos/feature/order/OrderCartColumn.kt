@@ -33,11 +33,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.VatSummary
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
 import dev.nuagemagique.pilipos.ui.format.formatEuro
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import kotlinx.coroutines.delay
@@ -87,6 +89,7 @@ internal fun OrderCartColumn(
                 .testTag("cart_column"),
     ) {
         CartHeader(state, actions)
+        if (state.roundRefused.isNotEmpty()) RoundRefused(state.roundRefused, actions.onRoundRefusedSeen)
         CartLines(state, actions, state.kitchenFirst, Modifier.weight(1f))
         Column(
             modifier = Modifier.fillMaxWidth().drawTopLine(c.border).padding(d.spaceMd),
@@ -146,7 +149,7 @@ private fun OpenedAt(order: Order?) {
         }
     }
     val created = order?.createdAt?.takeIf { it.isNotEmpty() } ?: return
-    val text = "${PosDateTime.minutesSince(created, now)} min"
+    val text = uiText(R.string.ui_tables_minutes, "minutes" to PosDateTime.minutesSince(created, now))
     Text(
         text = text,
         style = PiliTheme.typography.figure,

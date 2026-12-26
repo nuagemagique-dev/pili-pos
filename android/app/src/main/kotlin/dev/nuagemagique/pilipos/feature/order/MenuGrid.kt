@@ -32,7 +32,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.i18n.AppLanguage
@@ -62,9 +61,10 @@ private data class ButtonLook(
     val padDish: Boolean,
 )
 
-private const val NAME_LINES = 2
-
-/** Tight lines: a name on two lines and its price stay inside [ButtonMinHeight], so no row of products is lost. */
+/**
+ * Tight lines: a name on two lines and its price stay inside [ButtonMinHeight], so no row of products is lost. A longer
+ * name takes the lines it needs and its button grows: it is never cut.
+ */
 private val NameLineHeight = 26.sp
 private val SecondaryLineHeight = 23.sp
 private val LabelGap = 2.dp
@@ -260,8 +260,6 @@ private fun ItemLabel(
                     t.body.copy(fontSize = t.sizeLg, lineHeight = NameLineHeight, fontWeight = t.weightBold)
                 },
             color = c.textPrimary,
-            maxLines = NAME_LINES,
-            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
         names.secondary?.let {
@@ -269,8 +267,6 @@ private fun ItemLabel(
                 text = it,
                 style = t.body.copy(fontSize = t.sizeMd, lineHeight = SecondaryLineHeight),
                 color = c.textSecondary,
-                maxLines = NAME_LINES,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
         }

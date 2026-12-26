@@ -325,7 +325,7 @@ private fun DoneStep(
             )
             if (!done.needsAttention) {
                 Text(
-                    text = vueText("done_auto_return"),
+                    text = if (done.holdsChange) uiText(R.string.ui_checkout_change_tap) else vueText("done_auto_return"),
                     style = t.body,
                     color = c.textSecondary,
                     textAlign = TextAlign.Center,
@@ -352,7 +352,7 @@ private fun ChangeBanner(done: CheckoutDone) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(vueText("change"), style = t.title, color = c.accentSuccess)
+        Text(uiText(R.string.ui_checkout_change_due), style = t.title, color = c.accentSuccess)
         Text(
             text = formatEuro(done.changeCents),
             style = t.price.copy(fontSize = ChangeFontSize),

@@ -129,22 +129,42 @@ pub(crate) async fn sign_work_event(
     event: WorkEvent,
     by: Option<String>,
 ) -> Result<SocialResult, String> {
-    sign_work_event_unless(state, employee_insz, event, by, None).await
+    sign_work_event_if(state, employee_insz, event, by, Condition::None).await
 }
 
-/// [`sign_work_event`], with the login clock-in's condition checked
-/// again under the signing lock: with `unless_presence_since`, nothing
-/// is signed (and the result is a success) when the employee is on
-/// shift, or clocked out at or after that time, once the lock is held.
+/// End the shift `shift_id` of the employee, unless it ended meanwhile (then
+/// nothing is signed and the result is a success): a second tap must not end
+/// the shift that follows.
+pub(crate) async fn sign_end_of_shift(
+    state: &AppState,
+    employee_insz: String,
+    shift_id: i64,
+) -> Result<SocialResult, String> {
+    let condition = Condition::ShiftOpen(shift_id);
+    sign_work_event_if(state, employee_insz, WorkEvent::Out, None, condition).await
+}
+
+/// What must hold once the signing lock is taken; else nothing is signed and
+/// the result is a success.
+#[derive(Clone, Copy)]
+enum Condition<'a> {
+    None,
+    /// The employee is off shift and did not clock out at or after this time.
+    NoPresenceSince(&'a str),
+    /// This shift is still open.
+    ShiftOpen(i64),
+}
+
+/// [`sign_work_event`], with a condition checked under the signing lock.
 /// The check made before waiting for the lock can be stale: a retry and
 /// a new login's job for the same employee may both pass it, and only
 /// the first to hold the lock may sign the `WorkIn` (P19).
-async fn sign_work_event_unless(
+async fn sign_work_event_if(
     state: &AppState,
     employee_insz: String,
     event: WorkEvent,
     by: Option<String>,
-    unless_presence_since: Option<&str>,
+    condition: Condition<'_>,
 ) -> Result<SocialResult, String> {
     let is_in = event == WorkEvent::In;
     let kind = if is_in { Kind::WorkIn } else { Kind::WorkOut };
@@ -155,11 +175,19 @@ async fn sign_work_event_unless(
         Ok(Begin::AlreadyDone(_)) => return Ok(SocialResult::done()),
         Err(e) => return Ok(SocialResult::failed(e)),
     };
-    if let Some(since) = unless_presence_since {
-        match presence_since(state, &employee_insz, since) {
+    match condition {
+        Condition::None => {}
+        Condition::NoPresenceSince(since) => match presence_since(state, &employee_insz, since) {
             Ok(true) => return Ok(SocialResult::done()),
             Ok(false) => {}
             Err(e) => tracing::warn!(%e, "open shifts unknown under the lock: clocking in anyway"),
+        },
+        Condition::ShiftOpen(shift_id) => {
+            let db = state.db.lock().map_err(errors::internal)?;
+            let shift = pos_db::queries::shifts::shift(&db, shift_id).map_err(errors::internal)?;
+            if shift.is_none_or(|s| s.ended_at.is_some()) {
+                return Ok(SocialResult::done());
+            }
         }
     }
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
@@ -371,12 +399,12 @@ pub(crate) async fn clock_in_if_off_shift(
     }
     // Checked again under the signing lock: another job for the same
     // employee may have signed meanwhile.
-    let signed = sign_work_event_unless(
+    let signed = sign_work_event_if(
         state,
         insz.to_string(),
         WorkEvent::In,
         None,
-        Some(queued_at),
+        Condition::NoPresenceSince(queued_at),
     )
     .await;
     match signed {
@@ -406,9 +434,15 @@ fn presence_since(state: &AppState, insz: &str, since: &str) -> Result<bool, Str
 /// registered, the employee is on shift or clocked out some other way,
 /// the engine stops, or [`CLOCK_IN_TRIES`] tries were made. Only the
 /// first try runs in the worker's order; the later ones run apart, so
-/// the next login's clock-in never waits for them.
-pub(crate) async fn clock_in_after_login(state: std::sync::Arc<AppState>, insz: String) {
-    let queued_at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+/// the next login's clock-in never waits for them. `since` is when the
+/// clock-in was asked for; `None` is now.
+pub(crate) async fn clock_in_after_login(
+    state: std::sync::Arc<AppState>,
+    insz: String,
+    since: Option<String>,
+) {
+    let queued_at =
+        since.unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string());
     let ClockIn::Failed(error) = clock_in_if_off_shift(&state, &insz, &queued_at).await else {
         // Registered (or already on shift): clears an older failure toast.
         state

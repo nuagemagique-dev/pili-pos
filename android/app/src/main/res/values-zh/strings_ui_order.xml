@@ -33,4 +33,11 @@
     <string name="ui_order_round">再来一轮</string>
     <string name="ui_order_round_add">添加 ({n})</string>
     <string name="ui_order_round_none">没有可再点的：本桌的产品已停售。</string>
+    <string name="ui_order_round_off_menu">已下架</string>
+    <string name="ui_order_round_refused">未加入订单：</string>
+    <string name="ui_order_round_refused_line">{name}：{why}</string>
+    <string name="ui_order_round_why_sold_out">已售罄</string>
+    <string name="ui_order_round_why_off_menu">已下架</string>
+    <string name="ui_order_round_why_option">选项已取消</string>
+    <string name="ui_order_round_why_choices">需重新选择选项</string>
 </resources>

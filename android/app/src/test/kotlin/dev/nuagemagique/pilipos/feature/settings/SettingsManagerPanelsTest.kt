@@ -16,6 +16,8 @@ import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesUiState
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenCallbacks
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenSection
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenUiState
+import dev.nuagemagique.pilipos.feature.settings.forgotten.ForgottenShiftsSection
+import dev.nuagemagique.pilipos.feature.settings.forgotten.ForgottenShiftsUiState
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesSection
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesUiState
@@ -93,6 +95,7 @@ internal abstract class ManagerPanelsRules {
                                 fdmToken = { FdmTokenSection(FdmTokenUiState(), FdmTokenCallbacks()) },
                                 favourites = { FavouritesSection(FavouritesUiState(), FavouritesCallbacks()) },
                                 slipPrinters = { SlipPrintersSection(SlipPrintersUiState(), SlipPrintersCallbacks()) },
+                                forgottenShifts = { ForgottenShiftsSection(ForgottenShiftsUiState(emptyList()), onEdit = {}) },
                                 lesson = { LessonPanel(running = false, onStart = {}) },
                                 staffSwitch = { StaffSwitchSection(StaffSwitchUiState(), onEnabled = {}) },
                             ),
@@ -105,7 +108,7 @@ internal abstract class ManagerPanelsRules {
 
     private val panels =
         mapOf(
-            SettingsGroup.TEAM to listOf("settings_lesson", "staff_switch_section"),
+            SettingsGroup.TEAM to listOf("settings_lesson", "staff_switch_section", "forgotten_shifts_section"),
             SettingsGroup.MENU to listOf("gv_settings", "quick_notes_section", "favourites_section"),
             SettingsGroup.DEVICES to listOf("fdm_token_section", "slip_printers_section"),
             SettingsGroup.ADVANCED to listOf("alerts_section"),

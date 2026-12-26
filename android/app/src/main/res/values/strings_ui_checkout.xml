@@ -25,4 +25,6 @@
     <string name="ui_checkout_bill_rest">Reste sur la table : {amount} €</string>
     <string name="ui_checkout_bill_cancel">Annuler cette addition</string>
     <string name="ui_checkout_bill_next">Addition suivante</string>
+    <string name="ui_checkout_change_due">À rendre</string>
+    <string name="ui_checkout_change_tap">Touchez l’écran quand la monnaie est rendue</string>
 </resources>

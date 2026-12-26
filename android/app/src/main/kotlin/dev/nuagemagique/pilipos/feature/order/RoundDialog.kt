@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.feature.order
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,16 +42,29 @@ import uniffi.pos_ffi.VatCode
 private val DialogWidth = 760.dp
 private val ListMaxHeight = 620.dp
 private val QuantityWidth = 56.dp
+private val RowMinHeight = 64.dp
 
 /** The most units of one product a round takes. */
 private const val ROUND_MAX = 99
 
-/** One product the table already got: a [line] to order again like, how many went out ([sent]), a drink or not. */
+/** Why a product the table already got cannot be ordered again now. */
+internal enum class RoundBlock(
+    @param:StringRes val label: Int,
+) {
+    SOLD_OUT(R.string.soldout_badge),
+    OFF_MENU(R.string.ui_order_round_off_menu),
+}
+
+/**
+ * One product the table already got: a [line] to order again like, how many went out ([sent]), a drink or not. [item] is
+ * null and [block] says why when it cannot be ordered again: the row stays in sight but takes no quantity.
+ */
 internal data class RoundRow(
-    val item: MenuItem,
+    val item: MenuItem?,
     val line: CartLine,
     val sent: Int,
     val drink: Boolean,
+    val block: RoundBlock? = null,
 )
 
 private fun CartLine.sentUnits(): Int = quantity - unsentQuantity.coerceAtLeast(0L).toInt()
@@ -65,28 +79,37 @@ internal fun canRepeat(line: CartLine): Boolean =
 
 /**
  * What the table can order again of [lines]: the units sent, the same product with the same options and price added up,
- * the drinks (VAT A) first. A product that is off the menu, sold out or sold by weight now is left out.
+ * the drinks (VAT A) first. A product that is sold out or off the menu stays, blocked ([RoundRow.block]); one sold by
+ * weight now is left out, the scale orders it.
  */
 internal fun roundRows(
     lines: List<CartLine>,
     menu: List<MenuItem>,
 ): List<RoundRow> {
-    val onSale = menu.filter { it.active && !it.soldOut && !it.soldByWeight }.associateBy { it.id }
+    val known = menu.filter { it.active }.associateBy { it.id }
     return lines
-        .filter { canRepeat(it) && it.menuItemId in onSale }
+        .filter { canRepeat(it) && known[it.menuItemId]?.soldByWeight != true }
         .groupBy { line ->
-            val item = onSale.getValue(line.menuItemId)
-            Triple(item.id, lineOptionIds(line.modifiersJson).sorted(), line.unitPriceCents.takeIf { item.openPrice })
+            val typed = known[line.menuItemId]?.openPrice == true
+            Triple(line.menuItemId, lineOptionIds(line.modifiersJson).sorted(), line.unitPriceCents.takeIf { typed })
         }.map { (_, same) ->
             val line = same.first()
-            RoundRow(onSale.getValue(line.menuItemId), line, same.sumOf { it.sentUnits() }, drink = line.vatCode == VatCode.A)
+            val item = known[line.menuItemId]
+            val block =
+                when {
+                    item == null -> RoundBlock.OFF_MENU
+                    item.soldOut -> RoundBlock.SOLD_OUT
+                    else -> null
+                }
+            RoundRow(item, line, same.sumOf { it.sentUnits() }, drink = line.vatCode == VatCode.A, block = block)
         }.sortedByDescending { it.drink }
 }
 
 /**
  * "Remettre une tournée": the products the table already got, the drinks set to what they were, the rest to zero. The
  * button adds what is picked to the cart; nothing goes to the bar before "Envoyer en cuisine".
- * Test tags: `round_dialog`, `round_row_<n>`, `round_qty_<n>`, `round_minus_<n>`, `round_plus_<n>`, `round_confirm`,
+ * A product that cannot be ordered again shows why instead of its quantity.
+ * Test tags: `round_dialog`, `round_row_<n>`, `round_blocked_<n>`, `round_qty_<n>`, `round_minus_<n>`, `round_plus_<n>`, `round_confirm`,
  * `round_cancel`.
  */
 @Composable
@@ -98,7 +121,10 @@ internal fun RoundDialog(
     modifier: Modifier = Modifier,
 ) {
     val d = PiliTheme.dimens
-    val picked = remember(rows) { mutableStateListOf<Int>().apply { addAll(rows.map { if (it.drink) it.sent else 0 }) } }
+    val picked =
+        remember(rows) {
+            mutableStateListOf<Int>().apply { addAll(rows.map { if (it.drink && it.block == null) it.sent else 0 }) }
+        }
     val total = picked.sum()
     PiliDialog(
         title = uiText(R.string.ui_order_round),
@@ -139,6 +165,7 @@ private fun RoundLine(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = RowMinHeight)
                 .background(c.bgSurface, RoundedCornerShape(d.radiusMd))
                 .padding(horizontal = d.spaceMd, vertical = d.spaceXs)
                 .testTag("round_row_$index"),
@@ -153,6 +180,15 @@ private fun RoundLine(
             )
             val options = lineOptionNames(row.line.modifiersJson).filterNot { it in row.line.name }.joinToString(" · ")
             if (options.isNotEmpty()) Text(options, style = t.body.copy(fontSize = t.sizeSm), color = c.accentWarning)
+        }
+        if (row.block != null) {
+            Text(
+                uiText(row.block.label),
+                style = t.body.copy(fontSize = t.sizeMd, fontWeight = t.weightBold),
+                color = c.accentWarning,
+                modifier = Modifier.padding(horizontal = d.spaceMd).testTag("round_blocked_$index"),
+            )
+            return@Row
         }
         LineControl(Icons.Filled.Remove, vueText("qty_less"), quantity > 0, Modifier.testTag("round_minus_$index")) {
             onQuantity(quantity - 1)

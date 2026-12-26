@@ -196,6 +196,7 @@ internal fun OrderRoute(
             onCloseUnpaid = model::askCloseUnpaid,
             onTransfer = model::askTransfer,
             onMore = model::openCartMore,
+            onRoundRefusedSeen = model::dismissRoundRefused,
             onCovers = model::askCovers,
             onPickup = model::askPickup,
             onCloseCancelled = { model.closeCancelledPickup { navigator.navigate(TablesRoutes.TABLES) } },

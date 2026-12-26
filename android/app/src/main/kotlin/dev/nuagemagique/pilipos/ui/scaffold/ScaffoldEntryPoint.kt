@@ -9,6 +9,7 @@ import dev.nuagemagique.pilipos.ui.fdm.FdmStore
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
+import dev.nuagemagique.pilipos.ui.state.ForgottenShiftStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
 import dev.nuagemagique.pilipos.ui.state.LessonStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
@@ -38,6 +39,9 @@ internal interface ScaffoldEntryPoint {
 
     /** The lesson in progress and its banner. */
     fun lesson(): LessonStore
+
+    /** The question about a forgotten end of shift, after a login. */
+    fun forgottenShift(): ForgottenShiftStore
 
     /** The FDM health: the light and the blocking veil. */
     fun fdm(): FdmStore

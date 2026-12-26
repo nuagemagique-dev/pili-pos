@@ -121,6 +121,7 @@ internal object VueStringIds {
         this["err_sign_request_not_closable"] = R.string.err_sign_request_not_closable
         this["err_end_shift_other_session"] = R.string.err_end_shift_other_session
         this["err_presence_not_in"] = R.string.err_presence_not_in
+        this["err_shift_left_at_invalid"] = R.string.err_shift_left_at_invalid
         this["badge_link"] = R.string.badge_link
         this["badge_revoke"] = R.string.badge_revoke
         this["badge_revoke_confirm"] = R.string.badge_revoke_confirm
@@ -265,10 +266,10 @@ internal object VueStringIds {
         this["err_config_identity"] = R.string.err_config_identity
         this["err_config_ticket_header"] = R.string.err_config_ticket_header
         this["err_config_fdm_url"] = R.string.err_config_fdm_url
-        this["err_config_fdm_files"] = R.string.err_config_fdm_files
     }
 
     private fun MutableMap<String, Int>.part1() {
+        this["err_config_fdm_files"] = R.string.err_config_fdm_files
         this["err_config_language"] = R.string.err_config_language
         this["err_config_day_end_hour"] = R.string.err_config_day_end_hour
         this["err_config_missing"] = R.string.err_config_missing
@@ -518,10 +519,10 @@ internal object VueStringIds {
         this["discount_tab_percent"] = R.string.discount_tab_percent
         this["discount_tab_amount"] = R.string.discount_tab_amount
         this["discount_tab_free"] = R.string.discount_tab_free
-        this["discount_custom_percent"] = R.string.discount_custom_percent
     }
 
     private fun MutableMap<String, Int>.part2() {
+        this["discount_custom_percent"] = R.string.discount_custom_percent
         this["discount_custom_amount"] = R.string.discount_custom_amount
         this["discount_free_note"] = R.string.discount_free_note
         this["discount_reason"] = R.string.discount_reason

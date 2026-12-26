@@ -24,6 +24,7 @@ import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
 import dev.nuagemagique.pilipos.ui.format.formatEuro
+import dev.nuagemagique.pilipos.ui.text.sinceText
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
@@ -145,7 +146,7 @@ private fun Person(
     onClockOut: (OnShift) -> Unit,
 ) {
     val t = PiliTheme.typography
-    val time = PosDateTime.formatTimestamp(person.since, PosDateTime::formatTime)
+    val time = sinceText(person.since)
     Row(
         Modifier.fillMaxWidth().heightIn(min = PersonHeight).testTag("day_flow_person_" + person.insz),
         horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd),

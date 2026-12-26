@@ -17,6 +17,7 @@ import dev.nuagemagique.pilipos.ui.fdm.FdmStore
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
+import dev.nuagemagique.pilipos.ui.state.ForgottenShiftStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
 import dev.nuagemagique.pilipos.ui.state.LessonStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
@@ -37,6 +38,7 @@ import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.CreateOrderInput
 import uniffi.pos_ffi.FdmHealth
 import uniffi.pos_ffi.FdmSeverity
+import uniffi.pos_ffi.ForgottenShift
 import uniffi.pos_ffi.Integrations
 import uniffi.pos_ffi.LockOutcome
 import uniffi.pos_ffi.OnlineOrdersStatus
@@ -102,6 +104,15 @@ internal fun order(
         totalCents = 0L,
     )
 
+/** Bob's shift of 25 December at 18:02 (Belgian time), by default still open the next day. */
+internal fun forgottenShift(
+    id: Long = 11L,
+    name: String = "Bob",
+    startedAt: String = "2026-12-25T17:02:00Z",
+    endedAt: String? = null,
+    leftAt: String? = null,
+) = ForgottenShift(shiftId = id, insz = CASHIER_INSZ, name = name, startedAt = startedAt, endedAt = endedAt, leftAt = leftAt)
+
 /** An online order that waited [waitedMinutes] minutes before [now], unanswered (the late banner counts it from 5). */
 internal fun lateWebshopOrder(
     id: Long,
@@ -146,6 +157,7 @@ internal fun stubScaffold(
     coEvery { engine.setActiveOrder(any()) } returns Unit
     coEvery { engine.leaveOrder(any(), any()) } returns SlipOutcome.NOTHING_TO_PRINT
     coEvery { engine.lockSession() } returns LockOutcome(orderError = null)
+    coEvery { engine.getForgottenShift() } returns null
 }
 
 /** The scaffold entry point over the given real stores. */
@@ -163,7 +175,10 @@ internal class TestScaffoldEntry(
     private val toasts: ToastStore,
     private val catalog: MessageCatalog,
     private val lesson: LessonStore,
+    private val forgotten: ForgottenShiftStore,
 ) : ScaffoldEntryPoint {
+    override fun forgottenShift(): ForgottenShiftStore = forgotten
+
     override fun lesson(): LessonStore = lesson
 
     override fun session(): SessionStore = session
@@ -300,7 +315,9 @@ internal suspend fun TestScope.startScaffold(
         runCurrent()
     }
     val lesson = LessonStore(settings, order, backgroundScope)
-    val entry = TestScaffoldEntry(session, settings, integrations, order, fdm, webshop, eft, gateway, errors, toasts, catalog, lesson)
+    val forgotten = ForgottenShiftStore(gateway, session, settings, errors, toasts, catalog, backgroundScope)
+    val entry =
+        TestScaffoldEntry(session, settings, integrations, order, fdm, webshop, eft, gateway, errors, toasts, catalog, lesson, forgotten)
     val model = HeaderViewModel(entry, area)
     val seen = mutableListOf<HeaderEffect>()
     val collector = CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch { model.effects.collect { seen += it } }

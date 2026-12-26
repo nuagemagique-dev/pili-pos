@@ -177,9 +177,7 @@ private fun CardMeta(
             meta,
             style = t.body,
             color = c.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("${tag}_meta"),
+            modifier = Modifier.weight(1f, fill = false).testTag("${tag}_meta"),
         )
         if (badge != null) {
             val paid = badge == PaymentBadge.PAID

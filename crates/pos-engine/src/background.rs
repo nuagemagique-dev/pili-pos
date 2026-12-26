@@ -377,6 +377,15 @@ impl Engine {
                                     commands::social::clock_in_after_login(
                                         Arc::clone(&state),
                                         insz,
+                                        None,
+                                    )
+                                    .await;
+                                }
+                                Some(PresenceJob::ClockInSince { insz, since }) => {
+                                    commands::social::clock_in_after_login(
+                                        Arc::clone(&state),
+                                        insz,
+                                        Some(since),
                                     )
                                     .await;
                                 }

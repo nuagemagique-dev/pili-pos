@@ -33,4 +33,11 @@
     <string name="ui_order_round">Remettre une tournée</string>
     <string name="ui_order_round_add">Ajouter ({n})</string>
     <string name="ui_order_round_none">Rien à remettre : les produits de cette table ne sont plus en vente.</string>
+    <string name="ui_order_round_off_menu">Retiré de la carte</string>
+    <string name="ui_order_round_refused">Pas ajouté à la commande :</string>
+    <string name="ui_order_round_refused_line">{name} : {why}</string>
+    <string name="ui_order_round_why_sold_out">épuisé</string>
+    <string name="ui_order_round_why_off_menu">retiré de la carte</string>
+    <string name="ui_order_round_why_option">option qui n’existe plus</string>
+    <string name="ui_order_round_why_choices">options à choisir de nouveau</string>
 </resources>

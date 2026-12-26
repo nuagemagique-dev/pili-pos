@@ -24,14 +24,30 @@ import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.ui.components.GIFT_VOUCHER_DEPARTMENT
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.CartLine
+import uniffi.pos_ffi.MenuItem
+import uniffi.pos_ffi.VatCode
 
 private val ChipHeight = 56.dp
 private val ChipBorder = 1.dp
 private const val FULL_ALPHA = 0.4f
 
 /** A line the kitchen did not get any unit of: its note still goes out with it, without a slip of its own. */
-internal fun takesQuickNotes(line: CartLine): Boolean =
-    line.unsentQuantity >= line.quantity && line.departmentId != GIFT_VOUCHER_DEPARTMENT && line.bowlLineId == null
+internal fun takesQuickNotes(
+    line: CartLine,
+    noKitchen: Set<Long>,
+): Boolean =
+    line.unsentQuantity >= line.quantity &&
+        line.departmentId != GIFT_VOUCHER_DEPARTMENT &&
+        line.bowlLineId == null &&
+        line.menuItemId !in noKitchen
+
+/**
+ * The products the quick notes are not proposed for: those the menu does not send to the kitchen (their note would print
+ * nowhere) and those taxed as drinks on the premises (code A). A dish eaten on the premises never has code A, and the
+ * code of the product is read, not the one of the line: a drink taken away has code C, like a dish.
+ */
+internal fun noKitchenIds(menu: List<MenuItem>): Set<Long> =
+    menu.filter { !it.kitchenPrinter || it.vatCode == VatCode.A }.mapTo(mutableSetOf()) { it.id }
 
 /**
  * The usual notes of the selected cart line, one tap each: a filled chip is on the line and a tap takes it off. A chip

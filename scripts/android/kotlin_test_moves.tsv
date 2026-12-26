@@ -9,6 +9,6 @@
 # once the card that needed it is merged. Lines starting with # and blank lines are
 # ignored.
 
-# The settings screen is split into five groups: the panels are reached from the left menu.
-app/test:dev.nuagemagique.pilipos.feature.settings.SettingsContentTest#aManagerSeesEveryPanelOfTheThreeColumns	app/test:dev.nuagemagique.pilipos.feature.settings.SettingsContentTest#aManagerReachesEveryPanelFromItsGroup
-app/test:dev.nuagemagique.pilipos.feature.settings.ManagerPanelsRules#theEmployeesStayBesideThePanelsInTheSameColumn	app/test:dev.nuagemagique.pilipos.feature.settings.ManagerPanelsRules#theEmployeesStayBesideThePanelsInTheirOwnColumn
+# "Remettre une tournée" names each refused product, and a sold-out one stays in the list.
+app/test:dev.nuagemagique.pilipos.feature.order.RoundFlowTest#aRefusedProductIsSaidAndTheOthersStillGoIn	app/test:dev.nuagemagique.pilipos.feature.order.RoundFlowTest#everyRefusedProductIsNamedWithItsReasonAndTheOthersStillGoIn
+app/test:dev.nuagemagique.pilipos.feature.order.RoundFlowTest#whenNothingIsOnSaleAnyMoreAToastSaysSo	app/test:dev.nuagemagique.pilipos.feature.order.RoundFlowTest#whenNothingCanBeListedAToastSaysSo

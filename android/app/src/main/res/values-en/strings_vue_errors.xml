@@ -26,6 +26,7 @@
     <string name="err_sign_request_not_closable">The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending</string>
     <string name="err_end_shift_other_session">Another employee is logged in: lock the till first</string>
     <string name="err_presence_not_in">This employee is not on shift</string>
+    <string name="err_shift_left_at_invalid">Departure time: after the arrival, before the end of that day</string>
     <string name="err_badge_reader_off">The badge reader is off</string>
     <string name="err_badge_token_invalid">Badge not readable: present it again</string>
     <string name="err_badge_key_unavailable">Badge key unavailable: contact support</string>

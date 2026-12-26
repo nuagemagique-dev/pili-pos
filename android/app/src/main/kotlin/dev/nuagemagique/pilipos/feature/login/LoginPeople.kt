@@ -38,7 +38,7 @@ import dev.nuagemagique.pilipos.ui.components.NumPad
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.tapScale
-import dev.nuagemagique.pilipos.ui.format.PosDateTime
+import dev.nuagemagique.pilipos.ui.text.sinceText
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
@@ -286,7 +286,7 @@ private fun ShiftLine(since: String?) {
     val tint = if (since != null) colors.accentSuccess else colors.textSecondary
     val text =
         if (since != null) {
-            vueText("on_shift_since", "time" to PosDateTime.formatTimestamp(since, PosDateTime::formatTime))
+            vueText("on_shift_since", "time" to sinceText(since))
         } else {
             vueText("off_shift")
         }

@@ -137,8 +137,8 @@ class LoginContentTest {
     fun aTileShowsTheNameTheRoleAndTheShiftAndTapsThroughToTheCallback() {
         show(base)
 
-        // 09:05 UTC is 11:05 in Brussels in October.
-        compose.onNodeWithTag("login_user_$CASHIER_INSZ").assertTextContains("en service · 11:05", substring = true)
+        // 09:05 UTC is 11:05 in Brussels in October; the shift is not of today, so its date shows.
+        compose.onNodeWithTag("login_user_$CASHIER_INSZ").assertTextContains("en service · le 09/10 à 11:05", substring = true)
         compose.onNodeWithTag("login_user_$CASHIER_INSZ").assertTextContains("Bob", substring = true).performClick()
 
         assertEquals(listOf(cashier), tapped)

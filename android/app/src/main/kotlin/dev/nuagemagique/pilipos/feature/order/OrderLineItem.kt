@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.GIFT_VOUCHER_DEPARTMENT
@@ -73,6 +71,7 @@ import org.json.JSONTokener
 private val ControlSize = 56.dp
 private val QuantityWidth = 40.dp
 private val LineMinHeight = 56.dp
+private val RowPadding = 4.dp
 private val PendingMark = 3.dp
 private val PendingInset = 12.dp
 private val Hairline = 1.dp
@@ -82,9 +81,10 @@ private val ChipRadius = 12.dp
 private val DetailInset = 32.dp
 
 /**
- * One cart line (`OrderLineItem.vue`), dense (UX audit C2): a 56 dp row with the kitchen mark (a check when the bar
- * and kitchen have the line, an amber dot while they do not), the quantity "2×" (or the voucher badge, the weight, the
- * "+" of a bowl's option), the menu code (small, secondary; bold when products are shown by code), the name, the chips
+ * One cart line (`OrderLineItem.vue`), dense (UX audit C2): a row of 56 dp, or more for a long name, with the kitchen mark
+ * (a check when the bar and kitchen have the line, an amber dot while they do not), the quantity "2×" (or the
+ * voucher badge, the weight, the "+" of a bowl's option), the menu code (small, secondary; bold when products are
+ * shown by code), the name, the chips
  * (options, kitchen note, first price change) and the amount. The actions show only under the [selected] line:
  * the stepper (the minus stops at 1), "Note" (filled when the line has one), the manager's "Offrir" and
  * "Retirer la remise", and "Supprimer". A tap on the row selects the line, a second
@@ -144,7 +144,10 @@ internal fun OrderLineItem(
     }
 }
 
-/** The 56 dp row: kitchen mark, lead, code, name, chips and amount. Tapping it selects (or folds) the line. */
+/**
+ * The row, 56 dp or more when its texts need several lines: kitchen mark, lead, code, name, chips and amount.
+ * Tapping it selects (or folds) the line.
+ */
 @Composable
 private fun LineRow(
     row: CartRow,
@@ -177,7 +180,7 @@ private fun LineRow(
                     }
                 }
             }
-            .padding(horizontal = d.spaceXs)
+            .padding(horizontal = d.spaceXs, vertical = RowPadding)
             .testTag("cart_line_${id}_row")
     Row(
         modifier = rowModifier,
@@ -199,6 +202,7 @@ private fun LineRow(
 }
 
 /** The code, the name and the chips of the row: they share the width left by the lead and the amount. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RowTitle(
     row: CartRow,
@@ -236,21 +240,27 @@ private fun RowTitle(
                 modifier = Modifier.testTag("cart_line_${id}_code"),
             )
         }
-        Text(
-            text = name,
-            style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightBold),
-            color = c.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(NAME_WEIGHT, fill = false).testTag("cart_line_${id}_name"),
-        )
-        RowChips(row, open)
+        // Side by side while they fit, else one under the other: a name or an option is never cut.
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(d.spaceSm),
+            verticalArrangement = Arrangement.spacedBy(TitleLineGap),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = name,
+                style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightBold),
+                color = c.textPrimary,
+                modifier = Modifier.testTag("cart_line_${id}_name"),
+            )
+            RowChips(row, open)
+        }
     }
 }
 
 private val BowlRowHeight = 44.dp
 private val AmountWidth = 84.dp
-private const val NAME_WEIGHT = 2f
+private val TitleLineGap = 2.dp
 
 /** The kitchen mark of a dine-in line: a check once sent, an amber dot while not (`state-mark`). */
 @Composable
@@ -308,9 +318,9 @@ private fun RowLead(row: CartRow) {
     }
 }
 
-/** The chips of the row, inline and truncated: the options, the kitchen note and the first price change. */
+/** The chips of the row: the options, the kitchen note and the first price change. */
 @Composable
-private fun RowScope.RowChips(
+private fun RowChips(
     row: CartRow,
     open: Boolean,
 ) {
@@ -331,9 +341,9 @@ private fun RowScope.RowChips(
     line.priceChanges.firstOrNull()?.let { RowChip(it.name, c.accentWarning, open, "cart_line_${id}_change_chip", bold = true) }
 }
 
-/** One chip of the row: a pill that shrinks and ends in an ellipsis before the amount is pushed. */
+/** One chip of the row: a pill as wide as its text, on more lines when the row is narrower. */
 @Composable
-private fun RowScope.RowChip(
+private fun RowChip(
     text: String,
     color: Color,
     open: Boolean,
@@ -352,11 +362,8 @@ private fun RowScope.RowChip(
                 fontWeight = if (bold) t.weightBold else t.weightNormal,
             ),
         color = color,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         modifier =
             Modifier
-                .weight(1f, fill = false)
                 .background(if (open) c.bgPrimary else c.bgSurface, RoundedCornerShape(ChipRadius))
                 .padding(horizontal = 10.dp, vertical = 2.dp)
                 .testTag(tag),
@@ -382,7 +389,7 @@ private fun LineDetail(
         verticalArrangement = Arrangement.spacedBy(d.spaceSm),
     ) {
         DetailInfo(row, state)
-        if (row.canNote && takesQuickNotes(row.line)) QuickNoteChips(row.line, state.quickNotes, actions)
+        if (row.canNote && takesQuickNotes(row.line, state.noKitchen)) QuickNoteChips(row.line, state.quickNotes, actions)
         LineActions(row, actions)
     }
 }

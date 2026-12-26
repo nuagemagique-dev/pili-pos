@@ -204,7 +204,7 @@ class CheckoutQuickContentTest {
         text("checkout_done_ok").assertTextEquals("OK")
         text("checkout_done_change_banner").assertIsDisplayed()
         text("checkout_done_change").assertTextEquals("2,70 €")
-        text("checkout_done_auto_return").assertIsDisplayed()
+        text("checkout_done_auto_return").assertTextEquals("Touchez l’écran quand la monnaie est rendue")
     }
 
     @Test

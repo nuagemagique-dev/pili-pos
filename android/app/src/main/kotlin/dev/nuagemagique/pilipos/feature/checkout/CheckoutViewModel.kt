@@ -123,6 +123,8 @@ internal class CheckoutViewModel(
         val splitCount: Int = 1,
         val splitMode: SplitMode = SplitMode.EQUAL,
         val pick: Map<Long, Int> = emptyMap(),
+        /** The dishes of [pick] were checked by the till for the last part ([restPick]); a tap on one starts over with it. */
+        val autoPick: Boolean = false,
         val otherSplitOpen: Boolean = false,
         val method: PaymentMethod = PaymentMethod.CASH,
         val taken: List<TakenPart> = emptyList(),
@@ -323,7 +325,7 @@ internal class CheckoutViewModel(
                 local.taken.isEmpty() &&
                 (parts == 1 || parts.toLong() <= total)
         if (!allowed) return
-        own.update { it.copy(splitCount = parts, splitMode = SplitMode.EQUAL, pick = emptyMap(), otherSplitOpen = false) }
+        own.update { it.copy(splitCount = parts, splitMode = SplitMode.EQUAL, pick = emptyMap(), autoPick = false, otherSplitOpen = false) }
         launchRecompute(prefill = true)
     }
 
@@ -349,12 +351,16 @@ internal class CheckoutViewModel(
     fun selectDishes() {
         val local = own.value
         if (local.step != CheckoutStep.PAY || local.taken.isNotEmpty() || local.splitMode == SplitMode.DISHES) return
-        own.update { it.copy(splitMode = SplitMode.DISHES, splitCount = 1, pick = emptyMap()) }
+        own.update { it.copy(splitMode = SplitMode.DISHES, splitCount = 1, pick = emptyMap(), autoPick = false) }
         launchRecompute(prefill = true)
     }
 
-    /** A tap on a dish: every unit left is checked, or none when all of them already were. */
-    fun toggleDish(lineId: Long) = changeDish(lineId) { pick, left -> toggledUnits(pick, lineId, left) }
+    /**
+     * A tap on a dish: every unit left is checked, or none when all of them already were. When the till had checked the
+     * whole rest by itself, the tap keeps only that dish (another friend still pays), as a key replaces a prefilled amount.
+     */
+    fun toggleDish(lineId: Long) =
+        changeDish(lineId) { pick, left -> toggledUnits(if (own.value.autoPick) emptyMap() else pick, lineId, left) }
 
     /** The minus and plus of a dish of several units: one unit more or less for this part. */
     fun stepDish(
@@ -370,7 +376,7 @@ internal class CheckoutViewModel(
         if (local.step != CheckoutStep.PAY || local.splitMode != SplitMode.DISHES) return
         val line = dishLinesOf(order.lines.value).firstOrNull { it.id == lineId } ?: return
         val left = unitsLeft(line, paidUnits(local.taken))
-        own.update { it.copy(pick = change(it.pick, left)) }
+        own.update { it.copy(pick = change(it.pick, left), autoPick = false) }
         launchRecompute(prefill = true)
     }
 
@@ -402,7 +408,7 @@ internal class CheckoutViewModel(
     fun clearParts() {
         if (own.value.step != CheckoutStep.PAY) return
         own.update {
-            it.copy(taken = it.taken.filter { part -> part.locked }, pick = emptyMap(), error = null, method = PaymentMethod.CASH)
+            it.withTaken(it.taken.filter { part -> part.locked }).copy(error = null, method = PaymentMethod.CASH)
         }
         launchRecompute(prefill = true)
     }
@@ -525,7 +531,7 @@ internal class CheckoutViewModel(
             return
         }
         // The method selected stays (a voucher is not a method of its own).
-        own.update { it.copy(taken = snapshot.taken + part, pick = emptyMap()) }
+        own.update { it.withTaken(snapshot.taken + part) }
         launchRecompute(prefill = true)
     }
 
@@ -640,10 +646,10 @@ internal class CheckoutViewModel(
 
     /**
      * The done step leaves by itself after [DONE_AUTO_RETURN_MS] ([TAKEAWAY_DONE_AUTO_RETURN_MS] for a takeaway)
-     * unless it holds something to read or decide.
+     * unless it holds something to read or decide, or change to hand back.
      */
     private fun scheduleAutoReturn(done: CheckoutDone) {
-        if (done.needsAttention) return
+        if (done.needsAttention || done.holdsChange) return
         viewModelScope.launch {
             delay(if (done.takeaway) TAKEAWAY_DONE_AUTO_RETURN_MS else DONE_AUTO_RETURN_MS)
             if (own.value.done === done) finish()
@@ -686,8 +692,16 @@ internal class CheckoutViewModel(
             return
         }
         // The method stays selected for the next part (UX audit P3); the "Reste" row offers the others.
-        own.update { it.copy(taken = snapshot.taken + part, pick = emptyMap()) }
+        own.update { it.withTaken(snapshot.taken + part) }
         launchRecompute(prefill = true)
+    }
+
+    /** The parts are [parts] now, and the next one is prepared: by dishes the last part gets every dish left. */
+    private fun Own.withTaken(parts: List<TakenPart>): Own {
+        val dishes = splitMode == SplitMode.DISHES
+        val covers = order.covers.value.takeIf { order.current.value?.orderType == OrderType.DINE_IN }
+        val rest = if (dishes) restPick(dishLinesOf(order.lines.value), parts, covers) else emptyMap()
+        return copy(taken = parts, pick = rest, autoPick = rest.isNotEmpty())
     }
 
     /**
@@ -728,9 +742,8 @@ internal class CheckoutViewModel(
                 adopt(paid)
                 // The part by dishes keeps the units it pays.
                 own.update { local ->
-                    local.copy(
-                        taken = local.taken.map { if (it.eftPaymentId == paid.id && units.isNotEmpty()) it.copy(units = units) else it },
-                        pick = emptyMap(),
+                    local.withTaken(
+                        local.taken.map { if (it.eftPaymentId == paid.id && units.isNotEmpty()) it.copy(units = units) else it },
                     )
                 }
                 recompute(prefill = true)
@@ -798,10 +811,8 @@ internal class CheckoutViewModel(
         }
         own.update { local ->
             val taken = local.taken + kept.parts.map { it.toTaken() }
-            local.copy(
-                taken = taken,
-                splitMode = if (taken.any { it.units.isNotEmpty() }) SplitMode.DISHES else local.splitMode,
-            )
+            val mode = if (taken.any { it.units.isNotEmpty() }) SplitMode.DISHES else local.splitMode
+            local.copy(splitMode = mode).withTaken(taken)
         }
         restored = true
         if (kept.dropped) order.holdParts(routeOrderId, emptyList())
@@ -1064,7 +1075,8 @@ internal class CheckoutViewModel(
         if (rest > 0L) {
             chips += PartChip(ChipState.CURRENT, local.method, due)
             val after = CashDisplay.differenceCents(rest, due)
-            if (after > 0L) chips += PartChip(ChipState.NEXT, null, after)
+            // Another part is there only once this one has its dishes: an empty part never shows one more after it.
+            if (due > 0L && after > 0L) chips += PartChip(ChipState.NEXT, null, after)
         }
         return if (chips.size > 1) chips else emptyList()
     }

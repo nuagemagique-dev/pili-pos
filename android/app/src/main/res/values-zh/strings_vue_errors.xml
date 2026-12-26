@@ -26,6 +26,7 @@
     <string name="err_sign_request_not_closable">FDM 拒绝此请求的次数不足（{refusals}/{needed}）：请求仍在等待</string>
     <string name="err_end_shift_other_session">另一名员工已登录：请先锁定收银机</string>
     <string name="err_presence_not_in">该员工不在岗</string>
+    <string name="err_shift_left_at_invalid">下班时间：须在到岗之后、当天营业结束之前</string>
     <string name="err_badge_reader_off">工牌读卡器已关闭</string>
     <string name="err_badge_token_invalid">无法读取工牌，请重新出示</string>
     <string name="err_badge_key_unavailable">工牌密钥不可用，请联系技术支持</string>

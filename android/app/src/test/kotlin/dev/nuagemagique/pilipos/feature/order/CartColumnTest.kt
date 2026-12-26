@@ -375,6 +375,13 @@ class CartColumnTest {
     }
 
     @Test
+    fun theDurationIsWrittenInChineseToo() {
+        show(dineIn, AppLanguage.ZH)
+
+        compose.onNodeWithTag("cart_opened").assertTextContains("分钟", substring = true)
+    }
+
+    @Test
     fun anEmptyCartSaysSoAndShowsNoOpenedAtWithoutAnOrder() {
         show(OrderCartState())
 

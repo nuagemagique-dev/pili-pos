@@ -2540,6 +2540,20 @@ M182 to M184 stay to be checked on a device.
   ticks from it, lives in memory and goes away with the training mode, whose switch, PIN and open-order rule are unchanged.
 - **SD-D4 A slip that did not print is told on the order screen**, and the screen then stays on the order instead of going back to
   the tables.
+- **SD-D7 "Remettre une tournée" says what it could not add in the cart**, one text with a product and its reason on each line,
+  until it is tapped: a toast hid the categories and the dishes. The engine writes a line with its options in one savepoint after
+  all its checks, so a refused product leaves nothing. A sold-out product or one off the menu stays in the dialog, blocked.
+- **SD-D8 The change stays on the screen until it is tapped** (`CheckoutDone.holdsChange`), for a table and a takeaway. Without
+  change the step still leaves by itself.
+- **SD-D9 The part that may be the last gets every dish left** (`restPick`). The till does not know how many friends pay by dishes:
+  it goes by the covers when they are set, else it proposes the whole rest, and a tap on a dish keeps only that dish.
+- **SD-D10 Quick kitchen notes are not proposed for a drink** (`noKitchenIds`): a product the menu does not send to the kitchen, or
+  taxed with code A on the premises. No list of names. A drink that goes to a bar printer and has another code than A would still
+  get them. The free note stays for every product.
+- **SD-D5 A forgotten "Fin de service" is told the next day, never signed at night** (owner, 2026-12-26, who also refused a phone
+  alert for it). An S event is dated of the moment it is signed (POS description v2.2, `posDateTime`), so the hour somebody
+  really left at is a local note for the payroll (`shift_departures`), given by that person at their next login or by a manager.
+  To confirm with the SPF: a departure signed the next day.
 - **SD-D6 While the code pad is open, its letters replace the category tabs** (owner's choice, 2026-12-26). A letter key carries
   the name and colour of the category with the most products under that letter (`letterCategories`), computed from the menu,
   never configured. Past 12 letters, or when the keys would be under 76 dp, they stay plain. The middle shows the favourites, the

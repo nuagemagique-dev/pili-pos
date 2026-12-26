@@ -116,7 +116,10 @@ fun PosScaffold(
                     onCheckFdm = { scope.launch { entry.fdm().checkNow() } },
                 )
             },
-            overlay = overlay,
+            overlay = {
+                overlay()
+                ForgottenShiftHost(entry, header.language)
+            },
             content = content,
         )
     }
