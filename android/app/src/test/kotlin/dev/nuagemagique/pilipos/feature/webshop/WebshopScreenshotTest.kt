@@ -85,7 +85,7 @@ class WebshopScreenshotTest {
                 customer = "Pierre",
                 items = listOf(item("Sashimi saumon", "三文鱼刺身", 2)),
                 totalCents = 2_600,
-            ),
+            ).copy(delayChoices = listOf(4L, 6L, 10L)),
             webshopOrder(
                 4,
                 hubrise = "in_preparation",
@@ -97,7 +97,7 @@ class WebshopScreenshotTest {
                 items = listOf(item("Ramen", "拉面", 1)),
                 totalCents = 1_850,
                 state = webshopState(4, "signed_p", paymentMode = "unpaid"),
-            ),
+            ).copy(delayChoices = listOf(15L, 30L, 45L)),
             webshopOrder(
                 5,
                 hubrise = "awaiting_collection",
@@ -152,7 +152,7 @@ class WebshopScreenshotTest {
                 items = listOf(item("Soupe miso", "味噌汤", 2, notes = "très chaude")),
                 totalCents = 4_280,
                 state = webshopState(12, "pending", paymentMode = "unpaid"),
-            ),
+            ).copy(acceptChoices = AcceptChoices(AcceptFrom.NOW, listOf(30L, 40L, 50L, 60L, 70L, 80L, 90L), proposed = 40L)),
             webshopOrder(
                 13,
                 hubrise = "accepted",
@@ -175,7 +175,7 @@ class WebshopScreenshotTest {
                 items = listOf(item("Ramen", "拉面", 1)),
                 totalCents = 1_850,
                 state = webshopState(14, "signed_p", paymentMode = "unpaid"),
-            ),
+            ).copy(delayChoices = listOf(15L, 30L, 45L)),
             webshopOrder(
                 15,
                 hubrise = "awaiting_collection",
@@ -226,7 +226,13 @@ class WebshopScreenshotTest {
                 customerPostalCode = "4000",
                 customerCity = "Liège",
             ),
-            realOrder(32, "deliveroo", "A1B2C", "accepted", "signed_n").copy(confirmedTime = "2026-10-09T11:00:00Z"),
+            realOrder(
+                32,
+                "deliveroo",
+                "A1B2C",
+                "accepted",
+                "signed_n",
+            ).copy(confirmedTime = "2026-10-09T11:00:00Z", delayChoices = listOf(4L, 6L, 10L)),
             realOrder(33, "ubereats", "7788", "rejected", "rejected"),
             realOrder(34, "Webshop", "4820", "completed", "signed_n"),
         )
@@ -334,13 +340,14 @@ class WebshopScreenshotTest {
                         number = "A1B2C",
                         customer = "Jules",
                         createdAt = "2026-10-09T10:29:00Z",
+                        confirmed = "2026-10-09T10:50:00Z",
                         notes = "Sans oignon SVP",
                         state = webshopState(41, "pending", paymentMode = "prepaid").copy(channelKind = "platform"),
                     ).copy(
                         customerPhone = "+32 2 555 12 34",
                         phoneAccessCode = "7788",
                         extras = listOf(ExtraLabel("Baguettes", "筷子", "Chopsticks")),
-                        acceptChoices = AcceptChoices(AcceptFrom.NOW, listOf(10L, 15L, 20L, 30L, 45L), proposed = 20L),
+                        acceptChoices = AcceptChoices(AcceptFrom.PROMISED, listOf(0L, 4L, 6L, 10L), proposed = 0L),
                     ),
                     webshopOrder(
                         42,
@@ -391,7 +398,8 @@ class WebshopScreenshotTest {
 
     @Test
     fun cancelByPhone() {
-        val accepted = withFixes.orders.first().let { it.copy(hubriseStatus = "accepted", webshop = it.webshop?.copy(fiscalState = "signed_n")) }
+        val new = withFixes.orders.first()
+        val accepted = new.copy(hubriseStatus = "accepted", webshop = new.webshop?.copy(fiscalState = "signed_n"))
         capture(withFixes.copy(orders = listOf(accepted), dialog = WebshopDialog.CancelByPhone(41L)), "webshop_cancel_phone")
     }
 

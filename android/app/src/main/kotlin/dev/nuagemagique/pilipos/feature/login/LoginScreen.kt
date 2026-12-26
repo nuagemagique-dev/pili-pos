@@ -36,6 +36,7 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.User
+import java.time.Instant
 
 /** Width of the brand and checks column (720 px in `LoginView.vue`). */
 private val BrandWidth = 720.dp
@@ -132,7 +133,8 @@ internal fun LoginRoute(navigator: AppNavigator) {
         )
     val orders by entry.webshop().orders.collectAsState()
     val waiting = OnlineAlertModel.unanswered(orders)
-    PosUiRoot { LoginContent(state, callbacks, waitingOrders = waiting.size, answerBy = waiting.singleOrNull()?.let(WebshopRules::answerBy)) }
+    val answerBy = waiting.singleOrNull()?.let(WebshopRules::answerBy)
+    PosUiRoot { LoginContent(state, callbacks, waitingOrders = waiting.size, answerBy = answerBy) }
 }
 
 /**
@@ -154,7 +156,7 @@ internal fun LoginContent(
             if (state.training) TrainingBanner()
             // Somebody has to log in to answer an online order: say it as long as one waits.
             if (waitingOrders > 0) {
-                OnlineBanner(waitingOnlineText(waitingOrders, answerBy) + ". " + uiText(R.string.ui_online_strip_login), onView = null)
+                OnlineBanner(uiText(R.string.ui_online_strip_login, "waiting" to waitingOnlineText(waitingOrders, answerBy)), onView = null)
             }
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 LoginBrandColumn(state, callbacks.device.onOpen, Modifier.width(BrandWidth).fillMaxHeight())

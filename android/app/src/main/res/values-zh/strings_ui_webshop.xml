@@ -17,7 +17,7 @@
     <string name="ui_online_strip_one">有新的线上订单待接受</string>
     <string name="ui_online_strip_one_by">有新的线上订单，请在 {time} 前接受</string>
     <string name="ui_online_strip_many">有 {count} 个新的线上订单待接受</string>
-    <string name="ui_online_strip_login">请登录后回复。</string>
+    <string name="ui_online_strip_login">{waiting}。请登录后回复。</string>
     <!-- The late marks of the kitchen and ready cards, the cancellation, the link to the online orders server. -->
     <string name="ui_webshop_late_by">+{minutes} 分钟</string>
     <string name="ui_webshop_cancel">取消</string>

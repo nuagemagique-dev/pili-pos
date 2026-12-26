@@ -17,7 +17,7 @@
     <string name="ui_online_strip_one">New online order to accept</string>
     <string name="ui_online_strip_one_by">New online order to accept before {time}</string>
     <string name="ui_online_strip_many">{count} new online orders to accept</string>
-    <string name="ui_online_strip_login">Log in to answer.</string>
+    <string name="ui_online_strip_login">{waiting}. Log in to answer.</string>
     <!-- The late marks of the kitchen and ready cards, the cancellation, the link to the online orders server. -->
     <string name="ui_webshop_late_by">+{minutes} min</string>
     <string name="ui_webshop_cancel">Cancel</string>

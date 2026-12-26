@@ -104,12 +104,14 @@ internal fun linkProblem(
     status: OnlineOrdersStatus,
     now: Instant,
 ): LinkProblem? {
-    if (!status.configured) return null
-    if (status.authError) return LinkProblem.Refused
-    if (status.sync.lastError == null) return null
     val since = status.sync.lastOkAt?.let(PosDateTime::parseTimestamp)
     val fresh = since != null && ChronoUnit.SECONDS.between(since, now) < LINK_DOWN_AFTER_SECONDS
-    return if (fresh) null else LinkProblem.Down(since)
+    return when {
+        !status.configured -> null
+        status.authError -> LinkProblem.Refused
+        status.sync.lastError == null || fresh -> null
+        else -> LinkProblem.Down(since)
+    }
 }
 
 /** What the webshop screen shows. */
@@ -414,9 +416,10 @@ internal class WebshopViewModel(
      * closes and the refusal is a toast.
      */
     suspend fun cancelWithPin(pin: String) {
-        val dialog = own.value.dialog as? WebshopDialog.Cancel ?: return
-        val order = store.orders.value.firstOrNull { it.id == dialog.orderId } ?: return
-        val insz = session.currentUser.value?.insz ?: return
+        val dialog = own.value.dialog as? WebshopDialog.Cancel
+        val order = store.orders.value.firstOrNull { it.id == dialog?.orderId }
+        val insz = session.currentUser.value?.insz
+        if (dialog == null || order == null || insz == null) return
         try {
             store.cancelOrder(order, insz, pin, dialog.reason?.code)
         } catch (e: PosException) {
@@ -445,8 +448,7 @@ internal class WebshopViewModel(
     }
 
     /** Prints the kitchen ticket of [order] from the red line of its card. */
-    fun printMissingKitchen(order: WebshopOrderSummary) =
-        tapWhenIdle { guarded(order.id) { store.printKitchen(order.id) } }
+    fun printMissingKitchen(order: WebshopOrderSummary) = tapWhenIdle { guarded(order.id) { store.printKitchen(order.id) } }
 
     /**
      * The refund is confirmed by the logged-in manager, whose INSZ is sent to the engine. Without a manager nothing
@@ -463,8 +465,11 @@ internal class WebshopViewModel(
             }
         }
 
-    /** [minutes] more are promised to the customer, the time its button showed; the dialog closes. */
-    fun delay(minutes: Long) =
+    /**
+     * [minutes] more are promised to the customer, the time its button showed; the dialog closes. Not named `delay`: a member
+     * of that name and type would hide the `delay` of the coroutines in [runClock], which then never pauses.
+     */
+    fun delayOrder(minutes: Long) =
         tap {
             val hubriseId = takeDialogOrder<WebshopDialog.Delay>()?.hubriseOrderId ?: return@tap
             viewModelScope.launch { attempt { store.delayByMinutes(hubriseId, minutes, own.value.now) } }

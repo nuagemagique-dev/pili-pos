@@ -106,7 +106,7 @@ internal fun WebshopRoute(navigator: AppNavigator) {
             onPickRejectReason = model::pickRejectReason,
             onConfirmReject = model::confirmReject,
             onConfirmRefund = model::confirmRefund,
-            onDelayMinutes = model::delay,
+            onDelayMinutes = model::delayOrder,
             onPickMinutes = model::pickMinutes,
             onPrintMissing = model::printMissingKitchen,
             onCancel = model::askCancel,
