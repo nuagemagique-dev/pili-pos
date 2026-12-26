@@ -262,8 +262,8 @@ pub fn mark_signed(
     }
 }
 
-/// Request `id` was signed on a later send its operator did not see (call in
-/// the archive transaction): their retry comes back to it.
+/// The operator of signed request `id` has not seen it yet (call in the
+/// archive transaction): their retry comes back to it.
 pub fn remember_late(conn: &Connection, id: i64) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT INTO late_sign_answers (pending_sign_id) VALUES (?1)",
@@ -295,7 +295,26 @@ pub fn late(
     .optional()
 }
 
-/// A retry was given late answer `id`: the next one is a new operation.
+/// What late answer `id` prints and opens is done.
+pub fn late_followed_up(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE late_sign_answers SET followed_up_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE pending_sign_id = ?1 AND followed_up_at IS NULL AND claimed_at IS NULL",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// Whether [`late_followed_up`] was reached for late answer `id`.
+pub fn is_late_followed_up(conn: &Connection, id: i64) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT followed_up_at IS NOT NULL FROM late_sign_answers WHERE pending_sign_id = ?1",
+        [id],
+        |r| r.get(0),
+    )
+}
+
+/// The operator saw late answer `id`: the same operation again is a new one.
 pub fn claim_late(conn: &Connection, id: i64) -> rusqlite::Result<()> {
     conn.execute(
         "UPDATE late_sign_answers SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -429,6 +448,33 @@ mod tests {
         ] {
             assert!(conn.execute(sql, []).is_err(), "{sql}");
         }
+    }
+
+    /// Followed up once, then claimed once; a till that died before leaves
+    /// neither, and its operator's retry finds the event.
+    #[test]
+    fn an_event_is_followed_up_once_then_claimed() {
+        const WINDOW: std::time::Duration = std::time::Duration::from_mins(10);
+        let conn = conn();
+        let event = archived_event(&conn);
+        let id = insert_open(&conn, &new("a")).unwrap();
+        mark_signed(&conn, id, event, "{}").unwrap();
+        remember_late(&conn, id).unwrap();
+        assert!(!is_late_followed_up(&conn, id).unwrap());
+        assert!(late(&conn, "sale", "a", WINDOW).unwrap().is_some());
+
+        late_followed_up(&conn, id).unwrap();
+        assert!(is_late_followed_up(&conn, id).unwrap());
+        assert!(late(&conn, "sale", "a", WINDOW).unwrap().is_some());
+        for sql in [
+            "UPDATE late_sign_answers SET followed_up_at = 'x'",
+            "UPDATE late_sign_answers SET followed_up_at = NULL",
+        ] {
+            assert!(conn.execute(sql, []).is_err(), "{sql}");
+        }
+
+        claim_late(&conn, id).unwrap();
+        assert!(late(&conn, "sale", "a", WINDOW).unwrap().is_none());
     }
 
     #[test]

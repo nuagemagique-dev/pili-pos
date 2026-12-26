@@ -1327,12 +1327,7 @@ async fn the_worker_loop_is_idle_while_off_and_stops_at_shutdown() {
     assert!(!pos_engine::alerts::is_enabled(&app.state));
     switch_on(&app, |_| {});
     assert!(pos_engine::alerts::is_enabled(&app.state));
-    let TestApp {
-        state,
-        data_dir,
-        fdm,
-        ..
-    } = app;
+    let (state, _fdm, _data_dir) = app.into_parts().await;
     let state = Arc::new(state);
     let task = tokio::spawn(pos_engine::alerts::run_owner_alerts(Arc::clone(&state)));
     state.shutdown_token.cancel();
@@ -1340,5 +1335,4 @@ async fn the_worker_loop_is_idle_while_off_and_stops_at_shutdown() {
         .await
         .expect("the loop stops")
         .unwrap();
-    drop((data_dir, fdm));
 }

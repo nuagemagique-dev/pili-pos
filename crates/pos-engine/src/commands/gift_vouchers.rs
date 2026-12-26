@@ -783,6 +783,10 @@ pub(crate) async fn print_after_sale(
             let Ok(Some(row)) = db::find_by_code(&conn, &voucher.code) else {
                 continue;
             };
+            // Once: a till that died after it does not hand out a second one.
+            if db::count_prints(&conn, row.id, "original").is_ok_and(|n| n > 0) {
+                continue;
+            }
             let reference = db::event_ticket(&conn, event_id).ok();
             (row, reference)
         };

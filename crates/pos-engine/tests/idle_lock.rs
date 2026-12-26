@@ -205,13 +205,8 @@ async fn fdm_answers_with_an_error(app: &TestApp) {
 
 /// Share the state of `app`, give it the recorder and the short idle
 /// lock, restart the idle clock and start the loop.
-fn start(app: TestApp, recorder: Arc<Recorder>) -> Idle {
-    let TestApp {
-        mut state,
-        data_dir,
-        fdm,
-        ..
-    } = app;
+async fn start(app: TestApp, recorder: Arc<Recorder>) -> Idle {
+    let (mut state, fdm, data_dir) = app.into_parts().await;
     let events: Arc<dyn pos_engine::EventSink> = Arc::<Recorder>::clone(&recorder);
     state.events = events;
     state.timers.idle_lock = TIMEOUT;
@@ -238,7 +233,7 @@ async fn idle_lock_locks_an_unattended_session_once_with_its_order_registered() 
     // Taken before `start` touches the clock, so the lock cannot come
     // earlier than one timeout after it.
     let started = Instant::now();
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
 
     idle.wait_for_locks(1).await;
     assert!(started.elapsed() >= TIMEOUT, "locked before the timeout");
@@ -283,7 +278,7 @@ async fn idle_lock_locks_an_unattended_session_once_with_its_order_registered() 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn idle_lock_waits_while_activity_comes_at_shorter_intervals() {
     let app = TestApp::new().await;
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
 
     // More than three timeouts of activity every 100 ms.
     let busy_until = Instant::now() + QUIET + TIMEOUT;
@@ -311,7 +306,7 @@ async fn idle_lock_does_nothing_without_a_session() {
     let order_id = dine_in_with_a_line(&app);
     do_set_active_order(&app.state, Some(order_id)).unwrap();
     app.logout();
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
 
     tokio::time::sleep(QUIET).await;
     assert!(idle.recorder.topics().is_empty(), "no event");
@@ -329,7 +324,7 @@ async fn idle_lock_still_locks_when_the_fdm_fails_and_reports_the_order_error() 
     let order_id = dine_in_with_a_line(&app);
     fdm_answers_with_an_error(&app).await;
     do_set_active_order(&app.state, Some(order_id)).unwrap();
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
 
     idle.wait_for_locks(1).await;
     let locked = idle.recorder.locked();
@@ -355,7 +350,7 @@ async fn idle_lock_still_locks_when_the_fdm_fails_and_reports_the_order_error() 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn idle_lock_re_arms_at_every_new_login() {
     let app = TestApp::new().await;
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
     idle.wait_for_locks(1).await;
     assert!(!idle.session_open());
 
@@ -384,7 +379,7 @@ async fn idle_lock_re_arms_at_every_new_login() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn idle_lock_loop_ends_on_shutdown_and_no_lock_follows() {
     let app = TestApp::new().await;
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
 
     idle.state.shutdown_token.cancel();
     let Idle {
@@ -412,7 +407,7 @@ async fn idle_user_activity_needs_no_session() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn idle_lock_warns_before_the_lock_and_a_touch_cancels_the_warning() {
     let app = TestApp::new().await;
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
 
     // The warning comes first, with the time left before the lock.
     idle.wait_for_warnings(1).await;
@@ -449,7 +444,7 @@ async fn idle_lock_warns_before_the_lock_and_a_touch_cancels_the_warning() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn idle_lock_says_nothing_while_the_operator_stays_active() {
     let app = TestApp::new().await;
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
 
     // Activity every 50 ms, well inside the 150 ms quiet start.
     let busy_until = Instant::now() + QUIET;
@@ -467,7 +462,7 @@ async fn idle_lock_says_nothing_while_the_operator_stays_active() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn idle_lock_warning_is_withdrawn_when_the_session_ends() {
     let app = TestApp::new().await;
-    let idle = start(app, Arc::new(Recorder::default()));
+    let idle = Box::pin(start(app, Arc::new(Recorder::default()))).await;
     idle.wait_for_warnings(1).await;
 
     // The operator logs out during the countdown, then something
