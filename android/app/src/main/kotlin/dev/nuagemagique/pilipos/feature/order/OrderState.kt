@@ -249,6 +249,9 @@ internal data class OrderCartState(
      */
     val kitchenPrimary: Boolean get() = kitchenFirst && (!canPay || sendableLineCount > 0)
 
+    /** The methods are one tap away in the cart; an order with parts already taken goes on in its checkout. */
+    val oneTapPay: Boolean get() = canPay && heldPartCount == 0
+
     /** The "Plus" button of the cart header has at least one action to offer. */
     val hasMoreActions: Boolean get() = canTransfer || canDiscount || canCloseUnpaid
 }
@@ -267,7 +270,12 @@ internal data class PickupView(
 
 /** What the cart column can ask for. */
 internal data class OrderCartActions(
+    /** PAYER, or "Autre" beside the one-tap methods: the checkout opens to choose. */
     val onPay: () -> Unit = {},
+    /** "Carte": the whole total by card, without another tap. */
+    val onPayCard: () -> Unit = {},
+    /** "Espèces": the checkout opens on the cash given and its change. */
+    val onPayCash: () -> Unit = {},
     val onIncrement: (lineId: Long) -> Unit = {},
     val onDecrement: (lineId: Long) -> Unit = {},
     val onRemove: (lineId: Long) -> Unit = {},

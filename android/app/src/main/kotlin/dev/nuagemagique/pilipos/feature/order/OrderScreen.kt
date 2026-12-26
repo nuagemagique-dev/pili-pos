@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.feature.checkout.CheckoutEntryPoint
 import dev.nuagemagique.pilipos.feature.checkout.CheckoutRoutes
 import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
 import dev.nuagemagique.pilipos.i18n.AppLanguage
@@ -169,9 +170,20 @@ internal fun OrderRoute(
                 navigator.navigate(TablesRoutes.TABLES)
             },
         )
+    val sales = rememberEntryPoint<CheckoutEntryPoint>().sales()
+    val openCheckout: () -> Unit = {
+        sales.disarm()
+        state.order?.let { navigator.navigate(CheckoutRoutes.checkout(it.id)) }
+    }
     val cartActions =
         OrderCartActions(
-            onPay = { state.order?.let { navigator.navigate(CheckoutRoutes.checkout(it.id)) } },
+            onPay = openCheckout,
+            onPayCash = openCheckout,
+            onPayCard = {
+                state.order?.let {
+                    if (sales.armCard(it.id, it.totalCents)) navigator.navigate(CheckoutRoutes.checkout(it.id))
+                }
+            },
             onIncrement = model::incrementLine,
             onDecrement = model::decrementLine,
             onRemove = model::removeLine,

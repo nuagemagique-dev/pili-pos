@@ -13,6 +13,7 @@ import dev.nuagemagique.pilipos.i18n.FdmTexts
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.badge.ScanClaims
+import dev.nuagemagique.pilipos.ui.fdm.FdmStore
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.format.CartAmounts
@@ -256,6 +257,7 @@ internal class TestCheckoutEntry(
     private val amounts: CartAmounts,
     private val eft: EftStore,
     private val sales: CheckoutSaleStore,
+    private val fdm: FdmStore,
     private val scans: ScanClaims = FakeScanClaims(),
 ) : CheckoutEntryPoint {
     override fun gateway() = gateway
@@ -283,6 +285,8 @@ internal class TestCheckoutEntry(
     override fun scans() = scans
 
     override fun sales() = sales
+
+    override fun fdm() = fdm
 }
 
 /** An [AppNavigator] that records what it was asked. */
@@ -371,6 +375,7 @@ internal suspend fun TestScope.startCheckout(
     startOnCard: Boolean = false,
     startOnDishes: Boolean = false,
     scans: FakeScanClaims = FakeScanClaims(),
+    beforeModel: suspend (CheckoutEntryPoint) -> Unit = {},
 ): CheckoutRig {
     val gateway = f.gateway(this)
     val toasts = ToastStore(backgroundScope)
@@ -392,6 +397,7 @@ internal suspend fun TestScope.startCheckout(
         session.login(user.insz, "1234")
     }
     val sales = CheckoutSaleStore(gateway, order, eft, delivery, toasts, catalog, settings, backgroundScope)
+    val fdm = FdmStore(gateway, f.events, errors, toasts, FdmTexts(catalog), settings, backgroundScope)
     val entry =
         TestCheckoutEntry(
             gateway,
@@ -406,8 +412,10 @@ internal suspend fun TestScope.startCheckout(
             CartAmounts(helpers),
             eft,
             sales,
+            fdm,
             scans,
         )
+    beforeModel(entry)
     val model = CheckoutViewModel(entry, orderId, online, startOnCard, startOnDishes)
     val seen = mutableListOf<CheckoutEffect>()
     val collector = CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch { model.effects.collect { seen += it } }

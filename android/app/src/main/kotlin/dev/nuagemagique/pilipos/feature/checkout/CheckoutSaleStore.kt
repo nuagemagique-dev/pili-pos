@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.feature.checkout
 
+import android.os.SystemClock
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
@@ -22,6 +23,7 @@ import uniffi.pos_ffi.HandoverRequest
 import uniffi.pos_ffi.PaymentPart
 import uniffi.pos_ffi.SlipOutcome
 import uniffi.pos_ffi.TicketDeliveryRequest
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +39,20 @@ internal data class SaleRequest(
     val lastChangeCents: Long,
     /** A till takeaway (not an online order): the done step offers the next takeaway first. */
     val takeaway: Boolean = false,
+)
+
+/** How long the one-tap card payment of the cart waits for its checkout, in milliseconds. */
+internal const val CARD_ARM_MS: Long = 5_000L
+
+/** A second tap on the one-tap card payment within this time is the same tap, in milliseconds. */
+internal const val CARD_DOUBLE_TAP_MS: Long = 1_000L
+
+/** "Carte" was tapped in the cart of [orderId], whose total on screen was [totalCents], [at] this time. */
+private data class ArmedCard(
+    val orderId: Long,
+    val totalCents: Long,
+    val at: Long,
+    val taken: Boolean = false,
 )
 
 /** A sale of [request]; [outcome] is null while the engine signs it. */
@@ -71,6 +87,39 @@ internal class CheckoutSaleStore
         @ApplicationScope private val scope: CoroutineScope,
     ) {
         private val mutableRuns = MutableStateFlow<Map<Long, SaleRun>>(emptyMap())
+
+        /** The clock of the one-tap card payment, in milliseconds (a fake one in the tests). */
+        internal var clock: () -> Long = SystemClock::elapsedRealtime
+        private val armed = AtomicReference<ArmedCard?>(null)
+
+        /**
+         * "Carte" in the cart: the next checkout of [orderId] takes the whole [totalCents] by card without another tap.
+         * It is kept in memory for [CARD_ARM_MS] and taken once, never in the route: a checkout Android restores later
+         * charges nothing by itself.
+         *
+         * @return false for the second tap of a double tap, which does nothing
+         */
+        fun armCard(
+            orderId: Long,
+            totalCents: Long,
+        ): Boolean {
+            val now = clock()
+            val last = armed.get()
+            if (last != null && last.orderId == orderId && now - last.at < CARD_DOUBLE_TAP_MS) return false
+            armed.set(ArmedCard(orderId, totalCents, now))
+            return true
+        }
+
+        /** The checkout is opened for the operator to choose: a card payment asked before is forgotten. */
+        fun disarm() = armed.set(null)
+
+        /** The total the operator asked to take by card for [orderId] just now, once; null otherwise. */
+        fun takeArmed(orderId: Long): Long? {
+            val now = clock()
+            val before = armed.getAndUpdate { it?.copy(taken = true) } ?: return null
+            val usable = !before.taken && before.orderId == orderId && now - before.at <= CARD_ARM_MS && !pending(orderId)
+            return before.totalCents.takeIf { usable }
+        }
 
         /** The sales being signed, and the answers no checkout screen took yet, by order id. */
         val runs: StateFlow<Map<Long, SaleRun>> = mutableRuns.asStateFlow()
