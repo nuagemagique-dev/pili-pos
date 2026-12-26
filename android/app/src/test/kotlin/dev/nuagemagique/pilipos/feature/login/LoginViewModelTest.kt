@@ -221,7 +221,20 @@ class LoginViewModelTest {
         }
 
     @Test
-    fun anUnansweredFdmCheckIsNotConfigured() =
+    fun anFdmThatDoesNotAnswerIsOffline() =
+        runTest {
+            val f = fixture()
+            coEvery { f.engine.fdmCheckNow() } returns
+                fdmHealth(FdmSeverity.BLOCKING).copy(answered = false, code = "error sending request: connect timeout")
+
+            val r = start(f)
+
+            assertEquals(StartupCheck(CheckId.Fdm, CheckState.Err, "check_offline"), r.state.checks.first())
+            assertEquals("error sending request: connect timeout", r.state.fdmCode)
+        }
+
+    @Test
+    fun anFdmCheckThatFailedIsNotConfigured() =
         runTest {
             val f = fixture()
             coEvery { f.engine.fdmCheckNow() } throws PosException.Coded("boom", emptyMap())

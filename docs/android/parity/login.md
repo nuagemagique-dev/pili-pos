@@ -47,9 +47,9 @@ checks, end of shift); the screen only calls it through the shared stores and th
   store has not yet (the store loads when the engine turns ready, which may be after the screen started).
 - **FDM check through the shared store.** The screen asks `FdmStore.checkNow()` (`StoreFdmProbe`), which is the
   only caller of `fdm_check_now`, and reads the severity the store then holds. The severity is mapped as Vue does:
-  blocking is an error "offline", warning is a warning, info is ok ("connected"). An FDM that did not answer (the
-  store returned false), an engine that is not running, or a command that failed gives "not configured"
-  (`check_not_configured`, PD244): an unanswered FDM is never shown as ok. A command that failed also raises the
+  blocking is an error "offline", warning is a warning, info is ok ("connected"). An FDM that did not answer is a
+  blocking reading, so "offline" too (RV-D13). An engine that is not running or a command that failed gives "not
+  configured" (`check_not_configured`): neither is ever shown as ok. A command that failed also raises the
   store's error toast, as in Vue; an engine that is not running does not.
 - **Software version (art. 47).** The version number alone (`1.0.3`), read from `PosSettings.posSwVersion`, is shown
   under the checks (`login_version`), as in Vue.

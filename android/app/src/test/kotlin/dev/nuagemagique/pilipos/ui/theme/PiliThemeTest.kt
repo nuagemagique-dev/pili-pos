@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -55,6 +56,16 @@ class PiliThemeTest {
                 assertEquals(PiliColors.Training.textSecondary, s.onSurfaceVariant)
                 assertEquals(PiliColors.Standard.accentPrimary, s.primary)
             }
+        }
+        rule.waitForIdle()
+    }
+
+    // Material's default is black, which cannot be read on the dark surfaces (RV-D14).
+    @Test
+    fun aTextWithoutAColourIsReadable() {
+        rule.setContent {
+            PiliTheme { assertEquals(PiliColors.Standard.textPrimary, LocalContentColor.current) }
+            PiliTheme(training = true) { assertEquals(PiliColors.Training.textPrimary, LocalContentColor.current) }
         }
         rule.waitForIdle()
     }

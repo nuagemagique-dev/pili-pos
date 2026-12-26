@@ -2514,6 +2514,11 @@ An independent review broke the engine on purpose, one change at a time, and lis
   2026-12-26. The copy of a VAT ticket in normal mode keeps no such mention (§1.8, SPF example ticket).
 - **RV-D12 The done screen says what the paper did.** A ticket the printer never took reads "Pas imprimé" above its print
   button; one the printer stopped on no longer reads "Ticket imprimé" above its warning; the copy of a Z that printed says so.
+- **RV-D13 An FDM that does not answer is "offline" on the login screen.** The Android start-up check read "not configured"
+  (PD244), which sends the staff to the settings instead of the cable; the Vue screen already said "offline". Only a check
+  that took no reading (no engine, a failed command) stays "not configured".
+- **RV-D14 A text without a colour is `textPrimary`.** `PiliTheme` provides it; Material's default is black, which hid the
+  "Copie envoyée" of a Z and three titles of the sales tab on the dark surfaces.
 
 Some guards the review could break unnoticed cannot be reached through the commands and have no test of their own: a line
 never carries two till discounts at once, and a discount first settles the request that waits. The clock is not injected into
