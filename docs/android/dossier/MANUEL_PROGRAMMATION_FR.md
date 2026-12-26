@@ -269,8 +269,12 @@ pas sur la caisse.
 Un Gérant peut aussi le basculer dans "Config" (panneau "Mode
 Formation", le bouton passe de "Inactif" à "Actif"), sans redémarrage et
 seulement quand aucune commande n'est ouverte avec des lignes
-(`MANUEL_UTILISATEUR_FR.md` §13). Ce réglage reste en mémoire : un
-redémarrage du terminal revient à la valeur du lot.
+(`MANUEL_UTILISATEUR_FR.md` §13). Un redémarrage du terminal revient à
+la valeur du lot, sauf s'il reste une commande ouverte avec des lignes :
+la caisse redémarre alors dans le mode où cette commande a été prise.
+Une commande ouverte en formation n'est jamais signée en mode normal, ni
+l'inverse (refus `order_other_mode`). Chaque changement de mode est
+conservé dans `owner_settings` (clé `training_mode`) et son journal.
 
 Attention : Ne JAMAIS laisser `training_mode: true` à la livraison au
 client - toutes les ventes deviendraient des événements T (formation)

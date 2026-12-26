@@ -201,6 +201,8 @@ internal class CheckoutSaleStore
             if (result.kitchenSlip == SlipOutcome.FAILED) {
                 toasts.show(catalog.text("kitchen_slip_failed", settings.language.value), ToastVariant.Warning, SLIP_TOAST_MS)
             }
+            // Signed: the parts taken before the last one are in the sale now, whoever looks.
+            order.holdParts(request.orderId, emptyList())
             // The order leaves the store at once so it cannot be submitted twice; the done step reads from the answer.
             order.clearOrderIf(request.orderId)
             order.noteSale(request.takeaway, request.separately)

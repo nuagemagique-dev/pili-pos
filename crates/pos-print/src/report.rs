@@ -673,7 +673,7 @@ fn fmt_datetime(s: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -744,7 +744,7 @@ mod tests {
         assert!(text.contains("28 2026-12-25 18:50"), "{text}");
     }
 
-    fn sample_report_data(report_type: &str) -> ReportPrintData {
+    pub(crate) fn sample_report_data(report_type: &str) -> ReportPrintData {
         ReportPrintData {
             report_type: report_type.to_string(),
             report_no: if report_type == "Z" { Some(1) } else { None },
@@ -875,7 +875,7 @@ mod tests {
         assert!(bytes.windows(8).any(|w| w == b"TRAINING"));
     }
 
-    fn sample_user_report(report_type: &str) -> UserReportPrintData {
+    pub(crate) fn sample_user_report(report_type: &str) -> UserReportPrintData {
         UserReportPrintData {
             report_type: report_type.to_string(),
             report_no: if report_type == "Z" { Some(1) } else { None },

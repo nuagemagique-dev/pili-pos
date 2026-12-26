@@ -11,6 +11,7 @@ import dev.nuagemagique.pilipos.ui.badge.noBadges
 import dev.nuagemagique.pilipos.ui.badge.outcome
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +77,7 @@ class SettingsBadgeModelTest {
         val env = settingsEnv(f, context, nfc)
         openEngine(env)
         if (who != null) with(env) { loginAs(who) }
-        val model = SettingsViewModel(env.entry)
+        val model = SettingsViewModel(env.entry, unhurried())
         runCurrent()
         return Rig(env, model)
     }

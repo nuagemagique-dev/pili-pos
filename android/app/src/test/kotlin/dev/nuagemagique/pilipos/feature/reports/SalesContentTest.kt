@@ -94,7 +94,7 @@ class SalesContentTest {
         show(shown)
 
         text("sales_day_0").assertTextContains("Z 12 : identique", substring = true)
-        text("sales_day_1").assertTextContains("Z 13 : écart de 2,00 € (Z : 38,00 €)", substring = true)
+        text("sales_day_1").assertTextContains("Z 13 : écart de 2,00\u00a0€ (Z : 38,00\u00a0€)", substring = true)
         text("sales_day_2").assertTextContains("Période en cours", substring = true)
     }
 

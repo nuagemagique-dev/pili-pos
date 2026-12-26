@@ -376,12 +376,12 @@ pub fn format_note_slip(slip: &NoteSlip, paper: PaperWidth) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::labels::bar_labels;
     use crate::render::render_plain_text;
 
-    fn ticket(lang: ReceiptLanguage) -> BarTicket {
+    pub(crate) fn ticket(lang: ReceiptLanguage) -> BarTicket {
         BarTicket {
             date_time: "15/06/2026 12:09:35".into(),
             operator: "Beheerder".into(),
@@ -610,7 +610,7 @@ mod tests {
         }
     }
 
-    fn transfer(lang: ReceiptLanguage) -> TransferSlip {
+    pub(crate) fn transfer(lang: ReceiptLanguage) -> TransferSlip {
         TransferSlip {
             date_time: "15/06/2026 12:09:35".into(),
             operator: "Beheerder".into(),
@@ -722,7 +722,7 @@ mod tests {
         assert!(lines[at + 1].starts_with("     "), "{out}");
     }
 
-    fn note_slip(lang: ReceiptLanguage, note: Option<&str>) -> NoteSlip {
+    pub(crate) fn note_slip(lang: ReceiptLanguage, note: Option<&str>) -> NoteSlip {
         NoteSlip {
             date_time: "15/06/2026 12:09:35".into(),
             operator: "Beheerder".into(),

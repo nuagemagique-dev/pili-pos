@@ -347,6 +347,32 @@ class LoginViewModelTest {
         }
 
     @Test
+    fun backOnTheScreenAfterALongTimeTheDevicesAreCheckedAtOnce() =
+        runTest {
+            val f = fixture()
+            val r = start(f)
+            val polling = launch { r.model.pollChecks() }
+            runCurrent()
+            polling.cancel()
+            // Back after 10 s: the last check still counts, the next one comes at 30 s.
+            advanceTimeBy(PRINTER_POLL_MS / 3)
+            val back = launch { r.model.pollChecks() }
+            runCurrent()
+            coVerify(exactly = 1) { f.engine.checkPrinter() }
+            advanceTimeBy(PRINTER_POLL_MS - PRINTER_POLL_MS / 3)
+            runCurrent()
+            coVerify(exactly = 2) { f.engine.checkPrinter() }
+            back.cancel()
+
+            // Back after a night: at once.
+            advanceTimeBy(PRINTER_POLL_MS * 100)
+            val morning = launch { r.model.pollChecks() }
+            runCurrent()
+            coVerify(exactly = 3) { f.engine.checkPrinter() }
+            morning.cancel()
+        }
+
+    @Test
     fun theDevicesAreNotCheckedWhenThePollingIsNotRunning() =
         runTest {
             val f = fixture()

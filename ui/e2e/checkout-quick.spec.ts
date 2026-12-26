@@ -183,7 +183,7 @@ test.describe('P2: the done screen leaves by itself', () => {
       .locator('.receipt-change-value')
       .evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
     expect(size).toBeGreaterThanOrEqual(64)
-    await expect(page.getByTestId('done-auto-return')).toBeVisible()
+    await expect(page.getByTestId('done-auto-return')).toContainText('Retour aux tables')
 
     await page.clock.runFor(1500)
     await expect(page).toHaveURL(/checkout/u)

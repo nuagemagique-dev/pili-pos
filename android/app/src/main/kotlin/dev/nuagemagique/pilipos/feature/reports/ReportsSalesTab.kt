@@ -263,12 +263,15 @@ private fun dayText(day: SalesDay): String {
         day.open -> vueText("sales_open")
         number == null || z == null -> vueText("sales_z_missing")
         day.matchesZ -> vueText("sales_z_equal", "no" to number)
-        else -> vueText("sales_z_gap", "no" to number, "gap" to dayAmount(gap ?: 0L), "z" to dayAmount(z))
+        else -> vueText("sales_z_gap", "no" to number, "gap" to dayAmount(gap ?: 0L), "z" to dayAmount(z)).replace(" €", "$NBSP€")
     }
 }
 
+/** Keeps an amount in one piece where a sentence goes on over a second line. */
+private const val NBSP = '\u00a0'
+
 /** An amount without the euro sign, as `formatPrice(c)` is used inside a sentence of the Vue strings. */
-private fun dayAmount(cents: Long): String = formatEuro(cents).removeSuffix(" €")
+private fun dayAmount(cents: Long): String = formatEuro(cents).removeSuffix(" €").replace(' ', NBSP)
 
 @Composable
 private fun Totals(report: SalesReport) {

@@ -21,6 +21,7 @@ import dev.nuagemagique.pilipos.ui.fdm.FdmStore
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
+import dev.nuagemagique.pilipos.ui.state.MemoryKeptParts
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
@@ -43,6 +44,10 @@ import uniffi.pos_ffi.PosSettings
 import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
 import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 internal const val ADMIN_INSZ = "85010100123"
 internal const val CASHIER_INSZ = "90020200234"
@@ -279,9 +284,22 @@ internal suspend fun TestScope.startLogin(
         runCurrent()
     }
     val badges = badgeRigOver(f, gateway, session, toasts, errors, settings, catalog)
-    val order = OrderStore(gateway, f.events, backgroundScope)
+    val order = OrderStore(gateway, f.events, backgroundScope, MemoryKeptParts())
     val entry = TestEntryPoint(session, settings, integrations, fdm, gateway, errors, toasts, catalog, errorTexts, badges.store, order)
-    val model = LoginViewModel(entry)
+    val model = LoginViewModel(entry, clock = virtualClock())
     runCurrent()
     return LoginRig(f, model, toasts, settings, catalog, badges, session, order)
+}
+
+/** A clock that follows the virtual time of the test. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun TestScope.virtualClock(): Clock {
+    val start = Instant.parse("2026-12-24T12:00:00Z")
+    return object : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId?): Clock = this
+
+        override fun instant(): Instant = start.plusMillis(testScheduler.currentTime)
+    }
 }

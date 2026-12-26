@@ -459,7 +459,7 @@ class MenuViewModelTest {
 
             r.order.holdParts(ORDER_ID + 1, listOf(HeldPart(PaymentMethod.CASH, 500L, 0L)))
             runCurrent()
-            assertEquals(0, r.state.cart.heldPartCount)
+            assertEquals("the part of another order is not counted here, and hides none", 2, r.state.cart.heldPartCount)
         }
 
     // ── The Z reminder ────────────────────────────────────────────

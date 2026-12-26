@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.DishUnits
 import dev.nuagemagique.pilipos.ui.state.EFT_APPROVED
 import dev.nuagemagique.pilipos.ui.state.eftPayment
@@ -259,7 +260,7 @@ class CheckoutDishesViewModelTest {
             runCurrent()
             assertEquals(listOf(DishUnits(2, 1)), r.order.heldPartsFor(ORDER_ID).single().units)
 
-            val again = CheckoutViewModel(r.entry, ORDER_ID)
+            val again = CheckoutViewModel(r.entry, ORDER_ID, uptime = unhurried())
             runCurrent()
 
             assertTrue(again.state.value.dishMode)
@@ -290,7 +291,7 @@ class CheckoutDishesViewModelTest {
             // Back to the order, then return: the engine still lists the approved payment.
             r.eft.clear()
             coEvery { f.engine.listEftPayments(ORDER_ID) } returns listOf(eftPayment(21, EFT_APPROVED, 460))
-            val again = CheckoutViewModel(r.entry, ORDER_ID)
+            val again = CheckoutViewModel(r.entry, ORDER_ID, uptime = unhurried())
             runCurrent()
 
             assertTrue(again.state.value.dishMode)
@@ -313,7 +314,7 @@ class CheckoutDishesViewModelTest {
             coEvery { r.f.engine.listCartLines(ORDER_ID) } returns bill.filter { it.id != 2L }
             coEvery { r.f.engine.getOrder(ORDER_ID) } returns checkoutOrder(2_999L)
             r.order.loadOrder(ORDER_ID)
-            val again = CheckoutViewModel(r.entry, ORDER_ID)
+            val again = CheckoutViewModel(r.entry, ORDER_ID, uptime = unhurried())
             runCurrent()
 
             assertTrue(again.state.value.taken.isEmpty())

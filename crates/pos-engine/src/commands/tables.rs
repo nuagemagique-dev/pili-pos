@@ -291,6 +291,10 @@ pub(crate) async fn sign_table_order_locked(
     if order.status != OrderStatus::Open {
         return Err(errors::ORDER_NOT_OPEN.into());
     }
+    {
+        let db = state.db.lock().map_err(errors::internal)?;
+        super::training::refuse_other_mode(&db, order_id, config.training_mode)?;
+    }
 
     let label = EventLabel::P.in_mode(Mode::from(config.training_mode));
     let ticket_number = super::peek_ticket_number(state, guard, label)?;
@@ -441,6 +445,7 @@ async fn sign_pre_bill_locked(
     let (mut order, basis, lines, bp_id) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
+        super::training::refuse_other_mode(&db, order_id, config.training_mode)?;
         let basis = OrderBasis::of(&db, &order)?;
         let unregistered = pos_db::queries::orders::get_unsent_order_entries(&db, order_id)
             .map_err(errors::internal)?;

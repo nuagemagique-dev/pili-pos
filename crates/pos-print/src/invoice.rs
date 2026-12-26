@@ -413,7 +413,7 @@ pub fn format_invoice(inv: &InvoicePrint, paper: PaperWidth) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #[test]
     fn dates_with_non_ascii_text_do_not_panic() {
         let (d, t) = super::date_and_time("2026-10-17T11:35:00+02:00");

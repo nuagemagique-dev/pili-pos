@@ -330,6 +330,9 @@ pub const EFT_RESOLUTION_INVALID: &str = "eft_resolution_invalid";
 
 // Settings.
 pub const OPEN_ORDERS_TRAINING: &str = "open_orders_training";
+/// The order was opened in the other mode (training or real): it is only
+/// signed, paid or cleared in that one. Nothing was signed.
+pub const ORDER_OTHER_MODE: &str = "order_other_mode";
 
 // Ticket delivery and printing.
 pub const DIGITAL_UNAVAILABLE: &str = "digital_unavailable";
@@ -737,6 +740,7 @@ pub const ALL: &[&str] = &[
     EFT_EDIT_PENDING,
     EFT_RESOLUTION_INVALID,
     OPEN_ORDERS_TRAINING,
+    ORDER_OTHER_MODE,
     DIGITAL_UNAVAILABLE,
     EMAIL_INVALID,
     ALREADY_PRINTED,

@@ -1,11 +1,13 @@
 package dev.nuagemagique.pilipos.feature.settings
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.nav.SettingsEntry
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.TapGuard
 import dev.nuagemagique.pilipos.ui.state.KeptPin
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
 import kotlinx.coroutines.CancellationException
@@ -82,7 +84,10 @@ private data class Pieces(
 @Suppress("TooManyFunctions") // One entry per action of the screen, as the script of SettingsView.vue.
 internal class SettingsViewModel(
     private val entry: SettingsFeatureEntryPoint,
+    uptime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
+    // The presence button turns from "in" to "out" under the finger: a double tap does not clock out again.
+    private val presenceGuard = TapGuard(uptime)
     private val settings = entry.settings()
     private val session = entry.session()
     private val integrations = entry.integrations()
@@ -387,7 +392,7 @@ internal class SettingsViewModel(
      */
     fun togglePresence(user: User) {
         val now = state.value
-        if (now.presenceBlock != null || now.presenceBusy != null) return
+        if (now.presenceBlock != null || now.presenceBusy != null || !presenceGuard.open()) return
         val clockIn = !now.openShifts.containsKey(user.insz)
         own.update { it.copy(presenceBusy = user.insz) }
         viewModelScope.launch {
@@ -406,6 +411,7 @@ internal class SettingsViewModel(
                 },
                 onFailure = { entry.errors().show(it, language(), ttlMs = PRESENCE_TOAST_MS) },
             )
+            presenceGuard.hold()
             own.update { it.copy(presenceBusy = null) }
             loadUsers()
         }

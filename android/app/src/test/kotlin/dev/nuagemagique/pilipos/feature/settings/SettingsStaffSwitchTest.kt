@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.feature.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +52,7 @@ class SettingsStaffSwitchTest {
         val env = settingsEnv(f, context)
         openEngine(env)
         with(env) { loginAs(admin) }
-        val model = SettingsViewModel(env.entry)
+        val model = SettingsViewModel(env.entry, unhurried())
         runCurrent()
         return Rig(env, model)
     }

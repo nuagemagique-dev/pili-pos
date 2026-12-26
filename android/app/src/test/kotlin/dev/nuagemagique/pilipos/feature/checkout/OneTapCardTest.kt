@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.engine.EngineFixture
 import dev.nuagemagique.pilipos.ui.fdm.health
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.EFT_APPROVED
 import dev.nuagemagique.pilipos.ui.state.EFT_DECLINED
 import dev.nuagemagique.pilipos.ui.state.EFT_UNKNOWN
@@ -59,6 +60,7 @@ class OneTapCardTest {
         reading: FdmHealth = health(),
         listed: List<EftPayment> = emptyList(),
         engine: EngineFixture.() -> Unit = {},
+        uptime: () -> Long = unhurried(),
         beforeModel: suspend (CheckoutEntryPoint) -> Unit = { it.sales().armCard(ORDER_ID, shownCents) },
     ): CheckoutRig {
         val f = checkoutFixture(tmp.root, TOTAL)
@@ -67,7 +69,7 @@ class OneTapCardTest {
         coEvery { f.engine.fdmHealth() } returns reading
         coEvery { f.engine.checkout(ORDER_ID, any(), any()) } returns sale()
         f.engine()
-        return startCheckout(f, context, beforeModel = {
+        return startCheckout(f, context, uptime = uptime, beforeModel = {
             runCurrent()
             beforeModel(it)
         })
@@ -86,6 +88,60 @@ class OneTapCardTest {
 
             coVerify(exactly = 1) { r.f.engine.checkout(ORDER_ID, wholeByCard, null) }
             assertEquals(CheckoutStep.DONE, r.state.step)
+        }
+
+    /** On the till the checkout opens a few milliseconds after the tap, while its buttons are still held (2026-12-26). */
+    @Test
+    fun theCheckoutPaysAtOnceWhileItsButtonsAreStillHeld() =
+        runTest {
+            val r = tapped(uptime = { 5_000L })
+
+            coVerify(exactly = 1) { r.f.engine.checkout(ORDER_ID, wholeByCard, null) }
+            assertEquals(CheckoutStep.DONE, r.state.step)
+        }
+
+    @Test
+    fun theSecondHalfOfADoubleTapDoesNotChargeTheCardAgain() =
+        runTest {
+            var now = 5_000L
+            val answer = CompletableDeferred<EftPayment>()
+            val r =
+                tapped(
+                    terminal = "worldline_terminal_api",
+                    engine = { coEvery { engine.eftPay(ORDER_ID, TOTAL) } coAnswers { answer.await() } },
+                    uptime = { now },
+                )
+            coVerify(exactly = 1) { r.f.engine.eftPay(ORDER_ID, TOTAL) }
+
+            now += 200
+            assertFalse(r.sales.armCard(ORDER_ID, TOTAL))
+            r.model.validate()
+            runCurrent()
+            answer.complete(eftPayment(11, EFT_DECLINED, TOTAL))
+            runCurrent()
+            r.model.validate()
+            runCurrent()
+
+            coVerify(exactly = 1) { r.f.engine.eftPay(ORDER_ID, TOTAL) }
+            coVerify(exactly = 0) { r.f.engine.checkout(any(), any(), any()) }
+        }
+
+    /** The back button of the checkout comes where "Carte" was in the cart: the second tap left a table charged and not sold. */
+    @Test
+    fun theSecondHalfOfADoubleTapDoesNotLeaveTheCheckout() =
+        runTest {
+            var now = 5_000L
+            val r = tapped(uptime = { now })
+
+            now += 200
+            r.model.back()
+            runCurrent()
+            assertTrue(r.effects.isEmpty())
+
+            now += 700
+            r.model.back()
+            runCurrent()
+            assertEquals(listOf<CheckoutEffect>(CheckoutEffect.BackToOrder(ORDER_ID)), r.effects)
         }
 
     @Test

@@ -13,6 +13,7 @@ import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
+import dev.nuagemagique.pilipos.ui.state.MemoryKeptParts
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
@@ -242,7 +243,7 @@ internal suspend fun TestScope.startTables(
     val errors = ErrorPresenter(toasts, errorTexts)
     val session = SessionStore(gateway, f.events, backgroundScope)
     val settings = PosSettingsStore(context, gateway, f.events, backgroundScope)
-    val order = OrderStore(gateway, f.events, backgroundScope)
+    val order = OrderStore(gateway, f.events, backgroundScope, MemoryKeptParts())
     if (open) {
         f.holder.open()
         runCurrent()

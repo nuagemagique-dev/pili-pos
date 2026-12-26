@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dagger.Lazy
 import dev.nuagemagique.pilipos.R
@@ -214,14 +214,14 @@ internal fun SettingsRoute(
     LaunchedEffect(forgottenModel, loaded.isManager, loaded.openShifts) { forgottenModel.refresh() }
     LaunchedEffect(model) { entry.delivery().refreshMailStatus() }
     // The menu sync status is read every 30 s while its panel is shown, and no longer once it is left.
-    DisposableEffect(menuSyncModel, menuSync.shown) {
+    LifecycleStartEffect(menuSyncModel, menuSync.shown) {
         if (menuSync.shown) menuSyncModel.startPolling()
-        onDispose { menuSyncModel.stopPolling() }
+        onStopOrDispose { menuSyncModel.stopPolling() }
     }
     // The panel is read every 30 s while the screen is shown, and no longer once it is left.
-    DisposableEffect(peppolModel, peppol.isManager) {
+    LifecycleStartEffect(peppolModel, peppol.isManager) {
         if (peppol.isManager) peppolModel.startPolling()
-        onDispose { peppolModel.stopPolling() }
+        onStopOrDispose { peppolModel.stopPolling() }
     }
     PosScaffold(
         HeaderArea.SETTINGS,

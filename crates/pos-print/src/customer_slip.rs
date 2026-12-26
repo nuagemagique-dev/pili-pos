@@ -2,9 +2,11 @@
 //!
 //! Non-fiscal counterpart to `receipt.rs`. Used by the POS to print
 //! the slip handed to the driver / pickup customer. Always carries
-//! a "not a valid VAT receipt" disclaimer: the slip is not the fiscal
+//! the legal "not a valid VAT ticket" mention: the slip is not the fiscal
 //! ticket, which is the receipt printed by `receipt.rs` when the
 //! order is signed by the FDM.
+
+use pos_fiscal::ticket::{ReceiptLanguage, invalid_disclaimer};
 
 use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle};
 use crate::receipt::item_line;
@@ -45,6 +47,8 @@ pub struct CustomerSlip {
     /// The page a platform gives the restaurant's own driver to track
     /// the delivery; printed as a QR code.
     pub driver_pickup_url: Option<String>,
+    /// The language of the tickets: that of the legal mention.
+    pub lang: ReceiptLanguage,
 }
 
 /// Build the ESC/POS byte stream for a customer slip.
@@ -155,8 +159,7 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
         bold: true,
         ..Default::default()
     });
-    p.textln("Ce ticket n'est pas");
-    p.textln("un recu TVA valide");
+    p.textln_wrapped(invalid_disclaimer(slip.lang));
     p.style_reset();
 
     // ── End ──────────────────────────────────────────────────────
@@ -174,10 +177,10 @@ fn format_eur(cents: i64) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn sample() -> CustomerSlip {
+    pub(crate) fn sample() -> CustomerSlip {
         CustomerSlip {
             restaurant_name: "Tokyo Sushi Bar".to_string(),
             restaurant_address: "Rue Test 1, 1000 Bruxelles".to_string(),
@@ -199,6 +202,7 @@ mod tests {
             ],
             total_cents: 2700,
             driver_pickup_url: None,
+            lang: ReceiptLanguage::Fr,
             customer: CustomerInfo {
                 name: Some("Alice Martin".to_string()),
                 phone: Some("+32475111111".to_string()),
@@ -260,7 +264,11 @@ mod tests {
     #[test]
     fn contains_disclaimer() {
         let bytes = format_customer_slip(&sample(), PaperWidth::Mm80);
-        assert!(bytes.windows(18).any(|w| w == b"un recu TVA valide"));
+        let text = crate::render::one_line(&crate::render::render_plain_text(&bytes));
+        assert!(
+            text.contains("CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE"),
+            "{text}"
+        );
     }
 
     #[test]

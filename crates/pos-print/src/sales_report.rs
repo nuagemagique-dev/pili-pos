@@ -142,15 +142,6 @@ fn words(lang: ReceiptLanguage) -> &'static Words {
     }
 }
 
-/// The footer line "this is not a valid VAT ticket". French is the sentence of the plan (V11-D20);
-/// the other languages reuse the fiscal tickets' own.
-fn not_a_ticket(lang: ReceiptLanguage) -> &'static str {
-    match lang {
-        ReceiptLanguage::Fr => "CECI N'EST PAS UN TICKET DE CAISSE TVA VALABLE",
-        other => invalid_disclaimer(other),
-    }
-}
-
 fn fmt_price(cents: i64) -> String {
     let sign = if cents < 0 { "-" } else { "" };
     let abs = cents.abs();
@@ -298,7 +289,7 @@ pub fn format_sales_report(data: &SalesReportPrint, paper: PaperWidth) -> Vec<u8
         ..Default::default()
     });
     p.textln_wrapped(w.not_fiscal);
-    p.textln_wrapped(not_a_ticket(data.lang));
+    p.textln_wrapped(invalid_disclaimer(data.lang));
     p.style_reset();
     p.feed(3);
     p.cut();
@@ -306,11 +297,11 @@ pub fn format_sales_report(data: &SalesReportPrint, paper: PaperWidth) -> Vec<u8
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::render::render_plain_text;
+    use crate::render::{one_line, render_plain_text};
 
-    fn sample(lang: ReceiptLanguage) -> SalesReportPrint {
+    pub(crate) fn sample(lang: ReceiptLanguage) -> SalesReportPrint {
         SalesReportPrint {
             lang,
             restaurant_name: "Resto".into(),
@@ -394,7 +385,7 @@ mod tests {
         assert!(out.contains("RAPPORT DE VENTES"));
         assert!(out.contains("DOCUMENT NON FISCAL"));
         assert!(out.contains("CECI N'EST PAS UN RAPPORT FISCAL"));
-        assert!(out.contains("CECI N'EST PAS UN TICKET DE CAISSE TVA VALABLE"));
+        assert!(one_line(&out).contains("CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE"));
     }
 
     #[test]
@@ -445,7 +436,9 @@ mod tests {
 
     #[test]
     fn the_report_is_never_a_fiscal_ticket() {
-        let out = text(ReceiptLanguage::Fr);
+        // The title of the VAT ticket stands in the mention only.
+        let out = one_line(&text(ReceiptLanguage::Fr))
+            .replace(invalid_disclaimer(ReceiptLanguage::Fr), "");
         for needle in ["FDM", "Signature", "TICKET DE CAISSE T.V.A."] {
             assert!(!out.contains(needle), "{needle}");
         }

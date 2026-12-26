@@ -1640,7 +1640,7 @@ Staff badges (NFC or USB reader) for the certified v1.0.0, Linux and Android. Pl
   closed booking date shows its Z number and a "concordance" mark (equal / gap with the amount); the open period is
   marked "periode en cours". Hours are Brussels local hours of the sale's `posDateTime`, listed from `day_end_hour`.
   Title "RAPPORT DE VENTES", sub-title "DOCUMENT NON FISCAL", footer "CECI N'EST PAS UN RAPPORT FISCAL" and "CECI N'EST
-  PAS UN TICKET DE CAISSE TVA VALABLE"; never the words X, Z or CHIFFRE D'AFFAIRES in the title. A fourth Reports tab
+  PAS UN TICKET DE CAISSE T.V.A. VALABLE"; never the words X, Z or CHIFFRE D'AFFAIRES in the title. A fourth Reports tab
   "Ventes".
 - **V11-D49 Fix round 1: invoice copy label.** The copy block of an invoice printed the C event's control data under
   "Informations FDM d'origine", which presented the copy's own fdmRef as the original's. It now has its own label
@@ -1840,7 +1840,7 @@ appended by each task of the lane; T1 (accountant export) wrote the first entrie
     Printers are probed (`TcpPrinter::send(&[])`, then `status.ready()`) only while a session is open and the
     signing lock is free (`signing::try_acquire`, dropped at once: a sale or a print in progress is detected
     through it); the terminal only when `eft_line` is free (`do_check_payment_terminal` answers busy
-    otherwise). A probe skipped is no observation.
+    otherwise; since 2026-12-24 `probe_payment_terminal`, see "Card terminal light"). A probe skipped is no observation.
   - **`z_missing`:** the open booking period's booking date plus one day at `z_deadline_hour` (default
     `day_end_hour + 1`, 0 to 12), Europe/Brussels with DST; skipped in training mode. The panel and
     `get_owner_alerts` return the effective hour as a number.
@@ -2530,6 +2530,18 @@ Found in a trial on the D3 PRO (2026-12-25):
   bottom of a column the row was out of sight, and it pushed the cards below it. They are now a dialog like the one of
   "Retarder", with the order they are about. The board does not move, so the notice of OL-D9 is not touched, and the guard
   of OL-D8 covers the dialog: a double tap on "Réimprimer" prints nothing.
+
+## Card terminal light (2026-12-24)
+
+Seen on the D3 PRO: "paiement en cours" on the sign-in screen with no payment. The app was open twice, both copies checked the
+terminal at the same moment, and the second check took the first one for a payment.
+
+- **TB-D1 "Payment in progress" only for a payment** (or the question where one stands) of this till, or one the terminal
+  reports. A check that meets another check answers the last known status; the very first one waits for it. The line stays
+  one connection at a time, and the owner alerts still judge nothing on a taken line (V12-D37).
+- **TB-D2 Nothing is asked for a window nobody sees.** The sign-in checks, the header lights, the Z reminder and the
+  refreshes of the menu sync and Peppol panels stop with the window (screen off, another window in front) and start again
+  when it is back, the devices at once if their last check is over 30 seconds old.
 
 ## Lost FDM answers (2026-12-25)
 

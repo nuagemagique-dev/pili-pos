@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.feature.reports
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.nuagemagique.pilipos.engine.refetches
@@ -10,6 +11,7 @@ import dev.nuagemagique.pilipos.ui.components.pressVoucherKey
 import dev.nuagemagique.pilipos.ui.feedback.DEFAULT_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ERROR_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.TapGuard
 import dev.nuagemagique.pilipos.ui.state.KeptPin
 import dev.nuagemagique.pilipos.ui.state.OrderRefusedException
 import kotlinx.coroutines.CancellationException
@@ -60,9 +62,13 @@ private const val MIN_REFUND_QUANTITY: Int = 1
 @Suppress("TooManyFunctions") // One entry per action of the screen, as the script of ReportsView.vue.
 internal class ReportsViewModel(
     private val entry: ReportsEntryPoint,
+    uptime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     private val own = MutableStateFlow(ReportsState())
     private var zDisarm: Job? = null
+
+    // The button that signs a Z or a refund lies where the one before it was: a double tap does not reach it.
+    private val guard = TapGuard(uptime)
 
     /** What the screen draws. */
     val state: StateFlow<ReportsState> =
@@ -229,6 +235,7 @@ internal class ReportsViewModel(
         if (operatorInsz() == null || own.value.day.busy) return
         if (!own.value.day.zArmed) {
             viewModelScope.launch { loadOpenThings() }
+            guard.hold()
             own.update { it.copy(day = it.day.copy(zArmed = true)) }
             zDisarm?.cancel()
             zDisarm =
@@ -238,7 +245,7 @@ internal class ReportsViewModel(
                 }
             return
         }
-        generate(ReportKind.Z)
+        if (guard.open()) generate(ReportKind.Z)
     }
 
     private fun disarmZ() {
@@ -737,6 +744,7 @@ internal class ReportsViewModel(
 
     /** The next button of the lines step: opens the delivery step; nothing happens with no line ticked. */
     fun goToRefundDelivery() {
+        guard.hold()
         updateLines { if (it.hasSelection) it.copy(step = RefundStep.DELIVERY) else it }
     }
 
@@ -758,7 +766,7 @@ internal class ReportsViewModel(
      */
     fun refund(request: TicketDeliveryRequest) {
         val insz = operatorInsz()
-        val flow = own.value.refundFlow?.takeIf { it.step == RefundStep.DELIVERY && it.hasSelection }
+        val flow = own.value.refundFlow?.takeIf { it.step == RefundStep.DELIVERY && it.hasSelection && guard.open() }
         val event = flow?.event
         if (insz == null || flow == null || event == null) return
         val items = flow.selected.map { RefundItem(menuItemId = it.line.menuItemId, quantity = it.quantity, lineId = it.line.id) }

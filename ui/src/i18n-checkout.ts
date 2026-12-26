@@ -91,11 +91,16 @@ export const checkoutMessages: Messages = {
   },
   // After a part left a rest: the methods that can still pay it.
   rest_methods: { fr: 'Reste {amount} € :', en: '{amount} € left:', zh: '剩余 {amount} €：' },
-  // Done screen: it returns to the tables by itself.
+  // Done screen: it returns by itself, to the tables or, for an online order, to the board.
   done_auto_return: {
     fr: 'Retour aux tables · touchez pour continuer',
     en: 'Back to the tables · tap to continue',
     zh: '即将返回桌位 · 点击继续',
+  },
+  done_auto_return_online: {
+    fr: 'Retour aux commandes en ligne · touchez pour continuer',
+    en: 'Back to the online orders · tap to continue',
+    zh: '即将返回线上订单 · 点击继续',
   },
   received_amount: { fr: 'reçu {amount} €', en: 'received {amount} €', zh: '收到 {amount} €' },
 

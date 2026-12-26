@@ -34,6 +34,8 @@ import uniffi.pos_ffi.PosSettings
 import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lifetime of the toast that warns about an operator without a PIN, in milliseconds (5000 in `LoginView.vue`). */
@@ -72,6 +74,7 @@ internal class LoginViewModel(
 
     /** One run at a time: a slow device (the card terminal waits for its answer) is never probed twice at once. */
     private val checking = AtomicBoolean(false)
+    private var lastChecksAt: Instant? = null
 
     /** What the screen draws. */
     val state: StateFlow<LoginUiState> =
@@ -161,11 +164,16 @@ internal class LoginViewModel(
             if (entry.integrations().state.value == null) entry.integrations().load()
             val list = checks.run(entry.integrations().hubriseEnabled.value)
             val now = clock.instant()
+            lastChecksAt = now
             own.update { it.copy(checks = list, checkedAt = list.associate { c -> c.id to now }, fdmCode = checks.fdmCode) }
         } finally {
             checking.set(false)
         }
     }
+
+    /** Milliseconds since the last full check, at most [PRINTER_POLL_MS]; 0 while none ended yet (one is running). */
+    private fun sinceLastChecks(): Long =
+        lastChecksAt?.let { Duration.between(it, clock.instant()).toMillis().coerceIn(0, PRINTER_POLL_MS) } ?: 0
 
     // ── Status sheet (UX audit L2) ────────────────────────────────
 
@@ -204,12 +212,13 @@ internal class LoginViewModel(
     /**
      * Checks the devices again every [PRINTER_POLL_MS] until cancelled, as the header lights are: a device that drops
      * while the login screen stays open must not stay green. The first check ran when the screen opened. The screen
-     * runs this only while it is shown.
+     * runs this only while it is shown: back after a longer time, the devices are checked at once.
      */
     suspend fun pollChecks() {
+        delay(PRINTER_POLL_MS - sinceLastChecks())
         while (true) {
-            delay(PRINTER_POLL_MS)
             runChecks()
+            delay(PRINTER_POLL_MS)
         }
     }
 

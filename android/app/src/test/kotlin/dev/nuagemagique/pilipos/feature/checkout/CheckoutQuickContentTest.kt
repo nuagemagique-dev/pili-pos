@@ -208,6 +208,35 @@ class CheckoutQuickContentTest {
     }
 
     @Test
+    fun theDoneStepOfATableNamesTheTables() {
+        show(base.copy(step = CheckoutStep.DONE, hasOrder = false, done = done()))
+
+        text("checkout_done_auto_return").assertTextEquals("Retour aux tables · touchez pour continuer")
+    }
+
+    @Test
+    fun theDoneStepOfATakeawayNamesTheTablesToo() {
+        show(base.copy(step = CheckoutStep.DONE, hasOrder = false, done = done().copy(takeaway = true)))
+
+        text("checkout_done_auto_return").assertTextEquals("Retour aux tables · touchez pour continuer")
+    }
+
+    @Test
+    fun theDoneStepOfAnOnlineOrderNamesTheBoard() {
+        show(base.copy(step = CheckoutStep.DONE, hasOrder = false, online = true, done = done()))
+
+        text("checkout_done_auto_return").assertTextEquals("Retour aux commandes en ligne · touchez pour continuer")
+    }
+
+    @Test
+    fun theDoneStepOfASeparateBillNamesTheNextOne() {
+        val bill = SeparateBill(tableOrderId = 3L, remainingCents = 9_500L)
+        show(base.copy(step = CheckoutStep.DONE, hasOrder = false, bill = bill, done = done()))
+
+        text("checkout_done_auto_return").assertTextEquals("Addition suivante · touchez pour continuer")
+    }
+
+    @Test
     fun noChangeBannerWithoutChange() {
         show(base.copy(step = CheckoutStep.DONE, hasOrder = false, done = done()))
 

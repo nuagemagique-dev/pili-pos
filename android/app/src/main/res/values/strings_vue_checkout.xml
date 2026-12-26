@@ -32,6 +32,7 @@
     <string name="collect_part">Encaisser la part {n} · {amount} €</string>
     <string name="rest_methods">Reste {amount} € :</string>
     <string name="done_auto_return">Retour aux tables · touchez pour continuer</string>
+    <string name="done_auto_return_online">Retour aux commandes en ligne · touchez pour continuer</string>
     <string name="received_amount">reçu {amount} €</string>
     <string name="eft_overlay_title">Paiement sur le terminal</string>
     <string name="eft_present_card">Le client présente sa carte sur le terminal</string>

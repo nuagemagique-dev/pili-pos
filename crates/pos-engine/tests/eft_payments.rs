@@ -1041,6 +1041,90 @@ async fn no_probe_while_a_payment_runs() {
 }
 
 #[tokio::test]
+async fn two_checks_at_once_are_not_a_payment() {
+    let (app, script) = app().await;
+    script.set_check_delay(std::time::Duration::from_millis(300));
+    let second = async {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(app.state.eft_line.try_lock().is_err(), "they overlap");
+        do_check_payment_terminal(&app.state).await.unwrap()
+    };
+    // The first ones of the till: no answer is known, the second waits for one.
+    let (first, second) = tokio::join!(do_check_payment_terminal(&app.state), second);
+    for status in [first.unwrap(), second] {
+        assert!(status.connected && !status.busy, "{status:?}");
+        assert!(status.detail.is_none());
+    }
+    assert_eq!(app.eft_rows().len(), 0);
+}
+
+#[tokio::test]
+async fn a_check_during_another_one_answers_the_last_known_status_at_once() {
+    let (app, script) = app().await;
+    script.on_check(Err(EftError::Unreachable("connection refused".into())));
+    let known = do_check_payment_terminal(&app.state).await.unwrap();
+    assert!(!known.connected && !known.busy);
+
+    // The terminal is back; its check is slow.
+    script.set_check_delay(std::time::Duration::from_secs(1));
+    let overlapping = async {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        tokio::time::timeout(
+            std::time::Duration::from_millis(300),
+            do_check_payment_terminal(&app.state),
+        )
+        .await
+        .expect("it does not wait for the check ahead")
+        .unwrap()
+    };
+    let (ahead, overlapping) = tokio::join!(do_check_payment_terminal(&app.state), overlapping);
+    assert_eq!(overlapping, known);
+    let ahead = ahead.unwrap();
+    assert!(ahead.connected && !ahead.busy);
+    assert_eq!(script.calls().len(), 2, "one connection at a time");
+}
+
+#[tokio::test]
+async fn another_terminal_is_never_answered_with_the_status_of_the_last_one() {
+    let (app, script) = app().await;
+    script.on_check(Err(EftError::Unreachable("connection refused".into())));
+    do_check_payment_terminal(&app.state).await.unwrap();
+    if let Some(terminal) = app.state.config.lock().unwrap().payment_terminal.as_mut() {
+        terminal.timeout_seconds += 1;
+    }
+    script.set_check_delay(std::time::Duration::from_millis(200));
+    let (a, b) = tokio::join!(
+        do_check_payment_terminal(&app.state),
+        do_check_payment_terminal(&app.state)
+    );
+    assert!(a.unwrap().connected && b.unwrap().connected);
+}
+
+#[tokio::test]
+async fn a_payment_shows_even_when_an_older_status_is_known_and_blocks_a_second_one() {
+    let (app, script) = app().await;
+    assert!(!do_check_payment_terminal(&app.state).await.unwrap().busy);
+    let order = app.order_of(1500);
+    let other = app.order_of(900);
+    script.set_pay_delay(std::time::Duration::from_millis(500));
+    script.on_pay(Ok(approval(1500, "Bancontact", CardType::Debit)));
+    let during = async {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        let status = do_check_payment_terminal(&app.state).await.unwrap();
+        let refused = do_eft_pay(&app.state, other, 900).await.unwrap_err();
+        (status, refused)
+    };
+    let (paid, (status, refused)) = tokio::join!(do_eft_pay(&app.state, order, 1500), during);
+    assert!(status.connected && status.busy, "{status:?}");
+    assert_eq!(refused, errors::EFT_PENDING);
+    assert_eq!(paid.unwrap().status, "approved");
+    assert!(
+        !do_check_payment_terminal(&app.state).await.unwrap().busy,
+        "the payment is over"
+    );
+}
+
+#[tokio::test]
 async fn the_probe_guard_does_not_block_an_abort() {
     let (app, script) = app().await;
     let order = app.order_of(1500);

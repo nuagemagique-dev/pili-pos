@@ -85,6 +85,8 @@ data class HeldParts(
     val parts: List<HeldPart>,
     /** The cart units paid by each approved terminal payment, by `EftPayment.id` (split by dishes). */
     val eftUnits: Map<Long, List<DishUnits>> = emptyMap(),
+    /** When the order was opened (`Order.createdAt`), see [of]; empty when it was not known. */
+    val createdAt: String = "",
 )
 
 /**
@@ -121,6 +123,7 @@ class OrderStore
         private val gateway: EngineGateway,
         events: EngineEvents,
         @ApplicationScope scope: CoroutineScope,
+        private val keptParts: KeptPartsStorage,
     ) {
         private val mutableCurrent = MutableStateFlow<Order?>(null)
         private val mutableLines = MutableStateFlow<List<CartLine>>(emptyList())
@@ -140,7 +143,7 @@ class OrderStore
         private val mutableCovers = MutableStateFlow<Int?>(null)
         private val mutableTableZones = MutableStateFlow<Map<Int, String>>(emptyMap())
         private val mutableOnlineCollect = MutableStateFlow<OnlineCollect?>(null)
-        private val mutableHeldParts = MutableStateFlow<HeldParts?>(null)
+        private val mutableHeldParts = MutableStateFlow(keptParts.read())
         private val addSeq = AtomicLong()
 
         // The open order on screen when the last lock came (NO_ORDER: none); taken once at the next login.
@@ -184,8 +187,12 @@ class OrderStore
         /** The online order being collected at the checkout (UX audit O2), or null for an ordinary order. */
         val onlineCollect: StateFlow<OnlineCollect?> = mutableOnlineCollect.asStateFlow()
 
-        /** The payment parts taken by hand for an order, not signed yet (UX audit P4); null when there are none. */
-        val heldParts: StateFlow<HeldParts?> = mutableHeldParts.asStateFlow()
+        /**
+         * The payment parts taken by hand and not signed yet, by order id (UX audit P4). Each order keeps its own:
+         * they survive another order being paid, a lock and a restart of the app, until the order is closed. Read
+         * them for an order with [of].
+         */
+        val heldParts: StateFlow<Map<Long, HeldParts>> = mutableHeldParts.asStateFlow()
 
         /** The lines of [current], as the engine lists them. */
         val lines: StateFlow<List<CartLine>> = mutableLines.asStateFlow()
@@ -271,23 +278,52 @@ class OrderStore
             if (publish(order, cart, seen)) mutableOnlineCollect.value = OnlineCollect(method)
         }
 
-        /** The parts kept for order [orderId]; none for another order. */
-        fun heldPartsFor(orderId: Long): List<HeldPart> = mutableHeldParts.value?.takeIf { it.orderId == orderId }?.parts.orEmpty()
+        /** The parts kept for order [orderId]. */
+        fun heldPartsFor(orderId: Long): List<HeldPart> = heldFor(orderId)?.parts.orEmpty()
 
         /** The cart units each approved terminal payment paid for order [orderId] (split by dishes). */
-        fun heldEftUnitsFor(orderId: Long): Map<Long, List<DishUnits>> =
-            mutableHeldParts.value?.takeIf { it.orderId == orderId }?.eftUnits.orEmpty()
+        fun heldEftUnitsFor(orderId: Long): Map<Long, List<DishUnits>> = heldFor(orderId)?.eftUnits.orEmpty()
+
+        private fun heldFor(orderId: Long): HeldParts? {
+            val order = mutableCurrent.value?.takeIf { it.id == orderId }
+            return if (order != null) mutableHeldParts.value.of(order) else mutableHeldParts.value[orderId]
+        }
 
         /**
          * Keeps [parts] (taken by hand, unsigned) for order [orderId], with the cart units its approved terminal
-         * payments paid ([eftUnits]); nothing to keep forgets them.
+         * payments paid ([eftUnits]); nothing to keep forgets them. On the disk when this returns.
          */
         fun holdParts(
             orderId: Long,
             parts: List<HeldPart>,
             eftUnits: Map<Long, List<DishUnits>> = emptyMap(),
         ) {
-            mutableHeldParts.value = if (parts.isEmpty() && eftUnits.isEmpty()) null else HeldParts(orderId, parts, eftUnits)
+            val before = mutableHeldParts.value[orderId]
+            if (parts.isEmpty() && eftUnits.isEmpty()) {
+                if (before != null) keptParts.delete(orderId)
+                mutableHeldParts.update { it - orderId }
+                return
+            }
+            val openedAt = mutableCurrent.value?.takeIf { it.id == orderId }?.createdAt ?: before?.createdAt
+            val held = HeldParts(orderId, parts, eftUnits, openedAt.orEmpty())
+            if (held != before) keptParts.write(held)
+            mutableHeldParts.update { it + (orderId to held) }
+        }
+
+        /** Forgets the parts kept for orders that are no longer open; [open] are the open orders of the till. */
+        @Suppress("TooGenericExceptionCaught")
+        private suspend fun dropPartsOfClosedOrders(open: List<Order>) {
+            for (id in mutableHeldParts.value.keys - open.map { it.id }.toSet()) {
+                try {
+                    // An online order is not in the list: the engine says whether it is still open.
+                    val order = gateway.call { engine -> engine.getOrder(id) }
+                    if (order.status != OrderStatus.OPEN) holdParts(id, emptyList())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.d(e, "Kept parts of order %d not checked", id)
+                }
+            }
         }
 
         /** Loads an existing order and its lines (re-opening a table) and makes it the active order. */
@@ -342,6 +378,7 @@ class OrderStore
                 leaveUnlocked(LeaveReason.SEND_TO_KITCHEN)
                 val result = gateway.call { engine -> engine.checkout(order.id, emptyList(), null) }
                 if (!result.success) throw OrderRefusedException(result.error ?: "")
+                holdParts(order.id, emptyList())
                 clearUnlocked()
             }
 
@@ -580,7 +617,9 @@ class OrderStore
 
         /** Reads the open orders again. */
         suspend fun loadOpenOrders() {
-            mutableOpenOrders.value = gateway.call { engine -> engine.listOpenOrders() }
+            val open = gateway.call { engine -> engine.listOpenOrders() }
+            mutableOpenOrders.value = open
+            dropPartsOfClosedOrders(open)
         }
 
         /**
@@ -732,6 +771,7 @@ class OrderStore
             val result = gateway.call { engine -> engine.closeUnpaid(order.id, userInsz, pin) }
             if (!result.success) throw OrderRefusedException(result.error ?: "")
             warnIfSlipFailed(result.kitchenSlip)
+            holdParts(order.id, emptyList())
             clearUnlocked()
         }
 
@@ -759,7 +799,7 @@ class OrderStore
 
         /**
          * Forgets the local order state only: after a lock the engine has already registered and cleared its
-         * active order.
+         * active order. The parts customers already paid stay kept ([heldParts]).
          */
         fun resetLocal() {
             synchronized(publishLock) {
@@ -771,7 +811,6 @@ class OrderStore
                 mutableTakeawayTag.value = null
                 mutableCovers.value = null
                 mutableOnlineCollect.value = null
-                mutableHeldParts.value = null
                 mutableUnsentCount.value = 0
                 categories.clear()
             }

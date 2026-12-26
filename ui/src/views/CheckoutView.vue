@@ -787,7 +787,7 @@ const giftVoucherNotes = computed(() =>
   }),
 )
 
-// The done screen returns to the tables by itself after two seconds,
+// The done screen returns to the tables (or the board) by itself after two seconds,
 // unless something must be read or decided (ticket not printed, digital
 // ticket pending, FDM offline, gift voucher slip note).
 const holdDone = computed(() => doneNeedsAttention(result.value))
@@ -1239,7 +1239,7 @@ function goBack() {
           </button>
         </div>
         <p v-if="!holdDone" class="done-hint" data-testid="done-auto-return">
-          {{ t('done_auto_return') }}
+          {{ t(wasOnline ? 'done_auto_return_online' : 'done_auto_return') }}
         </p>
       </div>
     </div>

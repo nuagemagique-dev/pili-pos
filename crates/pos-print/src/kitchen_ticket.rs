@@ -1,9 +1,12 @@
 //! Kitchen ticket formatter for `HubRise` webshop orders.
 //!
 //! Layout is **non-fiscal** - no VAT breakdown, no FDM signature,
-//! no QR code. The cook only needs items, options, and notes.
+//! no QR code. The cook only needs items, options, and notes; the
+//! legal "not a valid VAT ticket" mention closes it.
 //! Built on top of the same `EscPosBuilder` used by `receipt.rs` so
 //! the binary command pipeline stays uniform.
+
+use pos_fiscal::ticket::{ReceiptLanguage, invalid_disclaimer};
 
 use crate::escpos::{Alignment, PaperWidth, TextStyle};
 use crate::slip_text::{self, ItemZh, SlipLanguage, pair};
@@ -73,6 +76,8 @@ pub struct KitchenTicket {
     /// Order-level note from the customer (delivery instructions,
     /// allergies, …).
     pub order_notes: Option<String>,
+    /// The language of the tickets: that of the legal mention.
+    pub lang: ReceiptLanguage,
     /// The language of the printer.
     pub language: SlipLanguage,
 }
@@ -168,6 +173,11 @@ pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u
         p.style_reset();
     }
 
+    // ── Not a VAT ticket ─────────────────────────────────────────
+    p.separator('-');
+    p.align(Alignment::Center);
+    p.textln_wrapped(invalid_disclaimer(ticket.lang));
+
     // ── End ──────────────────────────────────────────────────────
     p.feed(4);
     p.cut();
@@ -175,7 +185,7 @@ pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn option(name: &str) -> KitchenOption {
@@ -257,7 +267,7 @@ mod tests {
         });
     }
 
-    fn sample() -> KitchenTicket {
+    pub(crate) fn sample() -> KitchenTicket {
         KitchenTicket {
             source: "Deliveroo".to_string(),
             service_type: "Livraison".to_string(),
@@ -280,6 +290,7 @@ mod tests {
                 },
             ],
             order_notes: Some("Sonner a l'etage".to_string()),
+            lang: ReceiptLanguage::Fr,
             language: SlipLanguage::default(),
         }
     }

@@ -501,21 +501,22 @@ async fn observe_printers(state: &AppState) -> Seen {
 }
 
 async fn observe_terminal(state: &AppState) -> Seen {
-    // The line is taken with `try_lock` inside the check (a busy line is
-    // skipped, never waited for) and the check is dropped, the line with
+    // The line is taken with `try_lock` inside the probe (a busy line is
+    // skipped, never waited for) and the probe is dropped, the line with
     // it, after the short probe timeout: a payment never waits behind a
     // hanging terminal.
-    let probe = crate::commands::eft::do_check_payment_terminal(state);
+    let probe = crate::commands::eft::probe_payment_terminal(state);
     let Ok(answer) = tokio::time::timeout(state.timers.terminal_probe, probe).await else {
         return Seen::Unknown;
     };
     match answer {
-        Ok(status) if !status.configured => Seen::NotApplicable,
-        // A payment holds the line: the terminal is busy, not gone.
-        Ok(status) if status.busy => Seen::Unknown,
-        Ok(status) if status.connected => Seen::Fine,
-        Ok(_) => Seen::Trouble(Detail::default()),
-        Err(_) => Seen::Unknown,
+        Ok(Some(status)) if !status.configured => Seen::NotApplicable,
+        // A payment of another till: the terminal is busy, not gone.
+        Ok(Some(status)) if status.busy => Seen::Unknown,
+        Ok(Some(status)) if status.connected => Seen::Fine,
+        Ok(Some(_)) => Seen::Trouble(Detail::default()),
+        // The line is taken by a payment or by a screen's check.
+        Ok(None) | Err(_) => Seen::Unknown,
     }
 }
 

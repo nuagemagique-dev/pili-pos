@@ -197,6 +197,7 @@ async fn sign_transfer_locked(
     let (mut order, lines, changes, bp_id) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
         let order = pos_db::queries::orders::get_order(&db, order_id).map_err(|e| e.to_string())?;
+        super::training::refuse_other_mode(&db, order_id, config.training_mode)?;
         let lines: Vec<_> = pos_db::queries::orders::get_order_lines(&db, order_id)
             .map_err(|e| e.to_string())?
             .into_iter()

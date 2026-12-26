@@ -18,9 +18,11 @@ use pos_core::user::{User, UserRole};
 use pos_engine::commands::bill_split::{BillUnits, do_start_bill_split};
 use pos_engine::commands::checkout::{CheckoutPaymentMethod, do_checkout};
 use pos_engine::commands::order::{
-    AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order,
+    AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order, do_remove_order_line,
 };
 use pos_engine::commands::report::do_generate_z_report;
+use pos_engine::commands::settings::{ERR_OPEN_ORDERS, do_set_training_mode};
+use pos_engine::commands::tables::{do_sign_pre_bill, do_sign_table_order};
 use pos_engine::{ConfigSource, Engine, EngineConfig, EnginePaths, EngineTimers};
 use pos_engine_testkit::{Fate, LossyFdm};
 
@@ -323,4 +325,155 @@ async fn a_till_killed_during_a_z_closes_the_day_once() {
     // Nothing left to close.
     let empty = do_generate_z_report(&engine, OPERATOR.into()).await;
     assert!(empty.is_err() || !empty.unwrap().success);
+}
+
+fn training(engine: &Engine) -> bool {
+    engine.config.lock().unwrap().training_mode
+}
+
+fn labels(engine: &Engine) -> Vec<String> {
+    archive(engine)
+        .into_iter()
+        .map(|(label, _)| label)
+        .collect()
+}
+
+/// 2026-12-26: a training table left open was sold for real after a restart.
+#[tokio::test]
+async fn a_restart_never_turns_a_training_order_into_a_real_sale() {
+    let dir = tempfile::tempdir().unwrap();
+    let fdm = LossyFdm::start().await;
+    let engine = open(dir.path(), &fdm.url);
+    do_set_training_mode(&engine, true, None).unwrap();
+    let (sent, _) = table(&engine, 1, 2);
+    do_sign_table_order(&engine, sent).await.unwrap();
+    drop(engine);
+
+    let engine = open(dir.path(), &fdm.url);
+    let sale = do_checkout(&engine, sent, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    assert_eq!(labels(&engine), ["T", "T"], "never an N");
+    assert!(!do_set_training_mode(&engine, false, None).unwrap());
+}
+
+/// Nothing was signed for this order: only the kept mode says what it is.
+#[tokio::test]
+async fn a_restart_stays_in_training_for_an_order_never_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let fdm = LossyFdm::start().await;
+    let engine = open(dir.path(), &fdm.url);
+    do_set_training_mode(&engine, true, None).unwrap();
+    let (unsent, _) = table(&engine, 1, 1);
+    drop(engine);
+
+    let engine = open(dir.path(), &fdm.url);
+    assert!(training(&engine));
+    assert_eq!(
+        do_set_training_mode(&engine, false, None).unwrap_err(),
+        ERR_OPEN_ORDERS
+    );
+    let sale = do_checkout(&engine, unsent, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    assert_eq!(labels(&engine), ["T"]);
+    drop(engine);
+
+    // Nothing open any more: back to the mode of `pos.json`.
+    assert!(!training(&open(dir.path(), &fdm.url)));
+}
+
+/// The database of a version that did not keep the mode.
+#[tokio::test]
+async fn an_older_database_starts_in_the_mode_its_orders_were_signed_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let fdm = LossyFdm::start().await;
+    let engine = open(dir.path(), &fdm.url);
+    engine.config.lock().unwrap().training_mode = true;
+    let (sent, _) = table(&engine, 1, 1);
+    do_sign_table_order(&engine, sent).await.unwrap();
+    engine
+        .db
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM owner_settings", [])
+        .unwrap();
+    drop(engine);
+
+    assert!(training(&open(dir.path(), &fdm.url)));
+}
+
+/// A till that already mixed both: each order goes on in its own mode only,
+/// and both can be finished.
+#[tokio::test]
+async fn an_order_is_signed_in_the_mode_it_was_taken_in_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let fdm = LossyFdm::start().await;
+    let engine = open(dir.path(), &fdm.url);
+    let (real, _) = table(&engine, 1, 1);
+    do_sign_table_order(&engine, real).await.unwrap();
+    engine.config.lock().unwrap().training_mode = true;
+    let (lesson, _) = table(&engine, 2, 1);
+    do_sign_table_order(&engine, lesson).await.unwrap();
+
+    let refused = |r: pos_engine::commands::checkout::CheckoutResult| {
+        assert!(!r.success);
+        assert_eq!(r.error.as_deref(), Some("order_other_mode"));
+    };
+    let pay = CheckoutPaymentMethod::Cash;
+    refused(do_checkout(&engine, real, pay).await.unwrap());
+    assert_eq!(
+        do_sign_pre_bill(&engine, real).await.unwrap_err(),
+        "order_other_mode"
+    );
+    engine.config.lock().unwrap().training_mode = false;
+    refused(do_checkout(&engine, lesson, pay).await.unwrap());
+    let more = AddOrderLineInput {
+        order_id: lesson,
+        menu_item_id: 900,
+        quantity: 1,
+        modifiers_json: None,
+        unit_price_cents: None,
+    };
+    do_add_order_line(&engine, more).unwrap();
+    assert_eq!(
+        do_sign_table_order(&engine, lesson).await.unwrap_err(),
+        "order_other_mode"
+    );
+    assert_eq!(labels(&engine), ["P", "T"], "nothing was signed");
+
+    assert!(do_checkout(&engine, real, pay).await.unwrap().success);
+    // Only the training order is left: it does not keep the till out of training.
+    assert!(do_set_training_mode(&engine, true, None).unwrap());
+    let sale = do_checkout(&engine, lesson, pay).await.unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    assert_eq!(labels(&engine), ["P", "T", "N", "T"]);
+}
+
+/// A table emptied in training is free for real guests, not stuck.
+#[tokio::test]
+async fn a_table_emptied_in_training_serves_a_real_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let fdm = LossyFdm::start().await;
+    let engine = open(dir.path(), &fdm.url);
+    do_set_training_mode(&engine, true, None).unwrap();
+    let (lesson, line) = table(&engine, 1, 1);
+    do_sign_table_order(&engine, lesson).await.unwrap();
+    do_remove_order_line(&engine, line).unwrap();
+    // The correction is not registered yet: a real P would carry it.
+    assert_eq!(
+        do_set_training_mode(&engine, false, None).unwrap_err(),
+        ERR_OPEN_ORDERS
+    );
+    do_sign_table_order(&engine, lesson).await.unwrap();
+    do_set_training_mode(&engine, false, None).unwrap();
+
+    let (real, _) = table(&engine, 1, 1);
+    let sale = do_checkout(&engine, real, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(sale.success, "{:?}", sale.error);
+    assert_eq!(labels(&engine), ["T", "T", "N"]);
 }

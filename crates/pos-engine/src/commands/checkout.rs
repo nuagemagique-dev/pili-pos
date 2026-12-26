@@ -331,6 +331,14 @@ async fn sell_locked(
         ))));
     }
 
+    // Guard: a training order is never a real sale, nor the reverse.
+    {
+        let db = state.db.lock().map_err(|e| e.to_string())?;
+        if let Err(e) = super::training::refuse_other_mode(&db, order_id, config.training_mode) {
+            return Ok(Some(Err(CheckoutResult::refused(e))));
+        }
+    }
+
     // Guard: a table is not sold while one of its bills waits for its
     // payment, or the same units would be sold twice.
     {
