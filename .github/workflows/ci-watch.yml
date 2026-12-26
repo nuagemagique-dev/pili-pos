@@ -5,12 +5,10 @@ name: CI watch
 #   (scheduled runs on a transition only, then a weekly reminder; a failing
 #   Dependabot PR once; Security scan alerts list the advisory ids),
 # - reports the outcome of every release tag build,
-# - squash-merges a Dependabot PR once all its checks are green, unless it holds
-#   a major update or a runtime dependency of the UI (the "dependencies" of
-#   ui/package.json: vue, pinia, @tauri-apps/api, ...; they ship in the POS
-#   webview): those get a Telegram note and wait for a human. Besides
-#   Dependabot's commits, only the override commit of dependabot-vite-plus.yml
-#   is allowed on the branch.
+# - squash-merges a Dependabot PR once all its checks are green, when it only
+#   holds minor or patch updates of the test tools named in AUTO_MERGE. The
+#   others (GitHub Actions, what builds or enters the UI bundle, indirect
+#   packages, majors) get one Telegram note and wait for a human.
 # workflow_run always uses this file from main, with the repository secrets,
 # also for runs that Dependabot started.
 
@@ -47,6 +45,8 @@ jobs:
       # (test server deploy). GITHUB_TOKEN merges start nothing.
       MERGE_TOKEN: ${{ secrets.PAT }}
       MAIN_DISPATCH: ''
+      # Packages that never touch the UI bundle: the tests and the types.
+      AUTO_MERGE: '@playwright/test @types/node playwright playwright-core undici-types'
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       WORKFLOW: ${{ github.event.workflow_run.name }}
@@ -214,40 +214,35 @@ jobs:
             gh pr edit "$number" --remove-label ci-failed >/dev/null || true
           fi
 
-          # A commit pushed by hand on the branch means a human merges it. The
-          # one exception is the vite-plus-core override commit of the
-          # "Dependabot Vite+ pin" workflow.
           gh pr view "$number" --json commits --jq '.commits' > commits.json
-          if jq -e 'any(.[]; ((.authors | any((.login // "") | test("dependabot"))) or (.messageHeadline | startswith("build(deps): move the vite-plus-core override to "))) | not)' commits.json >/dev/null; then
-            echo "PR #$number has commits not made by Dependabot: leaving it."
-            exit 0
-          fi
+
+          # Labels the PR and sends one note, the first time only.
+          leave_for_review() {
+            jq -e '.labels | any(.name == "needs-review")' <<<"$pr" >/dev/null && return 0
+            gh label create needs-review --color d93f0b --description "Green CI, human merge" --force >/dev/null
+            gh pr edit "$number" --add-label needs-review >/dev/null
+            notify "🟡 $repo: Dependabot PR #$number is green but $1, review and merge by hand. $title $url"
+          }
 
           # Dependabot's own commits carry the update metadata.
           msg=$(jq -r '.[] | select(.authors | any((.login // "") | test("dependabot"))) | .messageHeadline + "\n" + .messageBody' commits.json)
           if ! grep -q 'updated-dependencies:' <<<"$msg" || grep -q 'update-type: version-update:semver-major' <<<"$msg"; then
-            if ! jq -e '.labels | any(.name == "needs-review")' <<<"$pr" >/dev/null; then
-              gh label create needs-review --color d93f0b --description "Major update: green CI, human merge" --force >/dev/null
-              gh pr edit "$number" --add-label needs-review >/dev/null
-              notify "🟡 $repo: Dependabot PR #$number is green but has a major update, review and merge by hand. $title $url"
-            fi
+            leave_for_review "has a major update"
             exit 0
           fi
 
-          # A runtime dependency of the UI ships in the POS webview: a human
-          # merges it. The list is read from main; unreadable, nothing merges.
-          if ! runtime=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/ui/package.json?ref=main" | jq -r '.dependencies // {} | keys[]'); then
-            notify "⚠️ $repo: could not read ui/package.json, Dependabot PR #$number left for a human. $url"
+          # Only the packages of AUTO_MERGE, on an npm branch, merge without a human.
+          updated=$(sed -n 's/^[[:space:]-]*dependency-name:[[:space:]]*//p' <<<"$msg" | tr -d "\"'" | sort -u)
+          others=$(comm -13 <(tr ' ' '\n' <<<"$AUTO_MERGE" | sort -u) <(printf '%s\n' "$updated") | paste -sd, -)
+          case "$BRANCH" in dependabot/npm_and_yarn/*) ;; *) others=${updated//$'\n'/,} ;; esac
+          if [ -z "$updated" ] || [ -n "$others" ]; then
+            leave_for_review "updates ${others:-unnamed packages}"
             exit 0
           fi
-          updated=$(sed -n 's/^[[:space:]-]*dependency-name:[[:space:]]*//p' <<<"$msg" | tr -d '"' | sort -u)
-          shipped=$(comm -12 <(sort -u <<<"$runtime") <(printf '%s\n' "$updated") | paste -sd, -)
-          if [ -n "$shipped" ]; then
-            if ! jq -e '.labels | any(.name == "needs-review")' <<<"$pr" >/dev/null; then
-              gh label create needs-review --color d93f0b --description "Green CI, human merge" --force >/dev/null
-              gh pr edit "$number" --add-label needs-review >/dev/null
-              notify "🟡 $repo: Dependabot PR #$number is green but updates a runtime UI dependency ($shipped), review and merge by hand. $title $url"
-            fi
+
+          # A commit pushed by hand on the branch means a human merges it.
+          if jq -e 'any(.[]; (.authors | any((.login // "") | test("dependabot"))) | not)' commits.json >/dev/null; then
+            echo "PR #$number has commits not made by Dependabot: leaving it."
             exit 0
           fi
 
