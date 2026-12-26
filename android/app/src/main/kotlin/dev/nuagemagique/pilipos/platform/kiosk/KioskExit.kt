@@ -7,6 +7,7 @@ import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.kiosk.KioskController
 import dev.nuagemagique.pilipos.platform.audit.PlatformAudit
 import dev.nuagemagique.pilipos.platform.policy.PolicyApplier
+import dev.nuagemagique.pilipos.platform.support.RemoteSupport
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
@@ -39,6 +40,7 @@ sealed interface KioskExitResult {
  * busy do not block it. Audit rows, kind `kiosk`: `exit_refused` (`code`), `exit_started`, then `exited`
  * (`policy_failed`) or `exit_failed` (`detail`).
  */
+@Suppress("LongParameterList") // One function per step, so that the order is tested without a device.
 @Singleton
 class KioskExit internal constructor(
     private val isManager: suspend () -> Boolean,
@@ -47,6 +49,7 @@ class KioskExit internal constructor(
     private val releaseKiosk: () -> Unit,
     private val clearOwner: () -> Unit,
     private val audit: PlatformAudit,
+    private val endSupport: suspend () -> Unit = {},
 ) {
     @Suppress("DEPRECATION")
     @Inject
@@ -57,7 +60,10 @@ class KioskExit internal constructor(
         kiosk: KioskController,
         deviceOwner: DeviceOwner,
         audit: PlatformAudit,
+        support: RemoteSupport,
     ) : this(
+        // Remote support goes first: without the owner role nothing could close RustDesk.
+        endSupport = { support.retire() },
         isManager = { gateway.call { it.getCurrentUser()?.role == UserRole.ADMIN } },
         isOwner = deviceOwner::isDeviceOwner,
         revertPolicies = { applier.revert().failed.map { it.name } },
@@ -75,6 +81,7 @@ class KioskExit internal constructor(
             return KioskExitResult.NotManager
         }
         audit.append(KIND, "exit_started")
+        endSupport()
         val failedPolicies = isolated("revert policies") { revertPolicies() }.getOrDefault(emptyList())
         isolated("release kiosk") { releaseKiosk() }
         isolated("stop lock task") { stopLockTask() }

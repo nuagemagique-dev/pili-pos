@@ -3,7 +3,9 @@ package dev.nuagemagique.pilipos.shell
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,7 +70,7 @@ fun ShellRoot(viewModel: ShellViewModel = hiltViewModel()) {
     }
 }
 
-/** The navigation host and, above it, every overlay of the registry. */
+/** The navigation host with the overlays of the registry above it, then the bands that take their own row. */
 @Composable
 private fun ReadyContent(
     registry: NavRegistry,
@@ -77,9 +79,13 @@ private fun ReadyContent(
     onGone: () -> Unit,
 ) {
     DisposableEffect(Unit) { onDispose(onGone) }
-    Box(modifier = Modifier.fillMaxSize()) {
-        AppNavHost(registry = registry, onNavigator = onNavigator, isLoggedIn = isLoggedIn)
-        registry.overlays.forEach { it.Content() }
+    val (rows, above) = remember(registry) { registry.overlays.partition { it.ownRow } }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            AppNavHost(registry = registry, onNavigator = onNavigator, isLoggedIn = isLoggedIn)
+            above.forEach { it.Content() }
+        }
+        rows.forEach { it.Content() }
     }
 }
 

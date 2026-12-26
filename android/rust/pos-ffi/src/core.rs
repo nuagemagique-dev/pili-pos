@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use pos_engine::commands::support::SupportProgram;
 use pos_engine::{
     ConfigSource, Engine, EngineConfig, EnginePaths, EngineTimers, HttpTls, SoftwareIdentity,
 };
@@ -212,7 +213,9 @@ impl PosEngine {
                     .collect(),
             ),
             device_id_override: options.device_id,
-            support_program: None,
+            // RustDesk is another app on Android: the shell opens and closes it, and asks the
+            // package manager whether it is there. The engine keeps the PIN check and the session.
+            support_program: Some(SupportProgram::Shell),
             // Not exposed in `EngineOptions` (a UniFFI record the Kotlin app builds):
             // Android keeps refusing a database a newer build migrated (review P22).
             allow_newer_db: false,

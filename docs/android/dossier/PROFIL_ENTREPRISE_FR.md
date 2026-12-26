@@ -151,11 +151,11 @@ machines déployées **uniquement** :
 - À l'installation initiale, en présence physique chez le client.
 - Pour les mises à jour : sur place, lancées par un Gérant depuis la
   caisse (artefact déclaré seul, depuis un registre public ou une clé USB).
-- Pour le support : sur site uniquement. Il n'y a aucun programme
-  d'assistance à distance sur Android, ni serveur SSH, ni port en écoute.
+- Pour le support : sur site, ou par une session d'assistance à distance
+  que le Gérant démarre lui-même avec son PIN (RustDesk, 2 heures au plus).
 
-Aucun accès à distance n'est implémenté ni autorisé
-(cf. `GARANTIE_MAJ_LANGUES_FR.md` §2.2 et `PLATEFORME_ANDROID_FR.md`
+Aucun accès à distance permanent n'est implémenté ni autorisé, ni serveur
+SSH, ni port en écoute (cf. `GARANTIE_MAJ_LANGUES_FR.md` §2.2 et `PLATEFORME_ANDROID_FR.md`
 §7), ce qui limite la surface d'attaque réseau côté client.
 
 ## 5. Analyse de risques

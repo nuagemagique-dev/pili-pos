@@ -1252,10 +1252,21 @@ réussi, et au plus tard après 72 h (`TICKET_NUMERIQUE_FR.md`).
 
 ### 12.6 Assistance à distance
 
-Sans objet sur Android : `pili-pos-android` ne comporte aucun programme
-d'assistance à distance, ni bouton, ni bandeau, ni mot de passe à lire
-au téléphone. Le technicien intervient sur place
-(`PLATEFORME_ANDROID_FR.md` §7).
+Un Gérant peut montrer l'écran de la caisse à un technicien Pili, qui
+peut aussi y agir. Rien ne s'ouvre sans quelqu'un devant la caisse.
+
+1. Appeler le support Pili.
+2. Réglages, "Assistance à distance", "Démarrer", puis le PIN du Gérant.
+3. C'est tout : le technicien voit l'écran. Rien n'est à lire au
+   téléphone, et la caisse reste utilisable.
+4. À la fin, toucher "Arrêter la session".
+
+Pendant la session, un bandeau rouge reste visible en bas de tous les
+écrans de la caisse, écran de connexion compris ; son bouton arrête la
+session, sans PIN. Elle s'arrête aussi au redémarrage et après 2 heures.
+Le technicien voit tout ce qui est affiché, y compris les noms du
+personnel et des clients : ne jamais démarrer une session pour quelqu'un
+qui appelle sans avoir été sollicité (`PLATEFORME_ANDROID_FR.md` §7).
 
 ### 12.7 Intégrations et commandes en ligne
 

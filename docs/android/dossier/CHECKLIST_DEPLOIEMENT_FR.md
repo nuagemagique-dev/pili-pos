@@ -87,7 +87,9 @@ procédures sont dans `MANUEL_INSTALLATION_FR.md`.
       restriction, fenêtre de mise à jour système de 03:00 à 05:00).
       Play Protect sur un vrai terminal : À effectuer (EV-15 : Play
       Protect sur le D3 Pro réel).
-- [ ] Aucun accès à distance (`PLATEFORME_ANDROID_FR.md` §7).
+- [ ] Aucun accès à distance permanent : RustDesk est suspendu et arrêté hors session
+      et une session d'essai s'ouvre, se voit (bandeau) et s'arrête
+      (`PLATEFORME_ANDROID_FR.md` §7).
 
 ## Couche application
 
@@ -238,4 +240,4 @@ Sans adb : tout se lit à l'écran de la caisse.
     simulateur ou le réseau du FDM en plein milieu d'un flux.
 11. Montrer l'écran « Mise à jour » (refus motivé, contrôles de la
     déclaration), sans installer, et rappeler qu'aucun accès à distance
-    n'existe sur le terminal.
+    permanent n'existe sur le terminal.

@@ -95,6 +95,7 @@ class FeatureEntriesTest {
                 PlatformRoutes.EXPORT,
                 PlatformRoutes.UPDATE,
                 PlatformRoutes.KIOSK_EXIT,
+                PlatformRoutes.SUPPORT,
             ),
             routes.toSet(),
         )

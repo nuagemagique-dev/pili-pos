@@ -87,6 +87,20 @@ class KioskControllerTest {
     }
 
     @Test
+    fun aGuestStaysInTheKioskUntilItIsDismissed() {
+        shadowOf(manager).setDeviceOwner(admin)
+        controller.admitGuests(listOf("a.guest"), homeButton = true)
+        controller.prepare()
+        assertTrue(controller.hasGuest)
+        assertArrayEquals(arrayOf(context.packageName, "a.guest"), manager.getLockTaskPackages(admin))
+        assertEquals(DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS, manager.getLockTaskFeatures(admin))
+        controller.dismissGuests()
+        assertFalse(controller.hasGuest)
+        assertArrayEquals(arrayOf(context.packageName), manager.getLockTaskPackages(admin))
+        assertEquals(DevicePolicyManager.LOCK_TASK_FEATURE_NONE, manager.getLockTaskFeatures(admin))
+    }
+
+    @Test
     fun preparingAsOwnerKeepsOnlyTheGlobalActionsLockTaskFeature() {
         shadowOf(manager).setDeviceOwner(admin)
         controller.prepare()

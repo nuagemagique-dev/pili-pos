@@ -31,6 +31,9 @@ internal abstract class PlatformModule {
         /** Settings row id of the exit kiosk mode screen. */
         const val KIOSK_EXIT_SETTINGS_ID = "platform.kiosk"
 
+        /** Settings row id of the remote support screen. */
+        const val SUPPORT_SETTINGS_ID = "platform.support"
+
         @Provides
         @IntoSet
         fun provideAboutSettings(): SettingsEntry =
@@ -72,6 +75,17 @@ internal abstract class PlatformModule {
                 titleRes = R.string.plat_kiosk_title,
                 route = PlatformRoutes.KIOSK_EXIT,
                 order = 930,
+                managerOnly = true,
+            )
+
+        @Provides
+        @IntoSet
+        fun provideSupportSettings(): SettingsEntry =
+            SettingsEntry(
+                id = SUPPORT_SETTINGS_ID,
+                titleRes = R.string.support_title,
+                route = PlatformRoutes.SUPPORT,
+                order = 905,
                 managerOnly = true,
             )
     }

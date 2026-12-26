@@ -73,7 +73,7 @@ private data class Pieces(
  * The engine owns every rule (who may create a user, the PIN checks, the refusal to switch HubRise off while
  * online orders are unsettled): this calls it through the shared stores and the gateway and keeps what the screen
  * shows. A refusal is turned into text with the [ErrorPresenter][dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter]
- * in the language of the till. The remote support section of the Vue view is not ported (no remote support in v1).
+ * in the language of the till. Remote support has its own screen (`platform/support`).
  *
  * PIN dialogs (`PinDialog`): in [SettingsUiState.pin] the screen shows, by [SettingsPinFlow.stage],
  * `PinMode.Choose` calling [submitChosenPin] or `PinMode.Verify` calling [confirmWithManagerPin]; both throw the

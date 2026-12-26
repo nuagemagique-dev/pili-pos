@@ -73,7 +73,7 @@ La reconstruction donne l'APK non signé, qui n'a pas la signature du producteur
 
 ### 1.3 Environnement verrouillé
 
-Le premier déploiement se fait par le producteur, qui installe l'APK sur le terminal et le met sous propriétaire d'appareil (*MANUEL_INSTALLATION_FR.md*) ; les mises à jour remplacent l'APK par le seul outil de mise à jour déclaré (cf. §2.1). **Le programme de mise à jour de l'application est le seul chemin d'arrivée de l'APK fiscal** : jamais par adb (coupé en production), jamais par une source inconnue, jamais pendant une session d'assistance à distance (il n'en existe pas sur Android, cf. §2.2). Sur le terminal avec services Google, tel que construit, la boutique d'applications et les applications Google destinées à l'utilisateur sont masquées, les installations sont bloquées (`DISALLOW_INSTALL_APPS`, sources inconnues) sauf la session de l'outil de mise à jour (`PLATEFORME_ANDROID_FR.md` §3.3 et §3.7). Mesuré sur le profil émulé le 15.10.2026 (EV-13, `evidence/gms/EV13_2026-10-23.md`) : onze paquets Google présents et masqués, mise à jour déclarée installée sous la restriction. Comportement de Play Protect sur un vrai terminal : À effectuer (EV-15 : Play Protect sur le D3 Pro réel).
+Le premier déploiement se fait par le producteur, qui installe l'APK sur le terminal et le met sous propriétaire d'appareil (*MANUEL_INSTALLATION_FR.md*) ; les mises à jour remplacent l'APK par le seul outil de mise à jour déclaré (cf. §2.1). **Le programme de mise à jour de l'application est le seul chemin d'arrivée de l'APK fiscal** : jamais par adb (coupé en production), jamais par une source inconnue, jamais par une session d'assistance à distance (cf. §2.2). Sur le terminal avec services Google, tel que construit, la boutique d'applications et les applications Google destinées à l'utilisateur sont masquées, les installations sont bloquées (`DISALLOW_INSTALL_APPS`, sources inconnues) sauf la session de l'outil de mise à jour (`PLATEFORME_ANDROID_FR.md` §3.3 et §3.7). Mesuré sur le profil émulé le 15.10.2026 (EV-13, `evidence/gms/EV13_2026-10-23.md`) : onze paquets Google présents et masqués, mise à jour déclarée installée sous la restriction. Comportement de Play Protect sur un vrai terminal : À effectuer (EV-15 : Play Protect sur le D3 Pro réel).
 
 Le terminal est configuré lors de la mise en service pour constituer un environnement verrouillé (détail : `PLATEFORME_ANDROID_FR.md` §3) :
 
@@ -152,14 +152,18 @@ La procédure de mise à jour est la suivante :
 
 Le manuel recommande l'usage d'une solution d'accès à distance (TeamViewer, AnyDesk, RustDesk, VNC, Zoho Assist, Splashtop) pour faciliter les mises à jour et l'assistance technique.
 
-**Position de pili-pos-android :** aucune solution d'accès à distance, ni permanente ni à la demande, n'existe sur Android : ni sur la machine de test livrée à l'Intake, ni sur la production client. C'est une décision délibérée :
+**Position de pili-pos-android :** une session **RustDesk à la demande**, jamais un accès permanent :
 
-- **Raison principale :** ouvrir un canal d'administration distante sur un terminal de caisse fiscale augmente la surface d'attaque sans bénéfice opérationnel suffisant. Un attaquant qui compromet l'accès distant peut potentiellement contourner les protections fiscales.
-- **Raison secondaire :** la spec SCE 2.0 demande un appliance scellé. Un agent permanent ou un client d'assistance contredit l'esprit du scellement.
+- un Gérant la démarre sur la caisse avec son PIN ; elle ne peut pas être ouverte de l'extérieur ;
+- un bandeau rouge la signale sur tous les écrans, n'importe qui peut l'arrêter, et elle finit après 2 heures au plus ou au redémarrage ;
+- hors session, RustDesk est suspendu par le propriétaire de l'appareil et son processus est arrêté, aussi après chaque démarrage du terminal ;
+- chaque début et chaque fin sont écrits dans le journal d'audit.
 
-**Conséquences dans le produit :** le moteur est ouvert sans programme d'assistance ; la commande de session d'assistance renvoie une erreur codée "indisponible" et l'interface ne présente aucune entrée d'assistance à distance. Aucun port n'écoute sur le terminal ; les seules connexions sont sortantes : FDM, serveur Pili des commandes en ligne (si activé), envoi des tickets par courriel, export nocturne (si configuré) et, à la demande du Gérant, le téléchargement de la mise à jour déclarée. Le débogage USB est coupé en production.
+**Raison :** un agent permanent sur un terminal de caisse fiscale augmenterait la surface d'attaque et contredirait l'esprit du scellement ; une session brève, visible et décidée par le restaurant permet l'assistance sans ce risque. Détail : *PLATEFORME_ANDROID_FR.md* §7.
 
-**Assistance sur place :** pour l'assistance et le diagnostic d'un problème reporté par le client (jamais pour installer un APK hors de l'outil de mise à jour), le producteur se déplace. Il dispose des écrans de la caisse sous PIN de Gérant, du paquet de mise en service signé (configuration, jeton et certificats du FDM) et de l'export des journaux et des sauvegardes vers une clé USB ou une carte SD (*PLATEFORME_ANDROID_FR.md* §5).
+Aucun port n'écoute sur le terminal ; les seules connexions sont sortantes : FDM, serveur Pili des commandes en ligne (si activé), envoi des tickets par courriel, export nocturne (si configuré), à la demande du Gérant le téléchargement de la mise à jour déclarée et, pendant une session, RustDesk. Le débogage USB est coupé en production.
+
+**Assistance sur place :** pour l'assistance et le diagnostic d'un problème reporté par le client (jamais pour installer un APK hors de l'outil de mise à jour), le producteur peut aussi se déplacer. Il dispose des écrans de la caisse sous PIN de Gérant, du paquet de mise en service signé (configuration, jeton et certificats du FDM) et de l'export des journaux et des sauvegardes vers une clé USB ou une carte SD (*PLATEFORME_ANDROID_FR.md* §5).
 
 **Mises à jour du système Android.** Elles sont distinctes de celles de l'application et ne changent jamais l'APK déclaré ni la base de données. Comme construit, le propriétaire de l'appareil applique une politique de mise à jour du système à fenêtre horaire : les mises à jour ne s'installent que de 03:00 à 05:00, hors des heures de service. Politique relevée sur le profil émulé avec services Google (15.10.2026, EV-13, `evidence/gms/EV13_2026-10-23.md`) : fenêtre de 03:00 à 05:00, aucun gel. Déclenchement réel d'une mise à jour du système dans la fenêtre : À effectuer (EV-15 : mise à jour du système sur le D3 Pro réel).
 
@@ -167,7 +171,7 @@ Le manuel recommande l'usage d'une solution d'accès à distance (TeamViewer, An
 
 - Accès physique direct de l'agent à l'écran de la machine de test.
 - Données par l'export SPF sur clé USB ou carte SD (*FEUILLE_ACQUISITION_DONNEES_FR.md*).
-- Aucun besoin d'accès à distance pendant l'Intake.
+- Sur demande du SPF Finances, une session d'assistance est ouverte sur la machine de test et ses identifiants sont fournis.
 
 ---
 

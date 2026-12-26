@@ -37,6 +37,7 @@ sealed interface KioskState {
  * Only the device owner may do any of it; without the role every call is a no-op and the state is
  * [KioskState.NotOwner]. The restrictions (`DISALLOW_*`), the time policy and adb stay in P6.
  */
+@Suppress("TooManyFunctions") // Every use of the device owner for the kiosk: prepare, lock, guests, maintenance, release.
 @Singleton
 class KioskController
     @Inject
@@ -72,7 +73,7 @@ class KioskController
             val admin = deviceOwner.adminComponent
             val manager = policyManager
             deviceOwner.grantOwnPermissions()
-            step("lock task packages") { manager.setLockTaskPackages(admin, arrayOf(context.packageName)) }
+            step("lock task packages") { manager.setLockTaskPackages(admin, lockTaskPackages()) }
             step("lock task features") {
                 manager.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS)
             }
@@ -134,6 +135,37 @@ class KioskController
             preferences.edit().putBoolean(KEY_ENABLED, false).remove(LauncherSuspender.KEY_SUSPENDED).commit()
             mutableState.value = KioskState.NotOwner
         }
+
+        @Volatile
+        private var guests: List<String> = emptyList()
+
+        /** Whether another app is let into the kiosk now ([admitGuests]). */
+        val hasGuest: Boolean get() = guests.isNotEmpty()
+
+        /**
+         * Lets [packageNames] run in Lock Task beside the till (the remote support app, only while a session runs).
+         * With [homeButton], for a guest that covers the till, the Home button is the way back to it; the till's own
+         * screens take the button away again when they resume (`PolicyHook`).
+         */
+        fun admitGuests(
+            packageNames: List<String>,
+            homeButton: Boolean,
+        ) {
+            guests = packageNames
+            policyManager.setLockTaskPackages(deviceOwner.adminComponent, lockTaskPackages())
+            if (homeButton) {
+                policyManager.setLockTaskFeatures(deviceOwner.adminComponent, DevicePolicyManager.LOCK_TASK_FEATURE_HOME)
+            }
+        }
+
+        /** Ends [admitGuests]: Android closes the guest's screens and the Home button is off again. */
+        fun dismissGuests() {
+            guests = emptyList()
+            policyManager.setLockTaskPackages(deviceOwner.adminComponent, lockTaskPackages())
+            policyManager.setLockTaskFeatures(deviceOwner.adminComponent, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+        }
+
+        private fun lockTaskPackages(): Array<String> = (listOf(context.packageName) + guests).toTypedArray()
 
         /** Temporarily expose only Settings. Keep the owner role and the persistent HOME. */
         internal fun openSettings(activity: Activity) {

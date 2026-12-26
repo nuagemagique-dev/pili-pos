@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use pos_fiscal::http_tls::HttpTls;
 use pos_fiscal::identity::SoftwareIdentity;
 
+use crate::commands::support::SupportProgram;
 use crate::events::EventSink;
 use crate::state::{AppState, recover_orphaned_checkouts};
 
@@ -225,11 +226,11 @@ pub struct EngineConfig {
     /// passes the identifier of the handset; Linux passes `None` and
     /// keeps the value of `pos.json`.
     pub device_id_override: Option<String>,
-    /// The remote support program (`RustDesk`) when this terminal has one;
+    /// How remote support (`RustDesk`) starts when this terminal has it;
     /// the shell decides, the engine never looks for it. `None`: the
     /// support commands answer as on a terminal without it (not
     /// available, and a start is refused).
-    pub support_program: Option<PathBuf>,
+    pub support_program: Option<SupportProgram>,
     /// Open a database that a newer build migrated (review P22): the
     /// technician's override after a rollback to an older binary, which
     /// otherwise refuses to start on it. Off in normal operation; the
@@ -820,7 +821,7 @@ mod tests {
         assert!(!status.running);
         drop(none);
 
-        let program = dir.path().join("AppRun");
+        let program = SupportProgram::Process(dir.path().join("AppRun"));
         let mut cfg = test_config(dir.path());
         cfg.support_program = Some(program.clone());
         let engine = Engine::open(cfg).unwrap();

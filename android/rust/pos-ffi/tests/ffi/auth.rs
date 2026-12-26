@@ -21,7 +21,7 @@ use pos_engine::commands::integrations::{
     Integrations as EngineIntegrations, do_get_integrations, do_set_hubrise_enabled,
 };
 use pos_engine::commands::support::{
-    SupportRunning as EngineSupportRunning, SupportStatus as EngineSupportStatus,
+    SupportProgram, SupportRunning as EngineSupportRunning, SupportStatus as EngineSupportStatus,
     do_remote_support_running, do_remote_support_status, do_start_remote_support,
     do_stop_remote_support,
 };
@@ -336,7 +336,9 @@ async fn support_status_and_running_convert() {
     let dir = tempfile::tempdir().unwrap();
     app.state
         .support
-        .set_program(Some(fake_program(&dir, "sleep 30")));
+        .set_program(Some(SupportProgram::Process(fake_program(
+            &dir, "sleep 30",
+        ))));
     let operator = app.state.session.lock().unwrap().clone().unwrap();
     do_set_pin(&app.state, operator.insz.clone(), "4321".into(), None).unwrap();
     let started =
@@ -752,36 +754,21 @@ async fn the_covers_of_a_table_order_round_trip() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn remote_support_is_not_available_on_android() {
+async fn a_manager_runs_a_remote_support_session() {
     let te = open_seeded().await;
     let e = &te.engine;
 
     // The login screen asks without an operator.
     let running = e.remote_support_running().await.unwrap();
-    assert_eq!(
-        running,
-        ffi::SupportRunning {
-            running: false,
-            started_at: None
-        }
-    );
+    assert!(!running.running && running.started_at.is_none());
     // Stopping when nothing runs is fine, logged in or not.
-    let stopped = e.stop_remote_support().await.unwrap();
-    assert!(!stopped.available && !stopped.running);
+    assert!(!e.stop_remote_support().await.unwrap().running);
 
     e.login(MANAGER_INSZ.into(), Some(MANAGER_PIN.into()))
         .await
         .unwrap();
-    assert_eq!(
-        e.remote_support_status().await.unwrap(),
-        ffi::SupportStatus {
-            available: false,
-            running: false,
-            started_by: None,
-            started_at: None
-        }
-    );
-    // The PIN is checked first, then the missing program (PD53: no support program).
+    let status = e.remote_support_status().await.unwrap();
+    assert!(status.available && !status.running);
     assert_eq!(
         code_of(
             e.start_remote_support(MANAGER_INSZ.into(), "0000".into())
@@ -789,18 +776,17 @@ async fn remote_support_is_not_available_on_android() {
         ),
         "pin_wrong"
     );
-    assert_eq!(
-        code_of(
-            e.start_remote_support(MANAGER_INSZ.into(), MANAGER_PIN.into())
-                .await
-        ),
-        "support_unavailable"
-    );
-    let status = e.remote_support_status().await.unwrap();
-    assert!(!status.available && !status.running);
     assert!(!e.remote_support_running().await.unwrap().running);
-    let stopped = e.stop_remote_support().await.unwrap();
-    assert!(!stopped.available && !stopped.running);
+
+    // The engine keeps the session; the app opens RustDesk itself.
+    let started = e
+        .start_remote_support(MANAGER_INSZ.into(), MANAGER_PIN.into())
+        .await
+        .unwrap();
+    assert!(started.running && started.started_by.is_some() && started.started_at.is_some());
+    assert!(e.remote_support_running().await.unwrap().running);
+    assert!(!e.stop_remote_support().await.unwrap().running);
+    assert!(!e.remote_support_running().await.unwrap().running);
     e.shutdown().await.unwrap();
 }
 

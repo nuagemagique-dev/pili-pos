@@ -28,7 +28,7 @@ what rested on it was marked PENDING-S4 in the draft and is now settled
 | 4 | TLS approach for `HttpTls` | DECIDED (S3 evidence) |
 | 5 | Pinned toolchain and library versions | DECIDED (S1, S2, S3, S5 evidence) |
 | 6 | Updater trigger policy | DECIDED (policy); install mechanics DECIDED (S4 emulator); real image HARDWARE RESIDUE |
-| 7 | No remote support in v1 | DECIDED |
+| 7 | No remote support in v1 | REPLACED 2026-12-24 (RS-D1 to D8) |
 | 8 | Admission FDM = module2 online simulator | DECIDED; test-machine questions PROPOSED |
 | 9 | Signing-key custody | PROPOSED (technical constraints DECIDED by S5) |
 | 10 | Linux filing: version 1.0.0, initial filing (Art. 99), no v1.1 | DECIDED (user, 2026-10-10) |
@@ -338,7 +338,9 @@ Rollback is not offered by the app: Android refuses a downgrade without an
 uninstall, and an uninstall deletes the fiscal DB. A faulty declared version is
 fixed by a newer declared version.
 
-## 7. No remote support in v1: DECIDED
+## 7. No remote support in v1: REPLACED
+
+Replaced on 2026-12-24 by "Remote support on Android" at the end of this file. Kept for the record:
 
 **Source:** the approved plan (`support_program: None` on Android, "no
 RustDesk").
@@ -2542,6 +2544,33 @@ terminal at the same moment, and the second check took the first one for a payme
 - **TB-D2 Nothing is asked for a window nobody sees.** The sign-in checks, the header lights, the Z reminder and the
   refreshes of the menu sync and Peppol panels stop with the window (screen off, another window in front) and start again
   when it is back, the devices at once if their last check is over 30 seconds old.
+
+## Remote support on Android (2026-12-24)
+
+Owner's request: repair a till from a Mac, "like AnyDesk", with something recent and free. This replaces "no remote support
+in v1" (section 7) and the `support_program: None` of PD53. How it works: `REMOTE_SUPPORT.md`.
+
+- **RS-D1 RustDesk.** Free for business use (client and server AGPL-3.0), a Mac client, already the tool of the Linux build,
+  named by the SPF's certification manual. Not kept: AnyDesk and TeamViewer (paid for business use), Sunmi Remote Assistance
+  (30 free minutes a month, needs a Sunmi account), scrcpy over Tailscale (needs adb, which is off; the free plan is not for
+  business), our own screen sharing (much code inside the certified app).
+- **RS-D2 A separate app, untouched.** The official APK, pinned (1.4.9, as on Linux), its signature checked before every
+  session. Nothing of it enters our APK.
+- **RS-D3 Suspended and ended outside a session** (changed 2026-12-26; hidden at first). Android 13 takes a hidden package for a
+  removed one: it drops its app ops and battery exemption, so the second session of RS-D7 did not start (shown on an emulator
+  with RustDesk 1.4.9). The device owner now suspends it and ends its process by taking a permission back. No session without
+  the device owner: a till out of the kiosk has no remote support, and leaving the kiosk hides RustDesk.
+- **RS-D4 The engine keeps the rules** of Linux: manager and PIN, one session, 2 hours, anyone stops. `SupportProgram::Shell`
+  tells it that the shell runs the app; the shell asks every 5 s and closes RustDesk when the engine does not answer.
+- **RS-D5 Someone on site** starts every session with a manager's PIN. (First version: Android's screen sharing question too;
+  dropped by RS-D7.)
+- **RS-D6 Public RustDesk servers for now**; a server of our own later (TCP 21115 to 21117, UDP 21116).
+- **RS-D7 "Démarrer" and the PIN are enough** (owner, 2026-12-24, after a first real session). The till starts RustDesk's
+  service by its boot receiver (`DEBUG_BOOT_COMPLETED`, exported in 1.4.9) and stays in front; the installer has allowed the
+  capture (`PROJECT_MEDIA`), so Android asks nothing. Not kept: our own build of RustDesk (AGPL source to publish, a large
+  build to maintain).
+- **RS-D8 A permanent password for each till** (owner, 2026-12-24), set at the bench, so that nothing is read out by phone. It
+  opens nothing outside a session, because RustDesk does not run then. Changed when it may be known to someone else.
 
 ## Lost FDM answers (2026-12-25)
 
