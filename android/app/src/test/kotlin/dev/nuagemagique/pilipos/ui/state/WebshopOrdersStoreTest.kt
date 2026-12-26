@@ -762,7 +762,8 @@ class WebshopOrdersStoreTest {
 
             coVerify(exactly = 1) { r.f.engine.printWebshopKitchen(50L) }
             coVerify(exactly = 1) { r.f.engine.printWebshopCustomer(50L) }
-            coVerify(exactly = 1) { r.f.engine.hubriseListWebshopOrders() }
+            // The first read, and one after the kitchen ticket: the card then no longer says it did not come out.
+            coVerify(exactly = 2) { r.f.engine.hubriseListWebshopOrders() }
         }
 
     @Test

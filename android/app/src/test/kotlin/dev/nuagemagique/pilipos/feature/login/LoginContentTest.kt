@@ -97,7 +97,9 @@ class LoginContentTest {
     ) {
         compose.setContent {
             PiliTheme(training = state.training) {
-                ProvideUiText(AppLanguage.FR, catalog) { LoginContent(state, callbacks, waitingOrders = waitingOrders, answerBy = answerBy) }
+                ProvideUiText(AppLanguage.FR, catalog) {
+                    LoginContent(state, callbacks, waitingOrders = waitingOrders, answerBy = answerBy)
+                }
             }
         }
         compose.waitForIdle()
@@ -111,7 +113,7 @@ class LoginContentTest {
             .onNodeWithTag("late_online_text")
             .assertTextEquals("Nouvelle commande en ligne à accepter avant 12:33. Connectez-vous pour répondre.")
         compose.onNodeWithTag("late_online_view").assertDoesNotExist()
-        compose.onNodeWithTag("login_user_$ADMIN_INSZ").assertIsDisplayed()
+        compose.onNodeWithTag("login_user_$CASHIER_INSZ").assertIsDisplayed()
     }
 
     @Test
