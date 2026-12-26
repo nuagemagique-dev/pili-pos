@@ -2707,3 +2707,9 @@ M182 to M184 stay to be checked on a device.
 
 Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What a real one must still show is in
 `REAL_DEVICE_CHECKS.md`.
+
+## Leaving the kiosk (2026-12-26)
+
+- **KE-D1 The manager's PIN confirms it.** "Quitter le mode kiosque" asks for the logged-in manager's PIN after the question, as
+  remote support does (`confirm_manager`, `platform/kiosk/`). The audit row `exit_started` names who confirmed. Linux has the
+  command too, for the same map of commands, but no screen calls it.

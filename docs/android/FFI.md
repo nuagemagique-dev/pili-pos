@@ -171,6 +171,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | clock_out_employee | social::do_clock_out_employee | spawn | posEngine.clockOutEmployee() |
 | close_refused_sign_request | signing::do_close_refused_sign_request | spawn | posEngine.closeRefusedSignRequest() |
 | close_unpaid | unpaid::do_close_unpaid | spawn | posEngine.closeUnpaid() |
+| confirm_manager | auth::do_confirm_manager | blocking | posEngine.confirmManager() |
 | copy_ticket | copy::do_copy_ticket_with | spawn | posEngine.copyTicket() |
 | correct_payment | payment_correction::do_correct_payment | spawn | posEngine.correctPayment() |
 | create_order | order::do_create_order | blocking | posEngine.createOrder() |

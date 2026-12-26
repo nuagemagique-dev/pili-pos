@@ -15,6 +15,9 @@ sealed interface KioskExitPhase {
     /** The confirmation dialog is open. */
     data object Confirming : KioskExitPhase
 
+    /** The confirmation is given; the PIN pad is open. */
+    data object AskingPin : KioskExitPhase
+
     /** The exit runs. */
     data object Running : KioskExitPhase
 
@@ -24,9 +27,10 @@ sealed interface KioskExitPhase {
     ) : KioskExitPhase
 }
 
-/** Drives the exit kiosk screen: ask, confirm, run once. */
+/** Drives the exit kiosk screen: ask, confirm, check the manager's PIN, run once. */
 class KioskExitViewModel(
-    private val exit: suspend (stopLockTask: () -> Unit) -> KioskExitResult,
+    private val checkPin: suspend (pin: String) -> KioskExit.Confirmed,
+    private val exit: suspend (confirmed: KioskExit.Confirmed, stopLockTask: () -> Unit) -> KioskExitResult,
 ) : ViewModel() {
     private val mutable = MutableStateFlow<KioskExitPhase>(KioskExitPhase.Idle)
 
@@ -38,16 +42,29 @@ class KioskExitViewModel(
         if (mutable.value == KioskExitPhase.Idle || mutable.value.isRetryable()) mutable.value = KioskExitPhase.Confirming
     }
 
-    /** Closes the confirmation dialog without doing anything. */
+    /** Closes the confirmation dialog or the PIN pad without doing anything. */
     fun cancel() {
-        if (mutable.value == KioskExitPhase.Confirming) mutable.value = KioskExitPhase.Idle
+        val phase = mutable.value
+        if (phase == KioskExitPhase.Confirming || phase == KioskExitPhase.AskingPin) mutable.value = KioskExitPhase.Idle
     }
 
-    /** Runs the exit once the dialog is confirmed; [stopLockTask] ends Lock Task on the hosting activity. */
-    fun confirm(stopLockTask: () -> Unit) {
-        if (mutable.value != KioskExitPhase.Confirming) return
-        mutable.value = KioskExitPhase.Running
-        viewModelScope.launch { mutable.value = KioskExitPhase.Finished(exit(stopLockTask)) }
+    /** Opens the PIN pad once the dialog is confirmed. */
+    fun confirm() {
+        if (mutable.value == KioskExitPhase.Confirming) mutable.value = KioskExitPhase.AskingPin
+    }
+
+    /**
+     * Runs the exit when the engine accepts [pin]; a refusal is thrown, for the pad to show. Nothing runs when the
+     * pad was closed meanwhile. [stopLockTask] ends Lock Task on the hosting activity.
+     */
+    suspend fun submitPin(
+        pin: String,
+        stopLockTask: () -> Unit,
+    ) {
+        if (mutable.value != KioskExitPhase.AskingPin) return
+        val confirmed = checkPin(pin)
+        if (!mutable.compareAndSet(KioskExitPhase.AskingPin, KioskExitPhase.Running)) return
+        viewModelScope.launch { mutable.value = KioskExitPhase.Finished(exit(confirmed, stopLockTask)) }
     }
 
     private fun KioskExitPhase.isRetryable(): Boolean = this is KioskExitPhase.Finished && result is KioskExitResult.Failed

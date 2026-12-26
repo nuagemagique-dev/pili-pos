@@ -321,6 +321,12 @@ pub(crate) fn has_stored_pin(state: &AppState, insz: &str) -> Result<bool, Strin
         .is_some())
 }
 
+/// The logged-in manager, confirmed by their PIN, for an action the
+/// platform carries out by itself (leaving the kiosk on Android).
+pub fn do_confirm_manager(state: &AppState, insz: String, pin: String) -> Result<User, String> {
+    access::confirmed_operator(state, &insz, &pin, Access::Admin)
+}
+
 pub const ERR_DEACTIVATE_SELF: &str = errors::DEACTIVATE_SELF;
 
 /// Deactivate a user (an employee who left). Managers only, never

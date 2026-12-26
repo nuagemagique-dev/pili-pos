@@ -28,8 +28,8 @@ use pos_core::user::UserRole;
 use pos_engine::commands::access::{ERR_FORBIDDEN, ERR_NOT_LOGGED_IN, ERR_NOT_THE_OPERATOR};
 use pos_engine::commands::auth::{
     CreateUserInput, ERR_DEACTIVATE_SELF, ERR_PIN_ALREADY_SET, ERR_PIN_FORMAT,
-    ERR_PIN_SETUP_REQUIRED, ERR_SYSTEM_USER, do_create_user, do_deactivate_user, do_login,
-    do_login_with_new_pin, do_logout, do_set_pin,
+    ERR_PIN_SETUP_REQUIRED, ERR_SYSTEM_USER, do_confirm_manager, do_create_user,
+    do_deactivate_user, do_login, do_login_with_new_pin, do_logout, do_set_pin,
 };
 use pos_engine::commands::badges::{
     BadgeSettingsInput, do_badge_tap, do_get_badge_settings, do_link_badge, do_list_badges,
@@ -1118,6 +1118,27 @@ async fn only_a_manager_manages_badges_and_a_scan_needs_no_session() {
         "usb"
     );
     assert!(do_list_badges(&app.state).is_ok());
+}
+
+#[tokio::test]
+async fn only_the_logged_in_manager_confirms_with_their_pin() {
+    let app = app().await;
+    let confirm = |insz: &str, pin: &str| do_confirm_manager(&app.state, insz.into(), pin.into());
+    app.logout();
+    assert_eq!(
+        confirm(MANAGER, MANAGER_PIN).unwrap_err(),
+        ERR_NOT_LOGGED_IN
+    );
+    as_(&app, SERVER, UserRole::Cashier);
+    assert_eq!(confirm(SERVER, MANAGER_PIN).unwrap_err(), ERR_FORBIDDEN);
+    as_(&app, MANAGER, UserRole::Admin);
+    do_set_pin(&app.state, MANAGER.into(), MANAGER_PIN.into(), None).unwrap();
+    assert_eq!(confirm(MANAGER, "0000").unwrap_err(), errors::PIN_WRONG);
+    assert_eq!(
+        confirm(SERVER, MANAGER_PIN).unwrap_err(),
+        ERR_NOT_THE_OPERATOR
+    );
+    assert_eq!(confirm(MANAGER, MANAGER_PIN).unwrap().insz, MANAGER);
 }
 
 #[tokio::test]

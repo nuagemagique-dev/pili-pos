@@ -8,6 +8,5 @@
     <string name="plat_kiosk_confirm_cancel">Annuler</string>
     <string name="plat_kiosk_running">Sortie du mode kiosque…</string>
     <string name="plat_kiosk_done">Mode kiosque quitté. Le bouton Accueil d\'Android ouvre maintenant le lanceur et les réglages.</string>
-    <string name="plat_kiosk_not_manager">Réservé aux gérants.</string>
     <string name="plat_kiosk_failed">La sortie du mode kiosque a échoué : %1$s</string>
 </resources>

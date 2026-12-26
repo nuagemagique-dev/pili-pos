@@ -13,54 +13,66 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dagger.hilt.android.EntryPointAccessors
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.platform.PlatformBackButton
 import dev.nuagemagique.pilipos.ui.components.ConfirmDialog
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
+import dev.nuagemagique.pilipos.ui.components.PinDialog
+import dev.nuagemagique.pilipos.ui.components.PinMode
+import dev.nuagemagique.pilipos.ui.components.PinPadTexts
+import dev.nuagemagique.pilipos.ui.di.rememberEntryPoint
+import dev.nuagemagique.pilipos.ui.text.PosUiRoot
+import dev.nuagemagique.pilipos.ui.text.uiText
+import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
+/** The exit kiosk screen (route `platform/kiosk`, manager only): an explanation, a button, a confirmation, the PIN. */
 @Composable
-private fun rememberKioskExitViewModel(): KioskExitViewModel {
-    val appContext = LocalContext.current.applicationContext
-    val graph = remember(appContext) { EntryPointAccessors.fromApplication(appContext, KioskExitEntryPoint::class.java) }
-    return viewModel { KioskExitViewModel(graph.kioskExit()::exit) }
+internal fun KioskExitScreen(
+    onBack: () -> Unit = {},
+    graph: KioskExitEntryPoint = rememberEntryPoint<KioskExitEntryPoint>(),
+) {
+    val model = viewModel { KioskExitViewModel(graph.kioskExit()::confirm, graph.kioskExit()::exit) }
+    val phase by model.phase.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    PosUiRoot {
+        KioskExitContent(
+            phase = phase,
+            callbacks =
+                KioskExitCallbacks(
+                    onBack = onBack,
+                    onAsk = model::ask,
+                    onCancel = model::cancel,
+                    onConfirm = model::confirm,
+                    onPin = { pin -> model.submitPin(pin) { activity?.stopLockTask() } },
+                    describeError = { graph.errors().text(it, graph.settings().language.value) },
+                ),
+        )
+    }
 }
 
-/** The exit kiosk screen (route `platform/kiosk`, manager only): an explanation, a button, a confirmation. */
-@Composable
-fun KioskExitScreen(
-    onBack: () -> Unit = {},
-    viewModel: KioskExitViewModel = rememberKioskExitViewModel(),
-) {
-    val phase by viewModel.phase.collectAsStateWithLifecycle()
-    val activity = LocalActivity.current
-    KioskExitContent(
-        phase = phase,
-        onBack = onBack,
-        onAsk = viewModel::ask,
-        onCancel = viewModel::cancel,
-        onConfirm = { viewModel.confirm { activity?.stopLockTask() } },
-    )
-}
+/** What the operator can do on the exit kiosk screen. */
+internal data class KioskExitCallbacks(
+    val onBack: () -> Unit = {},
+    val onAsk: () -> Unit = {},
+    val onCancel: () -> Unit = {},
+    val onConfirm: () -> Unit = {},
+    val onPin: suspend (String) -> Unit = {},
+    val describeError: (Throwable) -> String = { it.message.orEmpty() },
+)
 
 /** The stateless body of [KioskExitScreen]. */
 @Composable
 internal fun KioskExitContent(
     phase: KioskExitPhase,
-    onBack: () -> Unit = {},
-    onAsk: () -> Unit = {},
-    onCancel: () -> Unit = {},
-    onConfirm: () -> Unit = {},
+    callbacks: KioskExitCallbacks = KioskExitCallbacks(),
 ) {
     val colors = PiliTheme.colors
     val dimens = PiliTheme.dimens
@@ -71,7 +83,7 @@ internal fun KioskExitContent(
             verticalArrangement = Arrangement.spacedBy(dimens.spaceMd),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.spaceMd)) {
-                PlatformBackButton(onBack = onBack, tag = "kiosk_exit_back")
+                PlatformBackButton(onBack = callbacks.onBack, tag = "kiosk_exit_back")
                 Text(text = stringResource(R.string.plat_kiosk_title), style = PiliTheme.typography.title, color = colors.textPrimary)
             }
             Text(
@@ -84,7 +96,7 @@ internal fun KioskExitContent(
             if (finished != KioskExitResult.Done) {
                 PiliButton(
                     text = stringResource(R.string.plat_kiosk_exit),
-                    onClick = onAsk,
+                    onClick = callbacks.onAsk,
                     variant = PiliButtonVariant.Danger,
                     enabled = phase == KioskExitPhase.Idle || finished is KioskExitResult.Failed,
                     modifier = Modifier.testTag("kiosk_exit_button"),
@@ -99,11 +111,36 @@ internal fun KioskExitContent(
             message = explanation,
             confirmText = stringResource(R.string.plat_kiosk_confirm_ok),
             cancelText = stringResource(R.string.plat_kiosk_confirm_cancel),
-            onConfirm = onConfirm,
-            onCancel = onCancel,
+            onConfirm = callbacks.onConfirm,
+            onCancel = callbacks.onCancel,
             destructive = true,
         )
     }
+    if (phase == KioskExitPhase.AskingPin) KioskPinDialog(callbacks)
+}
+
+@Composable
+private fun KioskPinDialog(callbacks: KioskExitCallbacks) {
+    PinDialog(
+        mode = PinMode.Verify,
+        texts =
+            PinPadTexts(
+                title = vueText("pin_enter"),
+                hint = vueText("pin_confirm_manager"),
+                enterPrompt = vueText("pin_enter"),
+                confirmPrompt = vueText("pin_confirm"),
+                mismatch = vueText("pin_mismatch"),
+                cancel = vueText("back"),
+                clearLabel = uiText(R.string.ui_common_numpad_clear),
+                backspaceLabel = uiText(R.string.ui_common_numpad_backspace),
+            ),
+        onSubmit = callbacks.onPin,
+        describeError = callbacks.describeError,
+        // The exit started: the phase closes the pad.
+        onDone = {},
+        onCancel = callbacks.onCancel,
+        modifier = Modifier.testTag("kiosk_exit_pin_dialog"),
+    )
 }
 
 @Composable
@@ -111,12 +148,11 @@ private fun Outcome(phase: KioskExitPhase) {
     val colors = PiliTheme.colors
     val (text, tag, warning) =
         when (phase) {
-            KioskExitPhase.Idle, KioskExitPhase.Confirming -> return
+            KioskExitPhase.Idle, KioskExitPhase.Confirming, KioskExitPhase.AskingPin -> return
             KioskExitPhase.Running -> Triple(stringResource(R.string.plat_kiosk_running), "kiosk_exit_running", false)
             is KioskExitPhase.Finished ->
                 when (val result = phase.result) {
                     KioskExitResult.Done -> Triple(stringResource(R.string.plat_kiosk_done), "kiosk_exit_done", false)
-                    KioskExitResult.NotManager -> Triple(stringResource(R.string.plat_kiosk_not_manager), "kiosk_exit_not_manager", true)
                     is KioskExitResult.Failed ->
                         Triple(stringResource(R.string.plat_kiosk_failed, result.detail), "kiosk_exit_failed", true)
                 }

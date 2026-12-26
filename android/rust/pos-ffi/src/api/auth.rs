@@ -79,6 +79,15 @@ impl PosEngine {
             .await
     }
 
+    /// The logged-in manager, confirmed by their PIN, for an action the platform carries out by
+    /// itself (leaving the kiosk).
+    pub async fn confirm_manager(&self, insz: String, pin: String) -> Result<User, PosError> {
+        let user = self
+            .blocking(move |st| auth::do_confirm_manager(st, insz, pin))
+            .await?;
+        convert::out(&user)
+    }
+
     /// The logged-in operator, if any.
     #[expect(
         clippy::redundant_closure,
