@@ -20,13 +20,16 @@ internal fun interface FdmProbe {
  *
  * The Vue screen calls `fdm.checkNow()` and reads `fdm.severity`: the store asks the engine (`fdm_check_now`, called
  * only from the store) and keeps the answer, and the severity it then holds is the one of the check. An FDM that did
- * not answer, an engine that is not running, or a command that failed give null, which the check shows as "not
- * configured".
+ * not answer is a blocking reading, shown as "offline". An engine that is not running or a command that failed took
+ * no reading: null, shown as "not configured", unless the store already holds a blocking one.
  */
 internal class StoreFdmProbe(
     private val fdm: FdmStore,
 ) : FdmProbe {
-    override suspend fun severity(): FdmSeverity? = if (fdm.checkNow()) fdm.state.value.severity else null
+    override suspend fun severity(): FdmSeverity? {
+        val answered = fdm.checkNow()
+        return fdm.state.value.severity.takeIf { answered || it == FdmSeverity.BLOCKING }
+    }
 
     override fun code(): String? = fdm.state.value.code
 }

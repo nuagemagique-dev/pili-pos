@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -25,7 +26,8 @@ val LocalPiliTypography = staticCompositionLocalOf { PiliTypography() }
 
 /**
  * Provides the Pili tokens and a dark Material 3 colour scheme mapped from them. [training] swaps the surfaces
- * for the violet training palette (UX guide section 9).
+ * for the violet training palette (UX guide section 9). A text or an icon that names no colour is `textPrimary`:
+ * Material's own default is black, unreadable on the dark surfaces.
  */
 @Composable
 @NonRestartableComposable
@@ -56,7 +58,9 @@ fun PiliTheme(
         LocalPiliDimens provides PiliDimens(),
         LocalPiliTypography provides PiliTypography(),
     ) {
-        MaterialTheme(colorScheme = colorScheme, content = content)
+        MaterialTheme(colorScheme = colorScheme) {
+            CompositionLocalProvider(LocalContentColor provides colors.textPrimary, content = content)
+        }
     }
 }
 

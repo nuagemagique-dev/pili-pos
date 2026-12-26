@@ -103,7 +103,12 @@ private fun CopyResultDialog(
             ErrorLine(problem, "copy_paper")
         } else if (result?.success == true && result.delivery == null) {
             // The copy of a report or an invoice has no ticket medium to tell about.
-            Text(vueText("report_reprint_ok"), style = PiliTheme.typography.body, modifier = Modifier.testTag("copy_printed"))
+            Text(
+                vueText("report_reprint_ok"),
+                style = PiliTheme.typography.body,
+                color = PiliTheme.colors.textPrimary,
+                modifier = Modifier.testTag("copy_printed"),
+            )
         }
         if (result != null && !result.success) ErrorLine(callbacks.tickets.describeError(result.error), "copy_error")
     }
