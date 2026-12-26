@@ -184,6 +184,13 @@ async fn a_till_updated_in_the_middle_of_a_day_goes_on() {
         let db = rusqlite::Connection::open(dir.path().join("pos.db")).unwrap();
         db.execute_batch(include_str!("fixtures/day-migration-109.sql"))
             .unwrap();
+        // The open day is today's, whenever the test runs (days end at 05:00).
+        let today = (pos_fiscal::event::now_in_belgium() - chrono::Duration::hours(5)).date_naive();
+        db.execute(
+            "UPDATE booking_periods SET booking_date = ?1 WHERE closed_at IS NULL",
+            [today.to_string()],
+        )
+        .unwrap();
     }
     let fdm = LossyFdm::start().await;
     let engine = open(dir.path(), &fdm.url);
