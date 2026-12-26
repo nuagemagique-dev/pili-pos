@@ -325,7 +325,6 @@ class HeaderStaffSwitchTest {
             coEvery { r.f.engine.setPin(ADMIN_INSZ, "4321", "1234") } returns Unit
             r.model.openPin()
             runCurrent()
-            assertTrue(r.state.pinNeedsCurrent)
             assertFalse(r.state.pinConfirming)
 
             r.model.submitPin("4321")

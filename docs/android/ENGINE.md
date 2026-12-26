@@ -160,6 +160,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `clock_out_employee` | `social` | `commands::social::do_clock_out_employee` | async |
 | `close_refused_sign_request` | `signing` | `commands::signing::do_close_refused_sign_request` | async |
 | `close_unpaid` | `unpaid` | `commands::unpaid::do_close_unpaid` | async |
+| `confirm_manager` | `auth` | `commands::auth::do_confirm_manager` | sync |
 | `copy_ticket` | `copy` | `commands::copy::do_copy_ticket_with` | async |
 | `correct_payment` | `payment_correction` | `commands::payment_correction::do_correct_payment` | async |
 | `create_order` | `order` | `commands::order::do_create_order` | sync |

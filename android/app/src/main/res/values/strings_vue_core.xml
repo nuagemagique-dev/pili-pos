@@ -70,6 +70,7 @@
     <string name="end_shift_action">Terminer le service</string>
     <string name="login_action">Se connecter</string>
     <string name="pin_changed">PIN modifié</string>
+    <string name="pin_confirm_current">Confirmez avec votre PIN actuel</string>
     <string name="pin_confirm_manager">Confirmez avec votre PIN de gérant</string>
     <string name="support_title">Assistance à distance</string>
     <string name="support_desc">Démarre RustDesk : lisez au technicien l\'ID et le mot de passe affichés. Arrêtez la session quand il a terminé.</string>

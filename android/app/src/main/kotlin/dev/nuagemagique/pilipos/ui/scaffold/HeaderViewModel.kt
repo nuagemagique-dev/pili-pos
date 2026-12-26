@@ -127,8 +127,6 @@ internal data class HeaderUiState(
     val endShiftPinOpen: Boolean = false,
     /** The own-PIN dialog asks for the current PIN, the new one is chosen. */
     val pinConfirming: Boolean = false,
-    /** The own-PIN dialog asks for the current PIN after the new one. */
-    val pinNeedsCurrent: Boolean = false,
 ) {
     /** The takeaway on screen already has a name or a phone. */
     val hasCustomer: Boolean get() = !customerName.isNullOrEmpty() || !customerPhone.isNullOrEmpty()
@@ -319,7 +317,6 @@ internal class HeaderViewModel(
             switchTo = if (over.menu.staffSwitch && area != HeaderArea.CHECKOUT) over.menu.staff.others else emptyList(),
             endShiftPinOpen = over.menu.staff.endShiftPin && base.roleKey != null,
             pinConfirming = over.menu.staff.newPin != null,
-            pinNeedsCurrent = over.menu.staffSwitch,
         )
     }
 
@@ -596,14 +593,11 @@ internal class HeaderViewModel(
     }
 
     /**
-     * Saves the PIN typed twice for the operator (`set_pin`, no operator PIN: the own PIN needs none) and confirms
-     * it with a toast. While one tap switches staff the open session does not prove who taps: the new PIN is kept
-     * and the dialog asks for the current one ([submitCurrentPin]). A refusal propagates to the dialog.
+     * The PIN typed twice for the operator: the new PIN is kept and the dialog asks for the current one
+     * ([submitCurrentPin]), or it is saved at once when there is none yet. A refusal propagates to the dialog.
      */
     suspend fun submitPin(pin: String) {
-        if (!session.staffSwitch.value.enabled) {
-            savePin(pin, null)
-        } else if (session.currentUser.value?.hasPin == true) {
+        if (session.currentUser.value?.hasPin == true) {
             staff.update { it.copy(newPin = pin) }
         } else {
             submitFirstPin(pin)
@@ -611,7 +605,7 @@ internal class HeaderViewModel(
     }
 
     /**
-     * Someone without a PIN chose one while one tap switches staff: there is no current PIN to ask. The session can
+     * Someone without a PIN chose one: there is no current PIN to ask. The session can
      * be older than a PIN set since; the engine then answers `pin_required` and the dialog asks for that one.
      */
     private suspend fun submitFirstPin(pin: String) {

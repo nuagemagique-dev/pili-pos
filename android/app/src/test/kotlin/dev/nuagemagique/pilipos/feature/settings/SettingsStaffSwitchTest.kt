@@ -125,10 +125,13 @@ class SettingsStaffSwitchTest {
         }
 
     @Test
-    fun withTheOptionOffTheOwnPinNeedsNoConfirmationAndTrainingAsksForThePin() =
+    fun withTheOptionOffOnlyAFirstOwnPinNeedsNoConfirmationAndTrainingAsksForThePin() =
         runTest {
             val r = start(enabled = false)
             r.model.openPin(admin)
+            assertTrue(r.state.pin!!.confirmed)
+            r.model.closePin()
+            r.model.openPin(admin.copy(hasPin = false))
             assertFalse(r.state.pin!!.confirmed)
             r.model.closePin()
 

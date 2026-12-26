@@ -491,6 +491,8 @@ mod flow {
     use crate::records::orders::{DiscountKind, DiscountReason, DiscountTarget, OrderType};
 
     const MANAGER_INSZ: &str = "94060242576";
+    /// The PIN of the seeded manager.
+    const MANAGER_PIN: &str = "1111";
 
     /// An engine on the seed of the SPF test machine, with its FDM and printer mocks, and the
     /// manager logged in.
@@ -574,7 +576,12 @@ mod flow {
         const PIN: &str = "4321";
         let (e, _dir) = open_logged_in().await;
         e.blocking(|st| {
-            pos_engine::commands::auth::do_set_pin(st, MANAGER_INSZ.into(), PIN.into(), None)
+            pos_engine::commands::auth::do_set_pin(
+                st,
+                MANAGER_INSZ.into(),
+                PIN.into(),
+                Some(MANAGER_PIN.into()),
+            )
         })
         .await
         .unwrap();
@@ -933,7 +940,12 @@ mod flow {
         const PIN: &str = "4321";
         let (e, _dir) = open_logged_in().await;
         e.blocking(|st| {
-            pos_engine::commands::auth::do_set_pin(st, MANAGER_INSZ.into(), PIN.into(), None)
+            pos_engine::commands::auth::do_set_pin(
+                st,
+                MANAGER_INSZ.into(),
+                PIN.into(),
+                Some(MANAGER_PIN.into()),
+            )
         })
         .await
         .unwrap();

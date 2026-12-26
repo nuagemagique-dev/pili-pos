@@ -162,6 +162,11 @@ const coreMessages: Messages = {
   end_shift_action: { fr: 'Terminer le service', en: 'End shift', zh: '下班' },
   login_action: { fr: 'Se connecter', en: 'Log in', zh: '登录' },
   pin_changed: { fr: 'PIN modifié', en: 'PIN changed', zh: 'PIN已修改' },
+  pin_confirm_current: {
+    fr: 'Confirmez avec votre PIN actuel',
+    en: 'Confirm with your current PIN',
+    zh: '请输入您当前的PIN确认',
+  },
   pin_confirm_manager: {
     fr: 'Confirmez avec votre PIN de gérant',
     en: 'Confirm with your manager PIN',

@@ -2689,8 +2689,8 @@ M182 to M184 stay to be checked on a device.
   `_pili-fdm._tcp.local`), else a connection to the device's port on each host of the till's /24. One sweep every 30 s at most,
   every 2 minutes after ten of them. Nothing runs while every device answers.
 - **ND-D2 Followed when proven, else offered.** A printer is known by its serial number (`GS I 68`) or its certificate, the
-  terminal by its `TerminalID`, the FDM by its certificate and `fdmId`. Everything else waits for "Utiliser" on the device's
-  sheet: a scale (Dialog 06 carries no identity), a device never identified, another device, and an FDM over plain HTTP, where
+  FDM by its certificate and `fdmId`. Everything else waits for "Utiliser" on the device's sheet: a payment terminal (known by
+  its `TerminalID`, offered as the same one since 2026-12-26), a scale (Dialog 06 carries no identity), a device never identified, another device, and an FDM over plain HTTP, where
   whoever answers can claim any `fdmId`. Any logged-in operator may confirm: the till may be unable to sell until then. The
   change is logged with who made it.
 - **ND-D3 The token goes only to the right FDM.** The `fdmId` is public. Over HTTPS the certificate is checked first, and when
@@ -2707,6 +2707,14 @@ M182 to M184 stay to be checked on a device.
 
 Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What a real one must still show is in
 `REAL_DEVICE_CHECKS.md`.
+
+## Version numbers before the certification (2026-12-26, owner's decision)
+
+- **VER-D1 0.1.x until the certification freeze.** 1.0.x is kept for the version frozen for the certification. Android goes from
+  1.0.18 (the last one installed) to 0.1.19, Linux from 1.0.0 to 0.1.0. Tags, archived events and evidence already made keep the
+  number they carry. The certification dossier still describes 1.0.0, the version to be filed.
+- **VER-D2 The versionCode keeps going up.** Android and the updater refuse a lower code, and 10018 is installed. The formula gets a
+  fixed 20000: 0.1.19 gives 20119, 1.0.0 will give 30000. The updater compares codes, never names.
 
 ## Online orders tab (2026-12-26, owner's go on 8 points of the audit)
 
@@ -2727,10 +2735,8 @@ Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What 
   that died while printing cannot tell, so it asks. No slip is printed for a cancellation.
 - **OT-D7 The contact of a settled order is still cleared after 72 h**, the new `customer_comment` included.
 
-## Version numbers before the certification (2026-12-26, owner's decision)
+## Leaving the kiosk (2026-12-26)
 
-- **VER-D1 0.1.x until the certification freeze.** 1.0.x is kept for the version frozen for the certification. Android goes from
-  1.0.18 (the last one installed) to 0.1.19, Linux from 1.0.0 to 0.1.0. Tags, archived events and evidence already made keep the
-  number they carry. The certification dossier still describes 1.0.0, the version to be filed.
-- **VER-D2 The versionCode keeps going up.** Android and the updater refuse a lower code, and 10018 is installed. The formula gets a
-  fixed 20000: 0.1.19 gives 20119, 1.0.0 will give 30000. The updater compares codes, never names.
+- **KE-D1 The manager's PIN confirms it.** "Quitter le mode kiosque" asks for the logged-in manager's PIN after the question, as
+  remote support does (`confirm_manager`, `platform/kiosk/`). The audit row `exit_started` names who confirmed. Linux has the
+  command too, for the same map of commands, but no screen calls it.

@@ -359,7 +359,7 @@ async fn terminal(at: (Ipv4Addr, u16), id: &str) -> pos_eft_mock::Mock {
 }
 
 #[tokio::test]
-async fn the_payment_terminal_is_followed_by_its_terminal_id() {
+async fn the_payment_terminal_is_offered_by_its_terminal_id() {
     let port = shared_port();
     let mut before = terminal((host(20), port), "00000042").await;
     let app = TestApp::new().await;
@@ -386,6 +386,22 @@ async fn the_payment_terminal_is_followed_by_its_terminal_id() {
             .unwrap()
             .connected
     );
+    // Offered as the same one, never followed without a person.
+    let device = till.offered("payment_terminal").await;
+    let same: Vec<_> = device
+        .candidates
+        .iter()
+        .filter(|c| c.likeness == CandidateMatch::Same)
+        .collect();
+    assert_eq!(same.len(), 1);
+    assert_eq!(same[0].host, "127.0.0.71");
+    do_use_network_device(
+        &till.state,
+        "payment_terminal".into(),
+        same[0].address.clone(),
+    )
+    .await
+    .unwrap();
     till.at("payment_terminal", 71).await;
     assert_eq!(
         after.payments().len() + other.payments().len(),

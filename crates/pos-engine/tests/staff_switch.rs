@@ -228,8 +228,23 @@ async fn off_by_default_every_pin_is_asked_as_before() {
         do_set_training_mode(&app.state, true, None).unwrap_err(),
         errors::PIN_REQUIRED
     );
-    // One's own PIN and the clock-out: the open session is enough.
-    do_set_pin(&app.state, MANAGER.into(), "9999".into(), None).unwrap();
+    // One's own PIN is confirmed with the current one, option or not.
+    assert_eq!(
+        do_set_pin(&app.state, MANAGER.into(), "9999".into(), None).unwrap_err(),
+        errors::PIN_REQUIRED
+    );
+    assert_eq!(
+        do_set_pin(
+            &app.state,
+            MANAGER.into(),
+            "9999".into(),
+            Some("0000".into())
+        )
+        .unwrap_err(),
+        errors::PIN_WRONG
+    );
+    do_set_pin(&app.state, MANAGER.into(), "9999".into(), Some(PIN.into())).unwrap();
+    // The clock-out: the open session is enough.
     let out = do_work_out(&app.state, MANAGER.into()).await.unwrap();
     assert!(out.success);
 }

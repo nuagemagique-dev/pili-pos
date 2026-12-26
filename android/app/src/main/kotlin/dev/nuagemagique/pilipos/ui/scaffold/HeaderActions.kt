@@ -12,7 +12,7 @@ internal data class HeaderPinActions(
     val onDone: () -> Unit = {},
     /** The dialog was dismissed. */
     val onCancel: () -> Unit = {},
-    /** The current PIN that confirms the new one while one tap switches staff; a refusal is thrown for the dialog. */
+    /** The current PIN that confirms the new one; a refusal is thrown for the dialog. */
     val onCurrentPin: suspend (String) -> Unit = {},
 )
 

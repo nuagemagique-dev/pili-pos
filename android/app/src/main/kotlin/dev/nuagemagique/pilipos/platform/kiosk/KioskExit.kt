@@ -11,15 +11,12 @@ import dev.nuagemagique.pilipos.platform.support.RemoteSupport
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
-import uniffi.pos_ffi.UserRole
+import uniffi.pos_ffi.PosException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** The outcome of [KioskExit.exit]. */
 sealed interface KioskExitResult {
-    /** The current user is not a manager: nothing was changed. */
-    data object NotManager : KioskExitResult
-
     /** The kiosk is released and the app is no longer the device owner. */
     data object Done : KioskExitResult
 
@@ -36,14 +33,14 @@ sealed interface KioskExitResult {
  * receiver does). The database and every file of the app are kept. Going back to the kiosk needs a new
  * provisioning by a technician.
  *
- * There is no precondition other than the manager role: open orders, a due Z report or an engine that is
- * busy do not block it. Audit rows, kind `kiosk`: `exit_refused` (`code`), `exit_started`, then `exited`
+ * There is no precondition other than the logged-in manager's PIN ([confirm]): open orders or a due Z report
+ * do not block it. Audit rows, kind `kiosk`: `exit_refused` (`code`), `exit_started` (`by`), then `exited`
  * (`policy_failed`) or `exit_failed` (`detail`).
  */
 @Suppress("LongParameterList") // One function per step, so that the order is tested without a device.
 @Singleton
 class KioskExit internal constructor(
-    private val isManager: suspend () -> Boolean,
+    private val confirmManager: suspend (pin: String) -> String,
     private val isOwner: () -> Boolean,
     private val revertPolicies: () -> List<String>,
     private val releaseKiosk: () -> Unit,
@@ -64,7 +61,11 @@ class KioskExit internal constructor(
     ) : this(
         // Remote support goes first: without the owner role nothing could close RustDesk.
         endSupport = { support.retire() },
-        isManager = { gateway.call { it.getCurrentUser()?.role == UserRole.ADMIN } },
+        confirmManager = { pin ->
+            gateway.call { engine ->
+                engine.confirmManager(engine.getCurrentUser()?.insz.orEmpty(), pin).name
+            }
+        },
         isOwner = deviceOwner::isDeviceOwner,
         revertPolicies = { applier.revert().failed.map { it.name } },
         releaseKiosk = kiosk::release,
@@ -74,13 +75,30 @@ class KioskExit internal constructor(
         audit = audit,
     )
 
-    /** Leaves the kiosk; [stopLockTask] ends Lock Task on the activity that shows the screen. */
-    suspend fun exit(stopLockTask: () -> Unit): KioskExitResult {
-        if (!manager()) {
-            audit.append(KIND, "exit_refused", mapOf("code" to "not_manager"))
-            return KioskExitResult.NotManager
+    /** A manager's go-ahead for one [exit]; only [confirm] makes it. */
+    class Confirmed internal constructor(
+        internal val by: String,
+    )
+
+    /** Has the engine check the logged-in manager's [pin]; what it refuses is thrown, for the PIN pad to show. */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun confirm(pin: String): Confirmed =
+        try {
+            Confirmed(confirmManager(pin))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val code = (e as? PosException.Coded)?.code ?: e.javaClass.simpleName
+            audit.append(KIND, "exit_refused", mapOf("code" to code))
+            throw e
         }
-        audit.append(KIND, "exit_started")
+
+    /** Leaves the kiosk; [stopLockTask] ends Lock Task on the activity that shows the screen. */
+    suspend fun exit(
+        confirmed: Confirmed,
+        stopLockTask: () -> Unit,
+    ): KioskExitResult {
+        audit.append(KIND, "exit_started", mapOf("by" to confirmed.by))
         endSupport()
         val failedPolicies = isolated("revert policies") { revertPolicies() }.getOrDefault(emptyList())
         isolated("release kiosk") { releaseKiosk() }
@@ -100,18 +118,6 @@ class KioskExit internal constructor(
         }
         return failure?.let { KioskExitResult.Failed(it) } ?: KioskExitResult.Done
     }
-
-    private suspend fun manager(): Boolean =
-        try {
-            isManager()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (
-            @Suppress("TooGenericExceptionCaught") e: Exception,
-        ) {
-            Timber.w(e, "KioskExit: the engine did not answer")
-            false
-        }
 
     @Suppress("TooGenericExceptionCaught")
     private fun <T> isolated(
