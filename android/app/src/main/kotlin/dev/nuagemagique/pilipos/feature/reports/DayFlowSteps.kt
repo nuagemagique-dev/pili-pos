@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // One composable per step of the day.
+
 package dev.nuagemagique.pilipos.feature.reports
 
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +28,7 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.CashPosition
+import uniffi.pos_ffi.OpenDay
 
 private val PadColumnWidth = 420.dp
 private val PersonHeight = 72.dp
@@ -168,7 +171,8 @@ private fun Person(
 
 /**
  * The last step: the figures of the day, what the Z does, and its answer. The button is in the action bar.
- * Test tags: `day_flow_sales`, `day_flow_drawer`, those of the answer on the day tab.
+ * Test tags: `day_flow_sales`, `day_flow_cash`, `day_flow_card`, `day_flow_other`, `day_flow_rounding`,
+ * `day_flow_drawer`, those of the answer on the day tab.
  */
 @Composable
 internal fun ZStep(
@@ -180,7 +184,7 @@ internal fun ZStep(
     StepColumn {
         outcome?.let { ReportResultPanel(it) }
         Panel(Modifier.fillMaxWidth()) {
-            flow.salesCents?.let { Figure(uiText(R.string.ui_reports_day_sales), formatEuro(it), "day_flow_sales", strong = true) }
+            flow.figures?.let { DayFigures(it) }
             Figure(
                 uiText(R.string.ui_reports_day_counted),
                 drawer.signedCents?.let(::formatEuro) ?: uiText(R.string.ui_reports_day_not_counted),
@@ -194,6 +198,16 @@ internal fun ZStep(
             Text(vueText("reports_z_explain"), style = PiliTheme.typography.body, color = PiliTheme.colors.textSecondary)
         }
     }
+}
+
+/** Sales, cash and card of the day; the rest only when there is some: sales and rounding make the three ways to pay. */
+@Composable
+private fun DayFigures(day: OpenDay) {
+    Figure(uiText(R.string.ui_reports_day_sales), formatEuro(day.salesCents), "day_flow_sales", strong = true)
+    Figure(vueText("method_cash"), formatEuro(day.cashCents), "day_flow_cash")
+    Figure(vueText("method_card"), formatEuro(day.cardCents), "day_flow_card")
+    if (day.otherCents != 0L) Figure(uiText(R.string.ui_reports_paid_other), formatEuro(day.otherCents), "day_flow_other")
+    if (day.roundingCents != 0L) Figure(uiText(R.string.ui_reports_day_rounding), signedEuro(day.roundingCents), "day_flow_rounding")
 }
 
 @Composable

@@ -65,14 +65,13 @@ class DayFlowViewModelTest {
         val f = reportsFixture(tmp.root)
         coEvery { f.engine.login(any(), any()) } returns user
         coEvery { f.engine.getCashPosition() } returns position
-        coEvery { f.engine.salesReport(any(), any()) } returns salesReport()
         coEvery { f.engine.listUsers() } returns listOf(operatorUser, bob)
         coEvery { f.engine.listOpenShifts() } returns
             listOf(OpenShift(OPERATOR_INSZ, "2026-10-17T08:00:00Z"), OpenShift(BOB, "2026-10-17T09:30:00Z"))
         coEvery { f.engine.moneyInOut(any(), any(), any(), any(), any()) } returns financial()
         coEvery { f.engine.clockOutEmployee(any()) } returns SocialResult(success = true, error = null)
         val reports = startReports(f, context)
-        val model = DayFlowViewModel(reports.entry) { SALES_NOW }
+        val model = DayFlowViewModel(reports.entry)
         runCurrent()
         return Rig(reports, model)
     }
@@ -103,41 +102,31 @@ class DayFlowViewModelTest {
             runCurrent()
 
             assertEquals(DayFlowState(), r.state)
-            coVerify(exactly = 0) { r.engine.getCashPosition() }
+            coVerify(exactly = 0) { r.engine.getOpenDay() }
         }
 
     @Test
-    fun theOpeningIsOfferedBeforeTheFirstSaleWhileTheDrawerWasNotCountedSinceTheZ() =
+    fun theOpeningIsOfferedOnlyBeforeTheFirstSaleAndTheFirstCount() =
         runTest {
-            val r = start(drawerPosition(countedAt = "2026-10-09T21:50:00+02:00"))
-            coEvery { r.engine.listZReports() } returns listOf(zSummary(1L))
-            coEvery { r.engine.salesReport(any(), any()) } returns salesReport().copy(ticketCount = 0L)
+            val r = start()
 
-            r.model.refreshOffer()
-            runCurrent()
-
-            assertTrue(r.state.offerOpening)
+            for ((day, offered) in listOf(
+                openDay(tickets = 0L, counted = false) to true,
+                openDay(tickets = 0L, counted = true) to false,
+                openDay(tickets = 1L, counted = false) to false,
+            )) {
+                coEvery { r.engine.getOpenDay() } returns day
+                r.model.refreshOffer()
+                runCurrent()
+                assertEquals(offered, r.state.offerOpening)
+            }
         }
-
-    @Test
-    fun theRuleOfTheOffer() {
-        val none = salesReport().copy(ticketCount = 0L)
-        val z = zSummary(1L)
-        val before = drawerPosition(countedAt = "2026-10-09T21:50:00+02:00")
-        val after = drawerPosition(countedAt = "2026-10-10T10:00:00+02:00")
-
-        assertTrue(DayFlowRules.offerOpening(before, z, none))
-        assertFalse(DayFlowRules.offerOpening(after, z, none))
-        assertFalse(DayFlowRules.offerOpening(before, z, none.copy(ticketCount = 1L)))
-        assertTrue(DayFlowRules.offerOpening(NEVER_COUNTED, null, none))
-        assertFalse(DayFlowRules.offerOpening(after, null, none))
-    }
 
     @Test
     fun aTillThatDoesNotAnswerOffersNothing() =
         runTest {
             val r = start()
-            coEvery { r.engine.getCashPosition() } throws refusal
+            coEvery { r.engine.getOpenDay() } throws refusal
 
             r.model.refreshOffer()
             runCurrent()
@@ -326,13 +315,28 @@ class DayFlowViewModelTest {
     // ── Z ─────────────────────────────────────────────────────────
 
     @Test
-    fun theSalesOfTheDayAreThoseOfTheOpenPeriodOnly() =
+    fun theFiguresAreReadAtTheLastStepAndAgainWhenTheZIsArmed() =
         runTest {
             val r = start()
             closing(r, DayStep.Z)
+            assertEquals(openDay(), r.flow?.figures)
+            val callbacks = dayFlowCallbacks(r.model, r.reports.model) {}
+            val later = openDay(tickets = 43L)
+            coEvery { r.engine.getOpenDay() } returns later
+            coEvery { r.engine.generateZReport(any()) } returns reportResult(reportNo = 8L, type = "Z")
 
-            coVerify { r.engine.salesReport("2026-10-16", "2026-10-17") }
-            assertEquals(1_500L, r.flow?.salesCents)
+            callbacks.onZ()
+            runCurrent()
+            assertEquals(later, r.flow?.figures)
+            coVerify(exactly = 0) { r.engine.generateZReport(any()) }
+
+            // The second tap signs; the figures on screen stay those of the day that was closed.
+            coEvery { r.engine.getOpenDay() } returns openDay(tickets = 0L)
+            callbacks.onZ()
+            runCurrent()
+            coVerify(exactly = 1) { r.engine.generateZReport(OPERATOR_INSZ) }
+            assertEquals(later, r.flow?.figures)
+            assertTrue(r.flow!!.zOutcome(r.reports.state.day)!!.generated)
         }
 
     @Test

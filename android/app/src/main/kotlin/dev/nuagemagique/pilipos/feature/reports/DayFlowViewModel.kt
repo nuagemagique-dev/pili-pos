@@ -15,8 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import uniffi.pos_ffi.MoneyDirection
-import java.time.Instant
-import java.time.LocalDate
+import uniffi.pos_ffi.OpenDay
 
 /**
  * State holder of "Ouvrir la journée" and "Fermer la journée" on the day tab: which step is on screen, the drawer count
@@ -27,7 +26,6 @@ import java.time.LocalDate
 @Suppress("TooManyFunctions") // One entry per button of the flow.
 internal class DayFlowViewModel(
     private val entry: ReportsEntryPoint,
-    private val now: () -> Instant = Instant::now,
 ) : ViewModel() {
     private val own = MutableStateFlow(DayFlowState())
 
@@ -40,19 +38,8 @@ internal class DayFlowViewModel(
     fun refreshOffer() {
         if (!entry.session().isManager.value) return
         viewModelScope.launch {
-            val offer =
-                attempt {
-                    val today = SalesRange.calendarToday(now())
-                    val (position, history, first) =
-                        entry.gateway().call { engine ->
-                            Triple(engine.getCashPosition(), engine.listZReports(), engine.salesReport(today, today))
-                        }
-                    val business = first.businessDate
-                    // Past midnight the day in progress is still yesterday's.
-                    val report =
-                        if (business == today) first else entry.gateway().call { engine -> engine.salesReport(business, business) }
-                    DayFlowRules.offerOpening(position, history.firstOrNull(), report)
-                }.getOrDefault(false)
+            val day = readDay()
+            val offer = day != null && !day.hasDrawerCount && day.ticketCount == 0L
             own.update { it.copy(offerOpening = offer) }
         }
     }
@@ -100,7 +87,7 @@ internal class DayFlowViewModel(
                 DayStep.ORDERS -> Unit
                 DayStep.DRAWER -> loadPosition()
                 DayStep.STAFF -> loadShifts()
-                DayStep.Z -> loadSales()
+                DayStep.Z -> loadFigures()
             }
         }
     }
@@ -113,8 +100,7 @@ internal class DayFlowViewModel(
     }
 
     /** A key of the pad. */
-    fun press(key: NumPadKey) =
-        editDrawer { if (it.signedCents == null) it.copy(entry = it.entry.press(key), empty = false) else it }
+    fun press(key: NumPadKey) = editDrawer { if (it.signedCents == null) it.copy(entry = it.entry.press(key), empty = false) else it }
 
     /** "Tiroir vide": a count of zero, said on purpose. */
     fun emptyDrawer() = editDrawer { if (it.signedCents == null) it.copy(entry = AmountEntryState(), empty = true) else it }
@@ -144,7 +130,13 @@ internal class DayFlowViewModel(
                     drawer = if (signed) drawer.copy(signedCents = cents, signedGapCents = drawer.gapCents) else drawer,
                 )
             }
-            if (signed) if (flow.kind == DayFlowKind.OPEN) quit() else next(done = true)
+            if (signed) {
+                if (flow.kind == DayFlowKind.OPEN) {
+                    quit()
+                } else {
+                    next(done = true)
+                }
+            }
         }
     }
 
@@ -191,13 +183,17 @@ internal class DayFlowViewModel(
 
     // ── Z ─────────────────────────────────────────────────────────
 
-    private suspend fun loadSales() {
-        val today = SalesRange.calendarToday(now())
-        // The period in progress may have started the day before.
-        val from = LocalDate.parse(today).minusDays(1L).toString()
-        val sales = attempt { entry.gateway().call { engine -> engine.salesReport(from, today) } }.getOrNull()
-        editFlow { it.copy(salesCents = sales?.let(DayFlowRules::openSalesCents)) }
+    /** The figures of the day again: a sale may have been made since the step was opened. */
+    fun refreshFigures() {
+        viewModelScope.launch { loadFigures() }
     }
+
+    private suspend fun loadFigures() {
+        val day = readDay()
+        editFlow { it.copy(figures = day) }
+    }
+
+    private suspend fun readDay(): OpenDay? = attempt { entry.gateway().call { engine -> engine.getOpenDay() } }.getOrNull()
 
     // ── Helpers ───────────────────────────────────────────────────
 

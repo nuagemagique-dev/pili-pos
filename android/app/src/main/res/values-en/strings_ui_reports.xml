@@ -38,4 +38,5 @@
     <string name="ui_reports_day_staff_none">Nobody else is on shift.</string>
     <string name="ui_reports_day_staff_self">Your shift ends with “End shift”, after the closing.</string>
     <string name="ui_reports_day_sales">Sales of the day</string>
+    <string name="ui_reports_day_rounding">Cash rounding</string>
 </resources>

@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // One composable per part of the day tab.
+
 package dev.nuagemagique.pilipos.feature.reports
 
 import androidx.annotation.StringRes

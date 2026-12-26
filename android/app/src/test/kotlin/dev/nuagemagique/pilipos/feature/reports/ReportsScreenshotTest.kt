@@ -44,6 +44,7 @@ class ReportsScreenshotTest {
     private val header = HeaderUiState(area = HeaderArea.REPORTS, userName = "Alice Dupont", roleKey = "role_admin", isManager = true)
     private val base = ReportsState(signedIn = true)
 
+    @Suppress("LongParameterList") // What each golden changes of the screen.
     private fun capture(
         state: ReportsState,
         name: String,
@@ -112,7 +113,11 @@ class ReportsScreenshotTest {
     @Test
     fun dayFlowOrders() {
         val open = listOf(table(4, orderId = 40L, lines = 2, totalCents = 4_730))
-        captureFlow(DayFlow(DayFlowKind.CLOSE), "reports_flow_orders", DayState(openTables = open, unsettled = listOf(unsettled(1L, table = 4))))
+        captureFlow(
+            DayFlow(DayFlowKind.CLOSE),
+            "reports_flow_orders",
+            DayState(openTables = open, unsettled = listOf(unsettled(1L, table = 4))),
+        )
     }
 
     @Test
@@ -137,7 +142,7 @@ class ReportsScreenshotTest {
             DayStep.Z,
             setOf(DayStep.ORDERS, DayStep.DRAWER, DayStep.STAFF),
             DrawerCount(drawerPosition(), signedCents = 32_100L, signedGapCents = -350L),
-            salesCents = 184_350L,
+            figures = openDay(otherCents = 6_400L, roundingCents = -2L),
         )
 
     @Test

@@ -12,6 +12,7 @@ import dev.nuagemagique.pilipos.feature.tables.table
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.components.AmountEntryState
+import dev.nuagemagique.pilipos.ui.format.formatEuro
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
@@ -193,12 +194,23 @@ class DayFlowContentTest {
 
     @Test
     fun theLastStepSumsTheDayAndSignsWithTheUsualZButton() {
-        show(closing.copy(step = DayStep.Z, salesCents = 123_450L))
+        show(closing.copy(step = DayStep.Z, figures = openDay()))
 
-        compose.onNodeWithTag("day_flow_sales").assertTextEquals("1.234,50 €")
+        compose.onNodeWithTag("day_flow_sales").assertTextEquals(formatEuro(184_350L))
+        compose.onNodeWithTag("day_flow_cash").assertTextEquals("521,50 €")
+        compose.onNodeWithTag("day_flow_card").assertTextEquals(formatEuro(132_200L))
+        absent("day_flow_other", "day_flow_rounding")
         compose.onNodeWithTag("day_flow_drawer").assertTextEquals("Non compté")
         tap("report_z")
         assertEquals(listOf("z"), calls)
+    }
+
+    @Test
+    fun theOtherWaysToPayAndTheRoundingShowOnlyWhenThereAreSome() {
+        show(closing.copy(step = DayStep.Z, figures = openDay(otherCents = 1_200L, roundingCents = -2L)))
+
+        compose.onNodeWithTag("day_flow_other").assertTextEquals("12,00 €")
+        compose.onNodeWithTag("day_flow_rounding").assertTextEquals("-0,02 €")
     }
 
     @Test

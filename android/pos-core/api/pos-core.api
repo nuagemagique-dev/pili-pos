@@ -7195,6 +7195,26 @@ public final class uniffi/pos_ffi/FfiConverterTypeOnlineOrdersStatus : uniffi/po
 	public fun write (Luniffi/pos_ffi/OnlineOrdersStatus;Ljava/nio/ByteBuffer;)V
 }
 
+public final class uniffi/pos_ffi/FfiConverterTypeOpenDay : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeOpenDay;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/OpenDay;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/OpenDay;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/OpenDay;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/OpenDay;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/OpenDay;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/OpenDay;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/OpenDay;Ljava/nio/ByteBuffer;)V
+}
+
 public final class uniffi/pos_ffi/FfiConverterTypeOpenShift : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeOpenShift;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
@@ -10181,6 +10201,43 @@ public final class uniffi/pos_ffi/OnlineOrdersStatus {
 public final class uniffi/pos_ffi/OnlineOrdersStatus$Companion {
 }
 
+public final class uniffi/pos_ffi/OpenDay {
+	public static final field Companion Luniffi/pos_ffi/OpenDay$Companion;
+	public fun <init> (JJJJJJZZ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun component7 ()Z
+	public final fun component8 ()Z
+	public final fun copy (JJJJJJZZ)Luniffi/pos_ffi/OpenDay;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/OpenDay;JJJJJJZZILjava/lang/Object;)Luniffi/pos_ffi/OpenDay;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCardCents ()J
+	public final fun getCashCents ()J
+	public final fun getHasDrawerCount ()Z
+	public final fun getHasEvents ()Z
+	public final fun getOtherCents ()J
+	public final fun getRoundingCents ()J
+	public final fun getSalesCents ()J
+	public final fun getTicketCount ()J
+	public fun hashCode ()I
+	public final fun setCardCents (J)V
+	public final fun setCashCents (J)V
+	public final fun setHasDrawerCount (Z)V
+	public final fun setHasEvents (Z)V
+	public final fun setOtherCents (J)V
+	public final fun setRoundingCents (J)V
+	public final fun setSalesCents (J)V
+	public final fun setTicketCount (J)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/OpenDay$Companion {
+}
+
 public final class uniffi/pos_ffi/OpenShift {
 	public static final field Companion Luniffi/pos_ffi/OpenShift$Companion;
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
@@ -10654,6 +10711,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun getKitchenPrinting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMenuItems (Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOpenBillSplit (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getOpenDay (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOrderCovers (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOwnerAlerts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10845,6 +10903,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun getKitchenPrinting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getMenuItems (Ljava/lang/Long;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOpenBillSplit (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getOpenDay (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOrderCovers (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getOwnerAlerts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

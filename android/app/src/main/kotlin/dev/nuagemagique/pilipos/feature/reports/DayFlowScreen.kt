@@ -255,5 +255,9 @@ internal fun dayFlowCallbacks(
         onEmptyDrawer = flows::emptyDrawer,
         onSaveCount = flows::saveCount,
         onClockOut = flows::clockOut,
-        onZ = reports::generateZ,
+        onZ = {
+            // The tap that arms the button: the figures are those of this very moment when the second one signs.
+            if (!reports.state.value.day.zArmed) flows.refreshFigures()
+            reports.generateZ()
+        },
     )

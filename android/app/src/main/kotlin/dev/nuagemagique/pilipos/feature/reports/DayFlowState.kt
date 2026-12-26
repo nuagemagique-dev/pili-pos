@@ -1,10 +1,8 @@
 package dev.nuagemagique.pilipos.feature.reports
 
 import dev.nuagemagique.pilipos.ui.components.AmountEntryState
-import dev.nuagemagique.pilipos.ui.format.PosDateTime
 import uniffi.pos_ffi.CashPosition
-import uniffi.pos_ffi.SalesReport
-import uniffi.pos_ffi.ZReportSummary
+import uniffi.pos_ffi.OpenDay
 
 /** The steps of "Fermer la journée", in their order. */
 internal enum class DayStep {
@@ -72,8 +70,8 @@ internal data class DayFlow(
     val drawer: DrawerCount = DrawerCount(),
     /** Null while they are read or when the till did not answer. */
     val onShift: List<OnShift>? = null,
-    /** The sales of the booking period the Z closes; null when unknown. */
-    val salesCents: Long? = null,
+    /** The figures the Z will close, as the engine counts them now; null while they are read or unknown. */
+    val figures: OpenDay? = null,
     /** A signature runs: every button waits for it. */
     val busy: Boolean = false,
     /** The report on screen before this flow: a Z counts as made here only when it is another one. */
@@ -87,29 +85,8 @@ internal data class DayFlow(
 internal data class DayFlowState(
     /** The flows are for managers: the engine keeps the count, the clock-outs and the Z for them. */
     val manager: Boolean = false,
-    /** Offer "Ouvrir la journée": the drawer was not counted since the last Z and nothing was sold yet. */
+    /** Offer "Ouvrir la journée": the drawer was not counted since the last Z and nothing was sold. */
     val offerOpening: Boolean = false,
     /** The flow on screen, or null. */
     val flow: DayFlow? = null,
 )
-
-/** What the figures of the engine mean for the guided flows; pure. */
-internal object DayFlowRules {
-    /** The sales of the booking period that is still open: what the next Z closes. */
-    fun openSalesCents(report: SalesReport): Long = report.days.filter { it.open }.sumOf { it.totalCents }
-
-    /**
-     * True on a day that has not started: no count of the drawer since the last Z, and no sale on the [report] of the
-     * business day. An unknown time counts as not counted, the offer blocks nothing.
-     */
-    fun offerOpening(
-        position: CashPosition,
-        lastZ: ZReportSummary?,
-        report: SalesReport,
-    ): Boolean {
-        val counted = position.countedAt?.let(PosDateTime::parseTimestamp)
-        val closed = lastZ?.createdAt?.let(PosDateTime::parseTimestamp)
-        val countedToday = counted != null && (closed == null || counted.isAfter(closed))
-        return !countedToday && report.ticketCount == 0L
-    }
-}

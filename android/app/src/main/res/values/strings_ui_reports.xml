@@ -38,4 +38,5 @@
     <string name="ui_reports_day_staff_none">Plus personne d’autre n’est en service.</string>
     <string name="ui_reports_day_staff_self">Votre service se termine avec « Fin de service », après la clôture.</string>
     <string name="ui_reports_day_sales">Ventes de la journée</string>
+    <string name="ui_reports_day_rounding">Arrondi des espèces</string>
 </resources>

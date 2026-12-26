@@ -38,4 +38,5 @@
     <string name="ui_reports_day_staff_none">没有其他人在上班。</string>
     <string name="ui_reports_day_staff_self">您的班次在结账后用“下班”结束。</string>
     <string name="ui_reports_day_sales">当日销售</string>
+    <string name="ui_reports_day_rounding">现金取整</string>
 </resources>

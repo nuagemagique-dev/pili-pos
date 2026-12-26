@@ -293,6 +293,7 @@ internal fun stubReportReads(engine: DisposableEngine) {
     coEvery { engine.listRefundableEvents(any()) } returns emptyList()
     coEvery { engine.listInvoiceableSales(any(), any()) } returns emptyList()
     coEvery { engine.listInvoices(any()) } returns emptyList()
+    coEvery { engine.getOpenDay() } returns openDay()
     coEvery { engine.login(any(), any()) } returns operatorUser
 }
 
@@ -416,4 +417,22 @@ internal fun drawerPosition(
         cashInCents = 0L,
         cashOutCents = 2_000L,
         expectedCents = expected,
+    )
+
+/** A day in progress: 1 843,50 EUR of sales, drawer counted. */
+internal fun openDay(
+    tickets: Long = 42L,
+    counted: Boolean = true,
+    otherCents: Long = 0L,
+    roundingCents: Long = 0L,
+): uniffi.pos_ffi.OpenDay =
+    uniffi.pos_ffi.OpenDay(
+        ticketCount = tickets,
+        salesCents = 184_350L,
+        cashCents = 52_150L + roundingCents,
+        cardCents = 132_200L - otherCents,
+        otherCents = otherCents,
+        roundingCents = roundingCents,
+        hasEvents = true,
+        hasDrawerCount = counted,
     )
