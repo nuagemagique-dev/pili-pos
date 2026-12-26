@@ -1,0 +1,7 @@
+/home/claude/nuagemagique-dev/pili-pos/android/uccheck/target/debug/deps/strsim-0415552624c56e7e.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/strsim-0.11.1/src/lib.rs
+
+/home/claude/nuagemagique-dev/pili-pos/android/uccheck/target/debug/deps/libstrsim-0415552624c56e7e.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/strsim-0.11.1/src/lib.rs
+
+/home/claude/nuagemagique-dev/pili-pos/android/uccheck/target/debug/deps/libstrsim-0415552624c56e7e.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/strsim-0.11.1/src/lib.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/strsim-0.11.1/src/lib.rs:

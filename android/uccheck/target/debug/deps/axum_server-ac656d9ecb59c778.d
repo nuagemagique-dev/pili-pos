@@ -1,0 +1,12 @@
+/home/claude/nuagemagique-dev/pili-pos/android/uccheck/target/debug/deps/axum_server-ac656d9ecb59c778.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/handle.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/notify_once.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/server.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/accept.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/service.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/tls_rustls/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/tls_rustls/future.rs
+
+/home/claude/nuagemagique-dev/pili-pos/android/uccheck/target/debug/deps/libaxum_server-ac656d9ecb59c778.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/handle.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/notify_once.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/server.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/accept.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/service.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/tls_rustls/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/tls_rustls/future.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/handle.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/notify_once.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/server.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/accept.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/service.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/tls_rustls/mod.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3/src/tls_rustls/future.rs:
