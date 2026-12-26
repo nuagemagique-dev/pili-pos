@@ -1,5 +1,6 @@
 /target
 /android/rust/target
+/android/uccheck/target
 .idea/
 .env
 ui/node_modules/
