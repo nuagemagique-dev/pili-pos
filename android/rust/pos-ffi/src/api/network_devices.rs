@@ -40,7 +40,7 @@ impl PosEngine {
         convert::out(&devices)
     }
 
-    /// Look for the lost devices again now.
+    /// Look for the lost devices again soon (within 30 s).
     #[expect(
         clippy::redundant_closure,
         reason = "check_command_parity.py wants the engine call spelled out"

@@ -20,7 +20,7 @@ pub async fn use_network_device(
     pos_engine::commands::network_devices::do_use_network_device(state.inner(), role, address).await
 }
 
-/// Look for the lost devices again now.
+/// Look for the lost devices again soon (within 30 s).
 #[tauri::command(async)]
 pub fn search_network_devices(state: State<'_, Managed>) -> Result<(), String> {
     pos_engine::commands::network_devices::do_search_network_devices(state.inner())

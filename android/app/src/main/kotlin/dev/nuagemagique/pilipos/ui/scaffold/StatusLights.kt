@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.update
 import timber.log.Timber
 import uniffi.pos_ffi.FailedSlip
 import uniffi.pos_ffi.FdmSeverity
+import uniffi.pos_ffi.NetworkDevice
+import uniffi.pos_ffi.NetworkDeviceState
 import uniffi.pos_ffi.OnlineOrdersStatus
 import uniffi.pos_ffi.PaymentTerminalStatus
 import uniffi.pos_ffi.ScaleStatus
@@ -66,6 +68,9 @@ internal const val KITCHEN_SWITCH_POLL_MS: Long = 2_000L
 
 /** How often HubRise is checked, in milliseconds (60 s in `StatusLights.vue`). */
 internal const val HUBRISE_POLL_MS: Long = 60_000L
+
+/** How often an open status sheet reads what the search found, in milliseconds: from the engine's memory. */
+internal const val NETWORK_POLL_MS: Long = 2_000L
 
 /** Length of the one-shot pulse of the FDM dot when it degrades, in milliseconds (180 ms in `StatusLights.vue`). */
 private const val PULSE_MS = 180L
@@ -180,7 +185,29 @@ internal interface LightProbe {
 
     /** How the scale is doing (`get_scale_status`). */
     suspend fun scale(): ScaleStatus
+
+    /** The devices with their addresses and what the search found for the lost ones (`get_network_devices`). */
+    suspend fun networkDevices(): List<NetworkDevice> = emptyList()
+
+    /** Uses the device found at [address] for [role] (`use_network_device`). */
+    suspend fun useNetworkDevice(
+        role: String,
+        address: String,
+    ): List<NetworkDevice> = emptyList()
+
+    /** Looks for the lost devices again within 30 s (`search_network_devices`). */
+    suspend fun searchNetworkDevices() = Unit
 }
+
+/** The light and the sheet of a device of `get_network_devices`, by its role. */
+internal fun sheetKeyOf(role: String): String =
+    when (role) {
+        "printer" -> "ticket"
+        "payment_terminal" -> "terminal"
+        "fdm", "scale" -> role
+        // `kitchen_printer`, `slip_printer:<id>`.
+        else -> "kitchen"
+    }
 
 /** `check_printer` answers false without a printer too: null tells a till that has none from one that is down. */
 internal suspend fun ticketPrinterAnswer(gateway: EngineGateway): Boolean? =
@@ -212,6 +239,15 @@ internal class GatewayLightProbe(
     override suspend fun paymentTerminal(): PaymentTerminalStatus = gateway.call { engine -> engine.checkPaymentTerminal() }
 
     override suspend fun scale(): ScaleStatus = gateway.call { engine -> engine.getScaleStatus() }
+
+    override suspend fun networkDevices(): List<NetworkDevice> = gateway.call { engine -> engine.getNetworkDevices() }
+
+    override suspend fun useNetworkDevice(
+        role: String,
+        address: String,
+    ): List<NetworkDevice> = gateway.call { engine -> engine.useNetworkDevice(role, address) }
+
+    override suspend fun searchNetworkDevices() = gateway.call { engine -> engine.searchNetworkDevices() }
 }
 
 /**
@@ -245,6 +281,7 @@ internal class DeviceLights(
     private val mutableHubrise = MutableStateFlow<LightState?>(null)
     private val mutableTerminal = MutableStateFlow<TerminalLight?>(null)
     private val mutableScale = MutableStateFlow<ScaleLight?>(null)
+    private val mutableNetwork = MutableStateFlow<List<NetworkDevice>>(emptyList())
 
     /** True while the engine is ready: the only time the lights are polled. */
     val ready: StateFlow<Boolean> get() = probe.ready
@@ -269,6 +306,35 @@ internal class DeviceLights(
 
     /** The scale; null (no light) when none is configured or the engine did not answer. */
     val scale: StateFlow<ScaleLight?> = mutableScale.asStateFlow()
+
+    /** The devices followed on the network, read while a status sheet is open. */
+    val network: StateFlow<List<NetworkDevice>> = mutableNetwork.asStateFlow()
+
+    /** Reads the devices of the network every [NETWORK_POLL_MS] until cancelled. */
+    suspend fun pollNetwork() {
+        while (true) {
+            attempt { probe.networkDevices() }.onSuccess { mutableNetwork.value = it }
+            delay(NETWORK_POLL_MS)
+        }
+    }
+
+    /** "Utiliser": false when the device found is not there any more. The light of [key] follows at once. */
+    suspend fun useNetworkDevice(
+        key: String,
+        role: String,
+        address: String,
+    ): Boolean {
+        val used = attempt { probe.useNetworkDevice(role, address) }.onSuccess { mutableNetwork.value = it }
+        retry(key)
+        return used.isSuccess
+    }
+
+    /** Looks for the lost devices of [key] again, when it has one. */
+    suspend fun searchNetwork(key: String) {
+        if (mutableNetwork.value.any { sheetKeyOf(it.role) == key && it.state != NetworkDeviceState.OK }) {
+            attempt { probe.searchNetworkDevices() }
+        }
+    }
 
     /** Checks the two printers every [PRINTER_POLL_MS] until cancelled. */
     suspend fun pollPrinters() {

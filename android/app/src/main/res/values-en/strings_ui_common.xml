@@ -7,4 +7,13 @@
     <string name="ui_common_header_logo">Pili</string>
     <string name="ui_common_light_fdm">FDM</string>
     <string name="ui_common_header_pin">PIN</string>
+    <!-- The device sheet: where a device is on the network, and what the search found (no Vue key). -->
+    <string name="ui_common_network_address">Address: {host}</string>
+    <string name="ui_common_network_id">Number: {id}</string>
+    <string name="ui_common_network_searching">The till is looking for it on the network. Check that the device is on and connected.</string>
+    <string name="ui_common_network_choose">The till found this on the network. Choose the device to use.</string>
+    <string name="ui_common_network_same">Same device: {id}</string>
+    <string name="ui_common_network_other">Another device: {id}</string>
+    <string name="ui_common_network_unknown">Does not give its number</string>
+    <string name="ui_common_network_use">Use</string>
 </resources>
