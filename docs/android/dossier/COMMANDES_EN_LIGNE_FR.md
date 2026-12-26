@@ -59,7 +59,7 @@ Code : `crates/pos-engine/src/commands/integrations.rs` (`require_hubrise`,
 
 ## 3. Réception et contrôle
 
-1. La caisse tire la commande de pili-api (toutes les 30 secondes, ou
+1. La caisse tire la commande de pili-api (toutes les 10 secondes, ou
    sur « Actualiser les commandes ») ; elle l'enregistre comme commande
    en attente (table `webshop_orders`, état `pending`) et répond
    `received`. Rien n'est signé à ce stade. « Actualiser les commandes »
@@ -126,6 +126,7 @@ Intégration activée, le POS traite des données de clients (voir
 | Commande payée (webshop) | Acceptation | N | `ONLINE` | Ticket de caisse TVA papier |
 | Commande à payer | Acceptation | P (`signOrder`) | aucun | Bon de cuisine (« ceci n'est pas un ticket de caisse TVA valable ») |
 | Commande à payer | Remise et encaissement | N, qui clôt le P (FAQ Q203 b) | espèces, carte, chèques-repas, comme à la caisse | Ticket de caisse TVA papier |
+| Commande annulée par le restaurant (webshop et Uber Eats) | Confirmation par le PIN d'un Gérant, commande acceptée et pas encore remise | N de remboursement avec `fdmRef` (payée), ou corrections et N à 0,00 EUR (à payer), comme au §6 | `APP` ou `ONLINE` | Comme au §6 |
 | Commande refusée | Refus, avec un motif (« Rupture de stock », « Trop de commandes », « Restaurant fermé » ou « Autre ») envoyé à pili-api (`out_of_stock`, `too_busy`, `closed`, ou aucun) | aucun | aucun | aucun |
 
 Chaque commande porte un `costCenter` :
@@ -182,6 +183,20 @@ est toujours une vente réelle.
 | Avant l'acceptation | La commande est annulée localement. Rien n'est signé. |
 | Après le N (commande payée) | La commande passe « remboursement à faire ». Rien n'est signé automatiquement. Un Gérant confirme le remboursement avec son PIN : un N de remboursement (`negQuantityReason` `REFUND`) reprend chaque ligne au prix de la vente, frais et remises compris, avec la `fdmRef` de la vente d'origine (FAQ Q301 a). Paiement `APP` ou `ONLINE` : la plateforme ou le prestataire de paiement rembourse le client, le tiroir reste fermé. |
 | Après le P (commande à payer) | La commande passe « clôture à faire ». Chaque ligne est corrigée (`CORRECTION`), puis un N à 0,00 EUR avec un tableau `financials` vide (FAQ Q206 b) clôt le P avec le même `costCenter`, et son ticket de caisse TVA est imprimé (FAQ Q206, Q209). |
+
+**Annulation par le restaurant.** Un Gérant peut annuler lui-même une
+commande acceptée et pas encore remise, avec son PIN et un motif, là où
+la source le permet (`can_cancel`, donné par pili-api : le webshop et
+Uber Eats). La caisse marque la commande et met l'annulation dans la
+file d'envoi vers pili-api dans la même transaction, puis signe aussitôt
+le remboursement (après le N) ou la clôture (après le P) du tableau
+ci-dessus. Si le FDM ne signe pas, la commande reste annulée et son
+remboursement ou sa clôture attend sur l'écran, comme pour une
+annulation reçue. Pour Deliveroo et Takeaway.com, qui n'acceptent pas
+d'annulation après l'acceptation, la caisse refuse
+(`webshop_cancel_not_possible`) et affiche le numéro du support de la
+plateforme. Code : `commands/webshop.rs` (`do_cancel_webshop_order`),
+test `hubrise_cancellations.rs`.
 
 Une annulation faite pendant que la caisse était éteinte est trouvée à
 la réception suivante : pili-api renvoie toute commande changée depuis
@@ -331,6 +346,20 @@ sur demande). Chaque carte montre le logo du canal (Deliveroo, Uber Eats,
 Takeaway.com, ou celui de Pili pour le webshop du restaurant ; un autre canal est
 écrit en texte), le service, l'âge et les
 actions du moteur : « Accepter » (§4), « Commencer », « Prête », « En livraison »,
-« Terminer », « Refuser », « Retarder » (+15, +30, +45 min), « Ticket cuisine »,
-« Ticket client ». « Refuser » et « Rembourser » (§6, Gérant seulement) demandent
-une confirmation. Le carillon d'arrivée d'une commande (`OrderChime`) est joué par l'application.
+« Terminer », « Refuser », « Annuler », « Retarder », « Ticket cuisine »,
+« Ticket client ». Le moteur dit ce qui est possible pour chaque source
+(`commands/online_times.rs`) : les heures proposées à côté d'« Accepter », les
+minutes de « Retarder » (+15, +30, +45 sur le webshop ; +4, +6, +10 sur
+Deliveroo, 10 minutes au plus en tout ; aucune ailleurs) et « Annuler » (§6).
+« Refuser », « Annuler » et « Rembourser » (§6, Gérant seulement) demandent une
+confirmation.
+
+Une nouvelle commande s'affiche par-dessus tout écran avec le temps qui reste pour
+répondre (Deliveroo 3 minutes, Takeaway.com 5, Uber Eats 10), « Accepter » et
+« Refuser », et sonne toutes les 10 secondes jusqu'à la réponse ; pendant un
+encaissement, seul un bandeau s'affiche. La carte montre aussi, à part de la
+remarque du client : le numéro à appeler (celui du client pour le webshop, celui du
+support avec son code pour une plateforme), les extras demandés, la monnaie à
+préparer, un bord vert, orange ou rouge selon l'heure promise, et le ticket de
+cuisine qui n'est pas sorti. Un bandeau dit quand la liaison avec pili-api est
+coupée. L'application joue le carillon (`OrderChime`).

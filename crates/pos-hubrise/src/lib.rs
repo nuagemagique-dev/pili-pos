@@ -12,6 +12,7 @@
 pub mod errors;
 pub mod inventory;
 pub mod outbox;
+pub mod pili_fields;
 pub mod switch;
 pub mod webshop;
 

@@ -55,7 +55,7 @@ refuse de toute façon une action interdite au profil
 | Établir une facture à un client professionnel (§8 bis, par "Rapports") | - | ☑ | ☑ |
 | Rapport de ventes (§10.4), édition de la carte et panneau Peppol (§12 bis) | - | - | ☑ |
 | Clôturer une vente sans paiement (client parti sans payer, §7.5, avec son PIN) | - | - | ☑ |
-| Commandes en ligne : "Rembourser" | - | - | ☑ |
+| Commandes en ligne : "Annuler" (avec son PIN), "Rembourser" | - | - | ☑ |
 | Mode formation, employés (ajouter, "Désactiver", PIN des autres), commandes en ligne (activer, exporter le catalogue, canaux), configuration | - | - | ☑ |
 | Lecteur de badges (réglages, §12.13), lier ou retirer le badge d'un employé (§12.3, avec son PIN) | - | - | ☑ |
 | Se connecter ou pointer avec un badge (§2.1, §3), si le Gérant a activé le lecteur ; le Gérant garde toujours son PIN | ☑ | ☑ | ☑ (pointage seul) |
@@ -1297,7 +1297,7 @@ Commandes en ligne à reprendre.)
   configuration de la caisse."
 - **Réception** : "Dernière réception" (date et heure, ou "Jamais") et
   le bouton "Actualiser les commandes", qui va chercher tout de suite
-  les commandes (la caisse le fait seule toutes les 30 secondes) et
+  les commandes (la caisse le fait seule toutes les 10 secondes) et
   affiche "<n> commande(s) reçue(s)".
   L'état de la liaison (`pili_api_sync.last_ok_at` et `last_error`)
   suit tout échange avec le serveur Pili : lecture des commandes, envoi
@@ -1399,10 +1399,29 @@ ou "À encaisser", et les articles. Au-delà de 6 articles, le bouton
 "Voir les 12 articles" (leur nombre) déplie la liste ; un article avec
 une remarque reste toujours visible. (capture A52 : tableau des commandes en ligne ; capture A112 : commandes à vérifier ; capture de la confirmation du refus à reprendre ; capture A114 : commandes terminées).
 
+**Nouvelle commande.** Elle s'affiche par-dessus tout écran ("Nouvelle
+commande en ligne") avec le temps qui reste pour répondre, les articles,
+"Refuser", "Plus tard" et "Accepter", et sonne toutes les 10 secondes
+jusqu'à la réponse. "Plus tard" ferme la fenêtre : un bandeau sous
+l'en-tête continue de l'annoncer, et "Voir" la rouvre. Pendant un
+encaissement, seul ce bandeau s'affiche. Sur l'écran de connexion, il
+demande de se connecter.
+
+**Sur la carte.** Le bord d'une commande en cuisine ou prête est vert,
+orange 5 minutes avant l'heure promise, puis rouge avec le retard ("+20
+min"). À part de la remarque du client : le numéro à appeler ("Client"
+pour le webshop, "Support" avec le code à donner pour une plateforme),
+les "Extras" demandés et la monnaie à préparer ("Rendre 12,50 € sur
+50,00 €"). Une ligne rouge "Ticket cuisine non imprimé" reste jusqu'à la
+réimpression du bon. Un bandeau rouge au-dessus du tableau dit depuis
+quand les nouvelles commandes n'arrivent plus.
+
 L'avancement d'une commande suit ces boutons :
 
 - **"Accepter · prête à 13:10"** (Serveur ou Gérant ; l'heure est celle
-  annoncée au client) : une commande déjà payée sur la
+  annoncée au client ; les minutes proposées au-dessus du bouton la
+  changent, sauf pour une plateforme qui n'accepte pas d'autre heure) :
+  une commande déjà payée sur la
   plateforme ou le webshop est vendue (événement N) et son ticket de
   caisse TVA imprimé ; une commande "À encaisser" est enregistrée
   (événement P) et le bon part en cuisine. **"Refuser"** : la caisse
@@ -1414,8 +1433,9 @@ L'avancement d'une commande suit ces boutons :
 - **"Commencer"** (la commande passe en "En cuisine"), puis **"Prête"**
   (colonne "Prêtes"), pour tous les profils.
 - **"Retarder"** (commande acceptée ou en préparation) : une fenêtre
-  montre l'heure annoncée et propose "+15 min", "+30 min" et "+45 min",
-  chacun avec la nouvelle heure ; un appui repousse l'heure
+  montre l'heure annoncée et propose les minutes que la source accepte
+  ("+15 min", "+30 min" et "+45 min" sur le webshop ; "+4 min", "+6 min"
+  et "+10 min" sur Deliveroo, 10 minutes au plus en tout), chacun avec la nouvelle heure ; un appui repousse l'heure
   promise de ce nombre de minutes (message "Délai appliqué") et ferme la
   fenêtre. (capture A91 : fenêtre Retarder).
 - Pour une livraison du webshop, **"En livraison"** précède
@@ -1430,6 +1450,12 @@ L'avancement d'une commande suit ces boutons :
   acceptée. Corriger la carte (§12 bis) ou le canal (§12.7), puis
   "Vérifier à nouveau" : la caisse relit les commandes et les rapproche à
   nouveau du menu. Sinon, la refuser.
+- **"Annuler"** (Gérant) : une commande acceptée et pas encore remise du
+  webshop ou d'Uber Eats. La caisse demande un motif puis le PIN du
+  Gérant connecté ; le client est prévenu, puis la vente est remboursée
+  (événement N) ou la commande à encaisser est clôturée. Deliveroo et
+  Takeaway.com n'acceptent pas d'annulation depuis la caisse : la fenêtre
+  donne le numéro et le code de leur support.
 - **"Rembourser"** (Gérant) : une commande annulée par la plateforme
   après la vente ; la caisse demande de confirmer le montant
   ("Rembourser {montant} ? Le remboursement est enregistré au nom de

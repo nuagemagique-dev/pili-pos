@@ -162,7 +162,9 @@ pub fn to_order(o: &ExternalOrder) -> serde_json::Result<Order> {
         "customer": customer,
         "custom_fields": { "pili": {
             "seq": o.seq, "revision": o.revision, "delivered_by": o.delivered_by,
-            "hubrise_id": o.hubrise_id,
+            "hubrise_id": o.hubrise_id, "can_cancel": o.can_cancel,
+            "customer_comment": o.customer_comment, "extras": o.extras,
+            "cash_tendered_cents": o.cash_tendered_cents,
         } },
     });
     serde_json::from_value(value)
@@ -216,6 +218,27 @@ mod tests {
             o.customer.as_ref().unwrap().first_name.as_deref(),
             Some("Anna D.")
         );
+    }
+
+    #[test]
+    fn what_pili_api_says_apart_is_stored_apart() {
+        use pos_hubrise::pili_fields::PiliFields;
+        let mut v = serde_json::to_value(sample()).unwrap();
+        v["can_cancel"] = json!(true);
+        v["customer_notes"] = json!("Sonnez\nExtras: sauce (sweet)");
+        v["customer_comment"] = json!("Sonnez");
+        v["extras"] = json!([{ "name": "sauce", "options": ["sweet"] }]);
+        v["cash_tendered_cents"] = json!(5000);
+        let e: ExternalOrder = serde_json::from_value(v).unwrap();
+        let stored = serde_json::to_value(to_order(&e).unwrap()).unwrap();
+        let fields = PiliFields::of(&stored);
+        assert!(fields.can_cancel);
+        assert_eq!(fields.customer_comment.as_deref(), Some("Sonnez"));
+        assert_eq!(fields.extras[0].label().name, "Sauce sucrée");
+        assert_eq!(fields.cash_tendered_cents, Some(5000));
+        // An older pili-api says none of it.
+        let old = serde_json::to_value(to_order(&sample()).unwrap()).unwrap();
+        assert_eq!(PiliFields::of(&old), PiliFields::default());
     }
 
     /// The whole way: converted, then resolved by the online order

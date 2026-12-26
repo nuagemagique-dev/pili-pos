@@ -14,6 +14,7 @@ import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
+import dev.nuagemagique.pilipos.ui.state.WebshopOrdersStore
 
 /**
  * What the login screen reads from the Hilt graph (PD205: no Hilt view model factory, the foundation tests host
@@ -52,6 +53,9 @@ internal interface LoginEntryPoint {
 
     /** The badge reader: a manager's badge opens their PIN pad, a cashier's badge logs in (lane 5). */
     fun badges(): BadgeStore
+
+    /** The online orders that wait for an answer: the strip on top says to log in. */
+    fun webshop(): WebshopOrdersStore
 
     /** The screen text of an engine refusal. */
     fun errorTexts(): ErrorTexts

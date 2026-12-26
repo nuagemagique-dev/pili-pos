@@ -197,6 +197,7 @@ rc3 fixes:
 | About engine reference | `strings_plat_about.xml` | none; Linux shows `posSwVersion` on the login screen (`pili-pos/<version>`) |
 | Split bill, one ticket per person ("Ticket séparé pour cette part") | `android/app/.../feature/checkout`, engine `commands/bill_split.rs` | none yet: the three Tauri commands exist, the Vue checkout has no button |
 | Guard against a double tap that reaches the next button (OL-D8, OL-D12 in `docs/android/DECISIONS.md`) | `android/app/.../ui/input/TapGuard.kt` | none: on the Vue screens a double tap on "PAYER" can record a payment |
+| Online orders: alert of a new order over any screen, times beside "Accepter", "Annuler", late colours, banner of a cut link (OT-D1 to D3) | `android/app/.../feature/webshop`, engine `webshop_cancel_order` | none yet: the Tauri command exists, the Vue board has no button; the phone, extras, change and missing kitchen slip are on both |
 | Engine commands without a Vue/Android caller (parity exclusions) | `check_ui_parity.py`: `check_fdm_status`, `list_fiscal_events`, `remote_support_*` (3), `reprint_course_slip`, `sign_table_order`, `work_in`, `work_out` | same exclusions apply to Vue; `reprint_course_slip` has no screen on either UI |
 
 ## 5. Linux-only open items

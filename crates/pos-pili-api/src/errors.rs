@@ -35,17 +35,38 @@ pub enum ApiError {
 impl ApiError {
     /// An error of the order itself (it cannot be read, or the POS refuses
     /// it), as opposed to a local or passing fault (the database, the
-    /// network) after which the same order is tried again.
+    /// network) after which the same order is tried again. A row the order
+    /// needs and the database does not have is its own fault too: reading
+    /// it again changes nothing, and the orders behind it must come in.
     pub fn is_order_fault(&self) -> bool {
         matches!(
             self,
             Self::Json(_)
                 | Self::Invalid(_)
+                | Self::Db(rusqlite::Error::QueryReturnedNoRows)
                 | Self::Orders(
-                    pos_hubrise::HubriseError::Json(_) | pos_hubrise::HubriseError::Other(_)
+                    pos_hubrise::HubriseError::Json(_)
+                        | pos_hubrise::HubriseError::Other(_)
+                        | pos_hubrise::HubriseError::Db(rusqlite::Error::QueryReturnedNoRows)
                 )
         )
     }
 }
 
 pub type Result<T> = std::result::Result<T, ApiError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pos_hubrise::HubriseError;
+    use rusqlite::Error::{InvalidQuery, QueryReturnedNoRows};
+
+    #[test]
+    fn a_missing_row_is_the_orders_fault_and_a_broken_database_is_not() {
+        assert!(ApiError::from(QueryReturnedNoRows).is_order_fault());
+        assert!(ApiError::from(HubriseError::from(QueryReturnedNoRows)).is_order_fault());
+        assert!(!ApiError::from(InvalidQuery).is_order_fault());
+        assert!(!ApiError::from(HubriseError::from(InvalidQuery)).is_order_fault());
+        assert!(!ApiError::Unauthorized.is_order_fault());
+    }
+}

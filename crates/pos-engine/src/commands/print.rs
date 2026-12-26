@@ -6,6 +6,8 @@ use pos_core::config::SlipLanguage;
 #[cfg(feature = "hubrise")]
 use pos_fiscal::ticket::ReceiptLanguage;
 #[cfg(feature = "hubrise")]
+use pos_hubrise::pili_fields::PiliFields;
+#[cfg(feature = "hubrise")]
 use pos_hubrise_types::{Order, ServiceType};
 #[cfg(feature = "hubrise")]
 use pos_print::customer_slip::{CustomerInfo, CustomerLine, CustomerSlip, format_customer_slip};
@@ -118,6 +120,30 @@ fn load_webshop_order(state: &AppState, order_id: i64) -> Result<Order, String> 
     serde_json::from_str::<Order>(&raw).map_err(|e| e.to_string())
 }
 
+/// What pili-api says apart from the order's note: the extras, the cash.
+#[cfg(feature = "hubrise")]
+fn pili_fields(order: &Order) -> PiliFields {
+    order
+        .custom_fields
+        .as_ref()
+        .and_then(|fields| fields.get("pili"))
+        .and_then(|pili| serde_json::from_value(pili.clone()).ok())
+        .unwrap_or_default()
+}
+
+/// Whether a platform sent the order, and whether it is still to be paid.
+#[cfg(feature = "hubrise")]
+fn platform_and_unpaid(state: &AppState, order_id: i64) -> Result<(bool, bool), String> {
+    let db = state.db.lock().map_err(errors::internal)?;
+    let ws = pos_hubrise::webshop::load(&db, order_id).map_err(errors::internal)?;
+    Ok(ws.map_or((false, false), |ws| {
+        (
+            ws.channel_kind.as_deref() == Some("platform"),
+            ws.payment_mode.as_deref() == Some("unpaid") && ws.fiscal_state != "signed_n",
+        )
+    }))
+}
+
 /// Pull the configured printer address from `AppState.config` or
 /// return the canonical not-configured error.
 #[cfg(feature = "hubrise")]
@@ -164,6 +190,20 @@ fn hhmm_from_rfc3339(rfc3339: &str) -> Option<String> {
     })
 }
 
+/// Note whether the kitchen slip of an online order is still owed:
+/// `Some("missing")` when it did not come out, `None` when it did. The
+/// board shows it; a write that fails is logged only.
+#[cfg(feature = "hubrise")]
+pub(crate) fn set_kitchen_slip(state: &AppState, order_id: i64, owed: Option<&str>) {
+    let Ok(db) = state.db.lock() else { return };
+    if let Err(err) = db.execute(
+        "UPDATE webshop_orders SET kitchen_slip = ?2 WHERE order_id = ?1",
+        params![order_id, owed],
+    ) {
+        tracing::warn!(%err, order_id, "kitchen slip state not stored");
+    }
+}
+
 /// Print a kitchen ticket (items + options + notes, non-fiscal).
 ///
 /// Reprint a kitchen ticket: a logged-in staff member, integration on.
@@ -177,16 +217,35 @@ pub async fn do_print_webshop_kitchen(state: &AppState, order_id: i64) -> Result
 /// The kitchen ticket of an online order (also printed when it is
 /// accepted): one per printer of the list (`slip_printers`), each with its
 /// own products. A product the menu does not know goes to the first one.
+///
+/// The order keeps whether its slip is out ([`set_kitchen_slip`]): printed,
+/// or not wanted (no printer set, kitchen printing off), nothing is owed.
+/// Slips of the order still waiting from an earlier try are replaced.
 #[cfg(feature = "hubrise")]
 pub(crate) async fn print_webshop_kitchen_ticket(
     state: &AppState,
     order_id: i64,
 ) -> Result<(), String> {
+    if let Ok(mut failed) = state.failed_slips.lock() {
+        failed.drop_online_order(order_id);
+    }
+    let printed = send_kitchen_ticket(state, order_id).await;
+    let owed = match &printed {
+        Err(e) if e != ERR_PRINTER_NOT_CONFIGURED => Some("missing"),
+        _ => None,
+    };
+    set_kitchen_slip(state, order_id, owed);
+    printed
+}
+
+#[cfg(feature = "hubrise")]
+async fn send_kitchen_ticket(state: &AppState, order_id: i64) -> Result<(), String> {
     // Kitchen printing switched off: the order reaches the kitchen another way.
     if !super::kitchen_printing::enabled(state) {
         return Ok(());
     }
     let order = load_webshop_order(state, order_id)?;
+    let pili = pili_fields(&order);
     let config = state.config.lock().map_err(|e| e.to_string())?.clone();
 
     let mut by_printer: BTreeMap<Target, Vec<KitchenItem>> = BTreeMap::new();
@@ -255,7 +314,15 @@ pub(crate) async fn print_webshop_kitchen_ticket(
                     .or(order.expected_time.as_deref())
                     .and_then(hhmm_from_rfc3339),
                 items,
-                order_notes: order.customer_notes.clone(),
+                order_notes: pili.comment(order.customer_notes.as_deref()),
+                extras: pili
+                    .extras
+                    .iter()
+                    .map(|extra| {
+                        let label = extra.label();
+                        (label.name, label.name_zh)
+                    })
+                    .collect(),
                 lang: ReceiptLanguage::from_code(&config.language),
                 language: target.language,
             };
@@ -264,6 +331,7 @@ pub(crate) async fn print_webshop_kitchen_ticket(
                 time: time.clone(),
                 bytes: format_kitchen_ticket(&ticket, target.paper()),
                 note_lines: Vec::new(),
+                online_order: Some(order_id),
                 target,
             }
         })
@@ -334,6 +402,8 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
     };
 
     let (lines, total_cents) = signed_slip_lines(state, order_id)?;
+    let pili = pili_fields(&order);
+    let (platform, unpaid) = platform_and_unpaid(state, order_id)?;
 
     let customer = order
         .customer
@@ -348,14 +418,13 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
             CustomerInfo {
                 name,
                 phone: c.phone.clone(),
+                phone_access_code: c.phone_access_code.clone(),
+                phone_is_support: platform,
                 address_1: c.address_1.clone(),
                 address_2: c.address_2.clone(),
                 postal_code: c.postal_code.clone(),
                 city: c.city.clone(),
-                delivery_notes: pos_hubrise::webshop::delivery_instructions(
-                    c.delivery_notes.as_deref(),
-                    c.phone_access_code.as_deref(),
-                ),
+                delivery_notes: c.delivery_notes.clone(),
             }
         })
         .unwrap_or_default();
@@ -373,6 +442,14 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
         short_ref: short_ref(&order),
         lines,
         total_cents,
+        extras: pili.extras.iter().map(|e| e.label().name).collect(),
+        cash: pili
+            .cash_tendered_cents
+            .filter(|_| unpaid)
+            .and_then(|tendered| {
+                let change = super::hubrise::cash_change(tendered, total_cents)?;
+                Some((tendered, change))
+            }),
         customer,
         driver_pickup_url: order.driver_pickup_url.clone(),
         lang,

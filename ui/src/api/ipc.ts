@@ -915,6 +915,13 @@ export interface WebshopOrderItem {
   product_name_zh: string | null
 }
 
+/** One extra of an online order, in the languages of the staff. */
+export interface ExtraLabel {
+  name: string
+  name_zh: string
+  name_en: string
+}
+
 export interface WebshopOrderSummary {
   id: number
   hubrise_order_id: string | null
@@ -930,6 +937,19 @@ export interface WebshopOrderSummary {
   customer_notes: string | null
   customer_name: string | null
   confirmed_time: string | null
+  /** The customer's number on a webshop order, the platform's support on a platform's. */
+  customer_phone?: string | null
+  /** The code to give when calling the platform's support. */
+  phone_access_code?: string | null
+  /** What the customer asked for with the order (chopsticks, sauce). */
+  extras?: ExtraLabel[]
+  /** What the customer pays with and the change to prepare, on an order still to be paid in cash. */
+  cash_tendered_cents?: number | null
+  cash_change_cents?: number | null
+  /** The minutes "Retarder" may add; empty when the source hears of no other time. */
+  delay_choices?: number[]
+  /** The kitchen slip of an order in hand did not come out. */
+  kitchen_slip_missing?: boolean
   /** The time the customer asked for, null for as soon as possible. */
   requested_time: string | null
   customer_address_1: string | null

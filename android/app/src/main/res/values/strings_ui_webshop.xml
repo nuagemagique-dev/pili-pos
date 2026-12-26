@@ -5,4 +5,35 @@
     <string name="ui_webshop_hubrise_off">Les commandes en ligne sont désactivées. Activez-les dans les réglages pour recevoir les commandes en ligne.</string>
     <string name="ui_webshop_refund_message">Rembourser {amount} ? Le remboursement est enregistré au nom de {name}.</string>
     <string name="ui_webshop_delay_minutes">+{minutes} min</string>
+    <!-- The alert of a new online order (Android only). -->
+    <string name="ui_online_alert_title">Nouvelle commande en ligne</string>
+    <string name="ui_online_alert_more">Encore {count} en attente</string>
+    <string name="ui_online_alert_answer">Répondez avant {time} · {left}</string>
+    <string name="ui_online_alert_expired">Délai de réponse dépassé depuis {time}</string>
+    <string name="ui_online_alert_later">Plus tard</string>
+    <string name="ui_online_alert_see">Voir la commande</string>
+    <string name="ui_online_times_from_now">Dans combien de minutes ?</string>
+    <string name="ui_online_times_from_promised">Repousser l’heure (minutes)</string>
+    <string name="ui_online_strip_one">Nouvelle commande en ligne à accepter</string>
+    <string name="ui_online_strip_one_by">Nouvelle commande en ligne à accepter avant {time}</string>
+    <string name="ui_online_strip_many">{count} nouvelles commandes en ligne à accepter</string>
+    <string name="ui_online_strip_login">{waiting}. Connectez-vous pour répondre.</string>
+    <!-- The late marks of the kitchen and ready cards, the cancellation, the link to the online orders server. -->
+    <string name="ui_webshop_late_by">+{minutes} min</string>
+    <string name="ui_webshop_cancel">Annuler</string>
+    <string name="ui_webshop_cancel_title">Annuler la commande ?</string>
+    <string name="ui_webshop_cancel_paid">Le client est prévenu et {amount} lui sont remboursés. Cette étape est définitive.</string>
+    <string name="ui_webshop_cancel_unpaid">Le client est prévenu. Rien n’est encore payé. Cette étape est définitive.</string>
+    <string name="ui_webshop_cancel_reason">Motif de l’annulation</string>
+    <string name="ui_webshop_cancel_by_customer">Demande du client</string>
+    <string name="ui_webshop_cancel_confirm">Annuler la commande</string>
+    <string name="ui_webshop_cancel_pin">Votre PIN confirme l’annulation.</string>
+    <string name="ui_webshop_cancel_manager">Un gérant doit se connecter pour annuler une commande acceptée.</string>
+    <string name="ui_webshop_cancel_done">Commande annulée</string>
+    <string name="ui_webshop_cancel_call_title">Annulation par téléphone</string>
+    <string name="ui_webshop_cancel_call">{source} n’accepte pas d’annulation depuis le POS. Appelez son support : il annule la commande, qui passe ensuite en annulée ici.</string>
+    <string name="ui_webshop_cancel_no_phone">Le numéro est dans l’application {source}.</string>
+    <string name="ui_webshop_link_down">Liaison coupée depuis {time} : les nouvelles commandes n’arrivent plus. Vérifiez Internet.</string>
+    <string name="ui_webshop_link_never">Pas de liaison avec le serveur des commandes : aucune commande n’arrive. Vérifiez Internet.</string>
+    <string name="ui_webshop_link_refused">Le serveur des commandes refuse ce POS : les nouvelles commandes n’arrivent plus. Appelez le support Pili.</string>
 </resources>

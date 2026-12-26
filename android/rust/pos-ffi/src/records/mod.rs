@@ -237,9 +237,13 @@
 //! | `PublishState` | `pos_pili_api::catalog_publish::PublishState` | menu_sync | sync_catalog_now, catalog_sync_status, export_catalog (inside their results) |
 //! | `PatchStatusRequest` | `pos_engine::commands::hubrise::PatchStatusRequest` | hubrise | hubrise_patch_order_status |
 //! | `PiliApiHealth` | `pos_pili_api::sync_state::Health` | hubrise | online_orders_status (inside OnlineOrdersStatus) |
+//! | `CancelRequest` | `pos_engine::commands::webshop::CancelRequest` | hubrise | webshop_cancel_order |
 //! | `RefundRequest` | `pos_engine::commands::webshop::RefundRequest` | hubrise | webshop_refund_order |
 //! | `ResolvedLine` | `pos_hubrise::webshop::ResolvedLine` | hubrise | hubrise_list_webshop_orders |
 //! | `SetConfirmedTimeRequest` | `pos_engine::commands::hubrise::SetConfirmedTimeRequest` | hubrise | hubrise_set_confirmed_time |
+//! | `AcceptChoices` | `pos_engine::commands::online_times::AcceptChoices` | hubrise | hubrise_list_webshop_orders (inside WebshopOrderSummary) |
+//! | `AcceptFrom` | `pos_engine::commands::online_times::AcceptFrom` | hubrise | hubrise_list_webshop_orders (inside AcceptChoices) |
+//! | `ExtraLabel` | `pos_hubrise::pili_fields::ExtraLabel` | hubrise | hubrise_list_webshop_orders (inside WebshopOrderSummary) |
 //! | `Warning` | `pos_hubrise::webshop::Warning` | hubrise | hubrise_list_webshop_orders |
 //! | `WebshopOption` | `pos_engine::commands::online_options::WebshopOption` | hubrise | hubrise_list_webshop_orders (inside WebshopOrderItem) |
 //! | `WebshopOrderItem` | `pos_engine::commands::hubrise::WebshopOrderItem` | hubrise | hubrise_list_webshop_orders |

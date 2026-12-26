@@ -260,7 +260,7 @@ fn park(db: &Connection, id: i64, err: &str) -> Result<()> {
     Ok(())
 }
 
-/// The contract's body of a queued row (`{status?, confirmed_time?}`).
+/// The contract's body of a queued row (`{status?, confirmed_time?, reason?}`).
 fn patch_of(row: &Row) -> Option<StatusPatch> {
     let body: Value = serde_json::from_str(&row.body).ok()?;
     let status = body["status"].as_str().map(|s| match s {

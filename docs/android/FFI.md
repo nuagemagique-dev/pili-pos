@@ -146,7 +146,7 @@ Free functions, all `suspend`:
 
 ## 11. Command parity
 
-The parity script (`scripts/android/check_command_parity.py`) checks that each of the 174 cert commands has its wrapper, its engine function and a method of the same name on `PosEngine`, with the same parameter names. The table below is generated; `scripts/android/p2_gate.sh --exit` compares it byte for byte with `python3 scripts/android/check_command_parity.py --markdown`. Regenerate it, never edit it by hand.
+The parity script (`scripts/android/check_command_parity.py`) checks that each of the 188 cert commands has its wrapper, its engine function and a method of the same name on `PosEngine`, with the same parameter names. The table below is generated; `scripts/android/p2_gate.sh --exit` compares it byte for byte with `python3 scripts/android/check_command_parity.py --markdown`. Regenerate it, never edit it by hand.
 
 <!-- parity:begin -->
 | Command | Engine function | Call | FFI method (Kotlin) |
@@ -325,6 +325,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | use_network_device | network_devices::do_use_network_device | spawn | posEngine.useNetworkDevice() |
 | user_activity | session::do_user_activity | blocking | posEngine.userActivity() |
 | webshop_accept_order | webshop::do_accept_webshop_order | spawn | posEngine.webshopAcceptOrder() |
+| webshop_cancel_order | webshop::do_cancel_webshop_order | spawn | posEngine.webshopCancelOrder() |
 | webshop_close_cancelled_order | webshop::do_close_cancelled_webshop_order | spawn | posEngine.webshopCloseCancelledOrder() |
 | webshop_complete_order | webshop::do_complete_webshop_order | blocking | posEngine.webshopCompleteOrder() |
 | webshop_handover_order | webshop::do_handover_webshop_order | spawn | posEngine.webshopHandoverOrder() |
@@ -333,7 +334,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | work_in | social::do_work_in | spawn | posEngine.workIn() |
 | work_out | social::do_work_out | spawn | posEngine.workOut() |
 
-Parity: 174/174.
+Parity: 188/188.
 <!-- parity:end -->
 
 ## 12. JVM tests, mocks and gates

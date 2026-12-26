@@ -418,6 +418,7 @@ fn main() {
         ipc::webshop::webshop_accept_order,
         ipc::webshop::webshop_handover_order,
         ipc::webshop::webshop_reject_order,
+        ipc::webshop::webshop_cancel_order,
         ipc::webshop::webshop_refund_order,
         ipc::webshop::webshop_complete_order,
         ipc::webshop::webshop_close_cancelled_order,

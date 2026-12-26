@@ -19,12 +19,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.feature.order.OrderRoutes
 import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
+import dev.nuagemagique.pilipos.feature.webshop.OnlineAlertModel
+import dev.nuagemagique.pilipos.feature.webshop.WebshopRules
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
+import dev.nuagemagique.pilipos.ui.components.OnlineBanner
 import dev.nuagemagique.pilipos.ui.components.PinDialog
 import dev.nuagemagique.pilipos.ui.components.PinMode
 import dev.nuagemagique.pilipos.ui.components.PinPadTexts
 import dev.nuagemagique.pilipos.ui.components.TrainingBanner
+import dev.nuagemagique.pilipos.ui.components.waitingOnlineText
 import dev.nuagemagique.pilipos.ui.di.rememberEntryPoint
 import dev.nuagemagique.pilipos.ui.scaffold.LaunchedWhileStarted
 import dev.nuagemagique.pilipos.ui.text.PosUiRoot
@@ -32,6 +36,7 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.User
+import java.time.Instant
 
 /** Width of the brand and checks column (720 px in `LoginView.vue`). */
 private val BrandWidth = 720.dp
@@ -126,12 +131,16 @@ internal fun LoginRoute(navigator: AppNavigator) {
                 ),
             device = DeviceCallbacks(onOpen = model::openDevice, onClose = model::closeDevice, onRetry = model::retryDevice),
         )
-    PosUiRoot { LoginContent(state, callbacks) }
+    val orders by entry.webshop().orders.collectAsState()
+    val waiting = OnlineAlertModel.unanswered(orders)
+    val answerBy = waiting.singleOrNull()?.let(WebshopRules::answerBy)
+    PosUiRoot { LoginContent(state, callbacks, waitingOrders = waiting.size, answerBy = answerBy) }
 }
 
 /**
  * The login screen, stateless: the brand and the start-up checks on the left, who is it and their PIN on the right,
  * laid out for 1920 x 1080 dp. The root carries the tag `placeholder_login` (PD204: the tag means "feature root").
+ * [waitingOrders] unanswered online orders show in a strip on top (`late_online_banner`).
  * Test tags: `login_user_<insz>`, `login_numpad`, `login_checks`, `login_version`, `login_pick`.
  */
 @Composable
@@ -139,10 +148,16 @@ internal fun LoginContent(
     state: LoginUiState,
     callbacks: LoginCallbacks,
     modifier: Modifier = Modifier,
+    waitingOrders: Int = 0,
+    answerBy: Instant? = null,
 ) {
     Box(modifier = modifier.fillMaxSize().background(PiliTheme.colors.bgPrimary).testTag("placeholder_login")) {
         Column(Modifier.fillMaxSize()) {
             if (state.training) TrainingBanner()
+            // Somebody has to log in to answer an online order: say it as long as one waits.
+            if (waitingOrders > 0) {
+                OnlineBanner(uiText(R.string.ui_online_strip_login, "waiting" to waitingOnlineText(waitingOrders, answerBy)), onView = null)
+            }
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 LoginBrandColumn(state, callbacks.device.onOpen, Modifier.width(BrandWidth).fillMaxHeight())
                 LoginPeopleColumn(state, callbacks, Modifier.weight(1f).fillMaxHeight())

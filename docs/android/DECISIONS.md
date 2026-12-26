@@ -2708,6 +2708,25 @@ M182 to M184 stay to be checked on a device.
 Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What a real one must still show is in
 `REAL_DEVICE_CHECKS.md`.
 
+## Online orders tab (2026-12-26, owner's go on 8 points of the audit)
+
+- **OT-D1 A new order shows over any screen** with its countdown, "Accepter" and "Refuser", and rings every 10 s until somebody
+  answers. While a payment is on the screen it is a strip, so the sale goes on. The poller asks pili-api every 10 s: Deliveroo
+  gives 3 minutes, and 30 s of them went by unseen.
+- **OT-D2 The engine says which times a source takes** (`commands/online_times.rs`), from the order hub's pages of 2026-12-26, not
+  tried with real platform orders. A webshop order without a time is proposed 40 minutes (delivery) or 30 (collection).
+- **OT-D3 "Annuler" is a manager's act with their PIN**, for an accepted order not handed over yet, where the source takes it: the
+  webshop and Uber Eats. The customer hears it first (the outbox row is in the transaction that marks the order), then the refund
+  N or the closing of the P is signed. When the FDM does not sign, the refund waits on the board like one a platform asked for.
+  On Deliveroo and Takeaway the button gives the support's number and code instead.
+- **OT-D4 A platform's phone number is its support** and the access code is for that call: they are shown and printed together,
+  never as the customer's number or a door code.
+- **OT-D5 Extras and cash are read from pili-api's own fields**, not from the note. The change is the engine's
+  (`cash_change_cents`, on the total rounded to 5 cents); a screen computes no amount.
+- **OT-D6 A kitchen slip that did not come out stays on the card** until it is printed or dismissed, also after a restart: a till
+  that died while printing cannot tell, so it asks. No slip is printed for a cancellation.
+- **OT-D7 The contact of a settled order is still cleared after 72 h**, the new `customer_comment` included.
+
 ## Leaving the kiosk (2026-12-26)
 
 - **KE-D1 The manager's PIN confirms it.** "Quitter le mode kiosque" asks for the logged-in manager's PIN after the question, as

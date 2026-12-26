@@ -55,6 +55,12 @@
     <string name="webshop_above_one">上方有 1 个更急的订单</string>
     <string name="webshop_above_many">上方有 {count} 个更急的订单</string>
     <string name="webshop_items_less">收起列表</string>
+    <string name="webshop_extras">附加物品：{list}</string>
+    <string name="webshop_cash_change">收 {given} €，找零 {change} €</string>
+    <string name="webshop_phone_customer">顾客电话：{phone}</string>
+    <string name="webshop_phone_support">{source} 客服：{phone}</string>
+    <string name="webshop_phone_code">需提供的代码：{code}</string>
+    <string name="webshop_kitchen_missing">厨房单未打印</string>
     <string name="webshop_loading">加载中…</string>
     <string name="webshop_empty">暂无订单</string>
     <string name="webshop_action_print_kitchen">厨房单</string>

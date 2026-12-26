@@ -335,6 +335,9 @@ pub(crate) struct Slip {
     pub bytes: Vec<u8>,
     /// The lines whose kitchen note this slip carries.
     pub note_lines: Vec<i64>,
+    /// The online order it is the kitchen slip of: its card says so until
+    /// the slip is out.
+    pub online_order: Option<i64>,
 }
 
 /// The slips that did not come out, oldest first. In memory only: after a
@@ -352,6 +355,21 @@ impl FailedSlips {
         while self.slips.len() > MAX_FAILED_SLIPS {
             self.slips.pop_front();
         }
+    }
+
+    /// Whether a slip of this online order is still to come out.
+    #[cfg(feature = "hubrise")]
+    pub(crate) fn holds_online_order(&self, order_id: i64) -> bool {
+        self.slips
+            .iter()
+            .any(|(_, slip)| slip.online_order == Some(order_id))
+    }
+
+    /// Forget the slips of this online order: a whole new set prints.
+    #[cfg(feature = "hubrise")]
+    pub(crate) fn drop_online_order(&mut self, order_id: i64) {
+        self.slips
+            .retain(|(_, slip)| slip.online_order != Some(order_id));
     }
 }
 
@@ -413,9 +431,37 @@ pub async fn do_reprint_failed_slip(state: &AppState, id: i64) -> Result<SlipOut
 /// Take a slip off the list without printing it (any logged-in operator).
 pub fn do_dismiss_failed_slip(state: &AppState, id: i64) -> Result<(), String> {
     access::operator(state, Access::Staff)?;
-    let mut failed = state.failed_slips.lock().map_err(errors::internal)?;
-    failed.slips.retain(|(i, _)| *i != id);
+    let dismissed = {
+        let mut failed = state.failed_slips.lock().map_err(errors::internal)?;
+        let at = failed.slips.iter().position(|(i, _)| *i == id);
+        at.and_then(|at| failed.slips.remove(at))
+    };
+    if let Some((_, slip)) = dismissed {
+        online_slip_settled(state, &slip);
+    }
     Ok(())
+}
+
+/// `slip` came out, or somebody took it off the list: the card of its
+/// online order stops asking for it once no other slip of it waits.
+pub(crate) fn online_slip_settled(state: &AppState, slip: &Slip) {
+    #[cfg(feature = "hubrise")]
+    if let Some(order_id) = slip.online_order
+        && let Ok(failed) = state.failed_slips.lock()
+        && !failed.holds_online_order(order_id)
+    {
+        drop(failed);
+        super::print::set_kitchen_slip(state, order_id, None);
+        // The board may be open beside the list of the failed slips.
+        state.events.emit(crate::events::event_for_pull(
+            pos_pili_api::poller::PollReport {
+                orders: 1,
+                ..Default::default()
+            },
+        ));
+    }
+    #[cfg(not(feature = "hubrise"))]
+    let _ = (state, slip);
 }
 
 /// Put a slip that failed again back under its own id.

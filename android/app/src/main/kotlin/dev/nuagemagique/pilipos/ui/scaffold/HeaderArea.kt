@@ -27,4 +27,11 @@ enum class HeaderArea(
 
     /** The online orders board. */
     WEBSHOP(isSales = false, holdsOrder = false),
+    ;
+
+    /**
+     * True for the screens a new online order raises its alert over: not a payment, which nothing interrupts, nor the
+     * board, which shows the order itself.
+     */
+    val showsOnlineAlert: Boolean get() = this != CHECKOUT && this != WEBSHOP
 }

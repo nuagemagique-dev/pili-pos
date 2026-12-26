@@ -788,6 +788,9 @@ pub mod hubrise {
     pub const PAYMENT_NOT_AT_TILL: &str = "webshop_payment_not_at_till";
     /// Only a signed order `HubRise` cancelled is refunded or closed.
     pub const NOT_CANCELLED: &str = "webshop_not_cancelled";
+    /// The order comes from a source that takes no cancellation from the
+    /// restaurant once accepted: staff call its support.
+    pub const CANCEL_NOT_POSSIBLE: &str = "webshop_cancel_not_possible";
     /// An option that is not one of the product's (or is inactive).
     pub const MODIFIER_UNKNOWN: &str = "modifier_unknown";
     /// Too few or too many options in a group ({group}, {min}, {max}).
@@ -834,6 +837,7 @@ pub mod hubrise {
         NOT_AWAITING_PAYMENT,
         PAYMENT_NOT_AT_TILL,
         NOT_CANCELLED,
+        CANCEL_NOT_POSSIBLE,
         MODIFIER_UNKNOWN,
         MODIFIER_COUNT,
         MODIFIER_OPEN_PRICE,

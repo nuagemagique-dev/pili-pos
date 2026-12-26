@@ -1,7 +1,9 @@
 use tauri::State;
 
 use pos_engine::commands::checkout::CheckoutResult;
-use pos_engine::commands::webshop::{AcceptRequest, AcceptResult, HandoverRequest, RefundRequest};
+use pos_engine::commands::webshop::{
+    AcceptRequest, AcceptResult, CancelRequest, HandoverRequest, RefundRequest,
+};
 
 use super::Managed;
 
@@ -48,6 +50,14 @@ pub fn webshop_reject_order(
 #[tauri::command(async)]
 pub fn webshop_complete_order(state: State<'_, Managed>, order_id: i64) -> Result<(), String> {
     pos_engine::commands::webshop::do_complete_webshop_order(state.inner(), order_id)
+}
+
+#[tauri::command]
+pub async fn webshop_cancel_order(
+    state: State<'_, Managed>,
+    req: CancelRequest,
+) -> Result<CheckoutResult, String> {
+    pos_engine::commands::webshop::do_cancel_webshop_order(state.inner(), &req).await
 }
 
 #[tauri::command]

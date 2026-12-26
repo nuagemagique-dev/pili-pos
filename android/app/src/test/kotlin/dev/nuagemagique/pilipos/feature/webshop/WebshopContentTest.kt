@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -35,9 +37,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.AcceptChoices
+import uniffi.pos_ffi.AcceptFrom
 import uniffi.pos_ffi.Attention
+import uniffi.pos_ffi.ExtraLabel
+import uniffi.pos_ffi.WebshopOrderSummary
 
-@Suppress("TooManyFunctions")
+@Suppress("LargeClass", "TooManyFunctions")
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
 class WebshopContentTest {
@@ -64,6 +70,13 @@ class WebshopContentTest {
             onConfirmRefund = { tapped += "confirm-refund" },
             onDelayMinutes = { tapped += "minutes:$it" },
             onDismissDialog = { tapped += "dismiss" },
+            onPickMinutes = { order, minutes -> tapped += "pick:${order.id}:$minutes" },
+            onPrintMissing = { tapped += "missing:${it.id}" },
+            onCancel = { tapped += "cancel:${it.id}" },
+            onPickCancelReason = { tapped += "cancel-reason:${it.name}" },
+            onConfirmCancel = { tapped += "confirm-cancel" },
+            onCancelPin = { tapped += "pin:$it" },
+            onCancelDone = { tapped += "cancel-done" },
         )
 
     private val review = webshopState(1, "pending", resolution = "review", attention = listOf(Attention.NoItems))
@@ -85,7 +98,8 @@ class WebshopContentTest {
                 items = listOf(item("Maki thon", "金枪鱼卷", 3, options = listOf(option("sans wasabi")), notes = "bien froid")),
                 totalCents = 123_456,
             ),
-            webshopOrder(3, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T10:45:00Z"),
+            webshopOrder(3, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T10:45:00Z")
+                .copy(delayChoices = listOf(15L, 30L, 45L)),
             webshopOrder(
                 4,
                 hubrise = "awaiting_collection",
@@ -624,6 +638,156 @@ class WebshopContentTest {
         show(base.copy(orders = listOf(webshopOrder(1, items = listOf(withOptions)))))
 
         text("webshop_card_1_item_0").assertTextContains("2× Soja sucrée · Riz vinaigré")
+    }
+
+    // ── The eight fixes of the online tab audit ───────────────────
+
+    private fun one(order: WebshopOrderSummary) = base.copy(orders = listOf(order))
+
+    @Test
+    fun theDelayDialogOfAPlatformOffersOnlyItsOwnMinutes() {
+        val deliveroo = webshopOrder(3, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T10:45:00Z")
+        show(one(deliveroo.copy(delayChoices = listOf(4L, 6L, 10L))).copy(dialog = WebshopDialog.Delay(3L)))
+
+        text("webshop_delay_4").assertTextEquals("+4 min", "12:49")
+        text("webshop_delay_10").assertTextEquals("+10 min", "12:55")
+        text("webshop_delay_15").assertDoesNotExist()
+    }
+
+    @Test
+    fun theTimesBesideAccepterChangeTheTimeOfTheButton() {
+        val order = webshopOrder(1).copy(acceptChoices = AcceptChoices(AcceptFrom.NOW, listOf(15L, 30L), proposed = 15L))
+        var state by mutableStateOf(one(order))
+        compose.setContent { PiliTheme { ProvideUiText(AppLanguage.FR, catalog) { WebshopContent(state, callbacks) } } }
+
+        text("webshop_card_1_primary").assertTextEquals("Accepter · prête à 12:45")
+        text("webshop_card_1_minutes_15").assertIsSelected()
+        compose.onNodeWithTag("webshop_card_1_minutes_30").performClick()
+        assertEquals(listOf("pick:1:30"), tapped)
+
+        state = state.copy(minutes = mapOf(1L to 30L))
+        text("webshop_card_1_primary").assertTextEquals("Accepter · prête à 13:00")
+        text("webshop_card_1_minutes_30").assertIsSelected()
+        text("webshop_card_1_minutes_15").assertIsNotSelected()
+    }
+
+    @Test
+    fun aPlatformCardGivesTheSupportAndItsCodeApartFromTheNote() {
+        val state = webshopState(1, "pending").copy(channelKind = "platform")
+        val order = webshopOrder(1, notes = "Sans oignon", state = state).copy(customerPhone = "+3225551234", phoneAccessCode = "7788")
+        show(one(order))
+
+        text("webshop_card_1_phone").assertTextEquals("Support Deliveroo : +3225551234 · code à donner : 7788")
+        text("webshop_card_1_notes").assertTextEquals("“Sans oignon”")
+    }
+
+    @Test
+    fun aWebshopCardGivesTheCustomersNumber() {
+        show(one(webshopOrder(1, source = "Webshop").copy(customerPhone = "+32470123456")))
+
+        text("webshop_card_1_phone").assertTextEquals("Client : +32470123456")
+    }
+
+    @Test
+    fun theExtrasAndTheChangeStandApartFromTheNote() {
+        val extras = listOf(ExtraLabel("Baguettes", "筷子", "Chopsticks"), ExtraLabel("Sauce soja", "酱油", "Soy sauce"))
+        show(one(webshopOrder(1).copy(extras = extras, cashTenderedCents = 5_000L, cashChangeCents = 1_250L)))
+
+        text("webshop_card_1_extras").assertTextEquals("Extras : Baguettes, Sauce soja")
+        text("webshop_card_1_change").assertTextEquals("Rendre 12,50 € sur 50,00 €")
+        text("webshop_card_1_notes").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLateKitchenCardSaysHowLateItIs() {
+        show(one(webshopOrder(3, hubrise = "accepted", fiscal = "signed_n", confirmed = "2026-10-09T10:10:00Z")))
+
+        text("webshop_card_3_time").assertTextEquals("+20 min  12:10")
+    }
+
+    @Test
+    fun aKitchenTicketThatDidNotComeOutSaysSoOnTheCardWithItsButton() {
+        show(one(webshopOrder(3, hubrise = "accepted", fiscal = "signed_n").copy(kitchenSlipMissing = true)))
+
+        compose.onNodeWithText("Ticket cuisine non imprimé").assertIsDisplayed()
+        compose.onNodeWithTag("webshop_card_3_slip_print").performClick()
+
+        assertEquals(listOf("missing:3"), tapped)
+    }
+
+    @Test
+    fun theBoardSaysSinceWhenNoOrderArrives() {
+        var state by mutableStateOf(base.copy(link = LinkProblem.Down(NOW.minusSeconds(300))))
+        compose.setContent { PiliTheme { ProvideUiText(AppLanguage.FR, catalog) { WebshopContent(state, callbacks) } } }
+        text("webshop_link").assertTextContains("Liaison coupée depuis 12:25", substring = true)
+
+        state = state.copy(link = LinkProblem.Down(null))
+        text("webshop_link").assertTextContains("Pas de liaison", substring = true)
+        state = state.copy(link = LinkProblem.Refused)
+        text("webshop_link").assertTextContains("refuse ce POS", substring = true)
+        state = state.copy(link = null)
+        text("webshop_link").assertDoesNotExist()
+    }
+
+    private val cancellable = webshopOrder(3, hubrise = "accepted", fiscal = "signed_n", totalCents = 2_450).copy(canCancel = true)
+
+    @Test
+    fun anAcceptedOrderHasAnAnnulerButton() {
+        show(one(cancellable))
+
+        text("webshop_card_3_cancel").assertTextEquals("Annuler")
+        compose.onNodeWithTag("webshop_card_3_cancel").performClick()
+        text("webshop_card_3_primary").assertTextEquals("Commencer")
+
+        assertEquals(listOf("cancel:3"), tapped)
+    }
+
+    @Test
+    fun theCancelDialogNamesTheRefundAndWaitsForAReason() {
+        var state by mutableStateOf(one(cancellable).copy(dialog = WebshopDialog.Cancel(3L)))
+        compose.setContent { PiliTheme { ProvideUiText(AppLanguage.FR, catalog) { Box { WebshopDialogs(state, callbacks) } } } }
+
+        compose.onNodeWithText("24,50 € lui sont remboursés", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("confirm_ok").assertIsNotEnabled()
+        text("webshop_cancel_reason_customer").assertTextEquals("Demande du client")
+        compose.onNodeWithTag("webshop_cancel_reason_customer").performClick()
+        state = state.copy(dialog = WebshopDialog.Cancel(3L, CancelReason.CUSTOMER))
+        compose.onNodeWithTag("confirm_ok").performClick()
+        assertEquals(listOf("cancel-reason:CUSTOMER", "confirm-cancel"), tapped)
+
+        state = state.copy(dialog = WebshopDialog.Cancel(3L, CancelReason.CUSTOMER, askingPin = true))
+        compose.onNodeWithTag("webshop_cancel_pin").assertExists()
+        compose.onNodeWithText("Votre PIN confirme l’annulation.", substring = true).assertExists()
+    }
+
+    @Test
+    fun cancellingAnUnpaidOrderSaysThatNothingIsPaid() {
+        val unpaid = cancellable.copy(webshop = webshopState(3, "signed_p", paymentMode = "unpaid"))
+        show(one(unpaid).copy(dialog = WebshopDialog.Cancel(3L)))
+
+        compose.onNodeWithText("Rien n’est encore payé", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aPlatformWithoutCancellationGivesItsSupportToCall() {
+        val state = webshopState(3, "signed_n").copy(channelKind = "platform")
+        val order = webshopOrder(3, hubrise = "accepted", state = state)
+        var shown by mutableStateOf(order.copy(customerPhone = "+3225551234", phoneAccessCode = "7788"))
+        compose.setContent {
+            PiliTheme {
+                ProvideUiText(AppLanguage.FR, catalog) {
+                    Box { WebshopDialogs(one(shown).copy(dialog = WebshopDialog.CancelByPhone(3L)), callbacks) }
+                }
+            }
+        }
+
+        text("webshop_cancel_phone").assertTextEquals("Support Deliveroo : +3225551234 · code à donner : 7788")
+        compose.onNodeWithTag("confirm_ok").assertDoesNotExist()
+        compose.onNodeWithTag("webshop_cancel_call_close").performClick()
+        assertEquals(listOf("dismiss"), tapped)
+
+        shown = order
+        text("webshop_cancel_no_phone").assertTextEquals("Le numéro est dans l’application Deliveroo.")
     }
 
     @Test
