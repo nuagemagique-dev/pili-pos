@@ -151,6 +151,7 @@
 //! | `FavouritesMode` | `pos_engine::commands::favourites::FavouritesMode` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `FavouritesSettings` | `pos_engine::commands::favourites::FavouritesSettings` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `CashPosition` | `pos_engine::commands::cash_position::CashPosition` | cash_position | get_cash_position |
+//! | `ForgottenShift` | `pos_engine::commands::forgotten_shifts::ForgottenShift` | forgotten_shifts | get_forgotten_shift, list_forgotten_shifts, set_shift_left_at |
 //! | `OpenDay` | `pos_engine::commands::open_day::OpenDay` | open_day | get_open_day |
 //! | `ServiceSettings` | `pos_engine::commands::service_settings::ServiceSettings` | service_settings | get_service_settings, set_service_settings |
 //! | `QuickNotes` | `pos_engine::commands::quick_notes::QuickNotes` | quick_notes | get_quick_notes, set_quick_notes |
@@ -171,7 +172,7 @@
 //! | `SignRequestState` | `pos_engine::commands::signing::SignRequestState` | reports | close_refused_sign_request |
 //! | `PosSettings` | `pos_engine::commands::settings::PosSettings` | reports | get_settings |
 //! | `ReportResult` | `pos_engine::commands::report::ReportResult` | reports | generate_user_x_report, generate_x_report, generate_z_report |
-//! | `SocialResult` | `pos_engine::commands::social::SocialResult` | reports | clock_in_employee, clock_out_employee, end_shift, work_in, work_out |
+//! | `SocialResult` | `pos_engine::commands::social::SocialResult` | reports | clock_in_employee, clock_out_employee, close_forgotten_shift, end_shift, work_in, work_out |
 //! | `ZReportSummary` | `pos_db::queries::reports::ZReportSummary` | reports | list_z_reports |
 //! | `CreateUserInput` | `pos_engine::commands::auth::CreateUserInput` | auth | create_user |
 //! | `Integrations` | `pos_engine::commands::integrations::Integrations` | auth | get_integrations, set_hubrise_enabled |
@@ -254,6 +255,7 @@ pub mod eft;
 pub mod export;
 pub mod favourites;
 pub mod fdm_token;
+pub mod forgotten_shifts;
 pub mod gift_vouchers;
 pub mod hubrise;
 pub mod invoice;

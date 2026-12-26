@@ -2856,6 +2856,12 @@
       "zh": "等待时间：0（从不）或{min}到{max}分钟。",
       "area": "errors"
     },
+    "err_shift_left_at_invalid": {
+      "fr": "Heure de départ : après l'arrivée, avant la fin de cette journée",
+      "en": "Departure time: after the arrival, before the end of that day",
+      "zh": "下班时间：须在到岗之后、当天营业结束之前",
+      "area": "errors"
+    },
     "err_sign_request_not_closable": {
       "fr": "Le FDM n'a pas refusé cette demande assez de fois ({refusals} sur {needed}) : elle reste en attente",
       "en": "The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending",
@@ -8165,6 +8171,7 @@
     "presence_self",
     "presence_already_in",
     "presence_not_in",
+    "shift_left_at_invalid",
     "end_shift_other_session",
     "badge_reader_off",
     "badge_token_invalid",

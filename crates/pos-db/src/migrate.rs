@@ -295,6 +295,14 @@ const SPLIT_MIGRATIONS: &[Migration] = &[Migration {
     sql: crate::schema_split::MIGRATION_109_BILL_SPLITS,
 }];
 
+/// The declared departures (every build): the hour somebody who forgot "Fin
+/// de service" left at.
+const SHIFTS_MIGRATIONS: &[Migration] = &[Migration {
+    version: 112,
+    name: "shift-departures",
+    sql: crate::schema_shifts::MIGRATION_112_SHIFT_DEPARTURES,
+}];
+
 /// The table zones and the covers (every build): the names of the zone
 /// letters of the table plan and the number of guests of an order.
 const ZONES_MIGRATIONS: &[Migration] = &[Migration {
@@ -418,6 +426,7 @@ fn registry() -> Vec<Migration> {
     all.extend_from_slice(WEIGHT_MIGRATIONS);
     all.extend_from_slice(TAKEAWAY_MIGRATIONS);
     all.extend_from_slice(SPLIT_MIGRATIONS);
+    all.extend_from_slice(SHIFTS_MIGRATIONS);
     all.extend_from_slice(ZONES_MIGRATIONS);
     all.extend_from_slice(FAVOURITES_MIGRATIONS);
     all.extend_from_slice(PIN_REUSE_MIGRATIONS);
@@ -869,7 +878,7 @@ mod tests {
             from_28,
             vec![
                 28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95, 96, 97, 98,
-                99, 100, 101, 103, 104, 105, 106, 107, 108, 109, 110, 111
+                99, 100, 101, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112
             ]
         );
     }

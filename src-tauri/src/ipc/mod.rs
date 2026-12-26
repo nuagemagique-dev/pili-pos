@@ -25,6 +25,7 @@ pub mod favourites;
 pub mod fdm_monitor;
 pub mod fdm_token;
 pub mod financial;
+pub mod forgotten_shifts;
 pub mod gift_vouchers;
 #[cfg(feature = "hubrise")]
 pub mod hubrise;

@@ -2540,3 +2540,7 @@ M182 to M184 stay to be checked on a device.
   ticks from it, lives in memory and goes away with the training mode, whose switch, PIN and open-order rule are unchanged.
 - **SD-D4 A slip that did not print is told on the order screen**, and the screen then stays on the order instead of going back to
   the tables.
+- **SD-D5 A forgotten "Fin de service" is told the next day, never signed at night** (owner, 2026-12-26, who also refused a phone
+  alert for it). An S event is dated of the moment it is signed (POS description v2.2, `posDateTime`), so the hour somebody
+  really left at is a local note for the payroll (`shift_departures`), given by that person at their next login or by a manager.
+  To confirm with the SPF: a departure signed the next day.

@@ -144,6 +144,7 @@ object EngineErrorCodes {
             "presence_self",
             "presence_already_in",
             "presence_not_in",
+            "shift_left_at_invalid",
             "end_shift_other_session",
             "badge_reader_off",
             "badge_token_invalid",
