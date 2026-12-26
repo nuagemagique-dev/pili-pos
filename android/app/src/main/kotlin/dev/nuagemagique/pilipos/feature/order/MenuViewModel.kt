@@ -185,6 +185,8 @@ private data class Data(
     val takeawayTag: TakeawayTag? = null,
     val pickupEnabled: Boolean = false,
     val closingPickup: Boolean = false,
+    /** The first quick notes of this installation, the chips under the selected cart line. */
+    val quickNotes: List<String> = emptyList(),
 )
 
 /** What the cart shows of the table (UX audit T1, T5). */
@@ -250,6 +252,7 @@ internal class MenuViewModel(
         }
     private val reload = MutableStateFlow(0)
     private val menuLock = Mutex()
+    private val noteLock = Mutex()
     private var itemsJob: Job? = null
 
     // The engine is ready and somebody is logged in: the only state in which anything is read.
@@ -388,6 +391,7 @@ internal class MenuViewModel(
                     covers = tableView.covers,
                     canSetCovers = tableView.canSetCovers,
                     pickup = pickupViewOf(current, d),
+                    quickNotes = d.quickNotes,
                 ),
             zWarning = d.zWarning,
             dialog = d.dialog,
@@ -469,6 +473,8 @@ internal class MenuViewModel(
     private suspend fun opened() {
         openRouteOrder()
         checkZ()
+        // Read each time the screen opens, so a manager's change in the settings shows.
+        data.update { it.copy(quickNotes = order.quickNotes().take(LINE_QUICK_NOTES)) }
     }
 
     /** Makes the order of the route the current one: a different (or no) current order is replaced by loading it. */
@@ -1063,6 +1069,25 @@ internal class MenuViewModel(
         viewModelScope.launch {
             val chips = order.quickNotes()
             data.update { it.copy(dialog = OrderDialog.Note(lineId, line.kitchenNote.orEmpty(), sent, chips)) }
+        }
+    }
+
+    /**
+     * A chip under the selected line: the note is added, or taken off when the line has it. Only for a line the kitchen
+     * did not get yet: later every change prints a slip, so it goes through the dialog, which says so. The taps run one
+     * after the other, each on the note the one before left.
+     */
+    fun toggleQuickNote(
+        lineId: Long,
+        chip: String,
+    ) {
+        viewModelScope.launch {
+            noteLock.withLock {
+                val line = order.lines.value.firstOrNull { it.id == lineId }
+                val open = isRouteOrderCurrent() && order.current.value?.status == OrderStatus.OPEN
+                if (!open || line == null || !takesQuickNotes(line)) return@withLock
+                toggledQuickNote(line.kitchenNote.orEmpty(), chip)?.let { order.setLineNote(lineId, it) }
+            }
         }
     }
 

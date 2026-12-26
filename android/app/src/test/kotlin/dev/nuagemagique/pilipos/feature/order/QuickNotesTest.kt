@@ -44,6 +44,16 @@ class QuickNotesTest {
     }
 
     @Test
+    fun aSecondTapTakesTheChipOffAndLeavesTheRest() {
+        assertEquals("Sans wasabi, Bien cuit", toggledQuickNote("Sans wasabi", "Bien cuit"))
+        assertEquals("Sans wasabi", toggledQuickNote("Sans wasabi, bien cuit", "Bien cuit"))
+        assertEquals("", toggledQuickNote("Bien cuit", "Bien cuit"))
+        assertEquals("a, d", toggledQuickNote("a, b, c, d", "b, c"))
+        assertNull(toggledQuickNote("x".repeat(NOTE_MAX), "Bien cuit"))
+        assertEquals("Bien cuit pas trop", withoutQuickNote("Bien cuit pas trop", "Bien cuit"))
+    }
+
+    @Test
     fun aBlankChipDoesNothing() {
         assertNull(appendQuickNote("Bien cuit", "  "))
     }

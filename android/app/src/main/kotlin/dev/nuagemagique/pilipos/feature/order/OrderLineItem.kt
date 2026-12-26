@@ -382,6 +382,7 @@ private fun LineDetail(
         verticalArrangement = Arrangement.spacedBy(d.spaceSm),
     ) {
         DetailInfo(row, state)
+        if (row.canNote && takesQuickNotes(row.line)) QuickNoteChips(row.line, state.quickNotes, actions)
         LineActions(row, actions)
     }
 }

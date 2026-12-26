@@ -488,6 +488,7 @@ class OrderScreenshotTest {
     // Two lines with a note: one still to send, one already in the kitchen; "Note" is filled on both.
     private val notedCart =
         fullCart.copy(
+            quickNotes = listOf("Sans wasabi", "Sans sésame", "Sans sauce", "Sauce à part", "Bien cuit"),
             rows =
                 listOf(
                     CartRow(
@@ -509,7 +510,7 @@ class OrderScreenshotTest {
                             unitPriceCents = 520,
                             nameZh = "金枪鱼寿司",
                             unsent = 3,
-                            kitchenNote = "allergie arachide",
+                            kitchenNote = "allergie arachide, sans wasabi",
                         ),
                         LineAmount.Total(1_560),
                         canNote = true,

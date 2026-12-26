@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -52,6 +54,7 @@ class OrderLineItemTest {
             onIncrement = { seen += "plus:$it" },
             onDecrement = { seen += "minus:$it" },
             onRemove = { seen += "remove:$it" },
+            onQuickNote = { id, chip -> seen += "chip:$id:$chip" },
         )
 
     /** The line is shown open (selected) by default: its actions are then under it. */
@@ -68,6 +71,7 @@ class OrderLineItemTest {
             OrderCartState(
                 order = if (dineIn) order() else null,
                 rows = listOf(row),
+                quickNotes = listOf("Sans wasabi", "Bien cuit"),
                 language = language,
                 labelMode = mode,
             )
@@ -131,6 +135,36 @@ class OrderLineItemTest {
         compose.onNodeWithTag("cart_line_1_per_kilo").assertTextEquals("19,90 €/kg")
         compose.onAllNodesWithTag("cart_line_1_plus").assertCountEquals(0)
         compose.onAllNodesWithTag("cart_line_1_minus").assertCountEquals(0)
+    }
+
+    private fun noted(
+        note: String?,
+        unsent: Long = 2,
+    ) = CartRow(cartLine(1, 10, "Maki saumon", quantity = 2, unsent = unsent, kitchenNote = note), null, canNote = true)
+
+    @Test
+    fun theQuickNotesOfTheLineAreOneTapAwayAndTheOnesItHasAreMarked() {
+        show(noted("sans wasabi"), language = AppLanguage.ZH)
+
+        compose.onNodeWithTag("cart_line_1_quick_0").assertTextEquals("不要芥末").assertIsSelected().performClick()
+        compose.onNodeWithTag("cart_line_1_quick_1").assertIsNotSelected().performClick()
+
+        assertEquals(listOf("chip:1:Sans wasabi", "chip:1:Bien cuit"), seen)
+    }
+
+    @Test
+    fun aQuickNoteThatDoesNotFitIsOff() {
+        show(noted("x".repeat(NOTE_MAX)))
+
+        compose.onNodeWithTag("cart_line_1_quick_1").assertIsNotEnabled()
+    }
+
+    @Test
+    fun aLineTheKitchenHasKeepsTheNoteDialogOnly() {
+        show(noted(null, unsent = 1))
+
+        compose.onNodeWithTag("cart_line_1_quick_0").assertDoesNotExist()
+        compose.onNodeWithTag("cart_line_1_note").assertExists()
     }
 
     @Test

@@ -7,6 +7,9 @@ import dev.nuagemagique.pilipos.ui.text.uiText
 /** The most chips the list holds (`QUICK_NOTES_MAX` of `utils/quickNotes.ts`, `MAX_QUICK_NOTES` of the engine). */
 internal const val QUICK_NOTES_MAX: Int = 24
 
+/** How many quick notes are one tap away under the selected cart line; the others are in the note dialog. */
+internal const val LINE_QUICK_NOTES: Int = 5
+
 private const val SEPARATOR = ", "
 
 /** The usual notes a new installation comes with (`DEFAULT_QUICK_NOTES` of the engine), lower case. */
@@ -55,6 +58,23 @@ internal fun appendQuickNote(
     val next = if (base.isEmpty()) text else base + SEPARATOR + text
     return if (next.length > max) null else next
 }
+
+/** The note after a second tap on [chip]: the note without it (ignoring case), the other parts as they were. */
+internal fun withoutQuickNote(
+    note: String,
+    chip: String,
+): String {
+    val parts = noteParts(note)
+    val gone = noteParts(chip)
+    val at = parts.windowed(gone.size.coerceAtLeast(1)).indexOfFirst { it.joinToString().equals(gone.joinToString(), ignoreCase = true) }
+    return if (at < 0) note else (parts.take(at) + parts.drop(at + gone.size)).joinToString(SEPARATOR)
+}
+
+/** The note after a tap on [chip] under the cart line: added, or taken off when it is there. Null when it does not fit. */
+internal fun toggledQuickNote(
+    note: String,
+    chip: String,
+): String? = if (noteHasChip(note, chip)) withoutQuickNote(note, chip) else appendQuickNote(note, chip)
 
 /** [list] with the item at [index] moved by [delta] places (clamped); the same list when nothing moves. */
 internal fun moveQuickNote(

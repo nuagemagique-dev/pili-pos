@@ -200,6 +200,7 @@ internal fun OrderRoute(
             onOffer = { model.askDiscount(it) },
             onRemoveLineDiscount = { model.askRemoveDiscount(it) },
             onNote = model::askNote,
+            onQuickNote = model::toggleQuickNote,
             onEditOptions = model::askOptions,
         )
     PosScaffold(

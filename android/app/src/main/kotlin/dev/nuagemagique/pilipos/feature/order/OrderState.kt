@@ -224,6 +224,8 @@ internal data class OrderCartState(
     val canSetCovers: Boolean = false,
     /** What a takeaway paid on collection adds to the cart ("À emporter, payer au retrait"). */
     val pickup: PickupView = PickupView(),
+    /** The first quick notes, one tap away under the selected line ([LINE_QUICK_NOTES]). */
+    val quickNotes: List<String> = emptyList(),
 ) {
     /** The order goes to the kitchen before it is paid (`kitchenFirst` of `order.ts`): a table, or a takeaway paid on collection. */
     val kitchenFirst: Boolean get() = order?.orderType == OrderType.DINE_IN || pickup.payOnCollection
@@ -288,6 +290,8 @@ internal data class OrderCartActions(
     val onOffer: (lineId: Long) -> Unit = {},
     val onRemoveLineDiscount: (lineId: Long) -> Unit = {},
     val onNote: (lineId: Long) -> Unit = {},
+    /** A quick note chip of a line: adds it to the note, or takes it off. */
+    val onQuickNote: (lineId: Long, chip: String) -> Unit = { _, _ -> },
     /** "Modifier" on a line with options: opens the options dialog on them. */
     val onEditOptions: (lineId: Long) -> Unit = {},
     /** The "Plus" button of the cart header: opens the menu of the rare cart actions. */
