@@ -200,30 +200,73 @@ pub fn events_in_booking_period(
     booking_period_id: &str,
 ) -> Result<Vec<ArchivedEvent>, rusqlite::Error> {
     let mut stmt = conn.prepare(BOOKING_PERIOD_SQL)?;
-    let rows = stmt.query_map(rusqlite::params![booking_period_id], |row| {
-        let label_str: String = row.get(1)?;
-        let event_type =
-            serde_json::from_str::<EventLabel>(&format!("\"{label_str}\"")).map_err(|e| {
-                rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, e.into())
-            })?;
-        Ok(ArchivedEvent {
-            id: row.get(0)?,
-            event_type,
-            sequence_number: row.get(2)?,
-            order_id: row.get(3)?,
-            pos_id: row.get(4)?,
-            terminal_id: row.get(5)?,
-            user_insz: row.get(6)?,
-            event_data_json: row.get(7)?,
-            fdm_response_json: row.get(8)?,
-            fdm_id: row.get(9)?,
-            fdm_datetime: row.get(10)?,
-            event_label: row.get(11)?,
-            short_signature: row.get(12)?,
-            qr_data: row.get(13)?,
-        })
-    })?;
+    let rows = stmt.query_map(rusqlite::params![booking_period_id], archived_event)?;
     rows.collect()
+}
+
+/// One row of `fiscal_events`, read in the column order of the queries here.
+fn archived_event(row: &rusqlite::Row<'_>) -> Result<ArchivedEvent, rusqlite::Error> {
+    let label_str: String = row.get(1)?;
+    let event_type =
+        serde_json::from_str::<EventLabel>(&format!("\"{label_str}\"")).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, e.into())
+        })?;
+    Ok(ArchivedEvent {
+        id: row.get(0)?,
+        event_type,
+        sequence_number: row.get(2)?,
+        order_id: row.get(3)?,
+        pos_id: row.get(4)?,
+        terminal_id: row.get(5)?,
+        user_insz: row.get(6)?,
+        event_data_json: row.get(7)?,
+        fdm_response_json: row.get(8)?,
+        fdm_id: row.get(9)?,
+        fdm_datetime: row.get(10)?,
+        event_label: row.get(11)?,
+        short_signature: row.get(12)?,
+        qr_data: row.get(13)?,
+    })
+}
+
+/// The query of [`events_after`]: the primary key serves it.
+const SINCE_SQL: &str = "SELECT id, event_type, sequence_number, order_id, pos_id, terminal_id,
+                user_insz, event_data_json, fdm_response_json, fdm_id,
+                fdm_datetime, event_label, short_signature, qr_data
+         FROM fiscal_events
+         WHERE id > ?1
+         ORDER BY id";
+
+/// Every event archived after event `after_event_id`, whatever its booking
+/// period, in archive order: what moved cash since a drawer count.
+pub fn events_after(
+    conn: &rusqlite::Connection,
+    after_event_id: i64,
+) -> Result<Vec<ArchivedEvent>, rusqlite::Error> {
+    let mut stmt = conn.prepare(SINCE_SQL)?;
+    let rows = stmt.query_map(rusqlite::params![after_event_id], archived_event)?;
+    rows.collect()
+}
+
+/// The last signed count of the drawer (M133, a `DRAWER_DECLARATION` line)
+/// archived under `label`: F, or T in training mode.
+pub fn last_drawer_count(
+    conn: &rusqlite::Connection,
+    label: EventLabel,
+) -> Result<Option<ArchivedEvent>, rusqlite::Error> {
+    let mut stmt = conn.prepare(
+        "SELECT id, event_type, sequence_number, order_id, pos_id, terminal_id,
+                user_insz, event_data_json, fdm_response_json, fdm_id,
+                fdm_datetime, event_label, short_signature, qr_data
+         FROM fiscal_events
+         WHERE event_type = ?1
+           AND json_valid(event_data_json)
+           AND json_extract(event_data_json, '$.financials[0].amountType') = 'DRAWER_DECLARATION'
+         ORDER BY id DESC
+         LIMIT 1",
+    )?;
+    let mut rows = stmt.query_map(rusqlite::params![enum_text(&label)?], archived_event)?;
+    rows.next().transpose()
 }
 
 /// The events signed for `order_id` before event `before_event_id`,
@@ -242,29 +285,7 @@ pub fn order_events_before(
          WHERE order_id = ?1 AND id < ?2
          ORDER BY id",
     )?;
-    let rows = stmt.query_map(rusqlite::params![order_id, before_event_id], |row| {
-        let label_str: String = row.get(1)?;
-        let event_type =
-            serde_json::from_str::<EventLabel>(&format!("\"{label_str}\"")).map_err(|e| {
-                rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, e.into())
-            })?;
-        Ok(ArchivedEvent {
-            id: row.get(0)?,
-            event_type,
-            sequence_number: row.get(2)?,
-            order_id: row.get(3)?,
-            pos_id: row.get(4)?,
-            terminal_id: row.get(5)?,
-            user_insz: row.get(6)?,
-            event_data_json: row.get(7)?,
-            fdm_response_json: row.get(8)?,
-            fdm_id: row.get(9)?,
-            fdm_datetime: row.get(10)?,
-            event_label: row.get(11)?,
-            short_signature: row.get(12)?,
-            qr_data: row.get(13)?,
-        })
-    })?;
+    let rows = stmt.query_map(rusqlite::params![order_id, before_event_id], archived_event)?;
     rows.collect()
 }
 

@@ -605,6 +605,11 @@ const coreMessages: Messages = {
     en: 'Too many quick notes: {max} at most.',
     zh: '快捷备注太多：最多{max}条。',
   },
+  err_service_settings_invalid: {
+    fr: "Temps d'attente : 0 (jamais) ou entre {min} et {max} minutes.",
+    en: 'Waiting time: 0 (never) or between {min} and {max} minutes.',
+    zh: '等待时间：0（从不）或{min}到{max}分钟。',
+  },
   err_slip_printers_invalid: {
     fr: 'Vérifiez les imprimantes : chacune a un nom différent et une adresse sans espace.',
     en: 'Check the printers: each needs its own name and an address without spaces.',

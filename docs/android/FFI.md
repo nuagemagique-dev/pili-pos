@@ -189,6 +189,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | generate_z_report | report::do_generate_z_report | spawn | posEngine.generateZReport() |
 | get_allergen_sheet | allergens::do_get_allergen_sheet | blocking | posEngine.getAllergenSheet() |
 | get_badge_settings | badges::do_get_badge_settings | blocking | posEngine.getBadgeSettings() |
+| get_cash_position | cash_position::do_get_cash_position | blocking | posEngine.getCashPosition() |
 | get_categories | menu::do_get_categories | blocking | posEngine.getCategories() |
 | get_current_user | auth::do_get_current_user | blocking | posEngine.getCurrentUser() |
 | get_favourites_settings | favourites::do_get_favourites_settings | blocking | posEngine.getFavouritesSettings() |
@@ -203,6 +204,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_owner_alerts | alerts::do_get_owner_alerts | blocking | posEngine.getOwnerAlerts() |
 | get_quick_notes | quick_notes::do_get_quick_notes | blocking | posEngine.getQuickNotes() |
 | get_scale_status | scale::do_get_scale_status | spawn | posEngine.getScaleStatus() |
+| get_service_settings | service_settings::do_get_service_settings | blocking | posEngine.getServiceSettings() |
 | get_settings | settings::do_get_settings | blocking | posEngine.getSettings() |
 | get_slip_printers | slip_printers::do_get_slip_printers | blocking | posEngine.getSlipPrinters() |
 | get_staff_switch | staff_switch::do_get_staff_switch | blocking | posEngine.getStaffSwitch() |
@@ -294,6 +296,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | set_owner_alerts | alerts::do_set_owner_alerts | blocking | posEngine.setOwnerAlerts() |
 | set_pin | auth::do_set_pin | blocking | posEngine.setPin() |
 | set_quick_notes | quick_notes::do_set_quick_notes | blocking | posEngine.setQuickNotes() |
+| set_service_settings | service_settings::do_set_service_settings | blocking | posEngine.setServiceSettings() |
 | set_slip_printers | slip_printers::do_set_slip_printers | blocking | posEngine.setSlipPrinters() |
 | set_sold_out | sold_out::do_set_sold_out | blocking | posEngine.setSoldOut() |
 | set_staff_switch | staff_switch::do_set_staff_switch | blocking | posEngine.setStaffSwitch() |

@@ -460,6 +460,7 @@ async fn refundable_and_copyable_tickets_of_a_real_sale_convert() {
     assert_eq!(Some(records[0].fiscal_event_id), sale.fiscal_event_id);
     assert_eq!(records[0].event_label, "N");
     assert_eq!(records[0].total_cents, 5200);
+    assert_eq!(records[0].payment_methods, ["cash"]);
 }
 
 #[test]
@@ -471,7 +472,7 @@ fn refundable_and_copyable_tickets_with_a_table_round_trip() {
     assert_eq!(refundable.table_number, Some(5));
     let copyable: rec::CopyableTicket = json_round_trip(json!({
         "fiscalEventId": 3, "eventLabel": "P", "ticketNumber": 12, "tableNumber": 5,
-        "totalCents": -4200, "createdAt": "2026-10-03 10:00:00"
+        "totalCents": -4200, "createdAt": "2026-10-03 10:00:00", "paymentMethods": ["cash", "card"]
     }));
     assert_eq!(copyable.total_cents, -4200);
     assert!(
