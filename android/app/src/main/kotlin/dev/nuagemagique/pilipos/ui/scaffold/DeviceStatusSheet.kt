@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -202,7 +203,10 @@ internal fun DeviceStatusSheetHost(
     var retrying by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var again by remember { mutableStateOf(false) }
+    var gone by remember { mutableStateOf(false) }
     val slips by lights.failedSlips.collectAsState()
+    val network by lights.network.collectAsState()
+    LaunchedEffect(lights) { lights.pollNetwork() }
     val device = deviceStatusOf(key, fdm, fdmCheckedAt, lights, hubriseVisible) ?: return
     // One action at a time: every button of the sheet waits for the running one.
     val run: (suspend () -> Unit) -> Unit = { action ->
@@ -219,14 +223,20 @@ internal fun DeviceStatusSheetHost(
         device = device,
         busy = retrying || (key == "fdm" && fdm.checking),
         onRetry = {
-            if (key == "fdm") {
-                onCheckFdm()
-            } else {
-                run { lights.retry(key) }
+            if (key == "fdm") onCheckFdm()
+            run {
+                lights.retry(key)
+                lights.searchNetwork(key)
             }
         },
         onClose = { sheet.openKey = null },
         extra = {
+            NetworkDevices(
+                devices = network.filter { sheetKeyOf(it.role) == key },
+                busy = retrying,
+                gone = gone,
+                onUse = { role, address -> run { gone = !lights.useNetworkDevice(key, role, address) } },
+            )
             if (key == "kitchen") {
                 FailedSlips(
                     slips = slips,

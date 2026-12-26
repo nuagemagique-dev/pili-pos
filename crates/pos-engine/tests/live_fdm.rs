@@ -678,6 +678,7 @@ async fn live_fdm_https_mtls() {
     let tls = pos_fiscal::fdm_tls::client_config(
         &file("ca.crt"),
         Some((&file("client.crt"), &file("client.key"))),
+        None,
     )
     .unwrap();
     let raw: Value = reqwest::Client::builder()

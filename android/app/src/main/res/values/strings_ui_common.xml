@@ -7,4 +7,13 @@
     <string name="ui_common_header_logo">Pili</string>
     <string name="ui_common_light_fdm">FDM</string>
     <string name="ui_common_header_pin">PIN</string>
+    <!-- The device sheet: where a device is on the network, and what the search found (no Vue key). -->
+    <string name="ui_common_network_address">Adresse : {host}</string>
+    <string name="ui_common_network_id">Numéro : {id}</string>
+    <string name="ui_common_network_searching">Le POS le cherche sur le réseau. Vérifiez que l\'appareil est allumé et branché.</string>
+    <string name="ui_common_network_choose">Le POS a trouvé ceci sur le réseau. Choisissez l\'appareil à utiliser.</string>
+    <string name="ui_common_network_same">Même appareil : {id}</string>
+    <string name="ui_common_network_other">Autre appareil : {id}</string>
+    <string name="ui_common_network_unknown">Ne donne pas son numéro</string>
+    <string name="ui_common_network_use">Utiliser</string>
 </resources>

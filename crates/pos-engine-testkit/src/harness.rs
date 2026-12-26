@@ -240,6 +240,7 @@ impl TestApp {
             peppol_wake: tokio::sync::Notify::new(),
             eft_in_flight: Mutex::new(None),
             eft_line: tokio::sync::Mutex::new(()),
+            network: pos_engine::commands::network_devices::NetworkState::default(),
             scale: pos_engine::commands::scale::ScaleSlot::default(),
             badge_repeats: Mutex::default(),
             originals_printing: Mutex::default(),

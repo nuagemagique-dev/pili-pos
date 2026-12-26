@@ -16,7 +16,7 @@
     <string name="ui_lesson_takeaway_title">外带</string>
     <string name="ui_lesson_takeaway_hint">在“桌位”中点“外带”，添加一道菜，然后收款。</string>
     <string name="ui_lesson_split_title">分开付款</string>
-    <string name="ui_lesson_split_hint">打开一张已点菜的桌位，点“结账”，分成 2 等份，然后逐份收款。</string>
+    <string name="ui_lesson_split_hint">打开一张已点菜的桌位，点“其他”（或“结账”），分成 2 等份，然后逐份收款。</string>
     <string name="ui_lesson_over">课程结束：5 个练习完成了 {done} 个</string>
     <string name="ui_lesson_over_manager">接待真正的客人之前请退出培训模式：培训中的销售不计入营业额。</string>
     <string name="ui_lesson_over_staff">接待真正的客人之前，请让经理退出培训模式。</string>

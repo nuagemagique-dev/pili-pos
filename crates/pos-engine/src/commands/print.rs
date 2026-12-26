@@ -19,6 +19,7 @@ use rusqlite::params;
 
 #[cfg(feature = "hubrise")]
 use crate::commands::bar_slip::SlipOutcome;
+use crate::commands::network_devices::{self, Role};
 #[cfg(feature = "hubrise")]
 use crate::commands::slip_chinese;
 #[cfg(feature = "hubrise")]
@@ -44,7 +45,9 @@ pub async fn do_check_printer(state: &AppState) -> Result<bool, String> {
         Some(address) => {
             let printer = transport::TcpPrinter::new(&address)
                 .with_status_timeout(state.timers.printer_status_read);
-            Ok(printer.ping().await)
+            let answers = printer.ping().await;
+            network_devices::note(state, Role::TicketPrinter, &address, answers);
+            Ok(answers)
         }
         None => Ok(false),
     }
@@ -70,7 +73,11 @@ pub async fn do_check_kitchen_printer(state: &AppState) -> Result<Option<bool>, 
         .kitchen_printer_address
         .clone();
     match address {
-        Some(address) => Ok(Some(transport::TcpPrinter::new(&address).ping().await)),
+        Some(address) => {
+            let answers = transport::TcpPrinter::new(&address).ping().await;
+            network_devices::note(state, Role::KitchenPrinter, &address, answers);
+            Ok(Some(answers))
+        }
         None => Ok(None),
     }
 }

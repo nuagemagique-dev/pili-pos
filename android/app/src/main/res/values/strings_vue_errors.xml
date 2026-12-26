@@ -220,6 +220,7 @@
     <string name="err_scale_cancelled">Pesée annulée.</string>
     <string name="err_scale_timed_out">Aucun poids stable à temps : rien n\'a été ajouté.</string>
     <string name="err_scale_tare_invalid">La tare va de 0 à 9 999 g.</string>
+    <string name="err_network_device_gone">Cet appareil n\'est plus proposé. Relancez la recherche.</string>
     <string name="err_gift_voucher_expired">Ce bon cadeau a expiré.</string>
     <string name="err_gift_voucher_insufficient">Le montant dépasse le solde du bon cadeau.</string>
     <string name="err_gift_voucher_payment_invalid">Paiement par bon cadeau refusé : un bon, ou un chèque-repas, ne paie pas l\'achat d\'un bon cadeau, et un bon ne s\'utilise qu\'une fois par vente.</string>
