@@ -16,7 +16,7 @@
     <string name="ui_lesson_takeaway_title">À emporter</string>
     <string name="ui_lesson_takeaway_hint">Dans « Tables », touchez « À emporter », ajoutez un plat, puis encaissez.</string>
     <string name="ui_lesson_split_title">Paiement séparé</string>
-    <string name="ui_lesson_split_hint">Ouvrez une table qui a des plats, touchez « PAYER », partagez en 2 parts égales, puis encaissez chaque part.</string>
+    <string name="ui_lesson_split_hint">Ouvrez une table qui a des plats, touchez « Autre » (ou « PAYER »), partagez en 2 parts égales, puis encaissez chaque part.</string>
     <string name="ui_lesson_over">Fin de la leçon : {done} exercices réussis sur 5</string>
     <string name="ui_lesson_over_manager">Quittez le mode formation avant de servir de vrais clients : ses ventes ne comptent pas.</string>
     <string name="ui_lesson_over_staff">Demandez à un gérant de quitter le mode formation avant de servir de vrais clients.</string>
