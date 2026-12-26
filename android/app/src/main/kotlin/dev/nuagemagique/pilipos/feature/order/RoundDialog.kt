@@ -173,12 +173,13 @@ private fun RoundLine(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
+            val name = bilingualName(row.line, language, ProductLabelMode.NAME).primary
             Text(
-                bilingualName(row.line, language, ProductLabelMode.NAME).primary,
+                name,
                 style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightBold),
                 color = if (quantity > 0) c.textPrimary else c.textSecondary,
             )
-            val options = lineOptionNames(row.line.modifiersJson).filterNot { it in row.line.name }.joinToString(" · ")
+            val options = optionsNotInName(row.line.modifiersJson, name).joinToString(" · ")
             if (options.isNotEmpty()) Text(options, style = t.body.copy(fontSize = t.sizeSm), color = c.accentWarning)
         }
         if (row.block != null) {

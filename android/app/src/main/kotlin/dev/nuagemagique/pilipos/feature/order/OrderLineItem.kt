@@ -52,10 +52,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.GIFT_VOUCHER_DEPARTMENT
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.format.LineAmount
+import dev.nuagemagique.pilipos.ui.format.ProductLabelMode
 import dev.nuagemagique.pilipos.ui.format.bilingualName
 import dev.nuagemagique.pilipos.ui.format.formatCents
 import dev.nuagemagique.pilipos.ui.format.formatEuro
@@ -254,7 +256,7 @@ private fun RowTitle(
                 color = c.textPrimary,
                 modifier = Modifier.testTag("cart_line_${id}_name"),
             )
-            RowChips(row, open)
+            RowChips(row, state.language, open)
         }
     }
 }
@@ -323,12 +325,13 @@ private fun RowLead(row: CartRow) {
 @Composable
 private fun RowChips(
     row: CartRow,
+    language: AppLanguage,
     open: Boolean,
 ) {
     val line = row.line
     val id = line.id
     val c = PiliTheme.colors
-    val options = lineDetail(line)
+    val options = lineDetail(line, language)
     if (options.isNotEmpty()) RowChip(options, c.accentWarning, open, "cart_line_${id}_options")
     if (!line.kitchenNote.isNullOrEmpty()) {
         RowChip(
@@ -408,7 +411,7 @@ private fun DetailInfo(
     val voucher = line.departmentId == GIFT_VOUCHER_DEPARTMENT
     val weight = line.weightGrams
     val category = if (voucher) null else lineCategory(line, state.language)
-    val options = lineDetail(line)
+    val options = lineDetail(line, state.language)
     Column(Modifier.padding(start = DetailInset)) {
         category?.let {
             Text(
@@ -628,8 +631,20 @@ internal fun amountText(amount: LineAmount?): String =
         null -> ""
     }
 
-/** What a line says under its name: the options of a weighed bowl, else its notes (other options are in the name). */
-internal fun lineDetail(line: CartLine): String = line.bowlOptions.joinToString(" · ").ifEmpty { lineNotes(line.modifiersJson) }
+/**
+ * What a line says under its name: the options of a weighed bowl, else its notes, else the options that the name in
+ * [language] does not say.
+ */
+internal fun lineDetail(
+    line: CartLine,
+    language: AppLanguage,
+): String {
+    val shown = bilingualName(line, language, ProductLabelMode.NAME).primary
+    return line.bowlOptions
+        .joinToString(" · ")
+        .ifEmpty { lineNotes(line.modifiersJson) }
+        .ifEmpty { optionsNotInName(line.modifiersJson, shown).joinToString(" · ") }
+}
 
 /**
  * The notes of a line ("Sans sésame"): `modifiers_json` holds a string or a list of strings, shown joined by a

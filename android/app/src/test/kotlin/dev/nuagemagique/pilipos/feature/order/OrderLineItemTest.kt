@@ -102,6 +102,24 @@ class OrderLineItemTest {
         code: String? = null,
     ) = CartRow(cartLine(1, 10, "Maki saumon", quantity = quantity, nameZh = nameZh, modifiersJson = notes, code = code), amount)
 
+    private val picked = """[{"id":30,"name":"Salade mix","price_cents":0},{"id":33,"name":"Goma sésame","price_cents":0,"quantity":2}]"""
+
+    @Test
+    fun theChineseNameOfADishHasNoOptionsSoTheyShowUnderIt() {
+        val line = row(1, notes = picked)
+        show(line.copy(line = line.line.copy(name = "Maki saumon (Salade mix, 2x Goma sésame)")), language = AppLanguage.ZH)
+
+        compose.onNodeWithTag("cart_line_1_options", useUnmergedTree = true).assertTextEquals("Salade mix · 2 × Goma sésame")
+    }
+
+    @Test
+    fun optionsThatAreInTheNameAreNotSaidTwice() {
+        val line = row(1, notes = picked)
+        show(line.copy(line = line.line.copy(name = "Maki saumon (Salade mix, 2x Goma sésame)")))
+
+        compose.onNodeWithTag("cart_line_1_options", useUnmergedTree = true).assertDoesNotExist()
+    }
+
     @Test
     fun anAddThatReachesTheLineFlashesItFor200MsAndNoOtherLine() {
         val line = row(2)
