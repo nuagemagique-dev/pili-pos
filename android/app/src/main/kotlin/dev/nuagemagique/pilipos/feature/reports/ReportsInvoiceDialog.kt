@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.PiliDialog
+import dev.nuagemagique.pilipos.ui.components.paperProblemText
 import dev.nuagemagique.pilipos.ui.format.CashDisplay
 import dev.nuagemagique.pilipos.ui.format.formatCents
 import dev.nuagemagique.pilipos.ui.format.formatEuro
@@ -37,6 +38,7 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.Customer
 import uniffi.pos_ffi.InvoicePreview
 import uniffi.pos_ffi.InvoiceableSale
+import uniffi.pos_ffi.PaperOutcome
 
 private val InvoiceMaxWidth = 1500.dp
 private val InvoiceBodyMaxHeight = 640.dp
@@ -578,6 +580,8 @@ private fun ResultStep(
                     color = c.textPrimary,
                     modifier = Modifier.testTag("invoice_result_printed"),
                 )
+                val stopped = result.printerWarning?.let { PaperOutcome(printed = true, printerWarning = it) }
+                paperProblemText(stopped)?.let { ErrorLine(it, "invoice_result_printer") }
                 Text(
                     vueText(if (result.deliveryStatus == "queued") "invoice_delivery_queued" else "invoice_delivery_none"),
                     style = t.body,

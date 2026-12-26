@@ -114,6 +114,25 @@ fn a_stored_request_comes_back_identical() {
     assert!(SignRequest::from_stored("signWorkIn", Mode::Training, "{}".into()).is_err());
 }
 
+/// A till updated while an answer was awaited: the request keeps the text of
+/// the version that sent it, byte for byte.
+#[test]
+fn a_request_stored_by_another_version_is_still_that_request() {
+    let pair =
+        SignRequest::turnover_z_user_z(&work_in(), &work_in(), Mode::Normal).expect("a Z pair");
+    let single = SignRequest::new(SignMutation::WorkIn, &work_in(), Mode::Normal).unwrap();
+    for (name, request) in [("signWorkIn", &single), ("signReportTurnoverZUserZ", &pair)] {
+        let older = request.body().replace(" footer", "");
+        assert_ne!(older, request.body(), "the selection has a footer");
+        let stored = SignRequest::from_stored(name, Mode::Normal, older.clone()).unwrap();
+        assert_eq!(stored.body(), older);
+        assert_eq!(stored.inputs().unwrap(), request.inputs().unwrap());
+    }
+    // One of the pair, or the pair for one, is not the stored mutation.
+    let body = pair.body().to_string();
+    assert!(SignRequest::from_stored("signReportTurnoverZ", Mode::Normal, body).is_err());
+}
+
 #[test]
 fn mutation_names_round_trip() {
     for mutation in SignMutation::ALL {

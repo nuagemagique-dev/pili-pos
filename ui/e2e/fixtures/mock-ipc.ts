@@ -800,7 +800,13 @@ function defaultHandlers(): Record<string, Handler> {
 
     // Reports
     generate_x_report: () => ({ success: true, reportType: 'X', reportNo: null, error: null }),
-    generate_z_report: () => ({ success: true, reportType: 'Z', reportNo: 1, error: null }),
+    generate_z_report: () => ({
+      success: true,
+      reportType: 'Z',
+      reportNo: 1,
+      error: null,
+      paper: { printed: true },
+    }),
     list_z_reports: () => [],
     needs_z_report: () => false,
     backup_database: () => '/tmp/backup.db',

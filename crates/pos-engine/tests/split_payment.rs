@@ -220,3 +220,35 @@ async fn two_cash_parts_in_the_request_are_refused() {
     // Nothing was signed.
     assert!(app.fiscal_events().is_empty());
 }
+
+/// POS description v2.2 ch. 7: "Les paiements inférieurs à 5 centimes ne
+/// sont jamais arrondis". The rest is signed to the cent, without a
+/// ROUNDING line, and the customer owes that cent.
+#[tokio::test]
+async fn a_cash_rest_below_5_cents_is_signed_as_it_is() {
+    for rest in 1..=4_i64 {
+        let fdm = LossyFdm::start().await;
+        let app = TestApp::new().await;
+        app.use_lossy_fdm(&fdm);
+        app.login_as(MANAGER, pos_core::user::UserRole::Admin);
+        let order = app.order_of(1_000 + rest);
+        let parts = [PaymentPart::of(Card, 1_000), PaymentPart::cash()];
+        let sold = do_checkout_split(&app.state, order, &parts, None)
+            .await
+            .unwrap();
+        assert!(sold.success, "{:?}", sold.error);
+        let signed = fdm.sent_op("signSale").pop().unwrap().variables();
+        let paid: Vec<(String, i64)> = signed["data"]["financials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                let cents = (f["amount"].as_f64().unwrap() * 100.0).round() as i64;
+                (f["amountType"].as_str().unwrap().to_string(), cents)
+            })
+            .collect();
+        let payment = |cents| ("PAYMENT".to_string(), cents);
+        assert_eq!(paid, [payment(1_000), payment(rest)]);
+        assert_eq!(sold.ticket.unwrap().rounding.unwrap_or_default(), 0.0);
+    }
+}

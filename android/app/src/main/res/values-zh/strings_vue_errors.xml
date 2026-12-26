@@ -116,6 +116,7 @@
     <string name="err_refund_product_not_sold">商品{product}不在原始票据上。</string>
     <string name="err_refund_exceeds_sold">商品{product}：申请{requested}，已售{sold}，已退{refunded}。</string>
     <string name="err_print_original_unsupported">此处只能打印销售或副本的票据。</string>
+    <string name="err_copy_nothing_to_print">该事件没有可重印的票据或报表。</string>
     <string name="err_refund_line_ambiguous">商品{product}以多个价格售出：请选择要退款的行。</string>
     <string name="err_refund_in_training">培训模式下不能退款真实销售。</string>
     <string name="err_refund_of_refund">退款不能再退款。</string>

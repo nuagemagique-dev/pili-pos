@@ -195,7 +195,9 @@ pub(crate) struct ReportLabels {
     /// Payment method corrections (count, amount moved).
     pub(crate) payment_corrections: &'static str,
     /// User report (M182 / M183).
-    pub(crate) user_report_prefix: &'static str,
+    /// "UTILISATEURS": the report's name after X or Z (AM of 29 April
+    /// 2024 art. 30).
+    pub(crate) users: &'static str,
     pub(crate) first_event: &'static str,
     pub(crate) last_event: &'static str,
     pub(crate) punch_in: &'static str,
@@ -236,7 +238,7 @@ pub(crate) fn report_labels(lang: ReceiptLanguage) -> &'static ReportLabels {
             payments_total: "Total des paiements",
             roundings: "Arrondis",
             payment_corrections: "Corrections de paiement",
-            user_report_prefix: "RAPPORT UTIL.",
+            users: "UTILISATEURS",
             first_event: "Premier event:",
             last_event: "Dernier event:",
             punch_in: "Pointage IN:",
@@ -270,7 +272,7 @@ pub(crate) fn report_labels(lang: ReceiptLanguage) -> &'static ReportLabels {
             payments_total: "Totaal betalingen",
             roundings: "Afrondingen",
             payment_corrections: "Betalingscorrecties",
-            user_report_prefix: "RAPPORT GEBR.",
+            users: "GEBRUIKERS",
             first_event: "Eerste event:",
             last_event: "Laatste event:",
             punch_in: "Klok IN:",
@@ -304,7 +306,7 @@ pub(crate) fn report_labels(lang: ReceiptLanguage) -> &'static ReportLabels {
             payments_total: "Summe Zahlungen",
             roundings: "Rundungen",
             payment_corrections: "Zahlungskorrekturen",
-            user_report_prefix: "BERICHT BENUTZER",
+            users: "BENUTZER",
             first_event: "Erstes Event:",
             last_event: "Letztes Event:",
             punch_in: "Zeit IN:",

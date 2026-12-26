@@ -108,6 +108,11 @@ pub struct FiscalTicket {
     /// "Informations FDM d'origine".
     #[serde(default)]
     pub original: Option<OriginalControlData>,
+    /// Copies only: the control data the copied ticket itself referred to
+    /// (the sale, on the copy of a refund). A copy keeps every field of
+    /// its original.
+    #[serde(default)]
+    pub original_of_original: Option<OriginalControlData>,
     /// Copies only: when the copy was made (`posDateTime` of the C
     /// event), printed as "copie etablie le" (POS description v2.2
     /// §1.8).
@@ -321,6 +326,7 @@ impl FiscalTicket {
             is_refund,
             lang: params.lang,
             original: None,
+            original_of_original: None,
             copy_made_at: None,
             unpaid: false,
         }
@@ -335,6 +341,7 @@ impl FiscalTicket {
     /// 2026-09-24).
     #[must_use]
     pub fn into_copy(mut self, copy: &SignResult) -> Self {
+        self.original_of_original = self.original.take();
         let original_ref = self.fdm_ref.take();
         self.original = original_ref.map(|fdm_ref| OriginalControlData {
             fdm_ref,
@@ -493,12 +500,16 @@ pub fn ticket_type_label(label: EventLabel, lang: ReceiptLanguage) -> &'static s
 /// - 3,4 → round up (positive delta)
 /// - 6,7 → round down
 /// - 8,9 → round up
+/// - an amount below 5 cents is never rounded (POS description v2.2 ch. 7)
 ///
 /// A negative amount (a cash refund) rounds like its opposite: -3,04
 /// is paid out as -3,05, a delta of -1 (SPF refund ticket example).
 pub fn round_to_5_cents(total_cents: i64) -> i64 {
     if total_cents < 0 {
         return -round_to_5_cents(-total_cents);
+    }
+    if total_cents < 5 {
+        return 0;
     }
     let remainder = total_cents % 5;
     if remainder == 0 {
@@ -977,6 +988,15 @@ mod tests {
     fn round_up_8_and_9() {
         assert_eq!(round_to_5_cents(1008), 2); // 10.08 → 10.10
         assert_eq!(round_to_5_cents(1009), 1); // 10.09 → 10.10
+    }
+
+    #[test]
+    fn below_5_cents_is_never_rounded() {
+        for cents in -4..=4 {
+            assert_eq!(round_to_5_cents(cents), 0, "{cents}");
+        }
+        assert_eq!(round_to_5_cents(6), -1);
+        assert_eq!(round_to_5_cents(8), 2);
     }
 
     #[test]

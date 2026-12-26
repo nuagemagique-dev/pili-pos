@@ -27,11 +27,12 @@ import uniffi.pos_ffi.ZReportSummary
 
 private val ListMaxHeight = 560.dp
 private val RowActionWidth = 200.dp
+private val UsersActionWidth = 300.dp
 
 /**
- * The Z history (`z-list` of `ReportsView.vue`): every Z with a reprint button, which opens the copy flow of that
- * Z. A Z without a fiscal event has no button. Test tags: `z_list`, `z_list_empty`, `z_row_<id>`,
- * `z_label_<id>`, `z_reprint_<id>`, `z_list_close`.
+ * The Z history (`z-list` of `ReportsView.vue`): every Z with a reprint button for each of its two papers, the
+ * turnover report and the user report. A Z without a fiscal event has no button. Test tags: `z_list`,
+ * `z_list_empty`, `z_row_<id>`, `z_label_<id>`, `z_reprint_<id>`, `z_reprint_users_<id>`, `z_list_close`.
  */
 @Composable
 internal fun ZListDialog(
@@ -91,6 +92,14 @@ private fun ZRow(
                 onClick = { onReprint(z.fiscalEventId) },
                 variant = PiliButtonVariant.Secondary,
                 modifier = Modifier.width(RowActionWidth).testTag("z_reprint_${z.id}"),
+            )
+        }
+        if (z.userFiscalEventId != null) {
+            PiliButton(
+                text = vueText("report_reprint_users"),
+                onClick = { onReprint(z.userFiscalEventId) },
+                variant = PiliButtonVariant.Secondary,
+                modifier = Modifier.width(UsersActionWidth).testTag("z_reprint_users_${z.id}"),
             )
         }
     }

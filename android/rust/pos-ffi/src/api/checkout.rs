@@ -313,6 +313,7 @@ fn copy_partial(result: &EngineCopyResult) -> CopyResult {
         ticket: convert::out(&result.ticket).unwrap_or(None),
         fiscal_event_id: result.fiscal_event_id,
         delivery: convert::out(&result.delivery).unwrap_or(None),
+        paper: convert::out(&result.paper).unwrap_or(None),
     }
 }
 
@@ -394,7 +395,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::records::common::SlipOutcome;
     use pos_engine::commands::bar_slip::SlipOutcome as EngineSlipOutcome;
-    use pos_engine::commands::delivery::{DeliveryOutcome, EmailStatus};
+    use pos_engine::commands::delivery::{DeliveryOutcome, EmailStatus, PaperOutcome};
     use pos_engine::commands::gift_vouchers::GiftVoucherPrint;
     use pos_fiscal::ticket::FiscalTicket;
     use pos_fiscal::types::TicketMedium;
@@ -523,6 +524,10 @@ pub(crate) mod tests {
             ticket: Some(full_ticket()),
             fiscal_event_id: Some(43),
             delivery: Some(full_delivery()),
+            paper: Some(PaperOutcome {
+                printed: true,
+                printer_warning: Some("paper_end".into()),
+            }),
         }
     }
 
@@ -576,7 +581,7 @@ pub(crate) mod tests {
     fn the_copy_fallback_converts_every_part_of_a_full_answer() {
         let result = populated_copy();
         let whole: CopyResult = convert::out(&result).expect("the whole answer converts");
-        assert!(whole.ticket.is_some() && whole.delivery.is_some());
+        assert!(whole.ticket.is_some() && whole.delivery.is_some() && whole.paper.is_some());
         assert_eq!(copy_partial(&result), whole);
     }
 

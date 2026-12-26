@@ -18,6 +18,7 @@ import type {
   FiscalTicket,
   TicketDeliveryRequest,
   DeliveryOutcome,
+  PaperOutcome,
   MailStatus,
   DeliveryView,
   SlipOutcome,
@@ -497,6 +498,8 @@ export interface ReportResult {
   reportType: string
   reportNo: number | null
   error: string | null
+  /** What the printer made of the paper; null when nothing was signed. */
+  paper: PaperOutcome | null
 }
 
 export function generateXReport(employeeInsz: string): Promise<ReportResult> {
@@ -528,6 +531,8 @@ export interface ZReportSummary {
   sequenceNumber: number
   createdAt: string
   fiscalEventId: number | null
+  /** The user report signed with it (M184), reprinted by itself. */
+  userFiscalEventId: number | null
 }
 
 export function listZReports(): Promise<ZReportSummary[]> {
@@ -548,6 +553,8 @@ export interface CopyResult {
   fiscalEventId: number | null
   /** How the copy reached the customer (paper and/or email). */
   delivery: DeliveryOutcome | null
+  /** The paper of a report's or an invoice's copy, which has no `delivery`. */
+  paper: PaperOutcome | null
 }
 
 export function copyTicket(
@@ -1390,6 +1397,8 @@ export interface InvoiceResult {
   fiscalEventId: number | null
   invoiceNo: string | null
   printed: boolean
+  /** Printed, but the printer then said it stopped. */
+  printerWarning?: string
   /** `queued` when a Peppol delivery was queued. */
   deliveryStatus: string | null
   error: string | null

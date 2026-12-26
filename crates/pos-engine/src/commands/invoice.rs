@@ -41,6 +41,7 @@ use pos_print::invoice::{
 };
 
 use crate::commands::access::{self, Access};
+use crate::commands::delivery::{self, PaperOutcome};
 use crate::commands::errors::{self, coded, incomplete};
 use crate::commands::signing::{self, ArchiveSpec, Begin, Kind, Op, PendingContext, Prepared};
 use crate::state::AppState;
@@ -162,6 +163,10 @@ pub struct InvoiceResult {
     pub invoice_no: Option<String>,
     /// The invoice reached the printer.
     pub printed: bool,
+    /// It reached it, then the printer said it stopped (`paper_end`,
+    /// `cover_open`, `error`, comma separated).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printer_warning: Option<String>,
     /// `queued` when a Peppol delivery was queued, else `None`.
     pub delivery_status: Option<String>,
     pub error: Option<String>,
@@ -177,6 +182,7 @@ impl InvoiceResult {
             fiscal_event_id: None,
             invoice_no: None,
             printed: false,
+            printer_warning: None,
             delivery_status: None,
             error: Some(error.into()),
         }
@@ -1052,11 +1058,13 @@ pub async fn do_sign_invoice_fiscal(
                 _ => (None, recovered.committed.event_ids[0]),
             };
             let delivery_status = delivery_status_of(state, event_id);
+            let paper = recovered.follow_up.paper;
             return Ok(InvoiceResult {
                 success: true,
                 fiscal_event_id: Some(event_id),
                 invoice_no,
-                printed: recovered.follow_up.invoice_printed.unwrap_or(false),
+                printed: paper.as_ref().is_some_and(|p| p.printed),
+                printer_warning: paper.and_then(|p| p.printer_warning),
                 delivery_status,
                 error: None,
             });
@@ -1187,7 +1195,8 @@ pub async fn do_sign_invoice_fiscal(
         success: true,
         fiscal_event_id: Some(committed.event_id()),
         invoice_no,
-        printed: done.invoice_printed.unwrap_or(false),
+        printed: done.paper.as_ref().is_some_and(|p| p.printed),
+        printer_warning: done.paper.and_then(|p| p.printer_warning),
         delivery_status: delivery_status_of(state, committed.event_id()),
         error: None,
     })
@@ -1263,25 +1272,11 @@ pub(crate) async fn print_invoice(
     state: &AppState,
     config: &PosConfig,
     print: &InvoicePrint,
-) -> bool {
-    let Some(addr) = config.printer_address.as_deref() else {
-        return false;
-    };
-    let bytes = pos_print::invoice::format_invoice(print, config.paper_for(addr));
-    match pos_print::transport::send_to_printer_with(addr, &bytes, state.timers.printer_status_read)
-        .await
-    {
-        Ok(status) => {
-            if !status.paper_ok {
-                tracing::warn!(?status.warnings, "printer: paper issue after invoice print");
-            }
-            true
-        }
-        Err(e) => {
-            tracing::warn!(%e, "invoice print failed (non-fatal)");
-            false
-        }
-    }
+) -> PaperOutcome {
+    delivery::print_slip(state, config, "invoice", |paper| {
+        pos_print::invoice::format_invoice(print, paper)
+    })
+    .await
 }
 
 // ── Rebuilding an invoice from the archive ────────────────────────

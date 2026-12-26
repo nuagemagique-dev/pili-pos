@@ -143,6 +143,7 @@ fn ticket(kind: Kind, lang: ReceiptLanguage) -> FiscalTicket {
         is_refund: kind == Kind::Refund,
         lang,
         original: None,
+        original_of_original: None,
         copy_made_at: None,
         unpaid: false,
     }

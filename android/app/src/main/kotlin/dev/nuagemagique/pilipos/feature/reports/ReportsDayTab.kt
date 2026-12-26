@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
+import dev.nuagemagique.pilipos.ui.components.paperProblemText
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
@@ -138,13 +139,20 @@ private fun ReportCard(
     }
 }
 
-/** What the last report answered: the generated report, or the text of the refusal. */
+/** What the last report answered: the generated report and what became of its paper, or the text of the refusal. */
 @Composable
 private fun ReportResultPanel(outcome: ReportOutcome) {
     val c = PiliTheme.colors
     val shape = RoundedCornerShape(PiliTheme.dimens.radiusMd)
-    val tone = if (outcome.generated) c.accentSuccess else c.accentDanger
-    val text = outcome.failure ?: (vueText("report_generated") + " (" + reportLabel(outcome.kind, outcome.result?.reportNo) + ")")
+    val problem = paperProblemText(outcome.result?.paper)
+    val tone =
+        when {
+            !outcome.generated -> c.accentDanger
+            problem != null -> c.accentWarning
+            else -> c.accentSuccess
+        }
+    val generated = vueText("report_generated") + " (" + reportLabel(outcome.kind, outcome.result?.reportNo) + ")"
+    val text = outcome.failure ?: listOfNotNull(generated, problem).joinToString("\n")
     Text(
         text = text,
         style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),

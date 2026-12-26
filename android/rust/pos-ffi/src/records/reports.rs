@@ -2,10 +2,12 @@
 //! rows of the ownership table in [`super`]). Each type mirrors an engine type (PD56): same field
 //! names, same serde attributes, `deny_unknown_fields`, `u32`/`u64` as `i64`.
 //!
-//! Common types are imported, never redefined: `FdmHealth` (and `FdmSeverity`) live in
-//! [`super::common`].
+//! Common types are imported, never redefined: `FdmHealth` (and `FdmSeverity`) and `PaperOutcome`
+//! live in [`super::common`].
 //!
 //! Types not in the T4 table: none.
+
+use super::common::PaperOutcome;
 
 /// `pos_engine::commands::report::ReportResult`: the outcome of an X, Z or user X report. A
 /// refusal of the FDM is a result with `success = false` and the text in `error`, not an error.
@@ -16,6 +18,9 @@ pub struct ReportResult {
     pub report_type: String,
     pub report_no: Option<i64>,
     pub error: Option<String>,
+    /// What the printer made of the report's paper; none when nothing was signed.
+    #[uniffi(default = None)]
+    pub paper: Option<PaperOutcome>,
 }
 
 /// `pos_db::queries::reports::ZReportSummary`: one row of the Z-report history.
@@ -27,6 +32,9 @@ pub struct ZReportSummary {
     pub sequence_number: i64,
     pub created_at: String,
     pub fiscal_event_id: Option<i64>,
+    /// The user report signed with it (M184), reprinted by itself.
+    #[uniffi(default = None)]
+    pub user_fiscal_event_id: Option<i64>,
 }
 
 /// `pos_engine::commands::social::SocialResult`: the outcome of a clock-in or clock-out.

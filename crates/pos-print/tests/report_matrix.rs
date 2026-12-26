@@ -4,13 +4,16 @@
 //! carry the labels, event names and payment names of its language -
 //! no more, no less. Modeled on `receipt_matrix.rs`.
 
-use pos_fiscal::ticket::{ReceiptLanguage, invalid_disclaimer, ticket_type_label};
+use pos_fiscal::response::FdmReference;
+use pos_fiscal::ticket::{
+    OriginalControlData, ReceiptLanguage, invalid_disclaimer, ticket_type_label,
+};
 use pos_fiscal::types::EventLabel;
 use pos_print::escpos::PaperWidth;
-use pos_print::render::render_plain_text_for;
+use pos_print::render::{one_line, render_plain_text_for};
 use pos_print::report::{
-    ReportEventTotal, ReportPaymentTotal, ReportPrintData, ReportVatTotal, UserReportPrintData,
-    UserReportUser, format_report, format_user_report,
+    ReportCopy, ReportEventTotal, ReportFdm, ReportPaymentTotal, ReportPrintData, ReportVatTotal,
+    UserReportPrintData, UserReportUser, format_report, format_user_report,
 };
 
 const WIDTH: usize = 48;
@@ -115,6 +118,7 @@ fn report_data(kind: Kind, lang: ReceiptLanguage) -> ReportPrintData {
         ticket_number: 3,
         lang,
         details: pos_print::report::ReportDetails::default(),
+        copy: None,
     }
 }
 
@@ -125,11 +129,20 @@ fn user_report_data(kind: Kind, lang: ReceiptLanguage) -> UserReportPrintData {
         restaurant_name: "Restaurant Exemple".to_string(),
         restaurant_address: "Rue de l'Exemple 1, 4000 Liège".to_string(),
         restaurant_vat: "BE0499999960".to_string(),
+        restaurant_est_no: "2000000042".to_string(),
+        pos_id: "CPOS0031234567".to_string(),
         terminal_id: "POS1".to_string(),
         report_date: "2026-07-03".to_string(),
+        created_at: "03/07/26 22:41:58".to_string(),
         employee_insz: "85073003328".to_string(),
         is_training: false,
+        fdms: vec![ReportFdm {
+            fdm_id: "CBX01000042".to_string(),
+            first_event: (787, "2026-07-03T09:02:15Z".to_string()),
+            last_event: (842, "2026-07-03T20:41:10Z".to_string()),
+        }],
         users: vec![UserReportUser {
+            name: "Li Wei".to_string(),
             insz: "12345678901".to_string(),
             first_datetime: "2026-07-03T11:02:14+02:00".to_string(),
             last_datetime: "2026-07-03T22:41:09+02:00".to_string(),
@@ -162,6 +175,7 @@ fn user_report_data(kind: Kind, lang: ReceiptLanguage) -> UserReportPrintData {
         short_signature: None,
         ticket_number: 4,
         lang,
+        copy: None,
     }
 }
 
@@ -379,6 +393,103 @@ fn the_turnover_report_follows_article_29() {
     }
 }
 
+/// AM of 29 April 2024 art. 30, a to l, on both papers in every language.
+#[test]
+fn the_user_report_follows_article_30() {
+    for kind in [Kind::UserX, Kind::UserZ] {
+        for lang in LANGS {
+            for paper in [PaperWidth::Mm80, PaperWidth::Mm58] {
+                let bytes = format_user_report(&user_report_data(kind, lang), paper);
+                let text = one_line(&render_plain_text_for(&bytes, paper));
+                let users = match lang {
+                    ReceiptLanguage::Fr => "UTILISATEURS",
+                    ReceiptLanguage::Nl => "GEBRUIKERS",
+                    ReceiptLanguage::De => "BENUTZER",
+                };
+                let title = format!("{} {users}", kind.report_type());
+                assert!(text.starts_with(&title), "{kind:?}/{lang:?}\n{text}");
+                for wanted in [
+                    "Restaurant Exemple",
+                    "BE0499999960",
+                    "2000000042",
+                    "03/07/26 22:41:58",
+                    "CPOS0031234567",
+                    "Li Wei",
+                    "INSZ 12345678901 612,00",
+                    // The drawer, per payment method.
+                    "(5x) 300,00",
+                    "(3x) 312,00",
+                    // Clock-in, first event, last event, clock-out.
+                    "2026-07-03 11:00",
+                    "2026-07-03 11:02",
+                    "2026-07-03 22:41",
+                    "2026-07-03 22:45",
+                    // The references of the first and last event.
+                    "CBX01000042",
+                    "787 2026-07-03 11:02",
+                    "842 2026-07-03 22:41",
+                    invalid_disclaimer(lang),
+                ] {
+                    assert!(
+                        text.contains(wanted),
+                        "{kind:?}/{lang:?}/{paper:?}: missing {wanted:?}\n{text}"
+                    );
+                }
+                let no = match lang {
+                    ReceiptLanguage::De => "Bericht Nr. 7",
+                    _ => "Rapport nr. 7",
+                };
+                assert_eq!(text.contains(no), kind.is_z(), "{lang:?}\n{text}");
+            }
+        }
+    }
+}
+
+/// The copy of a report is the report, plus COPIE and the copy's own data.
+#[test]
+fn a_copy_of_a_report_only_adds_its_own_data() {
+    let copy = ReportCopy {
+        made_at: "2026-07-05T09:30:00+02:00".into(),
+        control: OriginalControlData {
+            fdm_ref: FdmReference {
+                fdm_id: "CBX01000042".into(),
+                fdm_date_time: "2026-07-05T07:30:01Z".into(),
+                event_label: EventLabel::C,
+                event_counter: 9,
+                total_counter: 99_013,
+            },
+            short_signature: Some("c0c1c2".into()),
+        },
+    };
+    for lang in LANGS {
+        for paper in [PaperWidth::Mm80, PaperWidth::Mm58] {
+            let mut z = report_data(Kind::Z, lang);
+            let mut users = user_report_data(Kind::UserZ, lang);
+            let original = [format_report(&z, paper), format_user_report(&users, paper)];
+            z.copy = Some(copy.clone());
+            users.copy = Some(copy.clone());
+            let copied = [format_report(&z, paper), format_user_report(&users, paper)];
+            for (original, copied) in original.iter().zip(&copied) {
+                let original = render_plain_text_for(original, paper);
+                let copied = render_plain_text_for(copied, paper);
+                let mut rest = copied.lines();
+                for line in original.lines() {
+                    assert!(
+                        rest.any(|l| l == line),
+                        "{lang:?}/{paper:?}: {line:?} is not on the copy\n{copied}"
+                    );
+                }
+                let copied = one_line(&copied);
+                for own in ["99013", "c0c1c2", "05.07.2026 09:30"] {
+                    assert!(copied.contains(own), "{own}: {copied}");
+                    assert!(!one_line(&original).contains(own));
+                }
+                assert!(copied.contains("COPIE") || copied.contains("KOPIE"));
+            }
+        }
+    }
+}
+
 #[test]
 fn only_the_z_report_is_numbered() {
     for lang in LANGS {
@@ -406,11 +517,11 @@ fn z_word(lang: ReceiptLanguage) -> &'static str {
 
 #[test]
 fn the_user_report_title_and_punch_labels_follow_the_ticket_language() {
-    fn prefix(lang: ReceiptLanguage) -> &'static str {
+    fn users(lang: ReceiptLanguage) -> &'static str {
         match lang {
-            ReceiptLanguage::Fr => "RAPPORT UTIL.",
-            ReceiptLanguage::Nl => "RAPPORT GEBR.",
-            ReceiptLanguage::De => "BERICHT BENUTZER",
+            ReceiptLanguage::Fr => "UTILISATEURS",
+            ReceiptLanguage::Nl => "GEBRUIKERS",
+            ReceiptLanguage::De => "BENUTZER",
         }
     }
     fn punch(lang: ReceiptLanguage) -> (&'static str, &'static str) {
@@ -424,9 +535,9 @@ fn the_user_report_title_and_punch_labels_follow_the_ticket_language() {
         for lang in LANGS {
             let text = render(kind, lang);
             assert!(
-                text.contains(prefix(lang)),
+                text.contains(users(lang)),
                 "{kind:?}/{lang:?}: missing user-report title {:?}\n{text}",
-                prefix(lang)
+                users(lang)
             );
             let (in_label, out_label) = punch(lang);
             assert!(

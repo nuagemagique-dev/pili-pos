@@ -206,7 +206,7 @@ internal fun reportsCallbacks(
     }
     return ReportsCallbacks(
         onTab = model::selectTab,
-        day = dayCallbacks(model, startCopy),
+        day = dayCallbacks(model),
         cash = cashCallbacks(model),
         tickets = ticketsCallbacks(model, delivery, openPicker, startCopy),
         correction = correctionCallbacks(model),
@@ -227,20 +227,14 @@ internal fun reportsCallbacks(
     )
 }
 
-private fun dayCallbacks(
-    model: ReportsViewModel,
-    startCopy: (Long?, CopyTargetKind) -> Unit,
-): DayCallbacks =
+private fun dayCallbacks(model: ReportsViewModel): DayCallbacks =
     DayCallbacks(
         onX = model::generateX,
         onUserX = model::generateUserX,
         onZ = model::generateZ,
         onOpenZList = model::openZList,
         onCloseZList = model::closeZList,
-        onReprintZ = { id ->
-            model.closeZList()
-            startCopy(id, CopyTargetKind.Z)
-        },
+        onReprintZ = model::reprintZ,
     )
 
 private fun cashCallbacks(model: ReportsViewModel): CashCallbacks =

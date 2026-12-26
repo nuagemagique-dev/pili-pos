@@ -12,15 +12,36 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use pos_engine::commands::delivery::MailState;
 use pos_mail::tem::TemClient;
+use pos_print::transport;
 
 use super::harness::TestApp;
 
+/// What keeps a printer that took a job from printing it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stopped {
+    PaperEnd,
+    CoverOpen,
+}
+
 /// A TCP "printer" on 127.0.0.1. It answers the DLE EOT status queries
-/// with "all fine" and keeps the bytes of every connection.
+/// with "all fine", or as [`PrinterSink::stops`] says, and keeps the bytes
+/// of every connection.
 #[derive(Debug)]
 pub struct PrinterSink {
     pub addr: String,
     jobs: Arc<Mutex<Vec<Vec<u8>>>>,
+    stopped: Arc<Mutex<Option<Stopped>>>,
+}
+
+/// The printer's answer to `DLE EOT n`.
+fn status_byte(stopped: Option<Stopped>, n: u8) -> u8 {
+    transport::STATUS_FIXED
+        | match (stopped, n) {
+            (Some(Stopped::PaperEnd), 2) => transport::OFFLINE_PAPER_END,
+            (Some(Stopped::PaperEnd), 4) => transport::PAPER_END,
+            (Some(Stopped::CoverOpen), 2) => transport::OFFLINE_COVER_OPEN,
+            _ => 0,
+        }
 }
 
 impl PrinterSink {
@@ -31,9 +52,12 @@ impl PrinterSink {
         let addr = listener.local_addr().unwrap().to_string();
         let jobs = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&jobs);
+        let stopped = Arc::new(Mutex::new(None));
+        let status = Arc::clone(&stopped);
         tokio::spawn(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
                 let recorded = Arc::clone(&recorded);
+                let status = Arc::clone(&status);
                 tokio::spawn(async move {
                     let mut data = Vec::new();
                     let mut chunk = [0u8; 4096];
@@ -45,11 +69,16 @@ impl PrinterSink {
                             Ok(Ok(0) | Err(_)) | Err(_) => break,
                             Ok(Ok(n)) => {
                                 data.extend_from_slice(&chunk[..n]);
-                                let asked = data.windows(2).filter(|w| w == &[0x10, 0x04]).count();
-                                while answered < asked {
-                                    let _ = stream.write_all(&[0x12]).await;
-                                    answered += 1;
+                                let asked: Vec<u8> = data
+                                    .windows(3)
+                                    .filter(|w| w.starts_with(&transport::DLE_EOT))
+                                    .map(|w| w[2])
+                                    .collect();
+                                for &n in &asked[answered..] {
+                                    let byte = status_byte(*status.lock().unwrap(), n);
+                                    let _ = stream.write_all(&[byte]).await;
                                 }
+                                answered = asked.len();
                             }
                         }
                     }
@@ -57,7 +86,16 @@ impl PrinterSink {
                 });
             }
         });
-        Self { addr, jobs }
+        Self {
+            addr,
+            jobs,
+            stopped,
+        }
+    }
+
+    /// From now on it takes the jobs and says it stopped, or prints again.
+    pub fn stops(&self, why: Option<Stopped>) {
+        *self.stopped.lock().unwrap() = why;
     }
 
     /// Printed documents (the drawer kick and status queries alone are

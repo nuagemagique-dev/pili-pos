@@ -686,7 +686,7 @@ async fn the_mail_status_converts_for_every_state() {
 
     // Set up and reachable, digital-only allowed. The TEM server is the (unused) FDM server of a
     // second app, as the testkit takes a `MockServer`.
-    let tem = TestApp::new().await.fdm;
+    let tem = TestApp::new().await.into_parts().await.1;
     tem_probe(&tem, 200).await;
     let mut app = app_on_mock(false).await;
     app.enable_mail(&tem, DigitalOnly::Allowed);
@@ -702,7 +702,7 @@ async fn the_mail_status_converts_for_every_state() {
     );
 
     // Set up, service down.
-    let down = TestApp::new().await.fdm;
+    let down = TestApp::new().await.into_parts().await.1;
     tem_probe(&down, 503).await;
     let mut app = app_on_mock(false).await;
     app.enable_mail(&down, DigitalOnly::Refused);
@@ -720,7 +720,7 @@ async fn the_mail_status_converts_for_every_state() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn deliveries_of_real_digital_tickets_convert() {
-    let tem = TestApp::new().await.fdm;
+    let tem = TestApp::new().await.into_parts().await.1;
     tem_probe(&tem, 200).await;
     tem_accepts(&tem).await;
     let mut app = app_on_mock(false).await;

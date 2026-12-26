@@ -262,6 +262,8 @@ pub const REFUND_EXCEEDS_SOLD: &str = "refund_exceeds_sold";
 pub const REFUND_LINE_AMBIGUOUS: &str = "refund_line_ambiguous";
 /// Only a sale or a copy has an original ticket to print.
 pub const PRINT_ORIGINAL_UNSUPPORTED: &str = "print_original_unsupported";
+/// The event to copy printed no ticket, invoice or report.
+pub const COPY_NOTHING_TO_PRINT: &str = "copy_nothing_to_print";
 pub const REFUND_IN_TRAINING: &str = "refund_in_training";
 pub const REFUND_OF_REFUND: &str = "refund_of_refund";
 /// A sale closed unpaid: no money came in, none goes back.
@@ -702,6 +704,7 @@ pub const ALL: &[&str] = &[
     REFUND_EXCEEDS_SOLD,
     REFUND_LINE_AMBIGUOUS,
     PRINT_ORIGINAL_UNSUPPORTED,
+    COPY_NOTHING_TO_PRINT,
     REFUND_IN_TRAINING,
     REFUND_OF_REFUND,
     REFUND_UNPAID_SALE,

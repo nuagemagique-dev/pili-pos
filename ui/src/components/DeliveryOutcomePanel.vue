@@ -6,6 +6,7 @@ import * as ipc from '../api/ipc'
 import { useI18n } from '../i18n'
 import { useToastStore } from '../stores/toast'
 import { useAuthStore } from '../stores/auth'
+import { paperProblem } from '../utils/paperOutcome'
 
 // Shown after checkout, refund or copy: what happened to the ticket,
 // and - when the customer still needs a paper original - the one
@@ -33,6 +34,12 @@ const message = computed(() => {
   return null
 })
 
+// The customer's ticket may be cut short: the printer said it stopped.
+const warning = computed(() => {
+  const printerWarning = outcome?.printerWarning
+  return paperProblem(t, printerWarning === undefined ? null : { printed: true, printerWarning })
+})
+
 // print_missing_original is cashier/admin only on the backend (same
 // gate as canTakePayment); hide the button for a waiter rather than
 // let them hit a "Forbidden" toast.
@@ -57,6 +64,7 @@ async function printMissing() {
 <template>
   <div v-if="outcome" class="delivery-outcome">
     <p v-if="message" class="delivery-msg">{{ message }}</p>
+    <p v-if="warning" class="delivery-warning" role="alert">{{ warning }}</p>
     <button
       v-if="showNeedsPaper"
       class="delivery-print-btn"
@@ -79,6 +87,12 @@ async function printMissing() {
 .delivery-msg {
   font-size: var(--font-size-md);
   color: var(--text-secondary);
+  text-align: center;
+}
+.delivery-warning {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  color: var(--accent-warning);
   text-align: center;
 }
 .delivery-print-btn {

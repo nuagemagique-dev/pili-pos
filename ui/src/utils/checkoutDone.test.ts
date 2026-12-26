@@ -45,6 +45,11 @@ describe('doneNeedsAttention', () => {
     expect(doneNeedsAttention(sale({ delivery }))).toBe(true)
   })
 
+  it('stays when the printer stopped on the ticket', () => {
+    const delivery = { ...DELIVERY, printerWarning: 'paper_end' }
+    expect(doneNeedsAttention(sale({ delivery }))).toBe(true)
+  })
+
   it('stays when the digital ticket waits in the outbox', () => {
     const delivery = { ...DELIVERY, email: 'queued' as const }
     expect(doneNeedsAttention(sale({ delivery }))).toBe(true)

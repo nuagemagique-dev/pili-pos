@@ -11,7 +11,7 @@ use crate::labels::{Labels, labels, payment_label};
 /// art. 20 o asks for the control data "imprimees de maniere lisible";
 /// no SPF text imposes the GraphQL field names, so the rows read
 /// "Identifiant FDM : ..." rather than "fdmId: ...;".
-fn control_data(
+pub(crate) fn control_data(
     p: &mut EscPosBuilder,
     l: &Labels,
     fdm_ref: &FdmReference,
@@ -238,7 +238,7 @@ pub fn format_receipt(ticket: &FiscalTicket, paper: PaperWidth) -> Vec<u8> {
     // The sale a refund reverses, the event a copy reproduces (SPF
     // example copy and refund tickets of 2026-09-24).
     p.align(Alignment::Left);
-    if let Some(ref original) = ticket.original {
+    for original in ticket.original.iter().chain(&ticket.original_of_original) {
         p.style(TextStyle {
             font_b: true,
             ..Default::default()
@@ -371,7 +371,7 @@ fn format_qty(qty: f64) -> String {
 
 /// "23.06.2026" and "11:35" from an RFC 3339 date-time, whatever its
 /// offset notation; anything shorter prints as it is.
-fn date_and_time(rfc3339: &str) -> (String, String) {
+pub(crate) fn date_and_time(rfc3339: &str) -> (String, String) {
     match (rfc3339.get(..10), rfc3339.get(11..16)) {
         (Some(date), Some(time)) if date.len() == 10 && date.as_bytes()[4] == b'-' => {
             // `get` again: a non-ASCII date text has no char boundary at these offsets.
@@ -450,6 +450,7 @@ mod tests {
             is_refund: false,
             lang: ReceiptLanguage::default(),
             original: None,
+            original_of_original: None,
             copy_made_at: None,
             unpaid: false,
         }

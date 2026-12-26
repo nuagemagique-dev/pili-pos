@@ -12,7 +12,7 @@
 //! Types not in the T4 table (they only exist for the money helpers, PD62, and are defined here by
 //! the card that implements the helpers): [`SettlementPreview`] and [`SettledPaymentRow`].
 
-use super::common::{DeliveryOutcome, FiscalTicket, MessageItem, PaymentMethod};
+use super::common::{DeliveryOutcome, FiscalTicket, MessageItem, PaperOutcome, PaymentMethod};
 
 // ───────────────────────────── FDM status ─────────────────────────────
 
@@ -199,6 +199,9 @@ pub struct CopyResult {
     pub fiscal_event_id: Option<i64>,
     /// How the copy reached the customer (paper and/or email).
     pub delivery: Option<DeliveryOutcome>,
+    /// What the printer made of the copy of a report or an invoice, which have no `delivery`.
+    #[uniffi(default = None)]
+    pub paper: Option<PaperOutcome>,
 }
 
 // ───────────────────────────── Ticket delivery ─────────────────────────────

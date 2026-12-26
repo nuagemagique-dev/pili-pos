@@ -3,8 +3,8 @@ use pos_core::money::cents_from_eur;
 use pos_db::queries::reports::{self as report_queries, ZReportSummary};
 use pos_fiscal::types::Mode;
 use pos_print::report::{
-    ReportDetails, ReportEventTotal, ReportPaymentTotal, ReportPrintData, ReportVatTotal,
-    UserReportPrintData, UserReportUser,
+    ReportDetails, ReportEventTotal, ReportFdm, ReportPaymentTotal, ReportPrintData,
+    ReportVatTotal, UserReportPrintData, UserReportUser,
 };
 use serde::Serialize;
 
@@ -15,11 +15,13 @@ use pos_fiscal::event::{
     build_report_user_x, build_report_user_z,
 };
 use pos_fiscal::fdm_client::{SignMutation, SignRequest};
-use pos_fiscal::inputs::{PaymentTotalInput, PosDeviceInput};
+use pos_fiscal::inputs::{FdmDeviceInput, PaymentTotalInput, PosDeviceInput};
 use pos_fiscal::report_totals::{self, ReportEvent};
+use pos_fiscal::response::SignResult;
 use pos_fiscal::types::{EventLabel, InOut, NegQuantityReason, PaymentLineType};
 
 use crate::commands::access::{self, Access};
+use crate::commands::delivery::{self, PaperOutcome};
 use crate::commands::errors;
 use crate::commands::signing::{
     self, ArchiveSpec, Begin, Kind, Op, PendingContext, Prepared, SignGuard,
@@ -33,6 +35,9 @@ pub struct ReportResult {
     pub report_type: String,
     pub report_no: Option<i64>,
     pub error: Option<String>,
+    /// Whether it came out of the printer: a report that did not is printed
+    /// again as a copy. `None` when it was not signed, or is not known.
+    pub paper: Option<PaperOutcome>,
 }
 
 /// Generate an X-report (mid-day, non-resetting).
@@ -45,7 +50,9 @@ pub async fn do_generate_x_report(
     let guard = match signing::begin(state, &op).await {
         Ok(Begin::Fresh(guard)) => guard,
         // Answered late: its follow-up printed it.
-        Ok(Begin::AlreadyDone(_)) => return Ok(ReportResult::done("X", None)),
+        Ok(Begin::AlreadyDone(late)) => {
+            return Ok(ReportResult::done("X", None, late.follow_up.paper));
+        }
         Err(e) => return Ok(ReportResult::failed("X", None, e)),
     };
     let label = EventLabel::R;
@@ -102,17 +109,19 @@ pub async fn do_generate_x_report(
     drop(guard);
 
     // Auto-print report on thermal printer
-    signing::follow_up(state, &config, &context, &committed, signing::Drawer::Leave).await;
-    Ok(ReportResult::done("X", None))
+    let done =
+        signing::follow_up(state, &config, &context, &committed, signing::Drawer::Leave).await;
+    Ok(ReportResult::done("X", None, done.paper))
 }
 
 impl ReportResult {
-    fn done(report_type: &str, report_no: Option<i64>) -> Self {
+    fn done(report_type: &str, report_no: Option<i64>, paper: Option<PaperOutcome>) -> Self {
         Self {
             success: true,
             report_type: report_type.to_string(),
             report_no,
             error: None,
+            paper,
         }
     }
 
@@ -122,6 +131,7 @@ impl ReportResult {
             report_type: report_type.to_string(),
             report_no,
             error: Some(error),
+            paper: None,
         }
     }
 }
@@ -205,7 +215,11 @@ pub async fn do_generate_z_report(
                 } => (!training).then_some(*report_no),
                 _ => None,
             };
-            return Ok(ReportResult::done("Z", report_no));
+            return Ok(ReportResult::done(
+                "Z",
+                report_no,
+                recovered.follow_up.paper,
+            ));
         }
         Err(e) => return Ok(ReportResult::failed("Z", None, e)),
     };
@@ -302,8 +316,10 @@ async fn after_z(
 ) -> ReportResult {
     match signed {
         Ok((context, committed, report_no)) => {
-            signing::follow_up(state, config, &context, &committed, signing::Drawer::Leave).await;
-            ReportResult::done("Z", report_no)
+            let done =
+                signing::follow_up(state, config, &context, &committed, signing::Drawer::Leave)
+                    .await;
+            ReportResult::done("Z", report_no, done.paper)
         }
         Err(refused) => refused,
     }
@@ -362,6 +378,7 @@ async fn z_report_locked(
             printed_no,
             un,
             &employee_insz,
+            |insz| user_name(&db, insz),
         );
         (period, data, users, tn, un, rn, pd, upd)
     };
@@ -434,7 +451,9 @@ pub async fn do_generate_user_x_report(
     let guard = match signing::begin(state, &op).await {
         Ok(Begin::Fresh(guard)) => guard,
         // Answered late: its follow-up printed it.
-        Ok(Begin::AlreadyDone(_)) => return Ok(ReportResult::done("X-USER", None)),
+        Ok(Begin::AlreadyDone(late)) => {
+            return Ok(ReportResult::done("X-USER", None, late.follow_up.paper));
+        }
         Err(e) => return Ok(ReportResult::failed("X-USER", None, e)),
     };
     let (config, period, user_data, ticket_number, print_data) = {
@@ -457,6 +476,7 @@ pub async fn do_generate_user_x_report(
             None,
             tn,
             &employee_insz,
+            |insz| user_name(&db, insz),
         );
         (config, period, users, tn, pd)
     };
@@ -493,8 +513,9 @@ pub async fn do_generate_user_x_report(
     };
     drop(guard);
 
-    signing::follow_up(state, &config, &context, &committed, signing::Drawer::Leave).await;
-    Ok(ReportResult::done("X-USER", None))
+    let done =
+        signing::follow_up(state, &config, &context, &committed, signing::Drawer::Leave).await;
+    Ok(ReportResult::done("X-USER", None, done.paper))
 }
 
 /// Create a timestamped backup of the live database.
@@ -759,7 +780,15 @@ fn build_print_data(
         ticket_number,
         lang: pos_fiscal::ticket::ReceiptLanguage::from_code(&config.language),
         details: report_details(config, period, data, events),
+        copy: None,
     }
+}
+
+/// When a report is made, as it prints it.
+fn report_time() -> String {
+    pos_fiscal::event::now_in_belgium()
+        .format("%d/%m/%y %H:%M:%S")
+        .to_string()
 }
 
 /// The art. 29 content of the printed report beyond its totals.
@@ -796,17 +825,10 @@ fn report_details(
     ReportDetails {
         restaurant_est_no: config.restaurant_est_no.clone(),
         booking_period_id: period.id.clone(),
-        created_at: pos_fiscal::event::now_in_belgium()
-            .format("%d/%m/%y %H:%M:%S")
-            .to_string(),
-        fdm_first_event: data
-            .fdm_devices
-            .first()
-            .map(|f| (f.first_total_counter, f.first_fdm_date_time.clone())),
-        fdm_last_event: data
-            .fdm_devices
-            .first()
-            .map(|f| (f.last_total_counter, f.last_fdm_date_time.clone())),
+        created_at: report_time(),
+        fdms: report_fdms(&data.fdm_devices),
+        fdm_first_event: None,
+        fdm_last_event: None,
         departments: turnover
             .departments
             .iter()
@@ -832,6 +854,20 @@ fn report_details(
             .sum(),
         payment_corrections: payment_corrections(&turnover.payments),
     }
+}
+
+/// Every FDM of the period, in the order they signed.
+fn report_fdms(devices: &[FdmDeviceInput]) -> Vec<ReportFdm> {
+    let mut fdms: Vec<ReportFdm> = devices
+        .iter()
+        .map(|f| ReportFdm {
+            fdm_id: f.fdm_id.clone(),
+            first_event: (f.first_total_counter, f.first_fdm_date_time.clone()),
+            last_event: (f.last_total_counter, f.last_fdm_date_time.clone()),
+        })
+        .collect();
+    fdms.sort_by_key(|f| chrono::DateTime::parse_from_rfc3339(&f.first_event.1).ok());
+    fdms
 }
 
 /// The reductions of the sales' lines, per scope: `(tickets, cents)` for
@@ -955,34 +991,47 @@ fn enum_name<T: Serialize>(value: &T) -> String {
         .unwrap_or_default()
 }
 
-/// Send the formatted report to the thermal printer (best-effort).
-pub(crate) async fn print_report(
-    config: &pos_core::config::PosConfig,
-    mut data: ReportPrintData,
-    sign_result: Option<&pos_fiscal::response::SignResult>,
-    status_timeout: std::time::Duration,
-) {
-    // Enrich with FDM signature data if available
-    if let Some(sr) = sign_result {
-        data.fdm_id = Some(sr.fdm_ref.fdm_id.clone());
-        data.fdm_datetime = Some(sr.fdm_ref.fdm_date_time.clone());
-        data.short_signature = sr.short_signature.clone();
-    }
+/// The report's own control data, once signed.
+pub(crate) fn signed_report(mut data: ReportPrintData, result: &SignResult) -> ReportPrintData {
+    data.fdm_id = Some(result.fdm_ref.fdm_id.clone());
+    data.fdm_datetime = Some(result.fdm_ref.fdm_date_time.clone());
+    data.short_signature.clone_from(&result.short_signature);
+    data
+}
 
-    if let Some(ref addr) = config.printer_address {
-        let report_bytes = pos_print::report::format_report(&data, config.paper_for(addr));
-        match pos_print::transport::send_to_printer_with(addr, &report_bytes, status_timeout).await
-        {
-            Ok(status) => {
-                if !status.paper_ok {
-                    tracing::warn!(?status.warnings, "printer: paper issue after report print");
-                }
-            }
-            Err(e) => {
-                tracing::warn!(%e, "report print failed (non-fatal)");
-            }
-        }
-    }
+/// [`signed_report`] of a user report.
+pub(crate) fn signed_user_report(
+    mut data: UserReportPrintData,
+    result: &SignResult,
+) -> UserReportPrintData {
+    data.fdm_id = Some(result.fdm_ref.fdm_id.clone());
+    data.fdm_datetime = Some(result.fdm_ref.fdm_date_time.clone());
+    data.short_signature.clone_from(&result.short_signature);
+    data
+}
+
+/// Print a signed report (best effort).
+pub(crate) async fn print_report(
+    state: &AppState,
+    config: &pos_core::config::PosConfig,
+    data: &ReportPrintData,
+) -> PaperOutcome {
+    delivery::print_slip(state, config, "report", |paper| {
+        pos_print::report::format_report(data, paper)
+    })
+    .await
+}
+
+/// Print a signed user report (best effort).
+pub(crate) async fn print_user_report(
+    state: &AppState,
+    config: &pos_core::config::PosConfig,
+    data: &UserReportPrintData,
+) -> PaperOutcome {
+    delivery::print_slip(state, config, "user report", |paper| {
+        pos_print::report::format_user_report(data, paper)
+    })
+    .await
 }
 
 /// The events of the booking period, as signed by the FDM: the input of
@@ -1074,6 +1123,16 @@ fn user_data(config: &pos_core::config::PosConfig, events: &[ReportEvent]) -> Us
     }
 }
 
+/// The name of user `insz` as the ticket prints it; empty for the system
+/// identity and a user this till does not know.
+fn user_name(db: &rusqlite::Connection, insz: &str) -> String {
+    pos_db::queries::users::get_user(db, insz)
+        .ok()
+        .flatten()
+        .map(|u| pos_fiscal::text::fdm_text(&u.name))
+        .unwrap_or_default()
+}
+
 /// Build the printed user report from the totals sent to the FDM.
 #[expect(
     clippy::too_many_arguments,
@@ -1088,11 +1147,13 @@ fn build_user_print_data(
     report_no: Option<i64>,
     ticket_number: i64,
     employee_insz: &str,
+    name_of: impl Fn(&str) -> String,
 ) -> UserReportPrintData {
     let users = data
         .users
         .iter()
         .map(|u| UserReportUser {
+            name: name_of(&u.employee_id),
             insz: u.employee_id.clone(),
             first_datetime: u.first_pos_date_time.clone(),
             last_datetime: u.last_pos_date_time.clone(),
@@ -1123,44 +1184,21 @@ fn build_user_print_data(
         restaurant_name: config.restaurant_name.clone(),
         restaurant_address: config.restaurant_address.clone(),
         restaurant_vat: config.restaurant_vat.clone(),
+        restaurant_est_no: config.restaurant_est_no.clone(),
+        pos_id: config.pos_id.clone(),
         terminal_id: config.terminal_id.clone(),
         report_date: period.booking_date.clone(),
+        created_at: report_time(),
         employee_insz: employee_insz.to_string(),
         is_training: config.training_mode,
         users,
+        fdms: report_fdms(&data.fdm_devices),
         fdm_id: None,
         fdm_datetime: None,
         short_signature: None,
         ticket_number,
         lang: pos_fiscal::ticket::ReceiptLanguage::from_code(&config.language),
-    }
-}
-
-/// Send the formatted user report to the thermal printer (best-effort).
-pub(crate) async fn print_user_report(
-    config: &pos_core::config::PosConfig,
-    mut data: UserReportPrintData,
-    sign_result: Option<&pos_fiscal::response::SignResult>,
-    status_timeout: std::time::Duration,
-) {
-    if let Some(sr) = sign_result {
-        data.fdm_id = Some(sr.fdm_ref.fdm_id.clone());
-        data.fdm_datetime = Some(sr.fdm_ref.fdm_date_time.clone());
-        data.short_signature = sr.short_signature.clone();
-    }
-
-    if let Some(ref addr) = config.printer_address {
-        let bytes = pos_print::report::format_user_report(&data, config.paper_for(addr));
-        match pos_print::transport::send_to_printer_with(addr, &bytes, status_timeout).await {
-            Ok(status) => {
-                if !status.paper_ok {
-                    tracing::warn!(?status.warnings, "printer: paper issue after user report");
-                }
-            }
-            Err(e) => {
-                tracing::warn!(%e, "user report print failed (non-fatal)");
-            }
-        }
+        copy: None,
     }
 }
 

@@ -24,8 +24,8 @@ use pos_print::bar_ticket::{BarItem, BarTicket, format_bar_ticket};
 use pos_print::receipt::format_receipt;
 use pos_print::render::render_plain_text;
 use pos_print::report::{
-    ReportDetails, ReportEventTotal, ReportPaymentTotal, ReportPrintData, ReportVatTotal,
-    format_report,
+    ReportDetails, ReportEventTotal, ReportFdm, ReportPaymentTotal, ReportPrintData,
+    ReportVatTotal, format_report,
 };
 
 const SIGNATURE: &str = "9b31ef04a7c2119d0053f6a8b7c04e6d1a2f8b91";
@@ -114,6 +114,7 @@ fn vat_ticket() -> FiscalTicket {
         is_refund: false,
         lang: ReceiptLanguage::Fr,
         original: None,
+        original_of_original: None,
         copy_made_at: None,
         unpaid: false,
     }
@@ -430,8 +431,13 @@ fn vi_z_the_official_z_report_example() {
             restaurant_est_no: "2000000042".to_string(),
             booking_period_id: "2249358a-526b-43cb-a1f2-40a4d8430751".to_string(),
             created_at: "26/01/26 11:25:27".to_string(),
-            fdm_first_event: Some((787, "2026-01-26T11:18:21.558".to_string())),
-            fdm_last_event: Some((791, "2026-01-26T11:24:15.207".to_string())),
+            fdms: vec![ReportFdm {
+                fdm_id: "FDM01122334".to_string(),
+                first_event: (787, "2026-01-26T11:18:21.558".to_string()),
+                last_event: (791, "2026-01-26T11:24:15.207".to_string()),
+            }],
+            fdm_first_event: None,
+            fdm_last_event: None,
             departments: vec![
                 ("Aperitifs".to_string(), 2280),
                 ("Desserts".to_string(), 900),
@@ -448,6 +454,7 @@ fn vi_z_the_official_z_report_example() {
             rounding_cents: 3,
             payment_corrections: (0, 0),
         },
+        copy: None,
     };
     let text = normalized(&format_report(&data, pos_print::escpos::PaperWidth::Mm80));
     assert_in_order(

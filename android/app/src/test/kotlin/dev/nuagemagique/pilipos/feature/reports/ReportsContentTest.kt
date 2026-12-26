@@ -35,6 +35,7 @@ import uniffi.pos_ffi.CorrectionDone
 import uniffi.pos_ffi.DeliveryOutcome
 import uniffi.pos_ffi.EmailStatus
 import uniffi.pos_ffi.MailStatus
+import uniffi.pos_ffi.PaperOutcome
 import uniffi.pos_ffi.PaymentMethod
 import uniffi.pos_ffi.RefundableEvent
 import uniffi.pos_ffi.TicketMedium
@@ -290,6 +291,23 @@ class ReportsContentTest {
     }
 
     @Test
+    fun aReportWhosePaperDidNotComeOutSaysSo() {
+        val missed = reportResult(reportNo = 7L, type = "Z", paper = PaperOutcome(printed = false))
+        show(day { copy(lastReport = ReportOutcome(ReportKind.Z, missed)) })
+
+        compose.onNodeWithTag("report_result").assertTextContains("Rapport généré (Z #7)", substring = true)
+        compose.onNodeWithTag("report_result").assertTextContains("Pas imprimé", substring = true)
+    }
+
+    @Test
+    fun aReportThePrinterStoppedOnSaysWhy() {
+        val cut = reportResult(paper = PaperOutcome(printed = true, printerWarning = "paper_end, cover_open"))
+        show(day { copy(lastReport = ReportOutcome(ReportKind.X, cut)) })
+
+        compose.onNodeWithTag("report_result").assertTextContains("papier épuisé, capot ouvert", substring = true)
+    }
+
+    @Test
     fun aRefusedReportShowsTheTextOfTheRefusal() {
         val outcome = ReportOutcome(ReportKind.X, reportResult(success = false, error = "boom"), failure = "Refusé par le moteur")
         show(day { copy(lastReport = outcome) })
@@ -300,17 +318,19 @@ class ReportsContentTest {
 
     @Test
     fun theZHistoryListsEveryZAndOnlyOffersReprintWhenThereIsAFiscalEvent() {
-        show(day { copy(zListOpen = true, zHistory = listOf(zSummary(5L), zSummary(4L, fiscalEventId = null))) })
+        show(day { copy(zListOpen = true, zHistory = listOf(zSummary(5L, userFiscalEventId = 6L), zSummary(4L, fiscalEventId = null))) })
 
         compose.onNodeWithTag("z_label_5").assertTextEquals("Z #5 · 10/10/2026")
         compose.onNodeWithTag("z_reprint_5").assertIsDisplayed()
         compose.onNodeWithTag("z_row_4").assertIsDisplayed()
         compose.onNodeWithTag("z_reprint_4").assertDoesNotExist()
+        compose.onNodeWithTag("z_reprint_users_4").assertDoesNotExist()
 
         compose.onNodeWithTag("z_reprint_5").performClick()
+        compose.onNodeWithTag("z_reprint_users_5").performClick()
         compose.onNodeWithTag("z_list_close").performClick()
 
-        assertEquals(listOf("reprint:5", "zlist-close"), calls)
+        assertEquals(listOf("reprint:5", "reprint:6", "zlist-close"), calls)
     }
 
     @Test
@@ -683,11 +703,12 @@ class ReportsContentTest {
     }
 
     @Test
-    fun theCopyOfAZIsNamedReprintAndPaperStaysTheSilentDefaultWithoutMail() {
-        show(copying(CopyStep.PICKER, CopyTargetKind.Z), ReportsDelivery(mailStatus = null))
+    fun theCopyOfAZIsNamedReprintAndSaysThatItDidNotPrint() {
+        val result = copyResult(paper = PaperOutcome(printed = false))
+        show(copying(CopyStep.RESULT, CopyTargetKind.Z, result), ReportsDelivery(mail))
 
         compose.onNodeWithText("Réimprimer").assertIsDisplayed()
-        compose.onNodeWithTag("ticket_medium_picker").assertDoesNotExist()
+        compose.onNodeWithTag("copy_paper").assertTextContains("Pas imprimé", substring = true)
     }
 
     @Test

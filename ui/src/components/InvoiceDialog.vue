@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { useInvoiceStore, type CustomerField } from '../stores/invoice'
 import { formatPrice } from '../utils/format'
 import { describeError } from '../utils/errorMessages'
+import { paperProblem } from '../utils/paperOutcome'
 import { useI18n } from '../i18n'
 import TextKeyboard from './TextKeyboard.vue'
 
@@ -34,6 +35,9 @@ const maxLength = computed(() => {
   if (inv.activeField === 'postalCode') return 10
   return 80
 })
+
+/** Printed, but the printer then said it stopped (not printed has its own text). */
+const printerStopped = computed(() => (inv.result?.printed ? paperProblem(t, inv.result) : null))
 
 const chipStatus = computed(() => (inv.peppolMissing ? 'missing' : inv.peppolStatus))
 const chipClass = computed(() => `chip-${chipStatus.value}`)
@@ -322,6 +326,7 @@ const fields: { id: CustomerField; label: string; wide?: boolean }[] = [
             <template v-if="inv.result?.success">
               <h4 class="ok">{{ t('invoice_done_title', { no: inv.result.invoiceNo ?? '' }) }}</h4>
               <p>{{ inv.result.printed ? t('invoice_printed') : t('invoice_not_printed') }}</p>
+              <p v-if="printerStopped" class="bad" role="alert">{{ printerStopped }}</p>
               <p class="muted">{{ deliveryText }}</p>
             </template>
             <template v-else>

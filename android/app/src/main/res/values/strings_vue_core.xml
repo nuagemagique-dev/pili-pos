@@ -137,6 +137,7 @@
     <string name="report_generated">Rapport généré</string>
     <string name="report_history_title">Historique Z</string>
     <string name="report_reprint">Réimprimer</string>
+    <string name="report_reprint_users">Réimprimer (utilisateurs)</string>
     <string name="report_reprint_ok">Copie envoyée</string>
     <string name="report_no_history">Aucun rapport Z</string>
     <string name="z_report_warning">Rapport Z non effectué aujourd\'hui</string>
@@ -224,6 +225,9 @@
     <string name="delivery_confirm_btn">Confirmer l\'adresse</string>
     <string name="delivery_edit">Modifier</string>
     <string name="delivery_cancel">Annuler</string>
+    <string name="paper_not_printed">Pas imprimé. Vérifiez l\'imprimante, puis réimprimez.</string>
+    <string name="paper_printer_stopped">Vérifiez l\'imprimante ({why}) : l\'impression n\'est peut-être pas complète.</string>
+    <string name="paper_printer_error">erreur</string>
     <string name="delivery_outcome_printed">Ticket imprimé</string>
     <string name="delivery_outcome_sent">Ticket envoyé à {hint}</string>
     <string name="delivery_outcome_queued">E-mail en attente, nouvel essai automatique</string>

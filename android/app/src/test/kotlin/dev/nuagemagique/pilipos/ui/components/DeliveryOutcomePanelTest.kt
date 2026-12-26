@@ -1,6 +1,7 @@
 package dev.nuagemagique.pilipos.ui.components
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,7 @@ internal fun deliveryOutcome(
     needsPaper: Boolean = false,
     hint: String? = null,
     fiscalEventId: Long = 77L,
+    printerWarning: String? = null,
 ): DeliveryOutcome =
     DeliveryOutcome(
         fiscalEventId = fiscalEventId,
@@ -36,6 +38,7 @@ internal fun deliveryOutcome(
         recipientHint = hint,
         paperPrinted = paperPrinted,
         needsPaper = needsPaper,
+        printerWarning = printerWarning,
     )
 
 @RunWith(RobolectricTestRunner::class)
@@ -70,6 +73,13 @@ class DeliveryOutcomePanelTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun aTicketThePrinterStoppedOnSaysToCheckThePrinter() {
+        show(deliveryOutcome(paperPrinted = true, printerWarning = "cover_open"))
+
+        compose.onNodeWithTag("delivery_warning").assertTextContains("capot ouvert", substring = true)
     }
 
     @Test

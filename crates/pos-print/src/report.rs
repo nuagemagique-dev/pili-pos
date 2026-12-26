@@ -1,11 +1,32 @@
 use pos_fiscal::event::fdm_time_in_belgium;
-use pos_fiscal::ticket::{ReceiptLanguage, invalid_disclaimer, ticket_type_label};
+use pos_fiscal::ticket::{
+    OriginalControlData, ReceiptLanguage, invalid_disclaimer, ticket_type_label,
+};
 use pos_fiscal::types::EventLabel;
 
 use serde::{Deserialize, Serialize};
 
 use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle};
-use crate::labels::{event_label_name, labels, payment_label, report_labels};
+use crate::labels::{Labels, ReportLabels, event_label_name, labels, payment_label, report_labels};
+use crate::receipt::{control_data, date_and_time};
+
+/// What the copy (event C) of a report adds to it (POS description v2.2
+/// §1.8): nothing else changes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReportCopy {
+    /// `posDateTime` of the C event.
+    pub made_at: String,
+    pub control: OriginalControlData,
+}
+
+/// One FDM of a report's period (AM of 29 April 2024 art. 29 f and x, art. 30
+/// k): its first and last event, as total counter and FDM time.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReportFdm {
+    pub fdm_id: String,
+    pub first_event: (i64, String),
+    pub last_event: (i64, String),
+}
 
 /// Data needed to print an X or Z report on the thermal printer.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,6 +69,9 @@ pub struct ReportPrintData {
     pub lang: ReceiptLanguage,
     /// The rest of the content of AM of 29 April 2024 art. 29.
     pub details: ReportDetails,
+    /// Set on a copy.
+    #[serde(default)]
+    pub copy: Option<ReportCopy>,
 }
 
 /// Report content required by art. 29 beyond the totals above (SPF
@@ -59,9 +83,13 @@ pub struct ReportDetails {
     pub booking_period_id: String,
     /// When the report was made (art. 29 d), Belgian time.
     pub created_at: String,
-    /// The first and last event of the FDM in the report (art. 29 f,
-    /// x): total counter and FDM time.
+    /// Every FDM that signed an event of the report (art. 29 f, x).
+    #[serde(default)]
+    pub fdms: Vec<ReportFdm>,
+    /// The events of the single FDM of a report stored before `fdms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fdm_first_event: Option<(i64, String)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fdm_last_event: Option<(i64, String)>,
     /// Turnover per department, VAT included (art. 29 j).
     pub departments: Vec<(String, i64)>,
@@ -124,6 +152,104 @@ fn count_row(p: &mut EscPosBuilder, label: &str, count: i64, amount_cents: i64) 
     p.text_columns(&format!("{label} {count}"), &fmt_price(amount_cents));
 }
 
+/// The training banner, the title ("Z CHIFFRE D'AFFAIRES") and, on a copy,
+/// the word COPIE.
+fn title(p: &mut EscPosBuilder, l: &Labels, text: &str, is_training: bool, is_copy: bool) {
+    p.align(Alignment::Center);
+    if is_training {
+        p.style(TextStyle {
+            bold: true,
+            double_height: true,
+            double_width: true,
+            ..Default::default()
+        });
+        p.textln("TRAINING");
+        p.style_reset();
+        p.separator('=');
+    }
+    p.style(TextStyle {
+        bold: true,
+        double_height: true,
+        ..Default::default()
+    });
+    p.textln_wrapped(text);
+    p.style_reset();
+    if is_copy {
+        p.style(TextStyle {
+            bold: true,
+            ..Default::default()
+        });
+        p.textln(l.copy);
+        p.style_reset();
+    }
+}
+
+/// The issuer (art. 29 and 30 a, b, c).
+fn issuer(p: &mut EscPosBuilder, l: &Labels, name: &str, address: &str, vat: &str, est_no: &str) {
+    p.align(Alignment::Center);
+    p.style(TextStyle {
+        bold: true,
+        ..Default::default()
+    });
+    p.textln_wrapped(name);
+    p.style_reset();
+    p.textln_wrapped(address);
+    p.textln_wrapped(&format!("{}: {vat}", l.vat_no));
+    if !est_no.is_empty() {
+        p.textln_wrapped(&format!("{} {est_no}", l.est_unit));
+    }
+    p.separator('-');
+    p.align(Alignment::Left);
+}
+
+/// An FDM of the period and the reference of its first and last event.
+fn fdm_rows(p: &mut EscPosBuilder, rl: &ReportLabels, fdm: &ReportFdm) {
+    p.text_columns("FDMID", &fdm.fdm_id);
+    fdm_event_row(p, rl.first, &fdm.first_event);
+    fdm_event_row(p, rl.last, &fdm.last_event);
+}
+
+fn fdm_event_row(p: &mut EscPosBuilder, label: &str, (counter, at): &(i64, String)) {
+    p.text_columns(
+        label,
+        &format!("{counter} {}", fmt_datetime(&fdm_time_in_belgium(at))),
+    );
+}
+
+/// The control data the FDM gave the copy, and when it was made.
+fn copy_rows(p: &mut EscPosBuilder, l: &Labels, copy: &ReportCopy) {
+    p.separator('-');
+    p.align(Alignment::Left);
+    p.textln_wrapped(l.copy_fdm);
+    p.style(TextStyle {
+        font_b: true,
+        ..Default::default()
+    });
+    control_data(
+        p,
+        l,
+        &copy.control.fdm_ref,
+        copy.control.short_signature.as_deref(),
+    );
+    p.style_reset();
+    let (date, time) = date_and_time(&copy.made_at);
+    p.textln_wrapped(&format!("{} {date} {time}", l.copy_made_at));
+}
+
+/// The bottom of every report: it is not a VAT ticket.
+fn not_a_vat_ticket(p: &mut EscPosBuilder, lang: ReceiptLanguage) {
+    p.separator('=');
+    p.align(Alignment::Center);
+    p.style(TextStyle {
+        bold: true,
+        ..Default::default()
+    });
+    p.textln_wrapped(invalid_disclaimer(lang));
+    p.style_reset();
+    p.feed(4);
+    p.cut();
+}
+
 /// The four Belgian VAT rates, in the order of the report.
 const VAT_RATES: [(&str, f64); 4] = [("A", 21.0), ("B", 12.0), ("C", 6.0), ("D", 0.0)];
 
@@ -140,46 +266,24 @@ pub fn format_report(data: &ReportPrintData, paper: PaperWidth) -> Vec<u8> {
     let rl = report_labels(data.lang);
     let d = &data.details;
 
-    // ── Training mode banner ───────────────────────────────────
-    if data.is_training {
-        p.align(Alignment::Center);
-        p.style(TextStyle {
-            bold: true,
-            double_height: true,
-            double_width: true,
-            ..Default::default()
-        });
-        p.textln("TRAINING");
-        p.style_reset();
-        p.separator('=');
-    }
-
-    // ── Title: "Z CHIFFRE D'AFFAIRES" (art. 29) ────────────────
-    p.align(Alignment::Center);
-    p.style(TextStyle {
-        bold: true,
-        double_height: true,
-        ..Default::default()
-    });
-    p.textln_wrapped(&format!("{} {}", data.report_type, rl.turnover));
-    p.style_reset();
-
-    // ── Issuer (art. 29 a, b, c) ───────────────────────────────
-    p.style(TextStyle {
-        bold: true,
-        ..Default::default()
-    });
-    p.textln_wrapped(&data.restaurant_name);
-    p.style_reset();
-    p.textln_wrapped(&data.restaurant_address);
-    p.textln_wrapped(&format!("{}: {}", l.vat_no, data.restaurant_vat));
-    if !d.restaurant_est_no.is_empty() {
-        p.textln_wrapped(&format!("{} {}", l.est_unit, d.restaurant_est_no));
-    }
-    p.separator('-');
+    // "Z CHIFFRE D'AFFAIRES" (art. 29).
+    title(
+        &mut p,
+        l,
+        &format!("{} {}", data.report_type, rl.turnover),
+        data.is_training,
+        data.copy.is_some(),
+    );
+    issuer(
+        &mut p,
+        l,
+        &data.restaurant_name,
+        &data.restaurant_address,
+        &data.restaurant_vat,
+        &d.restaurant_est_no,
+    );
 
     // ── Report identification (art. 29 d, y) ───────────────────
-    p.align(Alignment::Left);
     let report_word = ticket_type_label(EventLabel::R, data.lang);
     p.text_columns(
         &format!("{report_word} {}", data.report_type),
@@ -202,15 +306,18 @@ pub fn format_report(data: &ReportPrintData, paper: PaperWidth) -> Vec<u8> {
     p.text_columns(rl.end, &fmt_datetime(&data.last_datetime));
     p.text_columns("POSID", &data.pos_id);
     p.text_columns("TerminalId", &data.terminal_id);
-    if let Some(ref fdm_id) = data.fdm_id {
-        p.text_columns("FDMID", fdm_id);
+    for fdm in &d.fdms {
+        fdm_rows(&mut p, rl, fdm);
     }
-    for (label, event) in [(rl.first, &d.fdm_first_event), (rl.last, &d.fdm_last_event)] {
-        if let Some((counter, at)) = event {
-            p.text_columns(
-                label,
-                &format!("{counter} {}", fmt_datetime(&fdm_time_in_belgium(at))),
-            );
+    if d.fdms.is_empty() {
+        // No event yet, or a report stored before `fdms`.
+        if let Some(ref fdm_id) = data.fdm_id {
+            p.text_columns("FDMID", fdm_id);
+        }
+        for (label, event) in [(rl.first, &d.fdm_first_event), (rl.last, &d.fdm_last_event)] {
+            if let Some(event) = event {
+                fdm_event_row(&mut p, label, event);
+            }
         }
     }
 
@@ -350,20 +457,10 @@ pub fn format_report(data: &ReportPrintData, paper: PaperWidth) -> Vec<u8> {
         p.style_reset();
     }
 
-    // ── Not a VAT ticket ───────────────────────────────────────
-    p.separator('=');
-    p.align(Alignment::Center);
-    p.style(TextStyle {
-        bold: true,
-        ..Default::default()
-    });
-    p.textln_wrapped(invalid_disclaimer(data.lang));
-    p.style_reset();
-
-    // ── End ────────────────────────────────────────────────────
-    p.feed(4);
-    p.cut();
-
+    if let Some(ref copy) = data.copy {
+        copy_rows(&mut p, l, copy);
+    }
+    not_a_vat_ticket(&mut p, data.lang);
     p.build()
 }
 
@@ -397,22 +494,40 @@ pub struct UserReportPrintData {
     pub restaurant_name: String,
     pub restaurant_address: String,
     pub restaurant_vat: String,
+    /// Establishment unit number (art. 30 c).
+    #[serde(default)]
+    pub restaurant_est_no: String,
+    /// The till (art. 30 e).
+    #[serde(default)]
+    pub pos_id: String,
     pub terminal_id: String,
     pub report_date: String,
+    /// When the report was made (art. 30 d), Belgian time.
+    #[serde(default)]
+    pub created_at: String,
     pub employee_insz: String,
     pub is_training: bool,
     pub users: Vec<UserReportUser>,
+    /// Every FDM that signed an event of the report (art. 30 k).
+    #[serde(default)]
+    pub fdms: Vec<ReportFdm>,
     pub fdm_id: Option<String>,
     pub fdm_datetime: Option<String>,
     pub short_signature: Option<String>,
     pub ticket_number: i64,
     /// Language of the printed mentions (§VI, like receipts).
     pub lang: ReceiptLanguage,
+    /// Set on a copy.
+    #[serde(default)]
+    pub copy: Option<ReportCopy>,
 }
 
 /// Per-operator block of the user report.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserReportUser {
+    /// The user's name (art. 30 f).
+    #[serde(default)]
+    pub name: String,
     pub insz: String,
     pub first_datetime: String,
     pub last_datetime: String,
@@ -423,65 +538,60 @@ pub struct UserReportUser {
 }
 
 /// Format a user report (per-operator turnover + presence) for the
-/// thermal printer. Printed as a second sequential ticket after the
-/// financial Z (M184) or on demand for the user X (M182).
-#[expect(clippy::too_many_lines, reason = "one top-to-bottom report layout")]
+/// thermal printer, with the content of AM of 29 April 2024 art. 30.
+/// Printed as a second sequential ticket after the financial Z (M184)
+/// or on demand for the user X (M182).
 pub fn format_user_report(data: &UserReportPrintData, paper: PaperWidth) -> Vec<u8> {
     let mut p = EscPosBuilder::for_paper(paper);
     let l = labels(data.lang);
     let rl = report_labels(data.lang);
 
-    if data.is_training {
-        p.align(Alignment::Center);
-        p.style(TextStyle {
-            bold: true,
-            double_height: true,
-            double_width: true,
-            ..Default::default()
-        });
-        p.textln("TRAINING");
-        p.style_reset();
-        p.separator('=');
+    title(
+        &mut p,
+        l,
+        &format!("{} {}", data.report_type, rl.users),
+        data.is_training,
+        data.copy.is_some(),
+    );
+    issuer(
+        &mut p,
+        l,
+        &data.restaurant_name,
+        &data.restaurant_address,
+        &data.restaurant_vat,
+        &data.restaurant_est_no,
+    );
+
+    // ── Report identification (art. 30 d, e, k, l) ─────────────
+    let report_word = ticket_type_label(EventLabel::R, data.lang);
+    p.text_columns(
+        &format!("{report_word} {}", data.report_type),
+        &data.created_at,
+    );
+    if let Some(no) = data.report_no {
+        p.textln_wrapped(&format!("{} {no}", rl.report_no));
     }
-
-    p.align(Alignment::Center);
-    p.style(TextStyle {
-        bold: true,
-        double_height: true,
-        double_width: true,
-        ..Default::default()
-    });
-    let title = match data.report_no {
-        Some(no) => format!("{} {} #{}", rl.user_report_prefix, data.report_type, no),
-        None => format!("{} {}", rl.user_report_prefix, data.report_type),
-    };
-    p.textln(&title);
-    p.style_reset();
-    p.blank_line();
-
-    p.align(Alignment::Center);
-    p.style(TextStyle {
-        bold: true,
-        ..Default::default()
-    });
-    p.textln_wrapped(&data.restaurant_name);
-    p.style_reset();
-    p.textln_wrapped(&data.restaurant_address);
-    p.textln_wrapped(&format!("{}: {}", l.vat_no, data.restaurant_vat));
-    p.blank_line();
-
-    p.align(Alignment::Left);
-    p.text_columns(l.date, &data.report_date);
-    p.text_columns(l.terminal, &data.terminal_id);
+    p.text_columns(l.ticket, &format!("{:06}", data.ticket_number));
     p.text_columns(rl.employee, &data.employee_insz);
-    p.text_columns(l.ticket, &format!("#{}", data.ticket_number));
+    p.text_columns(l.date, &data.report_date);
+    if !data.pos_id.is_empty() {
+        p.text_columns("POSID", &data.pos_id);
+    }
+    p.text_columns("TerminalId", &data.terminal_id);
+    for fdm in &data.fdms {
+        fdm_rows(&mut p, rl, fdm);
+    }
     p.separator('=');
 
+    // ── Each user (art. 30 f, g, h, i, j) ──────────────────────
     for user in &data.users {
         p.style(TextStyle {
             bold: true,
             ..Default::default()
         });
+        if !user.name.is_empty() {
+            p.textln_wrapped(&user.name);
+        }
         p.text_columns(&format!("INSZ {}", user.insz), &fmt_price(user.total_cents));
         p.style_reset();
         p.text_columns(
@@ -518,9 +628,9 @@ pub fn format_user_report(data: &UserReportPrintData, paper: PaperWidth) -> Vec<
     });
     p.text_columns(l.total, &fmt_price(grand_total));
     p.style_reset();
-    p.separator('=');
 
     if let Some(ref fdm_id) = data.fdm_id {
+        p.separator('=');
         p.align(Alignment::Center);
         p.style(TextStyle {
             font_b: true,
@@ -536,8 +646,10 @@ pub fn format_user_report(data: &UserReportPrintData, paper: PaperWidth) -> Vec<
         p.style_reset();
     }
 
-    p.feed(4);
-    p.cut();
+    if let Some(ref copy) = data.copy {
+        copy_rows(&mut p, l, copy);
+    }
+    not_a_vat_ticket(&mut p, data.lang);
     p.build()
 }
 
@@ -577,13 +689,57 @@ mod tests {
     fn reports_print_the_fdm_times_in_belgian_time() {
         let mut data = sample_report_data("Z");
         data.fdm_datetime = Some("2026-12-25T18:03:43Z".into());
-        data.details.fdm_first_event = Some((28, "2026-12-25T17:50:58Z".into()));
-        data.details.fdm_last_event = Some((42, "2026-12-25T23:30:00Z".into()));
+        data.details.fdms = vec![fdm("CBX01000042")];
         let text = crate::render::render_plain_text(&format_report(&data, PaperWidth::Mm80));
         assert!(text.contains("28 2026-12-25 18:50"), "{text}");
         assert!(text.contains("42 2026-12-26 00:30"), "{text}");
         assert!(text.contains("2026-12-25T19:03:43+01:00"), "{text}");
         assert!(!text.contains("43Z"), "{text}");
+    }
+
+    fn fdm(id: &str) -> ReportFdm {
+        ReportFdm {
+            fdm_id: id.into(),
+            first_event: (28, "2026-12-25T17:50:58Z".into()),
+            last_event: (42, "2026-12-25T23:30:00Z".into()),
+        }
+    }
+
+    /// An FDM replaced during the day: both are on the report.
+    #[test]
+    fn reports_name_every_fdm_of_the_period() {
+        let mut turnover = sample_report_data("Z");
+        turnover.details.fdms = vec![fdm("CBX01000042"), fdm("CBX01000043")];
+        let mut users = sample_user_report("Z");
+        users.fdms.clone_from(&turnover.details.fdms);
+        for bytes in [
+            format_report(&turnover, PaperWidth::Mm80),
+            format_user_report(&users, PaperWidth::Mm80),
+        ] {
+            let text = crate::render::render_plain_text(&bytes);
+            for id in ["CBX01000042", "CBX01000043"] {
+                assert!(text.contains(&format!("FDMID{id:>43}")), "{text}");
+            }
+            assert_eq!(text.matches("28 2026-12-25 18:50").count(), 2, "{text}");
+        }
+    }
+
+    /// A report of a request stored by an older version still prints.
+    #[test]
+    fn a_report_stored_before_the_fdm_list_prints_its_fdm() {
+        let mut stored = serde_json::to_value(sample_report_data("Z")).unwrap();
+        stored["fdm_id"] = "CBX01000042".into();
+        stored.as_object_mut().unwrap().remove("copy");
+        let details = stored["details"].as_object_mut().unwrap();
+        details.remove("fdms");
+        details.insert(
+            "fdm_first_event".into(),
+            serde_json::json!([28, "2026-12-25T17:50:58Z"]),
+        );
+        let data: ReportPrintData = serde_json::from_value(stored).unwrap();
+        let text = crate::render::render_plain_text(&format_report(&data, PaperWidth::Mm80));
+        assert!(text.contains("CBX01000042"), "{text}");
+        assert!(text.contains("28 2026-12-25 18:50"), "{text}");
     }
 
     fn sample_report_data(report_type: &str) -> ReportPrintData {
@@ -646,6 +802,7 @@ mod tests {
             ticket_number: 45,
             lang: ReceiptLanguage::Fr,
             details: ReportDetails::default(),
+            copy: None,
         }
     }
 
@@ -723,11 +880,16 @@ mod tests {
             restaurant_name: "Tokyo Sushi Bar".to_string(),
             restaurant_address: "Rue Test 1, 1000 Bruxelles".to_string(),
             restaurant_vat: "BE0499999960".to_string(),
+            restaurant_est_no: "2000000042".to_string(),
+            pos_id: "CFOD0061234567".to_string(),
             terminal_id: "POS1".to_string(),
             report_date: "2026-04-12".to_string(),
+            created_at: "12/04/26 22:16:00".to_string(),
             employee_insz: "94060242576".to_string(),
             is_training: false,
+            fdms: vec![fdm("CBX01000042")],
             users: vec![UserReportUser {
+                name: "Li Wei".to_string(),
                 insz: "12345678901".to_string(),
                 first_datetime: "2026-04-12 11:30:00".to_string(),
                 last_datetime: "2026-04-12 22:15:00".to_string(),
@@ -747,6 +909,7 @@ mod tests {
             short_signature: None,
             ticket_number: 46,
             lang: ReceiptLanguage::Fr,
+            copy: None,
         }
     }
 

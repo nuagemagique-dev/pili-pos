@@ -74,6 +74,7 @@
 //! | `RequestedMedium` | `pos_engine::commands::delivery::RequestedMedium` | common | checkout, copy_ticket, refund_checkout (+2 commands) |
 //! | `SessionLocked` | `pos_engine::commands::session::SessionLocked` | common | event session-locked |
 //! | `IdleLockWarning` | `pos_engine::commands::session::IdleLockWarning` | common | event idle-lock-warning |
+//! | `PaperOutcome` | `pos_engine::commands::delivery::PaperOutcome` | common | copy_ticket, generate_user_x_report, generate_x_report, generate_z_report |
 //! | `SignMessages` | `pos_fiscal::fdm_client::SignMessages` | common | event fdm-sign-messages |
 //! | `SlipOutcome` | `pos_engine::commands::bar_slip::SlipOutcome` | common | checkout, close_unpaid, leave_order (+10 commands) |
 //! | `TicketDeliveryRequest` | `pos_engine::commands::delivery::TicketDeliveryRequest` | common | checkout, copy_ticket, refund_checkout (+2 commands) |

@@ -84,12 +84,14 @@ internal fun invoiceResult(
     error: String? = null,
     printed: Boolean = true,
     delivery: String? = "queued",
+    printerWarning: String? = null,
 ): InvoiceResult =
     InvoiceResult(
         success = success,
         fiscalEventId = if (success) 40L else null,
         invoiceNo = if (success) "20260002" else null,
         printed = printed,
+        printerWarning = printerWarning,
         deliveryStatus = delivery,
         error = error,
     )

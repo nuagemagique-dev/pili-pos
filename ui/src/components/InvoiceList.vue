@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import { formatPrice } from '../utils/format'
 import { describeError } from '../utils/errorMessages'
+import { paperProblem } from '../utils/paperOutcome'
 import { useI18n } from '../i18n'
 
 const inv = useInvoiceStore()
@@ -34,7 +35,9 @@ async function copy(fiscalEventId: number) {
   copying.value = fiscalEventId
   try {
     const result = await inv.copyInvoice(fiscalEventId)
-    if (result.success) toast.show(t('report_reprint_ok'), 'success', 3000)
+    const problem = paperProblem(t, result.paper)
+    if (result.success && problem) toast.show(problem, 'error', 8000)
+    else if (result.success) toast.show(t('report_reprint_ok'), 'success', 3000)
     else toast.show(describeError(result.error), 'error', 5000)
   } catch (e) {
     toast.show(describeError(e), 'error', 5000)
