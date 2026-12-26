@@ -1239,6 +1239,10 @@ function formatRefundTime(iso: string): string {
               :fiscal-event-id="copyResult?.fiscalEventId ?? null"
             />
             <p v-if="copyPaperProblem" class="refund-error" role="alert">{{ copyPaperProblem }}</p>
+            <!-- The copy of a report or an invoice has no ticket medium to tell about. -->
+            <p v-else-if="copyResult?.success && !copyResult.delivery" class="copy-printed">
+              {{ t('report_reprint_ok') }}
+            </p>
             <p v-if="copyResult && !copyResult.success" class="refund-error">
               {{ describeError(copyResult.error) }}
             </p>
@@ -1876,6 +1880,11 @@ function formatRefundTime(iso: string): string {
 }
 .refund-error {
   color: var(--accent-danger);
+  font-size: var(--font-size-md);
+  text-align: center;
+}
+
+.copy-printed {
   font-size: var(--font-size-md);
   text-align: center;
 }

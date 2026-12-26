@@ -383,9 +383,12 @@ test.describe('needsPaper - print the missing original', () => {
     await payExact(page)
 
     const printBtn = page.getByRole('button', { name: 'Imprimer le ticket' })
+    const notPrinted = page.locator('.delivery-warning', { hasText: 'Pas imprimé' })
     await expect(printBtn).toBeVisible()
+    await expect(notPrinted).toBeVisible()
     await printBtn.click()
     await expect(printBtn).toHaveCount(0)
+    await expect(notPrinted).toHaveCount(0)
 
     const calls = await ipcCalls(page, 'print_missing_original')
     expect(calls).toHaveLength(1)
