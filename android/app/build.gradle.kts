@@ -21,7 +21,8 @@ plugins {
 val repoRoot: File = rootDir.parentFile
 
 // The version string has one source: the [package] version of the pos-ffi crate (DECISIONS section 2).
-// MAJOR.MINOR.PATCH with an optional -dev suffix; versionCode = MAJOR * 10000 + MINOR * 100 + PATCH.
+// MAJOR.MINOR.PATCH with an optional -dev suffix; versionCode = 20000 + MAJOR * 10000 + MINOR * 100 + PATCH.
+// The fixed 20000 keeps the code above 10018, the highest one installed before the versions went back to 0.1.x (VER-D2).
 val ffiVersion: String =
     run {
         val manifest = File(repoRoot, "android/rust/pos-ffi/Cargo.toml")
@@ -40,7 +41,7 @@ if (versionParts[1] >= 100 || versionParts[2] >= 100) {
         "The pos-ffi version \"$ffiVersion\": MINOR and PATCH must be below 100 (versionCode scheme, DECISIONS section 2)",
     )
 }
-val computedVersionCode: Int = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+val computedVersionCode: Int = 20000 + versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
 
 // PD108: the provisioning public key (minisign) is a build-time constant. Debug uses the development key
 // kept in the repository when present; release takes it from the property piliProvisioningPublicKey.

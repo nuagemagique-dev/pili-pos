@@ -88,10 +88,10 @@ XML
         --version-code "$vc" --version-name "$vn" >/dev/null 2>&1 || return 1
     "$BT/zipalign" -P 16 -f 4 "$d/base.apk" "$T/$name.apk" >/dev/null 2>&1 || return 1
 }
-mk_apk ok 1.0.1 10001 || bail "test APK ok"
-mk_apk dev 1.0.1-dev 10001 || bail "test APK dev"
+mk_apk ok 1.0.1 30001 || bail "test APK ok"
+mk_apk dev 1.0.1-dev 30001 || bail "test APK dev"
 mk_apk badcode 1.0.1 20001 || bail "test APK badcode"
-mk_apk badpkg 1.0.1 10001 dev.example.other || bail "test APK badpkg"
+mk_apk badpkg 1.0.1 30001 dev.example.other || bail "test APK badpkg"
 
 # A zip whose stored entries are not 4-byte aligned: manifest and badging stay valid.
 python3 -I - "$T/ok.apk" "$T/misaligned.apk" <<'PY' || bail "misaligned APK"
@@ -205,7 +205,7 @@ assert d["format"] == 1 and type(d["format"]) is int
 assert d["platform"] == "android"
 assert d["package"] == "dev.nuagemagique.pilipos"
 assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", d["version"]) and d["version"] == "1.0.1"
-assert type(d["versionCode"]) is int and d["versionCode"] == 10001
+assert type(d["versionCode"]) is int and d["versionCode"] == 30001
 assert re.fullmatch(r"pili-pos-android-[0-9]+\.[0-9]+\.[0-9]+\.apk", d["asset"]) and d["asset"] == "pili-pos-android-1.0.1.apk"
 assert re.fullmatch(r"[0-9a-f]{40}", d["sha1"]) and d["sha1"] == sha1_want
 assert re.fullmatch(r"[0-9a-f]{64}", d["sha256"])

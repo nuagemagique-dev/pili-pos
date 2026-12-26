@@ -245,7 +245,7 @@ ui_rules() {
 }
 
 check_version() {
-    local want="1.0.0" ws tauri pkg bad=""
+    local want="0.1.0" ws tauri pkg bad=""
     command -v jq >/dev/null || { echo "jq is not installed"; return 1; }
     ws="$(awk '/^\[/ { in_ws = ($0 == "[workspace.package]") } in_ws && /^version[[:space:]]*=/ { gsub(/.*=[[:space:]]*"/, ""); gsub(/".*/, ""); print; exit }' Cargo.toml)"
     tauri="$(jq -r '.version // empty' src-tauri/tauri.conf.json 2>/dev/null)"

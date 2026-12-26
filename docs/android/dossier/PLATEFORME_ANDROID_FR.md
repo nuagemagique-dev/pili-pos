@@ -25,9 +25,9 @@ Convention de lecture. Une section « tel que construit » décrit ce que le cod
 | Ports et réseau | 1 USB-A 3.0, 2 USB-A 2.0, 1 USB-C 2.0, 1 RJ45 (LAN 1 Gbit/s), 1 RJ12 de tiroir-caisse, 1 RJ11 série, 1 prise audio, 1 micro-USB de débogage, 1 emplacement microSD (TF) ; Wi-Fi 2,4 et 5 GHz (802.11 a/b/g/n/ac), Bluetooth 5.0 (fiche du fabricant, sunmi.com, page D3 PRO, consultée le 29.10.2026) ; constat sur un vrai terminal : EV-15 ci-dessous |
 | Imprimante | Epson TM-m30III (rouleau de 80 mm, ou de 58 mm : `printer_paper_mm`) sur le réseau local (ESC/POS) : impression chiffrée, TLS 9143 ou HTTPS 443, sinon TCP 9100 |
 | FDM | module2 : boîtier sur le réseau local en production, simulateur en ligne pour la machine de test (voir `SCHEMA_ASSEMBLAGE_FR.md` §7) |
-| Application | un seul APK, identifiant `dev.nuagemagique.pilipos`, version 1.0.0, versionCode 10000 |
+| Application | un seul APK, identifiant `dev.nuagemagique.pilipos`, version 1.0.0, versionCode 30000 |
 
-Le versionCode se calcule ainsi : MAJEUR x 10000 + MINEUR x 100 + CORRECTIF (1.0.0 donne 10000). Les versions de développement portent le suffixe `-dev` et ne sont jamais une version déclarée.
+Le versionCode se calcule ainsi : 20000 + MAJEUR x 10000 + MINEUR x 100 + CORRECTIF (1.0.0 donne 30000). Les versions de développement portent le suffixe `-dev` et ne sont jamais une version déclarée.
 
 **Machine de test.** Sauf si un vrai terminal est disponible au moment du dépôt, la machine de test est le profil émulé `sunmi_d3_pro_gms_api33`, configuré avec : 1920 x 1080 à 160 dpi, 4 Go de mémoire, Android 13 arm64, orientation paysage. Ce sont les réglages du profil émulé, pas des faits établis sur le vrai terminal. Les mesures déjà faites (essais de verrouillage, de stockage, d'export, de mise à jour, de redémarrage) l'ont été sur le profil jumeau `sunmi_d3_pro_api33`, sans la boutique Play ; la répétition sur le profil avec services Google fait partie des preuves restant à établir (`EV-10`, `EV-13`).
 

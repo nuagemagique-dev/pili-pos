@@ -93,7 +93,7 @@ procédures sont dans `MANUEL_INSTALLATION_FR.md`.
 
 ## Couche application
 
-- [ ] APK `pili-pos-android` 1.0.0 (versionCode 10000) signé, installé
+- [ ] APK `pili-pos-android` 1.0.0 (versionCode 30000) signé, installé
       tel que déclaré, issu du tag `android-v1.0.0`. Jamais une version
       `-dev`. Empreintes : À effectuer (EV-01 : SHA-1 et SHA-256 de l'APK
       signé ; EV-02 : SHA-1 de `libpos_ffi.so` ; EV-03 : SHA-256 du
@@ -189,7 +189,7 @@ Sans adb : tout se lit à l'écran de la caisse.
 1. **Empreintes.** « À propos », sections « Version » et « Intégrité » :
    SHA-1 et SHA-256 de `base.apk` égaux à EV-01, SHA-1 de `libpos_ffi.so`
    égal à EV-02, SHA-256 du certificat égal à EV-03, version et code de
-   version 1.0.0 / 10000, « Version logicielle du moteur »
+   version 1.0.0 / 30000, « Version logicielle du moteur »
    pili-pos-android/1.0.0, deviceId égal à `EMULATOR37X2X12X0` pour le profil émulé (EV-16).
 2. **Politiques.** Restrictions et kiosque de la couche Android : essai de
    sortie du kiosque sans résultat (retour, accueil, applications

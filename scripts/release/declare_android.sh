@@ -159,10 +159,10 @@ else
     die version "'$VERSION' is not X.Y.Z"
 fi
 IFS=. read -r MAJOR MINOR PATCH <<<"$BASE"
-if [[ "$MAJOR" -gt 214747 || "$MINOR" -ge 100 || "$PATCH" -ge 100 ]]; then
+if [[ "$MAJOR" -gt 214745 || "$MINOR" -ge 100 || "$PATCH" -ge 100 ]]; then
     die version "$BASE is outside the versionCode scheme (MINOR and PATCH below 100)"
 fi
-WANT_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+WANT_CODE=$((20000 + 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
 TAG="android-v$BASE"
 if [[ "$DRY" -eq 1 ]]; then
     step version PASS "$VERSION, versionCode $WANT_CODE, tag $TAG not required with --dry-run"
@@ -191,7 +191,7 @@ if [[ "$ok_name" -ne 1 ]]; then
     fi
     die badging "versionName is '$got_name', expected '$VERSION'"
 fi
-[[ "$got_code" == "$WANT_CODE" ]] || die badging "versionCode is '$got_code', expected $WANT_CODE (MAJOR*10000+MINOR*100+PATCH)"
+[[ "$got_code" == "$WANT_CODE" ]] || die badging "versionCode is '$got_code', expected $WANT_CODE (20000+MAJOR*10000+MINOR*100+PATCH)"
 step badging PASS "$got_pkg versionName $got_name versionCode $got_code"
 
 # ── d. alignment ───────────────────────────────────────────────

@@ -22,7 +22,7 @@ class BuildInfoTest {
     @Test
     fun versionCodeFollowsTheFormula() {
         val (major, minor, patch) = Regex("""(\d+)\.(\d+)\.(\d+)""").find(ffiVersion)!!.destructured
-        assertEquals(major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt(), BuildConfig.VERSION_CODE)
+        assertEquals(20000 + major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt(), BuildConfig.VERSION_CODE)
     }
 
     @Test

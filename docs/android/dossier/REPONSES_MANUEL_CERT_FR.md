@@ -100,7 +100,7 @@ Le producteur est également importateur et distributeur (configuration mono-act
 |---|---|
 | Nom du POS | pili-pos-android |
 | Modèle du POS | pili-pos-android 1.0.0 (application Android pour le terminal Sunmi D3 Pro, un seul APK) |
-| N° de version du logiciel | 1.0.0 (posSwVersion pili-pos-android/1.0.0, versionCode 10000, identifiant d'application `dev.nuagemagique.pilipos`), affichée sur l'écran de connexion et sur l'écran « À propos » (*CADRE_DEMANDE_FR.md* §3) |
+| N° de version du logiciel | 1.0.0 (posSwVersion pili-pos-android/1.0.0, versionCode 30000, identifiant d'application `dev.nuagemagique.pilipos`), affichée sur l'écran de connexion et sur l'écran « À propos » (*CADRE_DEMANDE_FR.md* §3) |
 | Langage(s) de programmation | Rust (moteur fiscal, compilé en bibliothèque native `libpos_ffi.so`) + Kotlin et Compose (interface et plateforme) |
 
 ### Versions des spécifications suivies
@@ -968,7 +968,7 @@ Recap des réponses clés DAS (extrait, le détail est dans l'annexe) :
 | Sécurité base de données | *Voir : SECURITE_BD_FR.md* |
 | Login SPF Finances | Aucun compte système ; profil Gérant de la machine de test (§III) pour lancer l'export |
 | Mot de passe SPF Finances | PIN du profil Gérant de la machine de test (§III), communiqué à l'Intake |
-| Version du logiciel | 1.0.0 (versionCode 10000), date : À effectuer (EV-18 : date de dépôt), SHA-1 de l'APK signé : À effectuer (EV-01 : SHA-1 et SHA-256 de l'APK signé) |
+| Version du logiciel | 1.0.0 (versionCode 30000), date : À effectuer (EV-18 : date de dépôt), SHA-1 de l'APK signé : À effectuer (EV-01 : SHA-1 et SHA-256 de l'APK signé) |
 
 ## §VII.D Rapports X/Z
 

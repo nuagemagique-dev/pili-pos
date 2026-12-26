@@ -87,8 +87,8 @@ creates the Gradle project.
   `pos-ffi` passes to `Engine::open` as `SoftwareIdentity`. A Gradle check fails
   the build when `versionName` differs from it. The value is never read from
   `pos.json` or any other configuration, so it cannot be edited on a till.
-- **versionCode** = `MAJOR * 10000 + MINOR * 100 + PATCH` (1.0.0 -> 10000,
-  1.2.3 -> 10203). It is derived from the tag, never from a CI run number as
+- **versionCode** = `20000 + MAJOR * 10000 + MINOR * 100 + PATCH` (0.1.19 -> 20119,
+  1.0.0 -> 30000; without the 20000 until 2026-12-26, VER-D2). It is derived from the tag, never from a CI run number as
   moyun-handheld does: a run number is a build input that would break the
   reproducible APK (S5), and the updater requires versionCode to go up.
   MINOR and PATCH stay below 100.
@@ -622,7 +622,7 @@ The user asked on 2026-10-06 to chain all phases without stopping. These answers
 
 - **Q1 Exit timing:** P0 approved with S4 deferred; S4 runs on the `sunmi_d3_pro_api33` emulator right after P0, before P4.
 - **Q2 Application id:** `dev.nuagemagique.pilipos` (debug `dev.nuagemagique.pilipos.debug`).
-- **Q3 Version scheme:** `pili-pos-android/X.Y.Z` from 1.0.0, versionCode `MAJOR*10000 + MINOR*100 + PATCH`, `-dev` suffix for development builds.
+- **Q3 Version scheme:** `pili-pos-android/X.Y.Z` from 1.0.0, versionCode `MAJOR*10000 + MINOR*100 + PATCH` (plus 20000 since VER-D2), `-dev` suffix for development builds.
 - **Q4 deviceId:** Sunmi serial as device owner, read at provisioning and checked at every open, no generated fallback. S4 also evaluates the device-owner Wi-Fi MAC (`getWifiMacAddress`) and records which one the dossier names.
 - **Q5 TLS:** bundled roots (B1c) accepted; a root refresh ships as a new declared APK.
 - **Q6 Linux filing:** superseded by the user on 2026-10-10 (section 10): nothing was filed, so the Linux build is filed as version 1.0.0, an initial filing (Art. 99), together with Android; there is no Linux v1.1 and no Art. 113 update. (Was: option B, Linux v1.1 filed together with Android at P8.)
@@ -2726,3 +2726,11 @@ Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What 
 - **OT-D6 A kitchen slip that did not come out stays on the card** until it is printed or dismissed, also after a restart: a till
   that died while printing cannot tell, so it asks. No slip is printed for a cancellation.
 - **OT-D7 The contact of a settled order is still cleared after 72 h**, the new `customer_comment` included.
+
+## Version numbers before the certification (2026-12-26, owner's decision)
+
+- **VER-D1 0.1.x until the certification freeze.** 1.0.x is kept for the version frozen for the certification. Android goes from
+  1.0.18 (the last one installed) to 0.1.19, Linux from 1.0.0 to 0.1.0. Tags, archived events and evidence already made keep the
+  number they carry. The certification dossier still describes 1.0.0, the version to be filed.
+- **VER-D2 The versionCode keeps going up.** Android and the updater refuse a lower code, and 10018 is installed. The formula gets a
+  fixed 20000: 0.1.19 gives 20119, 1.0.0 will give 30000. The updater compares codes, never names.
