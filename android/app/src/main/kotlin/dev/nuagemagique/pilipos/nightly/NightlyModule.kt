@@ -19,7 +19,7 @@ internal abstract class NightlyModule {
     abstract fun bindNightlyEntry(entry: NightlyEntry): FeatureEntry
 
     @Binds
-    abstract fun bindNightlyLanguage(language: SystemNightlyLanguage): NightlyLanguage
+    abstract fun bindNightlyLanguage(language: TillNightlyLanguage): NightlyLanguage
 
     companion object {
         /** Settings row id of the nightly export screen. */

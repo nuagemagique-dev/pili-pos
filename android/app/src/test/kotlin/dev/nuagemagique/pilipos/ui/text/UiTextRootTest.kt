@@ -3,11 +3,13 @@ package dev.nuagemagique.pilipos.ui.text
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.posSettings
 import dev.nuagemagique.pilipos.ui.theme.LocalPiliColors
@@ -58,6 +60,21 @@ class UiTextRootTest {
         assertEquals("退出", text)
         assertEquals(listOf("zh-Hans"), tags)
         assertEquals(PiliColors.Standard, colors)
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun theStringResourcesFollowTheTillAndNotAndroid() {
+        hiltRule.inject()
+        var text: String? = null
+        compose.setContent { PosUiRoot { text = stringResource(R.string.plat_update_title) } }
+        compose.waitForIdle()
+        assertEquals("Mise à jour", text)
+
+        compose.runOnUiThread { settings.setLanguage(dev.nuagemagique.pilipos.i18n.AppLanguage.EN) }
+        compose.waitForIdle()
+
+        assertEquals("Update", text)
     }
 
     @Test
