@@ -490,6 +490,37 @@ async fn an_fdm_with_a_certificate_is_followed_and_another_never_sees_the_token(
     );
 }
 
+/// Cable and Wi-Fi on the same network: one FDM, two addresses.
+#[tokio::test]
+async fn an_fdm_with_two_addresses_is_followed_from_one_to_the_other() {
+    let port = shared_port();
+    let token = token_file();
+    let before = TlsFdm::start((host(20), port), "MCK00000001");
+    let till = Till::start(|c| {
+        https_fdm(
+            c,
+            format!("https://127.0.0.20:{port}/graphql"),
+            token.path(),
+        );
+    })
+    .await;
+    assert!(till.fdm_answers().await);
+    till.known_as("fdm", "MCK00000001").await;
+
+    let cable = TlsFdm::start((host(81), port), "MCK00000001");
+    let _wifi = TlsFdm::start((host(82), port), "MCK00000001");
+    before.task.abort();
+    closed((host(20), port).into()).await;
+    assert!(!till.fdm_answers().await);
+    till.at("fdm", 81).await;
+
+    cable.task.abort();
+    closed((host(81), port).into()).await;
+    assert!(!till.fdm_answers().await);
+    till.at("fdm", 82).await;
+    assert!(till.fdm_answers().await);
+}
+
 async fn http_fdm(at: (Ipv4Addr, u16), id: &str) -> tokio::task::JoinHandle<()> {
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(at))
         .await

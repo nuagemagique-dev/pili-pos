@@ -782,7 +782,7 @@ async fn search(state: &Arc<AppState>) -> Result<(), String> {
         };
         let known = known_or_pinned(state, &stored, device);
         let found = free(found, device, &all, &lost, &stored);
-        match choose(&known, found) {
+        match choose(device.role, &known, found) {
             Choice::Follow(found) => moves.push(Move {
                 role: device.role,
                 from: device.address.clone(),
@@ -1086,13 +1086,18 @@ enum Choice {
     Offer(Vec<Candidate>),
 }
 
-fn choose(known: &Identity, found: Vec<Found>) -> Choice {
-    let mut same: Vec<&Found> = found
+/// The one device that is proven to be the known one is followed. An FDM on
+/// cable and Wi-Fi at once answers at two addresses, each proven by its
+/// certificate: the first is taken, and the other is found if that one stops.
+/// Two printers or terminals that give the same number stay a doubt.
+fn choose(role: Role, known: &Identity, found: Vec<Found>) -> Choice {
+    let mut same = found
         .iter()
-        .filter(|f| f.proven && known.compare(&f.identity) == Likeness::Same)
-        .collect();
-    if let (Some(only), true) = (same.pop(), same.is_empty()) {
-        return Choice::Follow(only.clone());
+        .filter(|f| f.proven && known.compare(&f.identity) == Likeness::Same);
+    if let Some(first) = same.next()
+        && (role == Role::Fdm || same.next().is_none())
+    {
+        return Choice::Follow(first.clone());
     }
     Choice::Offer(
         found
