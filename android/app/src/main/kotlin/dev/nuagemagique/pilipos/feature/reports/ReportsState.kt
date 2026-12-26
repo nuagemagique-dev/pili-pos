@@ -218,6 +218,8 @@ internal data class TicketRow(
     val label: String? = null,
     /** Why a sale cannot be refunded (the engine's error code), when a lookup by number says so. */
     val refundBlocked: String? = null,
+    /** How the sale was paid, as the engine lists it: `cash`, `card`, `other`; empty when nothing was paid. */
+    val paymentMethods: List<String> = emptyList(),
 ) {
     /**
      * True for a sale ticket whose payment may be corrected (`isSaleRow` of `ReportsView.vue`): a positive N or T

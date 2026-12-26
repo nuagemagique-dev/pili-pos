@@ -11,4 +11,5 @@
     <string name="ui_reports_open_table">Table {table} · {amount}</string>
     <string name="ui_reports_open_takeaway">À emporter {label} · {amount}</string>
     <string name="ui_reports_open_note">Le Z reste possible : elles compteront dans la journée où elles seront payées.</string>
+    <string name="ui_reports_paid_other">Autre</string>
 </resources>

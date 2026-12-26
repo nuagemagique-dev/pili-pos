@@ -22,7 +22,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.tapScale
+import dev.nuagemagique.pilipos.ui.text.uiText
+import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
 /** Height of a tab, a choice and a row action: well above the 48 dp floor of a touch target. */
@@ -94,3 +97,17 @@ internal fun Spinner(
 ) {
     CircularProgressIndicator(modifier = modifier.size(SpinnerSize), color = color, strokeWidth = SpinnerStroke)
 }
+
+/** "Carte", or "Espèces + Carte" for a ticket paid in several ways; empty when the ticket has no payment. */
+@Composable
+internal fun paymentText(methods: List<String>): String =
+    methods
+        .distinct()
+        .map {
+            when (it) {
+                "cash" -> vueText("method_cash")
+                "card" -> vueText("method_card")
+                else -> uiText(R.string.ui_reports_paid_other)
+            }
+        }.distinct()
+        .joinToString(" + ")
