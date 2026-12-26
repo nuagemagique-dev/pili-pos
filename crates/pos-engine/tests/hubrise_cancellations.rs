@@ -3,6 +3,8 @@
 //! order waits for a manager's refund (an N citing the sale, paid back
 //! APP or ONLINE); after a P, its closing corrects every line and signs
 //! an N at 0,00 EUR. Nothing is ever signed on `HubRise`'s word alone.
+//! The restaurant cancels an accepted order the same way, with a manager's
+//! PIN, where the source allows it.
 
 #![cfg(feature = "hubrise")]
 #![expect(
@@ -15,20 +17,23 @@ use pos_engine_testkit as common;
 use common::pili_api::{PiliApiMock, connected_app, drain_outbox, poller};
 use common::{PrinterSink, TestApp};
 use pos_core::user::UserRole;
-use pos_engine::commands::checkout::PaymentPart;
+use pos_engine::commands::auth::do_set_pin;
+use pos_engine::commands::checkout::{CheckoutResult, PaymentPart};
 use pos_engine::commands::eft::do_eft_pay;
 use pos_engine::commands::errors;
+use pos_engine::commands::hubrise::{WebshopOrderSummary, do_list_webshop_orders};
 use pos_engine::commands::order::do_list_order_lines;
 use pos_engine::commands::webshop::{
-    do_accept_webshop_order, do_close_cancelled_webshop_order, do_complete_webshop_order,
-    do_handover_webshop_order, do_refund_webshop_order, do_reject_webshop_order,
-    recover_webshop_orders,
+    CancelRequest, do_accept_webshop_order, do_cancel_webshop_order,
+    do_close_cancelled_webshop_order, do_complete_webshop_order, do_handover_webshop_order,
+    do_refund_webshop_order, do_reject_webshop_order, recover_webshop_orders,
 };
 use pos_pili_api::poller::poll_once;
 use serde_json::{Value, json};
 
 const CASHIER: &str = "12345678958";
 const MANAGER: &str = "85073003328";
+const PIN: &str = "4321";
 
 struct World {
     app: TestApp,
@@ -136,6 +141,43 @@ impl World {
 
     fn manager(&self) {
         self.app.login_as(MANAGER, UserRole::Admin);
+    }
+
+    /// A manager with a PIN is logged in.
+    fn manager_with_pin(&self) {
+        self.manager();
+        do_set_pin(&self.app.state, MANAGER.into(), PIN.into(), None).unwrap();
+    }
+
+    /// An order staff accepted, pili-api told.
+    async fn accepted(&self, template: &str) -> (i64, String) {
+        let (id, hr_id) = self.order(template).await;
+        do_accept_webshop_order(&self.app.state, id, None)
+            .await
+            .unwrap();
+        drain_outbox(&self.app).await;
+        (id, hr_id)
+    }
+
+    async fn cancel(&self, order_id: i64, insz: &str, pin: Option<&str>) -> CheckoutResult {
+        let request = CancelRequest {
+            order_id,
+            employee_insz: insz.into(),
+            pin: pin.map(str::to_owned),
+            reason: Some("out_of_stock".into()),
+            delivery: None,
+        };
+        do_cancel_webshop_order(&self.app.state, &request)
+            .await
+            .unwrap()
+    }
+
+    fn summary(&self, order_id: i64) -> WebshopOrderSummary {
+        do_list_webshop_orders(&self.app.state)
+            .unwrap()
+            .into_iter()
+            .find(|o| o.id == order_id)
+            .unwrap()
     }
 }
 
@@ -577,4 +619,144 @@ async fn a_cancellation_after_rejection_signs_nothing() {
     w.poll().await;
     assert_eq!(w.state_of(id).fiscal_state, before);
     assert_eq!(w.labels().len(), 0);
+}
+
+#[tokio::test]
+async fn the_restaurant_cancels_a_paid_order_and_refunds_it_at_once() {
+    let w = world().await;
+    w.manager_with_pin();
+    for (template, back) in [("webshop_online", "ONLINE"), ("ubereats_prepaid", "APP")] {
+        let (id, hr_id) = w.accepted(template).await;
+        assert!(w.summary(id).can_cancel, "{template}");
+
+        let refund = w.cancel(id, MANAGER, Some(PIN)).await;
+        assert!(refund.success, "{template}: {:?}", refund.error);
+        let refund_id = refund.fiscal_event_id.unwrap();
+        let request = w.request(refund_id);
+        assert!(request["fdmRef"].is_object(), "the refund cites the sale");
+        assert_eq!(payment_types(&request), vec![back]);
+        assert_eq!(w.state_of(id).fiscal_state, "refunded");
+        assert_eq!(w.column(id, "refund_event_id"), Some(refund_id));
+
+        // The customer hears it, with the reason, and it is over.
+        drain_outbox(&w.app).await;
+        let order = w.mock.order(&hr_id);
+        assert_eq!(order["status"], "cancelled");
+        assert_eq!(order["cancel_reason"], "out_of_stock");
+        let summary = w.summary(id);
+        assert_eq!(summary.hubrise_status.as_deref(), Some("cancelled"));
+        assert!(!summary.can_cancel);
+        let again = w.cancel(id, MANAGER, Some(PIN)).await;
+        assert_eq!(
+            again.error.as_deref(),
+            Some(errors::hubrise::ALREADY_HANDLED)
+        );
+        // The feed brings the cancelled order back: nothing more is signed.
+        let signed = w.labels().len();
+        w.poll().await;
+        assert_eq!(w.state_of(id).fiscal_state, "refunded");
+        assert_eq!(w.labels().len(), signed);
+    }
+}
+
+#[tokio::test]
+async fn the_restaurant_cancels_an_unpaid_order_and_closes_it() {
+    let w = world().await;
+    w.manager_with_pin();
+    let (id, hr_id) = w.accepted("webshop_cash_delivery").await;
+    let closing = w.cancel(id, MANAGER, Some(PIN)).await;
+    assert!(closing.success, "{:?}", closing.error);
+    assert_eq!(w.state_of(id).fiscal_state, "closed");
+    assert_eq!(w.labels(), vec!["P", "N"]);
+    let n = w.request(closing.fiscal_event_id.unwrap());
+    assert_eq!(n["transaction"]["transactionTotal"].as_f64(), Some(0.0));
+    drain_outbox(&w.app).await;
+    assert_eq!(w.mock.order(&hr_id)["status"], "cancelled");
+}
+
+#[tokio::test]
+async fn a_cancellation_needs_a_manager_and_their_pin() {
+    let w = world().await;
+    let (id, hr_id) = w.accepted("webshop_online").await;
+    // A cashier's session, whoever's name and PIN it gives.
+    let refused = w.cancel(id, CASHIER, Some(PIN)).await;
+    assert_eq!(refused.error.as_deref(), Some(errors::FORBIDDEN));
+    w.manager_with_pin();
+    for (pin, error) in [
+        (None, errors::PIN_REQUIRED),
+        (Some("0000"), errors::PIN_WRONG),
+    ] {
+        let refused = w.cancel(id, MANAGER, pin).await;
+        assert_eq!(refused.error.as_deref(), Some(error), "{pin:?}");
+    }
+    drain_outbox(&w.app).await;
+    assert_eq!(w.state_of(id).fiscal_state, "signed_n");
+    assert_eq!(w.mock.order(&hr_id)["status"], "accepted");
+    assert_eq!(w.labels(), vec!["N"]);
+    assert!(w.cancel(id, MANAGER, Some(PIN)).await.success);
+}
+
+#[tokio::test]
+async fn deliveroo_and_an_order_not_in_hand_are_never_cancelled_here() {
+    let w = world().await;
+    w.manager_with_pin();
+    let (deliveroo, _) = w.accepted("deliveroo_prepaid").await;
+    assert!(!w.summary(deliveroo).can_cancel);
+    let refused = w.cancel(deliveroo, MANAGER, Some(PIN)).await;
+    assert_eq!(
+        refused.error.as_deref(),
+        Some(errors::hubrise::CANCEL_NOT_POSSIBLE)
+    );
+
+    // Not accepted yet: it is refused, not cancelled. Handed over: refunded.
+    let (new, _) = w.order("webshop_online").await;
+    let (done, _) = w.accepted("webshop_online").await;
+    do_complete_webshop_order(&w.app.state, done).unwrap();
+    for id in [new, done] {
+        assert!(!w.summary(id).can_cancel);
+        let refused = w.cancel(id, MANAGER, Some(PIN)).await;
+        assert_eq!(
+            refused.error.as_deref(),
+            Some(errors::hubrise::ALREADY_HANDLED)
+        );
+    }
+    assert_eq!(w.labels(), vec!["N", "N"]);
+
+    let (id, _) = w.accepted("webshop_online").await;
+    w.app.state.config.lock().unwrap().training_mode = true;
+    let refused = w.cancel(id, MANAGER, Some(PIN)).await;
+    assert_eq!(refused.error.as_deref(), Some(errors::hubrise::TRAINING));
+}
+
+/// The customer is told and the refund waits on the board, like the one of
+/// an order the platform cancelled; what pili-api still says of the order
+/// does not take the cancellation back.
+#[tokio::test]
+async fn a_cancellation_the_fdm_does_not_sign_leaves_the_refund_to_do() {
+    let w = world().await;
+    w.manager_with_pin();
+    let (id, hr_id) = w.accepted("webshop_online").await;
+    let fdm = w.fdm_down();
+    let failed = w.cancel(id, MANAGER, Some(PIN)).await;
+    assert!(!failed.success);
+    assert_eq!(w.state_of(id).fiscal_state, "refund_pending");
+
+    // pili-api has not heard it yet: its copy of the order is older.
+    w.mock.update(&hr_id, &json!({ "customer_notes": "x" }));
+    w.poll().await;
+    assert_eq!(w.state_of(id).fiscal_state, "refund_pending");
+    assert_eq!(
+        w.summary(id).hubrise_status.as_deref(),
+        Some("cancelled"),
+        "still cancelled"
+    );
+
+    drain_outbox(&w.app).await;
+    assert_eq!(w.mock.order(&hr_id)["status"], "cancelled");
+    w.fdm_up(fdm);
+    let refund = do_refund_webshop_order(&w.app.state, id, MANAGER, None)
+        .await
+        .unwrap();
+    assert!(refund.success, "{:?}", refund.error);
+    assert_eq!(w.state_of(id).fiscal_state, "refunded");
 }

@@ -164,7 +164,7 @@ fn write_lines(state: &AppState, ws: &WebshopState) -> Result<(), String> {
 }
 
 /// Record the signature and queue the `HubRise` status in one
-/// transaction.
+/// transaction. An acceptance (not a handover) owes the kitchen its slip.
 fn record_signed(
     state: &AppState,
     ws: &WebshopState,
@@ -183,6 +183,7 @@ fn record_signed(
     tx.execute(
         &format!(
             "UPDATE webshop_orders SET fiscal_state = ?2, {event_column} = ?3,
+                kitchen_slip = CASE WHEN accepted_at IS NULL THEN 'due' ELSE kitchen_slip END,
                 accepted_by = COALESCE(accepted_by, ?4),
                 accepted_at = COALESCE(accepted_at, datetime('now'))
              WHERE order_id = ?1"
@@ -557,7 +558,7 @@ pub async fn do_handover_webshop_order(
     }
 }
 
-/// Longest reason sent with a rejection (contract v1).
+/// Longest reason sent with a rejection or a cancellation (contract v1).
 const REJECT_REASON_MAX: usize = 200;
 
 /// The reason staff gave, control characters dropped, trimmed and cut
@@ -611,6 +612,127 @@ pub fn do_reject_webshop_order(
     tx.commit().map_err(errors::internal)?;
     state.hubrise_outbox_wake.notify_one();
     Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CancelRequest {
+    pub order_id: i64,
+    /// The manager confirming the cancellation.
+    pub employee_insz: String,
+    /// Their PIN; without it, the identification of the staff switch
+    /// option stands in, else `pin_required`.
+    #[serde(default)]
+    pub pin: Option<String>,
+    /// `out_of_stock`, `too_busy`, `closed`, `customer_request`, or none.
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub delivery: Option<TicketDeliveryRequest>,
+}
+
+/// Cancel an accepted order at the POS. A manager confirms it with their
+/// PIN, and only where the order's source allows it (pili-api says so,
+/// `can_cancel`): elsewhere staff call the platform's support.
+///
+/// The cancellation, with its reason, is queued for pili-api in the
+/// transaction that marks the order; then a signed sale is refunded
+/// ([`do_refund_webshop_order`]) and an unpaid order closed
+/// ([`do_close_cancelled_webshop_order`]). When the FDM does not sign that
+/// second step, the order stays cancelled and waits on the board for its
+/// refund or its closing, like one the platform cancelled.
+pub async fn do_cancel_webshop_order(
+    state: &AppState,
+    request: &CancelRequest,
+) -> Result<CheckoutResult, String> {
+    let order_id = request.order_id;
+    let allowed = crate::commands::integrations::require_hubrise(state).and_then(|()| {
+        access::trusted_operator(
+            state,
+            &request.employee_insz,
+            request.pin.as_deref(),
+            Access::Admin,
+        )
+    });
+    let manager = match allowed {
+        Ok(user) => user,
+        Err(e) => return Ok(CheckoutResult::refused(e)),
+    };
+    if state.config.lock().map_err(errors::internal)?.training_mode {
+        return Ok(CheckoutResult::refused(errors::hubrise::TRAINING));
+    }
+    let next = match cancel_here(state, order_id, &manager.insz, request.reason.as_deref()) {
+        Ok(next) => next,
+        Err(e) => return Ok(CheckoutResult::refused(e)),
+    };
+    state.hubrise_outbox_wake.notify_one();
+    if next == "refund_pending" {
+        do_refund_webshop_order(state, order_id, &manager.insz, request.delivery.as_ref()).await
+    } else {
+        do_close_cancelled_webshop_order(state, order_id).await
+    }
+}
+
+/// Mark an accepted order cancelled by the restaurant and queue it for
+/// pili-api, in one transaction. Returns what is left to sign:
+/// `refund_pending` or `cancel_pending`.
+fn cancel_here(
+    state: &AppState,
+    order_id: i64,
+    manager: &str,
+    reason: Option<&str>,
+) -> Result<String, String> {
+    let ws = load(state, order_id)?;
+    let reason = reject_reason(reason);
+    let db = state.db.lock().map_err(errors::internal)?;
+    super::eft::refuse_if_charged(&db, order_id)?;
+    let tx = db.unchecked_transaction().map_err(errors::internal)?;
+    let (status, raw): (Option<String>, Option<String>) = tx
+        .query_row(
+            "SELECT hubrise_status, raw_hubrise_json FROM orders WHERE id = ?1",
+            params![order_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(errors::internal)?;
+    let in_hand = status
+        .as_deref()
+        .is_some_and(|s| super::hubrise::IN_HAND_STATUSES.contains(&s));
+    if !in_hand || !matches!(ws.fiscal_state.as_str(), "signed_n" | "signed_p") {
+        return Err(errors::hubrise::ALREADY_HANDLED.to_string());
+    }
+    let raw: serde_json::Value = raw
+        .as_deref()
+        .and_then(|r| serde_json::from_str(r).ok())
+        .unwrap_or_default();
+    if !pos_hubrise::pili_fields::PiliFields::of(&raw).can_cancel {
+        return Err(errors::hubrise::CANCEL_NOT_POSSIBLE.to_string());
+    }
+    // `fiscal_state` again: a handover may have claimed the order since.
+    let n = tx
+        .execute(
+            "UPDATE webshop_orders SET cancelled_by = ?2, cancel_reason = ?3, kitchen_slip = NULL
+             WHERE order_id = ?1 AND fiscal_state IN ('signed_n', 'signed_p')",
+            params![order_id, manager, reason],
+        )
+        .map_err(errors::internal)?;
+    if n == 0 {
+        return Err(errors::hubrise::ALREADY_HANDLED.to_string());
+    }
+    tx.execute(
+        "UPDATE orders SET hubrise_status = 'cancelled' WHERE id = ?1",
+        params![order_id],
+    )
+    .map_err(errors::internal)?;
+    let next = webshop::follow_cancellation(&tx, order_id)
+        .map_err(errors::internal)?
+        .ok_or_else(|| errors::hubrise::ALREADY_HANDLED.to_string())?;
+    let patch = match reason {
+        Some(reason) => json!({ "status": "cancelled", "reason": reason }),
+        None => json!({ "status": "cancelled" }),
+    };
+    pos_hubrise::outbox::enqueue_patch(&tx, order_id, &ws.hubrise_order_id, &patch)
+        .map_err(errors::internal)?;
+    tx.commit().map_err(errors::internal)?;
+    Ok(next)
 }
 
 /// Hand over a prepaid order whose sale is signed: `HubRise` hears
@@ -891,6 +1013,14 @@ fn recover(conn: &rusqlite::Connection, only: Option<i64>) -> rusqlite::Result<u
     };
     let to_sql =
         |e: pos_hubrise::errors::HubriseError| rusqlite::Error::ToSqlConversionFailure(Box::new(e));
+    // The till stopped between an acceptance and its slip: the board says
+    // that it is missing, nothing prints by itself at start.
+    if only.is_none() {
+        conn.execute(
+            "UPDATE webshop_orders SET kitchen_slip = 'missing' WHERE kitchen_slip = 'due'",
+            [],
+        )?;
+    }
     let mut repaired = 0;
     for (order_id, hubrise_order_id, p_event_id, n_event_id) in stuck {
         let tx = conn.unchecked_transaction()?;
@@ -900,6 +1030,8 @@ fn recover(conn: &rusqlite::Connection, only: Option<i64>) -> rusqlite::Result<u
                 (Some(column), Some(id)) => tx.execute(
                     &format!(
                         "UPDATE webshop_orders SET fiscal_state = ?2, {column} = ?3,
+                            kitchen_slip = CASE WHEN accepted_at IS NULL THEN 'missing'
+                                                ELSE kitchen_slip END,
                             accepted_at = COALESCE(accepted_at, datetime('now'))
                          WHERE order_id = ?1"
                     ),

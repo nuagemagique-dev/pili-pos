@@ -3054,6 +3054,12 @@
       "zh": "该订单已处理。",
       "area": "errors"
     },
+    "err_webshop_cancel_not_possible": {
+      "fr": "La plateforme n'accepte pas d'annulation d'ici : appelez son support.",
+      "en": "The platform takes no cancellation from here: call its support.",
+      "zh": "平台不接受在此取消：请致电平台客服。",
+      "area": "errors"
+    },
     "err_webshop_needs_review": {
       "fr": "Commande à vérifier : elle ne correspond pas au menu.",
       "en": "Order to check: it does not match the menu.",
@@ -7788,6 +7794,12 @@
       "zh": "售出后被取消：需经理确认退款。",
       "area": "webshop"
     },
+    "webshop_cash_change": {
+      "fr": "Rendre {change} € sur {given} €",
+      "en": "Give {change} € back on {given} €",
+      "zh": "收 {given} €，找零 {change} €",
+      "area": "webshop"
+    },
     "webshop_cashier_only": {
       "fr": "Réservé au serveur ou au gérant",
       "en": "Reserved for a server or a manager",
@@ -7842,6 +7854,12 @@
       "zh": "暂无订单",
       "area": "webshop"
     },
+    "webshop_extras": {
+      "fr": "Extras : {list}",
+      "en": "Extras: {list}",
+      "zh": "附加物品：{list}",
+      "area": "webshop"
+    },
     "webshop_filter_done": {
       "fr": "Terminées",
       "en": "Done",
@@ -7858,6 +7876,12 @@
       "fr": "Voir les {count} articles",
       "en": "Show all {count} items",
       "zh": "查看全部 {count} 项",
+      "area": "webshop"
+    },
+    "webshop_kitchen_missing": {
+      "fr": "Ticket cuisine non imprimé",
+      "en": "Kitchen ticket not printed",
+      "zh": "厨房单未打印",
       "area": "webshop"
     },
     "webshop_loading": {
@@ -7882,6 +7906,24 @@
       "fr": "Webshop",
       "en": "Webshop",
       "zh": "网店",
+      "area": "webshop"
+    },
+    "webshop_phone_code": {
+      "fr": "code à donner : {code}",
+      "en": "code to give: {code}",
+      "zh": "需提供的代码：{code}",
+      "area": "webshop"
+    },
+    "webshop_phone_customer": {
+      "fr": "Client : {phone}",
+      "en": "Customer: {phone}",
+      "zh": "顾客电话：{phone}",
+      "area": "webshop"
+    },
+    "webshop_phone_support": {
+      "fr": "Support {source} : {phone}",
+      "en": "{source} support: {phone}",
+      "zh": "{source} 客服：{phone}",
       "area": "webshop"
     },
     "webshop_reject_confirm": {
@@ -8359,6 +8401,7 @@
     "webshop_not_awaiting_payment",
     "webshop_payment_not_at_till",
     "webshop_not_cancelled",
+    "webshop_cancel_not_possible",
     "modifier_unknown",
     "modifier_count",
     "modifier_open_price",

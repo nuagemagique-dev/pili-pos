@@ -553,7 +553,7 @@ Seulement si les commandes en ligne sont activées pour l'installation
 (`COMMANDES_EN_LIGNE_FR.md` §2).
 
 **Déclencheur.** `pos_hubrise::poller::run_loop` lit les événements
-HubRise toutes les 30 secondes (`POLL_INTERVAL`), et au démarrage
+HubRise toutes les 10 secondes (`POLL_INTERVAL`), et au démarrage
 `pos_hubrise::poller::start` reprend les commandes nouvelles et relit
 celles signées depuis deux jours.
 

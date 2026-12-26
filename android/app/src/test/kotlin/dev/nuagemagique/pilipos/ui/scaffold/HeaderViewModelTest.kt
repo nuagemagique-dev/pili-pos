@@ -195,11 +195,30 @@ class HeaderViewModelTest {
             r.model.lateNow = { at }
             runCurrent()
             assertEquals(0, r.state.lateOrders)
+            assertEquals(0, r.state.waitingOrders)
 
             r.login(admin)
             runCurrent()
             assertEquals(1, r.state.lateOrders)
+            assertEquals(2, r.state.waitingOrders)
             // The clock of the late orders never stops by itself: end it, or the test would wait for it forever.
+            r.model.viewModelScope.cancel()
+        }
+
+    @Test
+    fun theOnlyWaitingOrderGivesTheTimeToAnswerBy() =
+        runTest {
+            val at = java.time.Instant.parse("2026-10-09T10:00:00Z")
+            val f = fixture(hubrise = true)
+            val order = lateWebshopOrder(1, 1, at).copy(answerBy = "2026-10-09T10:02:00Z")
+            coEvery { f.engine.hubriseListWebshopOrders() } returns listOf(order)
+            val r = start(f, HeaderArea.CHECKOUT)
+            r.model.lateNow = { at }
+            r.login(admin)
+            runCurrent()
+
+            assertEquals(1, r.state.waitingOrders)
+            assertEquals(java.time.Instant.parse("2026-10-09T10:02:00Z"), r.state.answerBy)
             r.model.viewModelScope.cancel()
         }
 

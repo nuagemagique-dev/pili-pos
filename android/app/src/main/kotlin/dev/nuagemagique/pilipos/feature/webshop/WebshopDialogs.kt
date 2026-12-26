@@ -25,16 +25,17 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.WebshopOrderSummary
 import java.time.Instant
 
-private const val REJECT_PER_ROW = 2
-private val DialogWidth = 760.dp
+private const val REASONS_PER_ROW = 2
+internal val DialogWidth = 760.dp
 private val ChoiceButtonHeight = 96.dp
 private val DelayTimeSize = 28.sp
 
 /**
  * The dialogs of the board, drawn in the overlay of the scaffold so they sit inside the window above the header
- * (PD214): the refusal with its reason, the refund by the manager, the minutes of a delay and the ticket to print again. Each one shows
+ * (PD214): the refusal with its reason, the cancellation with its reason and the PIN of a manager (or whom to call), the
+ * refund by the manager, the minutes of a delay and the ticket to print again. Each one shows
  * the order it is about (tags `webshop_dialog_channel`, `_number`, `_customer`, `_total`). A dialog whose order left the list is
- * not drawn. Test tags: `confirm_ok`, `confirm_cancel` (the refusal and the refund), `webshop_delay_current`,
+ * not drawn. Test tags: `confirm_ok`, `confirm_cancel` (the refusal, the cancellation and the refund), `webshop_delay_current`,
  * `webshop_delay_<minutes>`, `webshop_delay_cancel`, `webshop_reprint_kitchen`, `webshop_reprint_customer`,
  * `webshop_reprint_cancel`.
  */
@@ -46,7 +47,11 @@ internal fun WebshopDialogs(
     val dialog = state.dialog ?: return
     val order = state.orders.firstOrNull { it.id == dialog.orderId } ?: return
     when (dialog) {
-        is WebshopDialog.RejectConfirm -> RejectDialog(order, dialog.reason, callbacks)
+        is WebshopDialog.RejectConfirm ->
+            RejectDialog(order, dialog.reason, callbacks.onPickRejectReason, callbacks.onConfirmReject, callbacks.onDismissDialog)
+        is WebshopDialog.Cancel ->
+            if (dialog.askingPin) CancelPinDialog(state.operator, callbacks) else CancelDialog(order, dialog.reason, callbacks)
+        is WebshopDialog.CancelByPhone -> CancelByPhoneDialog(order, callbacks)
         is WebshopDialog.RefundConfirm -> RefundDialog(order, state.operator, callbacks)
         is WebshopDialog.Delay -> DelayDialog(order, state.now, callbacks)
         is WebshopDialog.Reprint -> ReprintDialog(order, callbacks)
@@ -55,7 +60,7 @@ internal fun WebshopDialogs(
 
 /** The order a dialog is about, under its title. */
 @Composable
-private fun DialogOrder(order: WebshopOrderSummary) {
+internal fun DialogOrder(order: WebshopOrderSummary) {
     Column(verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
         ChannelMark(order.source, Modifier.testTag("webshop_dialog_channel"))
         OrderIdentity(order, "webshop_dialog")
@@ -63,7 +68,7 @@ private fun DialogOrder(order: WebshopOrderSummary) {
 }
 
 @Composable
-private fun DialogText(
+internal fun DialogText(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = PiliTheme.colors.textSecondary,
@@ -73,7 +78,7 @@ private fun DialogText(
 
 /** "Retour" and the red button of a step that cannot be undone. */
 @Composable
-private fun ConfirmButtons(
+internal fun ConfirmButtons(
     confirmText: String,
     enabled: Boolean,
     onConfirm: () -> Unit,
@@ -90,34 +95,48 @@ private fun ConfirmButtons(
  * `confirm_cancel`).
  */
 @Composable
-private fun RejectDialog(
+internal fun RejectDialog(
     order: WebshopOrderSummary,
     picked: RejectReason?,
-    callbacks: WebshopCallbacks,
+    onPick: (RejectReason) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val d = PiliTheme.dimens
     PiliDialog(
         title = vueText("webshop_reject_title"),
-        onDismissRequest = callbacks.onDismissDialog,
+        onDismissRequest = onDismiss,
         maxWidth = DialogWidth,
         actions = {
-            ConfirmButtons(vueText("webshop_reject_confirm"), picked != null, callbacks.onConfirmReject, callbacks.onDismissDialog)
+            ConfirmButtons(vueText("webshop_reject_confirm"), picked != null, onConfirm, onDismiss)
         },
     ) {
         DialogOrder(order)
         DialogText(vueText("webshop_reject_message"))
         DialogText(vueText("webshop_reject_reason_label"), color = PiliTheme.colors.textPrimary)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(d.spaceSm)) {
-            RejectReason.entries.chunked(REJECT_PER_ROW).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.spaceSm)) {
-                    row.forEach { reason ->
-                        WebshopButton(
-                            text = vueText(reason.labelKey),
-                            onClick = { callbacks.onPickRejectReason(reason) },
-                            variant = if (reason == picked) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
-                            modifier = Modifier.weight(1f).testTag("webshop_reject_reason_${reason.name.lowercase()}"),
-                        )
-                    }
+        ReasonChips(RejectReason.entries, picked, { vueText(it.labelKey) }, onPick, "webshop_reject_reason")
+    }
+}
+
+/** The [reasons] as buttons, two in a row, the [picked] one filled. Test tags: [tag] followed by the reason in lower case. */
+@Composable
+internal fun <T : Enum<T>> ReasonChips(
+    reasons: List<T>,
+    picked: T?,
+    label: @Composable (T) -> String,
+    onPick: (T) -> Unit,
+    tag: String,
+) {
+    val d = PiliTheme.dimens
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(d.spaceSm)) {
+        reasons.chunked(REASONS_PER_ROW).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.spaceSm)) {
+                row.forEach { reason ->
+                    WebshopButton(
+                        text = label(reason),
+                        onClick = { onPick(reason) },
+                        variant = if (reason == picked) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
+                        modifier = Modifier.weight(1f).testTag("${tag}_${reason.name.lowercase()}"),
+                    )
                 }
             }
         }
@@ -142,7 +161,7 @@ private fun RefundDialog(
     }
 }
 
-/** The minutes to push the promised time forward by, each with the time it gives (+60 is two taps on +30). */
+/** The minutes to push the promised time forward by, each with the time it gives: the ones the source accepts. */
 @Composable
 private fun DelayDialog(
     order: WebshopOrderSummary,
@@ -164,7 +183,7 @@ private fun DelayDialog(
             )
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
-            DELAY_CHOICES.forEach { minutes ->
+            order.delayChoices.forEach { minutes ->
                 DelayButton(
                     minutes = minutes,
                     time = WebshopRules.delayClock(order, minutes, now),
@@ -178,7 +197,7 @@ private fun DelayDialog(
 
 @Composable
 private fun DelayButton(
-    minutes: Int,
+    minutes: Long,
     time: String,
     onClick: () -> Unit,
     modifier: Modifier,

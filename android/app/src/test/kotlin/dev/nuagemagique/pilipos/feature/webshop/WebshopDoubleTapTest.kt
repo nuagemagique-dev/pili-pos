@@ -76,7 +76,8 @@ class WebshopDoubleTapTest {
 
     private fun new(id: Long) = webshopOrder(id)
 
-    private fun kitchen(id: Long) = webshopOrder(id, hubrise = "accepted", fiscal = "signed_n")
+    private fun kitchen(id: Long) =
+        webshopOrder(id, hubrise = "accepted", fiscal = "signed_n").copy(delayChoices = listOf(15L), canCancel = true)
 
     private fun ready(
         id: Long,
@@ -284,13 +285,33 @@ class WebshopDoubleTapTest {
         }
 
     @Test
+    fun aDoubleTapOnAnnulerOnlyAsksForTheReason() =
+        runTest {
+            val r = board(kitchen(1))
+
+            r.model.askCancel(r.order(1))
+            sameFinger()
+            // A reason or the red button may lie under the finger.
+            r.model.pickCancelReason(CancelReason.CLOSED)
+            r.model.confirmCancel()
+            sameFinger()
+            assertEquals(WebshopDialog.Cancel(1L), r.state.dialog)
+
+            aSecondLater()
+            r.model.pickCancelReason(CancelReason.CLOSED)
+            r.model.confirmCancel()
+            assertEquals(WebshopDialog.Cancel(1L, CancelReason.CLOSED, askingPin = true), r.state.dialog)
+            coVerify(exactly = 0) { r.f.engine.webshopCancelOrder(any()) }
+        }
+
+    @Test
     fun aDoubleTapOnRetarderPromisesNoNewTime() =
         runTest {
             val r = board(kitchen(1))
 
             r.model.askDelay(r.order(1))
             sameFinger()
-            r.model.delay(15)
+            r.model.delayOrder(15)
             sameFinger()
 
             coVerify(exactly = 0) { r.f.engine.hubriseSetConfirmedTime(any()) }

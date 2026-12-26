@@ -40,6 +40,13 @@ const SAMPLE_ORDER = {
   customer_address_2: null,
   customer_postal_code: null,
   customer_city: null,
+  customer_phone: null as string | null,
+  phone_access_code: null as string | null,
+  extras: [] as { name: string; name_zh: string; name_en: string }[],
+  cash_tendered_cents: null as number | null,
+  cash_change_cents: null as number | null,
+  delay_choices: [] as number[],
+  kitchen_slip_missing: false,
   webshop: {
     order_id: 1,
     hubrise_order_id: 'abc12345-6789',
@@ -84,6 +91,7 @@ async function board(
       o.webshop.fiscal_state = prepaid ? 'signed_n' : 'signed_p'
       o.hubrise_status = 'accepted'
       o.confirmed_time = req.confirmed_time
+      o.delay_choices = [4, 6, 10]
       return {
         fiscal_state: o.webshop.fiscal_state,
         fiscal_event_id: 1,
@@ -640,17 +648,45 @@ test.describe('Webshop Orders View - signing', () => {
     await expect(page.locator('.key-time-alarm')).toHaveCount(1)
   })
 
-  test('the delay is only offered when the customer can hear of it', async ({ page }) => {
+  test('the delays are the ones the engine allows for the source', async ({ page }) => {
     const signed = { fiscal_state: 'signed_n' }
     const accepted = { hubrise_status: 'accepted' }
     await board(page, [
       variant(20, { ...accepted, source: 'Uber Eats' }, signed),
-      variant(21, { hubrise_status: 'in_preparation' }, signed),
-      variant(22, accepted, signed),
-      variant(23, { ...accepted, source: 'Website' }, { ...signed, channel_kind: 'webshop' }),
+      variant(22, { ...accepted, delay_choices: [4, 6, 10] }, signed),
     ])
-    await expect(page.locator('.column-kitchen .card')).toHaveCount(4)
-    await expect(page.locator('.column-kitchen .delay-row')).toHaveCount(2)
+    await expect(page.locator('.column-kitchen .card')).toHaveCount(2)
+    await expect(page.locator('.column-kitchen .chip-delay')).toHaveText(['+4', '+6', '+10'])
+  })
+
+  test('the phone, the extras, the change and a missing kitchen slip are on the card', async ({
+    page,
+  }) => {
+    const chopsticks = { name: 'Baguettes', name_zh: '筷子', name_en: 'Chopsticks' }
+    await board(page, [
+      variant(30, { customer_phone: '+3225550123', phone_access_code: '4321' }),
+      variant(
+        31,
+        {
+          source: 'Website',
+          hubrise_status: 'accepted',
+          customer_phone: '+32470000000',
+          extras: [chopsticks],
+          cash_tendered_cents: 5000,
+          cash_change_cents: 1600,
+          kitchen_slip_missing: true,
+        },
+        { channel_kind: 'webshop', payment_mode: 'unpaid', fiscal_state: 'signed_p' },
+      ),
+    ])
+    await expect(page.locator('.column-new').getByTestId('phone')).toHaveText(
+      'Support Deliveroo : +3225550123 · code à donner : 4321',
+    )
+    const card = page.locator('.column-kitchen .card')
+    await expect(card.getByTestId('phone')).toHaveText('Client : +32470000000')
+    await expect(card.getByTestId('extras')).toHaveText('Extras : Baguettes')
+    await expect(card.getByTestId('cash-change')).toHaveText('Rendre 16,00 € sur 50,00 €')
+    await expect(card.getByTestId('kitchen-missing')).toHaveText('Ticket cuisine non imprimé')
   })
 
   test('the pending badge counts cancelled orders waiting for staff', async ({ page }) => {

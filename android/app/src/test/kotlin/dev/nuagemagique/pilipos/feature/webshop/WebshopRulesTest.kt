@@ -1,16 +1,20 @@
 package dev.nuagemagique.pilipos.feature.webshop
 
+import dev.nuagemagique.pilipos.i18n.AppLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.pos_ffi.AcceptChoices
+import uniffi.pos_ffi.AcceptFrom
 import uniffi.pos_ffi.Attention
+import uniffi.pos_ffi.ExtraLabel
 import uniffi.pos_ffi.WebshopOrderSummary
 import java.time.Instant
 
 /** The pure rules of the board: the column of an order, its buttons, its notices and its key time. */
-@Suppress("TooManyFunctions")
+@Suppress("LargeClass", "TooManyFunctions")
 class WebshopRulesTest {
     private fun stage(
         hubrise: String?,
@@ -173,19 +177,94 @@ class WebshopRulesTest {
     }
 
     @Test
-    fun aDelayIsOnlyOfferedWhenTheCustomerCanHearOfIt() {
-        fun platform(
-            id: Long,
-            source: String,
-            hubrise: String,
-        ) = webshopOrder(id, hubrise = hubrise, state = webshopState(id, "signed_n").copy(channelKind = "platform"))
-            .copy(source = source)
+    fun aDelayIsOnlyOfferedWithTheMinutesTheEngineAllows() {
+        val kitchen = webshopOrder(1, hubrise = "accepted", fiscal = "signed_n")
 
-        assertTrue(WebshopRules.canDelay(platform(1, "Deliveroo", "accepted")))
-        assertFalse(WebshopRules.canDelay(platform(2, "Deliveroo", "in_preparation")))
-        assertFalse(WebshopRules.canDelay(platform(3, "Uber Eats", "accepted")))
-        assertFalse(WebshopRules.canDelay(platform(4, "Just Eat", "accepted")))
-        assertTrue(WebshopRules.canDelay(webshopOrder(5, hubrise = "in_preparation", fiscal = "signed_n")))
+        assertFalse(WebshopRules.canDelay(kitchen))
+        assertTrue(WebshopRules.canDelay(kitchen.copy(delayChoices = listOf(4L, 6L, 10L))))
+    }
+
+    private fun platformOrder(
+        id: Long,
+        source: String = "Deliveroo",
+        fiscal: String = "signed_n",
+    ) = webshopOrder(id, hubrise = "accepted", source = source, state = webshopState(id, fiscal).copy(channelKind = "platform"))
+
+    @Test
+    fun anAcceptedOrderIsCancelledHereOrByPhoneAndANewOneNeither() {
+        val uber = platformOrder(1, "Uber Eats").copy(canCancel = true)
+        val own = webshopOrder(2, hubrise = "accepted", fiscal = "signed_p", source = "Webshop").copy(canCancel = true)
+
+        assertEquals(CancelOffer.HERE, WebshopRules.cancelOffer(uber))
+        assertEquals(CancelOffer.HERE, WebshopRules.cancelOffer(own))
+        assertEquals(CancelOffer.BY_PHONE, WebshopRules.cancelOffer(platformOrder(3)))
+        assertNull(WebshopRules.cancelOffer(webshopOrder(4)))
+        assertNull(WebshopRules.cancelOffer(platformOrder(5).copy(hubriseStatus = "completed")))
+        // An own webshop order that cannot be cancelled any more has no support to call.
+        assertNull(WebshopRules.cancelOffer(own.copy(canCancel = false)))
+    }
+
+    @Test
+    fun aPlatformNumberIsItsSupportWithItsCodeAndTheWebshopsIsTheCustomer() {
+        val platform = platformOrder(1).copy(customerPhone = "+3225551234", phoneAccessCode = "7788")
+        val own = webshopOrder(2, source = "Webshop").copy(customerPhone = "+32470123456", phoneAccessCode = "7788")
+
+        assertEquals(OrderPhone("+3225551234", support = "Deliveroo", code = "7788"), WebshopRules.phone(platform))
+        assertEquals(OrderPhone("+32470123456", support = null, code = null), WebshopRules.phone(own))
+        assertNull(WebshopRules.phone(platform.copy(phoneAccessCode = " "))?.code)
+        assertNull(WebshopRules.phone(platform.copy(customerPhone = " ")))
+        assertNull(WebshopRules.phone(webshopOrder(3)))
+    }
+
+    @Test
+    fun theExtrasAreNamedInTheLanguageOfTheStaff() {
+        val order = webshopOrder(1).copy(extras = listOf(ExtraLabel("Baguettes", "筷子", "Chopsticks"), ExtraLabel("Gingembre", "", "")))
+
+        assertEquals(listOf("Baguettes", "Gingembre"), WebshopRules.extras(order, AppLanguage.FR))
+        assertEquals(listOf("筷子", "Gingembre"), WebshopRules.extras(order, AppLanguage.ZH))
+        assertEquals(listOf("Chopsticks", "Gingembre"), WebshopRules.extras(order, AppLanguage.EN))
+    }
+
+    @Test
+    fun aCardInHandTurnsAmberFiveMinutesBeforeItsTimeAndRedAMinuteAfter() {
+        fun pace(
+            confirmed: String?,
+            hubrise: String = "accepted",
+        ) = WebshopRules.pace(webshopOrder(1, hubrise = hubrise, fiscal = "signed_n", confirmed = confirmed), NOW)
+
+        assertEquals(Pace.OnTime, pace("2026-10-09T10:36:00Z"))
+        assertEquals(Pace.Soon, pace("2026-10-09T10:35:00Z"))
+        assertEquals(Pace.Soon, pace("2026-10-09T10:29:01Z"))
+        assertEquals(Pace.Late(1L), pace("2026-10-09T10:29:00Z"))
+        assertEquals(Pace.Late(20L), pace("2026-10-09T10:10:00Z", hubrise = "awaiting_collection"))
+        // On its way, not answered, finished or without a time: no colour.
+        assertNull(pace("2026-10-09T10:10:00Z", hubrise = "in_delivery"))
+        assertNull(pace("2026-10-09T10:10:00Z", hubrise = "completed"))
+        assertNull(pace(null))
+        assertNull(WebshopRules.pace(webshopOrder(1, confirmed = "2026-10-09T10:10:00Z"), NOW))
+    }
+
+    @Test
+    fun theTimesBesideAccepterCountFromNowOrFromThePromisedTime() {
+        val fromNow = webshopOrder(1).copy(acceptChoices = AcceptChoices(AcceptFrom.NOW, listOf(15L, 30L), proposed = 15L))
+        val promised =
+            webshopOrder(2, confirmed = "2026-10-09T11:00:00Z")
+                .copy(acceptChoices = AcceptChoices(AcceptFrom.PROMISED, listOf(0L, 10L), proposed = 0L))
+
+        assertEquals(listOf(AcceptChoice(15L, "12:45"), AcceptChoice(30L, "13:00")), WebshopRules.acceptChoices(fromNow, NOW))
+        assertEquals("12:45", WebshopRules.acceptClock(fromNow, NOW))
+        assertEquals("13:00", WebshopRules.acceptClock(fromNow, NOW, 30L))
+        assertEquals(listOf(AcceptChoice(0L, "13:00"), AcceptChoice(10L, "13:10")), WebshopRules.acceptChoices(promised, NOW))
+        assertEquals("13:00", WebshopRules.acceptClock(promised, NOW))
+        assertEquals(emptyList<AcceptChoice>(), WebshopRules.acceptChoices(webshopOrder(3), NOW))
+    }
+
+    @Test
+    fun onlyASignedThenCancelledOrderWaitsForSettling() {
+        assertTrue(WebshopRules.waitsForSettling(webshopOrder(1, hubrise = "cancelled", fiscal = "refund_pending")))
+        assertTrue(WebshopRules.waitsForSettling(webshopOrder(2, hubrise = "cancelled", fiscal = "cancel_pending")))
+        assertFalse(WebshopRules.waitsForSettling(webshopOrder(3)))
+        assertFalse(WebshopRules.waitsForSettling(webshopOrder(4, hubrise = "cancelled", fiscal = "refunded")))
     }
 
     @Test
@@ -202,7 +281,7 @@ class WebshopRulesTest {
     @Test
     fun theButtonsOfACardFollowItsState() {
         val new = webshopOrder(1)
-        val kitchen = webshopOrder(2, hubrise = "accepted", fiscal = "signed_n")
+        val kitchen = webshopOrder(2, hubrise = "accepted", fiscal = "signed_n").copy(delayChoices = listOf(15L))
         val readyUnpaid = webshopOrder(3, hubrise = "awaiting_collection", fiscal = "signed_p")
         val done = webshopOrder(4, hubrise = "completed", fiscal = "signed_n")
 
@@ -477,8 +556,8 @@ class WebshopRulesTest {
         val rejected = webshopOrder(5, hubrise = "rejected", fiscal = "rejected")
 
         assertEquals(KeyTime.Waiting(10L, late = true), WebshopRules.keyTime(waiting, now))
-        assertEquals(KeyTime.ReadyAt("12:45"), WebshopRules.keyTime(kitchen, now))
-        assertEquals(KeyTime.Ready("12:40"), WebshopRules.keyTime(ready, now))
+        assertEquals(KeyTime.ReadyAt("12:45", Pace.OnTime), WebshopRules.keyTime(kitchen, now))
+        assertEquals(KeyTime.Ready("12:40", Pace.OnTime), WebshopRules.keyTime(ready, now))
         assertEquals(KeyTime.InDelivery, WebshopRules.keyTime(delivery, now))
         assertEquals(KeyTime.Finished("webshop_status_rejected"), WebshopRules.keyTime(rejected, now))
         assertNull(WebshopRules.keyTime(kitchen.copy(confirmedTime = null), now))

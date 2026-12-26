@@ -1276,11 +1276,17 @@ internal object VueStringIds {
         this["webshop_above_one"] = R.string.webshop_above_one
         this["webshop_above_many"] = R.string.webshop_above_many
         this["webshop_items_less"] = R.string.webshop_items_less
-        this["webshop_loading"] = R.string.webshop_loading
-        this["webshop_empty"] = R.string.webshop_empty
+        this["webshop_extras"] = R.string.webshop_extras
+        this["webshop_cash_change"] = R.string.webshop_cash_change
     }
 
     private fun MutableMap<String, Int>.part5() {
+        this["webshop_phone_customer"] = R.string.webshop_phone_customer
+        this["webshop_phone_support"] = R.string.webshop_phone_support
+        this["webshop_phone_code"] = R.string.webshop_phone_code
+        this["webshop_kitchen_missing"] = R.string.webshop_kitchen_missing
+        this["webshop_loading"] = R.string.webshop_loading
+        this["webshop_empty"] = R.string.webshop_empty
         this["webshop_action_print_kitchen"] = R.string.webshop_action_print_kitchen
         this["webshop_action_print_customer"] = R.string.webshop_action_print_customer
         this["webshop_toast_delay_ok"] = R.string.webshop_toast_delay_ok
@@ -1309,6 +1315,7 @@ internal object VueStringIds {
         this["err_webshop_needs_review"] = R.string.err_webshop_needs_review
         this["err_webshop_not_awaiting_payment"] = R.string.err_webshop_not_awaiting_payment
         this["err_webshop_not_cancelled"] = R.string.err_webshop_not_cancelled
+        this["err_webshop_cancel_not_possible"] = R.string.err_webshop_cancel_not_possible
         this["err_webshop_payment_not_at_till"] = R.string.err_webshop_payment_not_at_till
         this["err_hubrise_channel_invalid"] = R.string.err_hubrise_channel_invalid
         this["webshop_badge_prepaid"] = R.string.webshop_badge_prepaid

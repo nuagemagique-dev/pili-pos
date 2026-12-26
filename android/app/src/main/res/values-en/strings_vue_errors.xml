@@ -237,6 +237,7 @@
     <string name="err_webshop_needs_review">Order to check: it does not match the menu.</string>
     <string name="err_webshop_not_awaiting_payment">This order is not awaiting payment.</string>
     <string name="err_webshop_not_cancelled">Only a signed order that was then cancelled is refunded or closed.</string>
+    <string name="err_webshop_cancel_not_possible">The platform takes no cancellation from here: call its support.</string>
     <string name="err_webshop_payment_not_at_till">This payment method is not taken at the till.</string>
     <string name="err_hubrise_channel_invalid">Invalid channel setting.</string>
     <string name="err_modifier_unknown">Unknown option for this product.</string>

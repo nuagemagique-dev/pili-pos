@@ -39,6 +39,8 @@ pub mod modifiers;
 pub mod network_devices;
 #[cfg(feature = "hubrise")]
 pub mod online_options;
+#[cfg(feature = "hubrise")]
+pub mod online_times;
 pub mod open_day;
 pub mod order;
 pub mod owner_settings;

@@ -260,6 +260,7 @@ async fn print_items(
                 time: now.format("%H:%M").to_string(),
                 bytes: format_bar_ticket(&ticket, target.paper()),
                 note_lines: items.iter().filter_map(|i| i.note_line).collect(),
+                online_order: None,
                 target,
             }
         })
@@ -352,6 +353,7 @@ pub(crate) async fn print_note_slip(
         time: now_in_belgium().format("%H:%M").to_string(),
         bytes: format_note_slip(&slip, target.paper()),
         note_lines: vec![line_id],
+        online_order: None,
         target,
     };
     send_all(state, vec![slip]).await
@@ -414,6 +416,7 @@ pub(crate) async fn print_transfer_slip(
                 format_transfer_slip(&slip, target.paper())
             },
             note_lines: Vec::new(),
+            online_order: None,
             target,
         })
         .collect();
@@ -502,6 +505,7 @@ pub(crate) async fn resend(state: &AppState, slip: Slip, id: i64) -> SlipOutcome
     .await
     {
         mark_notes_printed(state, &slip.note_lines);
+        slip_printers::online_slip_settled(state, &slip);
         SlipOutcome::Printed
     } else {
         slip_printers::put_back(state, id, slip);
