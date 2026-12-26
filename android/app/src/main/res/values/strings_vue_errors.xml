@@ -26,6 +26,7 @@
     <string name="err_sign_request_not_closable">Le FDM n\'a pas refusé cette demande assez de fois ({refusals} sur {needed}) : elle reste en attente</string>
     <string name="err_end_shift_other_session">Un autre employé est connecté : verrouillez d\'abord la caisse</string>
     <string name="err_presence_not_in">Cet employé n\'est pas en service</string>
+    <string name="err_shift_left_at_invalid">Heure de départ : après l\'arrivée, avant la fin de cette journée</string>
     <string name="err_badge_reader_off">Le lecteur de badges est désactivé</string>
     <string name="err_badge_token_invalid">Badge illisible : présentez-le de nouveau</string>
     <string name="err_badge_key_unavailable">Clé des badges inaccessible : contactez l\'assistance</string>

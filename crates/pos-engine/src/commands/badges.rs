@@ -26,6 +26,7 @@ use crate::badge_key;
 use crate::commands::access::{self, Access};
 use crate::commands::auth;
 use crate::commands::errors;
+use crate::commands::forgotten_shifts;
 use crate::commands::social;
 use crate::commands::staff_switch;
 use crate::state::{AppState, Repeat};
@@ -473,7 +474,8 @@ pub async fn do_badge_tap(
 
 /// Register the arrival or departure of `user`. `force` is `Some(false)`
 /// for a clock-out only (end of shift); `None` lets the local shift
-/// index decide.
+/// index decide; a shift forgotten on an earlier day ends and a new one
+/// starts.
 async fn toggle_presence(
     state: &AppState,
     user: &User,
@@ -496,6 +498,21 @@ async fn toggle_presence(
     if !is_in && !on_shift {
         return Err(journal.refuse(errors::PRESENCE_NOT_IN, Some(&user.insz)));
     }
+    // On shift since an earlier day: the holder forgot to end it and arrives
+    // now. That shift ends first; the hour they left at is for a manager.
+    let forgotten = match force {
+        Some(_) => None,
+        None => forgotten_shifts::forgotten_shift_of(state, &user.insz)?,
+    };
+    if let Some(shift) = &forgotten {
+        let ended = social::sign_end_of_shift(state, user.insz.clone(), shift.shift_id).await;
+        match ended {
+            Ok(result) if result.success => {}
+            Ok(result) => return Ok(presence_failed(user, result.error, journal)),
+            Err(code) => return Err(journal.refuse(&code, Some(&user.insz))),
+        }
+    }
+    let is_in = is_in || forgotten.is_some();
     let result = match social::sign_work_event(state, user.insz.clone(), is_in.into(), None).await {
         Ok(result) => result,
         Err(code) => return Err(journal.refuse(&code, Some(&user.insz))),
@@ -503,6 +520,9 @@ async fn toggle_presence(
     if result.success {
         let kind = if is_in {
             staff_switch::identified(state, &user.insz)?;
+            if forgotten.is_some() {
+                staff_switch::stays_identified(state, &user.insz)?;
+            }
             BadgeOutcomeKind::ClockIn
         } else {
             BadgeOutcomeKind::ClockOut
@@ -517,10 +537,15 @@ async fn toggle_presence(
             ..BadgeOutcome::for_user(kind, user)
         });
     }
-    let error = result.error.unwrap_or_else(|| "FDM error".to_string());
+    Ok(presence_failed(user, result.error, journal))
+}
+
+/// The FDM did not register the presence.
+fn presence_failed(user: &User, error: Option<String>, journal: &Journal<'_>) -> BadgeOutcome {
+    let error = error.unwrap_or_else(|| "FDM error".to_string());
     journal.record("presence_failed", Some(&user.insz), Some(&error));
-    Ok(BadgeOutcome {
+    BadgeOutcome {
         error: Some(error),
         ..BadgeOutcome::for_user(BadgeOutcomeKind::PresenceFailed, user)
-    })
+    }
 }

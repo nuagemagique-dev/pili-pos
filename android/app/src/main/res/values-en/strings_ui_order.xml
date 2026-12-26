@@ -7,6 +7,11 @@
     <!-- UX study 2026-12-22: search by name, options picked several times, "Modifier", undo of a removal. -->
     <string name="ui_order_code_by_name">Search by name</string>
     <string name="ui_order_code_by_code">Back to codes</string>
+    <string name="ui_order_code_close">Close</string>
+    <!-- Beside the open code pad: the categories as tiles, with their number of products. -->
+    <string name="ui_order_whole_menu">Whole menu</string>
+    <string name="ui_order_dishes">{n} dishes</string>
+    <string name="ui_order_dish_one">1 dish</string>
     <string name="ui_order_name_placeholder">Dish name</string>
     <string name="ui_order_name_hint">Type the start of a word of the name</string>
     <string name="ui_order_name_none">No dish with this name</string>

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -124,10 +125,10 @@ class ToolbarDockTest {
 
     @Test
     fun theButtonsCallBackAndTheModesAreSelected() {
-        show(base.copy(menu = menu.copy(soldOutMode = true, allergenMode = false, codePad = CodePadState(open = true))))
+        show(base.copy(menu = menu.copy(soldOutMode = true, allergenMode = false)))
 
         compose.onNodeWithTag("soldout_mode").assertIsSelected()
-        compose.onNodeWithTag("code_pad_toggle").assertIsSelected()
+        compose.onNodeWithTag("code_pad_toggle").assertIsNotSelected()
         buttons.forEach { compose.onNodeWithTag(it).performClick() }
 
         assertEquals(listOf("soldout", "pad", "allergens", "voucher", "list"), seen)
@@ -179,7 +180,7 @@ class ToolbarDockTest {
         assertEquals("a restrained width", 360f, pad.width.value, 0.5f)
         assertEquals("on the left edge", 0f, pad.left.value, 0.5f)
         assertTrue("left of the grid", pad.right <= grid.left)
-        assertTrue("left of the tabs", pad.right <= bounds("category_1").left)
+        assertTrue("left of the row over the grid", pad.right <= bounds("tab_whole_menu").left)
         assertEquals("down to the bottom of the grid", grid.bottom.value, pad.bottom.value, 0.5f)
         val tops =
             items.mapNotNull { runCatching { bounds("menu_item_${it.id}") }.getOrNull() }

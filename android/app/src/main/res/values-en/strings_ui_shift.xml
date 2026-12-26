@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A forgotten "Fin de service": the question after a login, the list of the managers (no Vue key: Android only). -->
+    <string name="ui_shift_title">End of shift forgotten</string>
+    <string name="ui_shift_question">{name}, you have been on shift since {weekday} {date} at {time}. What time did you finish?</string>
+    <string name="ui_shift_note">Your departure, then your arrival of today, are signed now, at the current time. The time you give is only used for the payroll.</string>
+    <string name="ui_shift_confirm">Register my departure</string>
+    <string name="ui_shift_later">Later</string>
+    <string name="ui_shift_list_title">Forgotten departures</string>
+    <string name="ui_shift_list_note">Shifts that ended after the end of their day, over the last two months. Tap a line to give or correct the departure time, for the payroll.</string>
+    <string name="ui_shift_list_none">No forgotten departure.</string>
+    <string name="ui_shift_arrived">Arrival {at}</string>
+    <string name="ui_shift_signed">Departure signed {at}</string>
+    <string name="ui_shift_open">Still on shift</string>
+    <string name="ui_shift_missing">To complete</string>
+    <string name="ui_shift_edit_title">Departure time</string>
+    <string name="ui_shift_edit_question">{name}: arrival on {weekday} {date} at {time}. What time did the shift end?</string>
+    <string name="ui_shift_edit_note">This time is only used for the payroll: nothing is signed.</string>
+</resources>

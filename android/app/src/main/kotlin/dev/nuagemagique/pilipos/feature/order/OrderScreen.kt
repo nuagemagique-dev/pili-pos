@@ -23,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -220,10 +219,10 @@ internal fun OrderRoute(
 }
 
 /**
- * The order screen, stateless: the Z reminder, then the code pad when it is open, the category tabs, the toolbar row and
- * the product grid, and the cart column on the right, laid out for 1920 x 1080 dp. Without a user or without
- * an order it shows an empty state instead. Test tags: `order_z_warning`, `order_empty` and those of [CategoryTabs],
- * [ModeToolbar], [MenuGrid], [CodePad] and [OrderCartColumn].
+ * The order screen, stateless: the Z reminder, then the category tabs, the toolbar row and the product grid, or the code
+ * pad and its own middle ([PadCentre]) while it is open, and the cart column on the right, laid out for 1920 x 1080 dp.
+ * Without a user or without an order it shows an empty state instead. Test tags: `order_z_warning`, `order_empty` and
+ * those of [CategoryTabs], [ModeToolbar], [PadCentre], [MenuGrid], [CodePad] and [OrderCartColumn].
  */
 @Composable
 internal fun OrderContent(
@@ -240,48 +239,28 @@ internal fun OrderContent(
         return
     }
     val menu = state.menu
-    val color = menu.categories.firstOrNull { it.id == menu.selectedCategoryId }?.color
-    val tileColors = favouriteTileColors(menu)
+    val modes =
+        ModeToolbarActions(
+            onSoldOutMode = callbacks.onSoldOutMode,
+            onSoldOutList = callbacks.onSoldOutList,
+            onCodePad = callbacks.onCodePadToggle,
+            onAllergenMode = callbacks.onAllergenMode,
+            onSellVoucher = callbacks.onSellVoucher,
+        )
     Column(modifier.fillMaxSize().background(c.bgPrimary)) {
         if (state.zWarning) ZReportWarning()
         Row(Modifier.weight(1f).fillMaxWidth()) {
             // On the left edge over the whole height, so letters, digits and OK all fit (owner request 2026-12-22).
-            if (menu.codePad.open) CodePad(menu.codePad, callbacks.codePad)
+            if (menu.codePad.open) {
+                val keys = callbacks.codePad.copy(onClose = callbacks.onCodePadToggle)
+                CodePad(menu.codePad, keys, categories = menu.categories, language = menu.language)
+            }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                CategoryTabs(
-                    menu.categories,
-                    menu.selectedCategoryId,
-                    menu.language,
-                    callbacks.onCategory,
-                    showFavourites = menu.favourites.isNotEmpty(),
-                    narrow = menu.codePad.open,
-                )
-                ModeToolbar(
-                    menu,
-                    ModeToolbarActions(
-                        onSoldOutMode = callbacks.onSoldOutMode,
-                        onSoldOutList = callbacks.onSoldOutList,
-                        onCodePad = callbacks.onCodePadToggle,
-                        onAllergenMode = callbacks.onAllergenMode,
-                        onSellVoucher = callbacks.onSellVoucher,
-                    ),
-                )
-                // A code that finds nothing is said once, under the field near the finger; the grid keeps the
-                // category instead of an empty "no dish" page (UX review 2026-12-18 section 3.1).
-                val results = menu.codePad.results?.takeIf { it.isNotEmpty() }
-                MenuGrid(
-                    items = results ?: menu.items,
-                    categoryColor = if (results != null) null else parseCategoryColor(color),
-                    cartQuantities = menu.cartQuantities,
-                    language = menu.language,
-                    labelMode = menu.labelMode,
-                    loaded = menu.loaded,
-                    onAdd = callbacks.onItem,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    highlightId = menu.codePad.pick?.id,
-                    categoryColors = if (results == null) tileColors else null,
-                    columns = if (menu.codePad.open) GRID_COLUMNS_WITH_PAD else GRID_COLUMNS,
-                )
+                if (menu.codePad.open) {
+                    PadCentre(menu, modes, callbacks.onCategory, callbacks.onItem)
+                } else {
+                    TabbedMenu(menu, modes, callbacks)
+                }
             }
             OrderCartColumn(state.cart, cartActions, Modifier.width(PiliTheme.dimens.cartWidth).fillMaxHeight())
         }
@@ -305,13 +284,6 @@ private fun ZReportWarning() {
                 .testTag("order_z_warning"),
     )
 }
-
-/** The "Favoris" tab mixes products of every category: each tile keeps the colour of its own category (else null). */
-@Composable
-private fun favouriteTileColors(menu: MenuState): Map<Long, Color?>? =
-    remember(menu.categories, menu.selectedCategoryId == FAVOURITES_TAB) {
-        if (menu.selectedCategoryId == FAVOURITES_TAB) menu.categories.associate { it.id to parseCategoryColor(it.color) } else null
-    }
 
 /**
  * The open dialog, over everything: the price of a free-price product, the options of a product, the availability of a

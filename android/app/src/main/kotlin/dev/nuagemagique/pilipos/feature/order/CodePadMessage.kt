@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.format.formatCents
 import dev.nuagemagique.pilipos.ui.text.uiText
@@ -17,10 +18,14 @@ import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
 private val MessageHeight = 44.dp
+private val MessageLine = 22.sp
+
+/** Three lines of the message: room kept while the letters carry names, so that a key never moves under the finger. */
+internal val MessageRoom = 66.dp
 
 // The line under the field of the code pad (`.message` of `CodePad.vue`).
 
-/** The text of the line under the field. */
+/** The text of the line under the field; nothing on the empty field, the keys carry their categories. */
 @Composable
 internal fun codeMessageText(message: CodeMessage): String {
     fun line(
@@ -35,7 +40,7 @@ internal fun codeMessageText(message: CodeMessage): String {
             is CodeMessage.Added -> "✓ " + line(message.quantity, message.item)
             CodeMessage.NameHint -> uiText(R.string.ui_order_name_hint)
             is CodeMessage.Counted -> "${message.item.name} × ${message.quantity}"
-            else -> vueText("code_pad_hint")
+            else -> ""
         }
 }
 
@@ -57,6 +62,7 @@ private fun refusalText(message: CodeMessage): String? =
 internal fun CodeMessageLine(
     message: CodeMessage,
     tone: CodeTone,
+    modifier: Modifier = Modifier,
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
@@ -69,10 +75,15 @@ internal fun CodeMessageLine(
         }
     Text(
         text = codeMessageText(message),
-        style = t.body.copy(fontSize = t.sizeMd, fontWeight = if (tone == CodeTone.Hint) t.weightNormal else t.weightBold),
+        style =
+            t.body.copy(
+                fontSize = t.sizeMd,
+                lineHeight = MessageLine,
+                fontWeight = if (tone == CodeTone.Hint) t.weightNormal else t.weightBold,
+            ),
         color = color,
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .heightIn(min = MessageHeight)
                 .semantics { liveRegion = LiveRegionMode.Polite }

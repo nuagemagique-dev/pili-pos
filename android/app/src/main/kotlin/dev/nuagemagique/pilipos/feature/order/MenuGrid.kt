@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +58,7 @@ private data class ButtonLook(
     val categoryColor: Color?,
     val inCart: Int,
     val highlighted: Boolean,
+    val padDish: Boolean,
 )
 
 /**
@@ -89,20 +92,38 @@ internal fun MenuGrid(
     emptyText: String? = null,
     categoryColors: Map<Long, Color?>? = null,
     columns: Int = GRID_COLUMNS,
+    /** The same products cut by category, each part under its title; null for one plain grid. */
+    sections: List<MenuSection>? = null,
+    /** What is shown: another one starts at its top. */
+    view: Any? = null,
+    /** Beside the code pad: the code and the whole name on every tile, whatever [labelMode] ([PadDishLabel]). */
+    padDishes: Boolean = false,
 ) {
     val d = PiliTheme.dimens
+    val scroll = remember(view) { LazyGridState() }
     Box(modifier.testTag("menu_grid")) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
+            state = scroll,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(d.spaceMd),
             horizontalArrangement = Arrangement.spacedBy(d.spaceSm),
             verticalArrangement = Arrangement.spacedBy(d.spaceSm),
         ) {
-            items(items, key = { it.id }) { item ->
+            val tile: @Composable (MenuItem) -> Unit = { item ->
                 val color = categoryColors?.get(item.categoryId) ?: categoryColor
-                val look = ButtonLook(color, cartQuantities[item.id] ?: 0, item.id == highlightId)
+                val look = ButtonLook(color, cartQuantities[item.id] ?: 0, item.id == highlightId, padDishes)
                 MenuItemButton(item, look, language, labelMode) { onAdd(item) }
+            }
+            if (sections == null) {
+                items(items, key = { it.id }) { tile(it) }
+            } else {
+                sections.forEach { section ->
+                    item(key = "title_${section.category.id}", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionTitle(section.category, language)
+                    }
+                    items(section.items, key = { it.id }) { tile(it) }
+                }
             }
         }
         if (loaded && items.isEmpty()) {
@@ -137,7 +158,7 @@ private fun MenuItemButton(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = ButtonMinHeight)
+                .heightIn(min = if (look.padDish) PadDishHeight else ButtonMinHeight)
                 .tapScale(source)
                 .clip(shape)
                 .alpha(if (item.soldOut) SOLD_OUT_ALPHA else 1f)
@@ -147,22 +168,15 @@ private fun MenuItemButton(
                 .testTag("menu_item_${item.id}"),
     ) {
         Box(Modifier.width(ColorBand).fillMaxHeight().background(look.categoryColor ?: c.border))
-        ItemLabel(item, language, labelMode)
-        if (item.soldOut) {
-            Text(
-                text = vueText("soldout_badge"),
-                style = PiliTheme.typography.body.copy(fontSize = PiliTheme.typography.sizeSm, fontWeight = FontWeight.Bold),
-                color = c.textOnAccent,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(PiliTheme.dimens.spaceSm)
-                        .background(c.accentWarning, RoundedCornerShape(6.dp))
-                        .padding(horizontal = PiliTheme.dimens.spaceSm, vertical = 2.dp)
-                        .testTag("menu_item_${item.id}_soldout"),
-            )
+        if (look.padDish) {
+            PadDishLabel(item, language, Modifier.padding(horizontal = ColorBand))
+        } else {
+            ItemLabel(item, language, labelMode)
         }
-        if (item.allergens.isNotEmpty()) {
+        if (item.soldOut && !look.padDish) {
+            SoldOutBadge(item.id, Modifier.align(Alignment.TopEnd).padding(PiliTheme.dimens.spaceSm))
+        }
+        if (item.allergens.isNotEmpty() && !look.padDish) {
             AllergenBadges(
                 codes = item.allergens,
                 modifier =
@@ -173,6 +187,25 @@ private fun MenuItemButton(
         }
         if (look.inCart > 0) CartBadge(item.id, look.inCart, Modifier.align(Alignment.BottomEnd))
     }
+}
+
+/** "Épuisé" on the button of a sold-out product. */
+@Composable
+internal fun SoldOutBadge(
+    id: Long,
+    modifier: Modifier = Modifier,
+) {
+    val t = PiliTheme.typography
+    Text(
+        text = vueText("soldout_badge"),
+        style = t.body.copy(fontSize = t.sizeSm, fontWeight = FontWeight.Bold),
+        color = PiliTheme.colors.textOnAccent,
+        modifier =
+            modifier
+                .background(PiliTheme.colors.accentWarning, RoundedCornerShape(6.dp))
+                .padding(horizontal = PiliTheme.dimens.spaceSm, vertical = 2.dp)
+                .testTag("menu_item_${id}_soldout"),
+    )
 }
 
 /** The quantity of a product already in the cart, bottom right of its button. */
@@ -237,20 +270,28 @@ private fun ItemLabel(
                 textAlign = TextAlign.Center,
             )
         }
-        if (item.openPrice) {
-            Text(
-                text = vueText("open_price_badge"),
-                style = t.body.copy(fontSize = t.sizeSm, fontWeight = t.weightBold),
-                color = c.textPrimary,
-                modifier = Modifier.border(1.dp, c.border, RoundedCornerShape(6.dp)).padding(horizontal = d.spaceSm),
-            )
-        } else {
-            Text(
-                text = if (item.soldByWeight) formatCents(item.priceCents) + " €/kg" else formatCents(item.priceCents),
-                style = t.figure.copy(fontSize = t.sizeMd, fontWeight = t.weightBold),
-                color = c.textSecondary,
-            )
-        }
+        ItemPrice(item)
+    }
+}
+
+/** The price of a product, or the badge of one whose price is typed. */
+@Composable
+internal fun ItemPrice(item: MenuItem) {
+    val c = PiliTheme.colors
+    val t = PiliTheme.typography
+    if (item.openPrice) {
+        Text(
+            text = vueText("open_price_badge"),
+            style = t.body.copy(fontSize = t.sizeSm, fontWeight = t.weightBold),
+            color = c.textPrimary,
+            modifier = Modifier.border(1.dp, c.border, RoundedCornerShape(6.dp)).padding(horizontal = PiliTheme.dimens.spaceSm),
+        )
+    } else {
+        Text(
+            text = if (item.soldByWeight) formatCents(item.priceCents) + " €/kg" else formatCents(item.priceCents),
+            style = t.figure.copy(fontSize = t.sizeMd, fontWeight = t.weightBold),
+            color = c.textSecondary,
+        )
     }
 }
 

@@ -196,6 +196,9 @@ internal data class CodePadState(
                 else -> null
             }
 
+    /** The letter the typed code starts with: its key is the selected one. */
+    val typedLetter: String? get() = code?.take(1)
+
     /** The product OK would take, ringed in the results. */
     val pick: MenuItem?
         get() = if (name != null) results?.singleOrNull() else code?.let { (pickByCode(items, it) as? CodeMatch.Found)?.item }
@@ -207,6 +210,9 @@ internal interface CodePadHost {
     val pad: CodePadState
 
     fun updatePad(change: (CodePadState) -> CodePadState)
+
+    /** The pad was opened or closed: the menu beside it changes its view. */
+    fun openChanged(open: Boolean) = Unit
 
     /** The order of the route is the current one: only then does the pad change it. */
     fun orderIsCurrent(): Boolean
@@ -256,6 +262,7 @@ internal class CodePadFlow(
     fun follow(open: Boolean) {
         if (host.pad.open == open) return
         host.updatePad { CodePadState(open = open, items = it.items) }
+        host.openChanged(open)
         if (open) scope.launch { load(entry.settings().language.value) }
     }
 

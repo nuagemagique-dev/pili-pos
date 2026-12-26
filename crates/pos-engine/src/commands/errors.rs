@@ -47,6 +47,9 @@ pub const PRESENCE_SELF: &str = "presence_self";
 pub const PRESENCE_ALREADY_IN: &str = "presence_already_in";
 /// Clock-out for an employee who is not on shift.
 pub const PRESENCE_NOT_IN: &str = "presence_not_in";
+/// The hour given for a forgotten departure is not one: not `HH:MM`, or not
+/// between the arrival and the end of that business day.
+pub const SHIFT_LEFT_AT_INVALID: &str = "shift_left_at_invalid";
 /// End of shift asked for one employee while another one's session is
 /// open: they lock the screen first.
 pub const END_SHIFT_OTHER_SESSION: &str = "end_shift_other_session";
@@ -667,6 +670,7 @@ pub const ALL: &[&str] = &[
     PRESENCE_SELF,
     PRESENCE_ALREADY_IN,
     PRESENCE_NOT_IN,
+    SHIFT_LEFT_AT_INVALID,
     END_SHIFT_OTHER_SESSION,
     NETWORK_DEVICE_GONE,
     BADGE_READER_OFF,

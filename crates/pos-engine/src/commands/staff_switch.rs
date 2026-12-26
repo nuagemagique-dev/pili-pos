@@ -115,6 +115,31 @@ pub(crate) fn identified(state: &AppState, insz: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The shift of `insz` that just ended was one they forgot to end: they are
+/// here, and what they proved today still stands for the shift that follows.
+/// Without an identification of today, nothing changes.
+pub(crate) fn stays_identified(state: &AppState, insz: &str) -> Result<(), String> {
+    let today = today(state)?;
+    if let Some(known) = state
+        .session_rules
+        .identifications()
+        .table()
+        .get_mut(insz)
+        .filter(|known| known.business_date == today)
+    {
+        known.at = after_now();
+    }
+    Ok(())
+}
+
+/// The second after this one, in the format of `staff_shifts`: a shift that
+/// ended just now ended before it.
+pub(crate) fn after_now() -> String {
+    (chrono::Utc::now() + chrono::Duration::seconds(1))
+        .format("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
+}
+
 /// Forget that `insz` identified themself: their PIN or badge changed
 /// hands, the next login asks again.
 pub(crate) fn forget(state: &AppState, insz: &str) {

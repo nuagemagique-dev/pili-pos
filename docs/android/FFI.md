@@ -54,7 +54,11 @@ EngineOptions(dataDir: String, configBundle: String, deviceId: String?, timers: 
 | `configBundle` | Absolute path of `pos.json` in the provisioning bundle. The configuration is always `ConfigSource::Bundle` (relative paths inside it resolve against the bundle directory); there is no `File` and no `DevelopmentDefaults` over the FFI, so no silent TEST identity. |
 | `deviceId` | The handset identifier (Sunmi serial); replaces `device_id` of `pos.json`. Trimmed, 1 to 600 characters. |
 | cancel_bill_split | bill_split::do_cancel_bill_split | blocking | posEngine.cancelBillSplit() |
+| close_forgotten_shift | forgotten_shifts::do_close_forgotten_shift | spawn | posEngine.closeForgottenShift() |
+| get_forgotten_shift | forgotten_shifts::do_get_forgotten_shift | blocking | posEngine.getForgottenShift() |
 | get_open_bill_split | bill_split::do_get_open_bill_split | blocking | posEngine.getOpenBillSplit() |
+| list_forgotten_shifts | forgotten_shifts::do_list_forgotten_shifts | blocking | posEngine.listForgottenShifts() |
+| set_shift_left_at | forgotten_shifts::do_set_shift_left_at | blocking | posEngine.setShiftLeftAt() |
 | start_bill_split | bill_split::do_start_bill_split | spawn | posEngine.startBillSplit() |
 | `timers` | `null`: `EngineTimers::default()` with `printer_status_read` at 2 s (PD37). Otherwise `EngineTimersMs { autoZMs, mailOutboxMs, printerStatusReadMs, idleLockMs, fdmPollMs }`; a value of 0 or less is refused. Tests use short ones. |
 

@@ -1,10 +1,13 @@
 //! Tests of the service settings and cash position facades (engine modules `service_settings` and
 //! `cash_position`): the records are the engine's field by field, and the methods reach the engine.
 
-use pos_engine::commands::{cash_position as cash, open_day, service_settings as service};
+use pos_engine::commands::{
+    cash_position as cash, forgotten_shifts, open_day, service_settings as service,
+};
 use pos_ffi::PosError;
 use pos_ffi::records::cash_position::CashPosition;
 use pos_ffi::records::common::{contract_inp, contract_out};
+use pos_ffi::records::forgotten_shifts::ForgottenShift;
 use pos_ffi::records::open_day::OpenDay;
 use pos_ffi::records::service_settings::ServiceSettings;
 
@@ -51,6 +54,18 @@ fn the_records_are_the_engines_field_by_field() {
     .unwrap();
     assert_eq!((day.ticket_count, day.rounding_cents), (3, -2));
     assert!(day.has_events && day.has_drawer_count);
+
+    let shift: ForgottenShift = contract_out(&forgotten_shifts::ForgottenShift {
+        shift_id: 7,
+        insz: MANAGER_INSZ.into(),
+        name: "Li".into(),
+        started_at: "2026-12-25T17:00:00Z".into(),
+        ended_at: None,
+        left_at: Some("2026-12-25T22:00:00Z".into()),
+    })
+    .unwrap();
+    assert_eq!((shift.shift_id, shift.name.as_str()), (7, "Li"));
+    assert_eq!(shift.left_at.as_deref(), Some("2026-12-25T22:00:00Z"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -79,5 +94,17 @@ async fn the_methods_reach_the_engine() {
     );
     assert_eq!(e.get_cash_position().await.unwrap().expected_cents, None);
     assert_eq!(e.get_open_day().await.unwrap().ticket_count, 0);
+    assert_eq!(e.get_forgotten_shift().await.unwrap(), None);
+    assert!(e.list_forgotten_shifts().await.unwrap().is_empty());
+    assert_eq!(
+        code(&e.set_shift_left_at(999, "23:00".into()).await.unwrap_err()),
+        "presence_not_in"
+    );
+    assert!(
+        e.close_forgotten_shift("23:00".into())
+            .await
+            .unwrap()
+            .success
+    );
     e.shutdown().await.unwrap();
 }

@@ -10,6 +10,7 @@ pub mod eft;
 pub mod export;
 pub mod favourites;
 pub mod fdm_token;
+pub mod forgotten_shifts;
 pub mod gift_vouchers;
 pub mod hubrise;
 pub mod invoice;

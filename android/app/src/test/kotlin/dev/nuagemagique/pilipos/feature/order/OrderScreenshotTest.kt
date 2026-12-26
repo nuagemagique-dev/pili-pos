@@ -702,7 +702,6 @@ class OrderScreenshotTest {
         val tokyo = menu.copy(categories = tokyoTabs, codePad = pad, canSoldOut = true, favourites = items)
         capture(OrderUiState(signedIn = true, menu = tokyo, cart = cart), "order_code_pad_12")
 
-        tokyoTabs.forEach { assertShownWhole(it.name) }
         assertShownWhole("Favoris")
 
         fun box(key: String) = rule.onNodeWithTag("code_key_$key").getUnclippedBoundsInRoot()

@@ -128,6 +128,9 @@ pub enum PresenceJob {
     /// ([`crate::commands::social::clock_in_after_login`], tried again
     /// when the FDM does not register it).
     ClockIn(String),
+    /// The same after a forgotten shift was ended: only a clock-out at or
+    /// after `since` (RFC 3339, UTC) stands in for this clock-in.
+    ClockInSince { insz: String, since: String },
 }
 
 /// The engine's session rules: the order on screen, the presence queue
@@ -222,11 +225,19 @@ impl SessionRules {
     /// Queue a clock-in for `insz`. Never blocks: the presence worker
     /// signs it later. A closed queue is logged and ignored.
     pub fn queue_clock_in(&self, insz: &str) {
-        if self
-            .presence_tx
-            .send(PresenceJob::ClockIn(insz.to_string()))
-            .is_err()
-        {
+        self.queue_presence(PresenceJob::ClockIn(insz.to_string()));
+    }
+
+    /// Queue the clock-in that follows the end of a forgotten shift.
+    pub(crate) fn queue_clock_in_since(&self, insz: &str, since: &str) {
+        self.queue_presence(PresenceJob::ClockInSince {
+            insz: insz.to_string(),
+            since: since.to_string(),
+        });
+    }
+
+    fn queue_presence(&self, job: PresenceJob) {
+        if self.presence_tx.send(job).is_err() {
             tracing::warn!("presence queue closed: clock-in not queued");
         }
     }

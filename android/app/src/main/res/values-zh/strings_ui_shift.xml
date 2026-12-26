@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A forgotten "Fin de service": the question after a login, the list of the managers (no Vue key: Android only). -->
+    <string name="ui_shift_title">忘记结束班次</string>
+    <string name="ui_shift_question">{name}，您从 {date}（{weekday}）{time} 起一直在班。您是几点下班的？</string>
+    <string name="ui_shift_note">您的下班和今天的到岗会以当前时间立即签名。您填写的时间只用于计算工资。</string>
+    <string name="ui_shift_confirm">登记我的下班</string>
+    <string name="ui_shift_later">稍后</string>
+    <string name="ui_shift_list_title">忘记登记的下班</string>
+    <string name="ui_shift_list_note">最近两个月中，在当天营业结束之后才结束的班次。点一行即可填写或更正下班时间，用于计算工资。</string>
+    <string name="ui_shift_list_none">没有忘记登记的下班。</string>
+    <string name="ui_shift_arrived">到岗 {at}</string>
+    <string name="ui_shift_signed">下班已签名 {at}</string>
+    <string name="ui_shift_open">仍在班</string>
+    <string name="ui_shift_missing">待填写</string>
+    <string name="ui_shift_edit_title">下班时间</string>
+    <string name="ui_shift_edit_question">{name}：{date}（{weekday}）{time} 到岗。该班次是几点结束的？</string>
+    <string name="ui_shift_edit_note">此时间只用于计算工资，不会签名。</string>
+</resources>
