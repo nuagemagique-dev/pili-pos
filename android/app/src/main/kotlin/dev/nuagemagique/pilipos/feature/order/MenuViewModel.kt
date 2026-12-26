@@ -392,6 +392,8 @@ internal class MenuViewModel(
                     canSetCovers = tableView.canSetCovers,
                     pickup = pickupViewOf(current, d),
                     quickNotes = d.quickNotes,
+                    canRepeat =
+                        current?.orderType == OrderType.DINE_IN && current.status == OrderStatus.OPEN && lines.any(::canRepeat),
                 ),
             zWarning = d.zWarning,
             dialog = d.dialog,
@@ -916,8 +918,31 @@ internal class MenuViewModel(
         val cart = state.value.cart
         if (!isRouteOrderCurrent() || !cart.hasMoreActions) return
         data.update {
-            it.copy(dialog = OrderDialog.CartMore(cart.canTransfer, cart.canDiscount, cart.orderDiscounted, cart.canCloseUnpaid))
+            it.copy(
+                dialog =
+                    OrderDialog.CartMore(
+                        cart.canTransfer,
+                        cart.canDiscount,
+                        cart.orderDiscounted,
+                        cart.canCloseUnpaid,
+                        cart.canRepeat,
+                    ),
+            )
         }
+    }
+
+    /** "Remettre une tournée" of the "Plus" menu: the products the table already got ([LineEdits]). */
+    fun askRound() {
+        if (!isRouteOrderCurrent() || !state.value.cart.canRepeat) return
+        dismissDialog()
+        lineEdits.askRound()
+    }
+
+    /** The round picked in its dialog; the dialog closes at once, so a second tap adds nothing. */
+    fun confirmRound(picked: List<Int>) {
+        val dialog = data.value.dialog as? OrderDialog.Round ?: return
+        dismissDialog()
+        if (isRouteOrderCurrent()) lineEdits.addRound(dialog.rows, picked)
     }
 
     /** The covers button of the cart header: opens the pad on the covers set now (`coversOpen` of `CartSidebar.vue`). */

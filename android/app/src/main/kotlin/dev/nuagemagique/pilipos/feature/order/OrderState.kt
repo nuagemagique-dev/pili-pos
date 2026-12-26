@@ -125,6 +125,13 @@ internal sealed interface OrderDialog {
         val canDiscount: Boolean,
         val orderDiscounted: Boolean,
         val canCloseUnpaid: Boolean,
+        /** The table already got something that can be ordered again. */
+        val canRepeat: Boolean = false,
+    ) : OrderDialog
+
+    /** "Remettre une tournée": the products the table already got, the drinks picked again as they were. */
+    data class Round(
+        val rows: List<RoundRow>,
     ) : OrderDialog
 
     /**
@@ -226,6 +233,8 @@ internal data class OrderCartState(
     val pickup: PickupView = PickupView(),
     /** The first quick notes, one tap away under the selected line ([LINE_QUICK_NOTES]). */
     val quickNotes: List<String> = emptyList(),
+    /** An open table already got something that can be ordered again ("Remettre une tournée"). */
+    val canRepeat: Boolean = false,
 ) {
     /** The order goes to the kitchen before it is paid (`kitchenFirst` of `order.ts`): a table, or a takeaway paid on collection. */
     val kitchenFirst: Boolean get() = order?.orderType == OrderType.DINE_IN || pickup.payOnCollection
@@ -255,7 +264,7 @@ internal data class OrderCartState(
     val oneTapPay: Boolean get() = canPay && heldPartCount == 0
 
     /** The "Plus" button of the cart header has at least one action to offer. */
-    val hasMoreActions: Boolean get() = canTransfer || canDiscount || canCloseUnpaid
+    val hasMoreActions: Boolean get() = canTransfer || canDiscount || canCloseUnpaid || canRepeat
 }
 
 /** The "pay on collection" part of a takeaway's cart. */

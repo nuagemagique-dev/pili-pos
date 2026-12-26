@@ -31,6 +31,7 @@ class CartMoreMenuTest {
 
     private val callbacks =
         OrderCallbacks(
+            onMoreRound = { seen += "round" },
             onMoreTransfer = { seen += "transfer" },
             onMoreDiscount = { seen += "discount" },
             onMoreDiscountRemove = { seen += "discount-remove" },
@@ -65,6 +66,15 @@ class CartMoreMenuTest {
         listOf("cart_transfer", "cart_discount", "cart_unpaid", "cart_more_close").forEach {
             compose.onNodeWithTag(it).assertHeightIsAtLeast(48.dp)
         }
+    }
+
+    @Test
+    fun aTableThatGotSomethingCanOrderAnotherRound() {
+        show(manager.copy(canRepeat = true))
+
+        compose.onNodeWithTag("cart_round").assertTextEquals("Remettre une tournée").performClick()
+
+        assertEquals(listOf("round"), seen)
     }
 
     @Test

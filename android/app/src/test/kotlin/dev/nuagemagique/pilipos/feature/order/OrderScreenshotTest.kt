@@ -336,10 +336,40 @@ class OrderScreenshotTest {
     // The "Plus" menu of the cart header, opened by a manager (UX audit C3).
     @Test
     fun cartMoreMenu() {
-        val dialog = OrderDialog.CartMore(canTransfer = true, canDiscount = true, orderDiscounted = false, canCloseUnpaid = true)
+        val dialog =
+            OrderDialog.CartMore(
+                canTransfer = true,
+                canDiscount = true,
+                orderDiscounted = false,
+                canCloseUnpaid = true,
+                canRepeat = true,
+            )
         capture(
             OrderUiState(signedIn = true, menu = menu, cart = fullCart.copy(canTransfer = true, canDiscount = true), dialog = dialog),
             "order_cart_more",
+        )
+    }
+
+    // "Remettre une tournée": the drinks as they were, the dishes at zero.
+    @Test
+    fun round() {
+        val sent =
+            listOf(
+                cartLine(1, 30, "Sapporo 33 cl", quantity = 3, nameZh = "札幌啤酒").copy(vatCode = VatCode.A),
+                cartLine(2, 31, "Thé vert", quantity = 2, nameZh = "绿茶").copy(vatCode = VatCode.A),
+                cartLine(3, 10, "Nigiri saumon", quantity = 2, nameZh = "三文鱼寿司"),
+                cartLine(
+                    4,
+                    16,
+                    "Menu ramen",
+                    nameZh = "拉面套餐",
+                    modifiersJson = """[{"id":7,"name":"Miso","price_cents":0},{"id":8,"name":"Œuf","price_cents":100}]""",
+                ),
+            )
+        val rows = roundRows(sent, sent.map { menuItem(it.menuItemId, 1, it.name) })
+        capture(
+            OrderUiState(signedIn = true, menu = menu, cart = fullCart.copy(canRepeat = true), dialog = OrderDialog.Round(rows)),
+            "order_round",
         )
     }
 

@@ -82,6 +82,9 @@ internal data class OrderCallbacks(
     val onMoreDiscount: () -> Unit = {},
     val onMoreDiscountRemove: () -> Unit = {},
     val onMoreUnpaid: () -> Unit = {},
+    /** "Remettre une tournée" of the "Plus" menu, then how many of each of its rows. */
+    val onMoreRound: () -> Unit = {},
+    val onRound: (List<Int>) -> Unit = {},
     /** The covers typed on the pad of the cart header (0 clears them). */
     val onCoversSaved: (Int) -> Unit = {},
     /** The pickup time of a takeaway paid on collection (null for none): the order goes to the kitchen. */
@@ -158,6 +161,8 @@ internal fun OrderRoute(
             onMoreDiscount = { model.askDiscount() },
             onMoreDiscountRemove = { model.askRemoveDiscount() },
             onMoreUnpaid = model::askCloseUnpaid,
+            onMoreRound = model::askRound,
+            onRound = model::confirmRound,
             onTransferTarget = model::confirmTransfer,
             onDiscountChosen = model::chooseDiscount,
             onDiscountPin = model::confirmDiscountPin,
@@ -349,6 +354,7 @@ internal fun BoxScope.OrderDialogs(
                 changes = dialog.changes,
             )
         is OrderDialog.CartMore -> CartMoreDialog(dialog, callbacks)
+        is OrderDialog.Round -> RoundDialog(dialog.rows, language, onConfirm = callbacks.onRound, onCancel = callbacks.onDismiss)
         is OrderDialog.Covers -> CoversDialog(dialog, callbacks)
         is OrderDialog.Pickup -> PickupDialog(dialog.initial, onConfirm = callbacks.onPickupSaved, onCancel = callbacks.onDismiss)
         is OrderDialog.TablePicker ->

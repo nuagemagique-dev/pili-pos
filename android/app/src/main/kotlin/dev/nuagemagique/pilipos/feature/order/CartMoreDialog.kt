@@ -16,9 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.PiliDialog
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
@@ -30,7 +32,7 @@ private val Hairline = 1.dp
  * removal) and "customer left without paying", out of the always-visible footer. A row shows only for the roles and
  * orders that have the action; the dialog closes when a row opens its own dialog (the view model replaces it).
  *
- * Test tags: `cart_more_menu` (root), `cart_transfer`, `cart_discount`, `cart_discount_remove`, `cart_unpaid`,
+ * Test tags: `cart_more_menu` (root), `cart_round`, `cart_transfer`, `cart_discount`, `cart_discount_remove`, `cart_unpaid`,
  * `cart_more_close`.
  */
 @Composable
@@ -54,10 +56,17 @@ internal fun CartMoreDialog(
         },
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(d.spaceSm)) {
-            if (dialog.canTransfer) MoreRow("transfer_table", "cart_transfer", callbacks.onMoreTransfer)
-            if (dialog.canDiscount && !dialog.orderDiscounted) MoreRow("discount_button", "cart_discount", callbacks.onMoreDiscount)
+            if (dialog.canRepeat) MoreRow(uiText(R.string.ui_order_round), "cart_round", callbacks.onMoreRound)
+            if (dialog.canTransfer) MoreRow(vueText("transfer_table"), "cart_transfer", callbacks.onMoreTransfer)
+            if (dialog.canDiscount && !dialog.orderDiscounted) {
+                MoreRow(
+                    vueText("discount_button"),
+                    "cart_discount",
+                    callbacks.onMoreDiscount,
+                )
+            }
             if (dialog.canDiscount && dialog.orderDiscounted) {
-                MoreRow("discount_remove", "cart_discount_remove", callbacks.onMoreDiscountRemove)
+                MoreRow(vueText("discount_remove"), "cart_discount_remove", callbacks.onMoreDiscountRemove)
             }
             if (dialog.canCloseUnpaid) UnpaidRow(callbacks.onMoreUnpaid)
         }
@@ -66,7 +75,7 @@ internal fun CartMoreDialog(
 
 @Composable
 private fun MoreRow(
-    key: String,
+    text: String,
     tag: String,
     onClick: () -> Unit,
 ) {
@@ -76,7 +85,7 @@ private fun MoreRow(
         variant = PiliButtonVariant.Secondary,
         modifier = Modifier.fillMaxWidth().height(RowHeight).testTag(tag),
     ) {
-        Text(vueText(key), style = t.body.copy(fontWeight = t.weightBold))
+        Text(text, style = t.body.copy(fontWeight = t.weightBold))
     }
 }
 

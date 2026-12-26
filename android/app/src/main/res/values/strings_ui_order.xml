@@ -24,4 +24,8 @@
     <string name="ui_order_quick_not_spicy">Pas épicé</string>
     <string name="ui_order_quick_no_onion">Sans oignon</string>
     <string name="ui_order_quick_takeaway">À emporter</string>
+    <!-- "Remettre une tournée": what the table already got, ordered again. -->
+    <string name="ui_order_round">Remettre une tournée</string>
+    <string name="ui_order_round_add">Ajouter ({n})</string>
+    <string name="ui_order_round_none">Rien à remettre : les produits de cette table ne sont plus en vente.</string>
 </resources>
