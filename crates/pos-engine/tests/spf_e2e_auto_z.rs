@@ -174,6 +174,24 @@ async fn faq_q501_training_mode_makes_no_automatic_z() {
     assert_eq!(z_reports(&app).len(), 0);
 }
 
+/// A training event is in no Z, so a day left open does not stop it; a real
+/// sale still waits for the Z.
+#[tokio::test]
+async fn training_goes_on_while_the_day_before_is_still_open() {
+    let app = app().await;
+    assert!(sell(&app).await.unwrap());
+    age_open_period(&app, 1);
+    assert_eq!(sell(&app).await, Err(errors::PREVIOUS_DAY_OPEN.to_string()));
+    app.state.config.lock().unwrap().training_mode = true;
+    assert_eq!(sell(&app).await, Ok(true));
+    let labels: Vec<String> = app
+        .fiscal_events()
+        .into_iter()
+        .map(|e| e.event_type)
+        .collect();
+    assert_eq!(labels, ["N", "T"]);
+}
+
 #[tokio::test]
 async fn faq_q501_an_fdm_failure_leaves_the_day_open() {
     let app = app().await;

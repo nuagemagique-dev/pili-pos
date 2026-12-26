@@ -565,3 +565,56 @@ async fn a_movement_the_retry_itself_archived_is_not_given_back_again() {
     assert!(second.success && !second.recovered);
     assert_eq!(events(&app), 2);
 }
+
+/// A sale whose answer was lost, then `damage` done to the database: the
+/// late answer is refused, nothing is archived and the request stays open.
+async fn the_late_answer_is_refused_after(damage: &str) -> String {
+    let (app, fdm) = setup().await;
+    let order = app.order_of(1000);
+    fdm.lose_first("signSale");
+    let lost = do_checkout(&app.state, order, CheckoutPaymentMethod::Card)
+        .await
+        .expect("checkout");
+    assert_lost(&app, lost.error.as_deref());
+    app.state
+        .db
+        .lock()
+        .expect("db")
+        .execute_batch(damage)
+        .expect("damage");
+
+    let late = do_checkout(&app.state, order, CheckoutPaymentMethod::Card)
+        .await
+        .expect("checkout");
+
+    assert!(!late.success);
+    assert_eq!(events(&app), 0, "nothing archived");
+    assert_eq!(app.order_status(order).as_deref(), Some("open"));
+    let open = app.open_pending().expect("the request stays open");
+    assert_eq!(open.refusals, 0, "a signed request is never closable");
+    open.last_error.expect("why it was not archived")
+}
+
+/// The number the FDM signed is the number the counter gives next, or the
+/// event is not archived: no number is used twice or skipped.
+#[tokio::test]
+async fn an_answer_out_of_step_with_the_counter_is_not_archived() {
+    let why = the_late_answer_is_refused_after(
+        "INSERT INTO fiscal_counters (event_label, current_value) VALUES ('N', 5)
+            ON CONFLICT(event_label) DO UPDATE SET current_value = 5;",
+    )
+    .await;
+    assert!(why.contains(errors::CONCURRENT_OPERATION), "{why}");
+}
+
+/// One answer for two events is archived for neither.
+#[tokio::test]
+async fn an_answer_with_fewer_results_than_events_is_not_archived() {
+    let why = the_late_answer_is_refused_after(
+        "DROP TRIGGER pending_signs_request_immutable;
+         UPDATE pending_signs SET archive_json =
+            json_array(json_extract(archive_json, '$[0]'), json_extract(archive_json, '$[0]'));",
+    )
+    .await;
+    assert!(why.contains("1 result(s) for 2 event(s)"), "{why}");
+}

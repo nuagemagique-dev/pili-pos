@@ -395,6 +395,30 @@ async fn a_sale_of_a_closed_day_is_refused() {
     assert_eq!(correct(&app, today, 0, PaymentMethod::Card).await, None);
 }
 
+/// The period the correction would be signed in must be the sale's own,
+/// even in a damaged database where two periods are open at once.
+#[tokio::test]
+async fn a_correction_never_goes_into_another_open_period() {
+    let (app, _fdm) = app().await;
+    let n = cash_sale(&app, 5200).await;
+    // The one the engine reads first, opened today.
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "DROP INDEX idx_booking_periods_one_open;
+             INSERT INTO booking_periods (rowid, id, booking_date)
+                SELECT -1, 'another-period', booking_date FROM booking_periods;",
+        )
+        .unwrap();
+    assert_eq!(
+        refused(&app, n, 0, PaymentMethod::Card).await,
+        errors::PAYMENT_CORRECTION_PERIOD_CLOSED
+    );
+    assert_eq!(event_count(&app), 1);
+}
+
 #[tokio::test]
 async fn a_refund_and_a_sale_closed_unpaid_are_refused() {
     let (app, _fdm) = app().await;

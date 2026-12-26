@@ -77,11 +77,11 @@ reason = "La scission d'addition avec changement de centre de coût n'est pas im
 kind = "hors_perimetre"
 
 [UC4103bis]
-reason = "La scission d'addition n'est pas implémentée dans pili-pos v1.0.0."
+reason = "La scission d'addition (un ticket par personne) existe et est testée (bill_split.rs), mais par unités entières : le partage d'une unité entre deux tickets (la demi-bouteille du scénario) n'est pas proposé."
 kind = "hors_perimetre"
 
 [UC4119bis]
-reason = "La scission d'addition n'est pas implémentée dans pili-pos v1.0.0."
+reason = "La scission d'addition (un ticket par personne) existe et est testée (bill_split.rs) ; ce scénario-ci n'est pas rejoué champ par champ."
 kind = "hors_perimetre"
 
 [UC4123]

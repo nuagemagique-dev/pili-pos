@@ -2519,6 +2519,10 @@ An independent review broke the engine on purpose, one change at a time, and lis
   that took no reading (no engine, a failed command) stays "not configured".
 - **RV-D14 A text without a colour is `textPrimary`.** `PiliTheme` provides it; Material's default is black, which hid the
   "Copie envoyée" of a Z and three titles of the sales tab on the dark surfaces.
+- **RV-D15 What only a real device can show is a list**, `docs/android/REAL_DEVICE_CHECKS.md`: the printer, the card terminal
+  and the scale of the tests are written from the same documentation as the drivers.
+- **RV-D16 A menu is one product at one VAT rate** (`tests/menu_with_choices.rs`): its choices are in its name. A menu with
+  alcohol in its price needs the `subProducts` of UC280, which the till does not offer; it must not be put on sale.
 
 Some guards the review could break unnoticed cannot be reached through the commands and have no test of their own: a line
 never carries two till discounts at once, and a discount first settles the request that waits. The clock is not injected into
