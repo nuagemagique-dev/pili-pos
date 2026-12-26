@@ -360,8 +360,11 @@ internal object WebshopRules {
     /** Whom to call about [order]: a platform gives the number of its support, never the customer's. */
     fun phone(order: WebshopOrderSummary): OrderPhone? {
         val number = order.customerPhone?.takeIf { it.isNotBlank() } ?: return null
-        if (!isPlatform(order)) return OrderPhone(number, support = null, code = null)
-        return OrderPhone(number, support = sourceName(order), code = order.phoneAccessCode?.takeIf { it.isNotBlank() })
+        return if (isPlatform(order)) {
+            OrderPhone(number, support = sourceName(order), code = order.phoneAccessCode?.takeIf { it.isNotBlank() })
+        } else {
+            OrderPhone(number, support = null, code = null)
+        }
     }
 
     /** The extras of [order] in [language], else in French. */

@@ -115,8 +115,7 @@ internal fun WebshopCard(
 private fun edgeColor(
     order: WebshopOrderSummary,
     now: Instant,
-): Color? =
-    if (WebshopRules.isLate(order, now)) PiliTheme.colors.accentDanger else WebshopRules.pace(order, now)?.let { paceColor(it) }
+): Color? = if (WebshopRules.isLate(order, now)) PiliTheme.colors.accentDanger else WebshopRules.pace(order, now)?.let { paceColor(it) }
 
 @Composable
 private fun paceColor(pace: Pace): Color =

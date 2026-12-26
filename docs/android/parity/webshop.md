@@ -10,7 +10,7 @@ the store.
 
 | Vue | Compose | Commands |
 | --- | --- | --- |
-| ui/src/views/WebshopOrdersView.vue, components/WebshopRejectDialog.vue, utils/webshopRights.ts (board, cards, actions, reject reasons, rights, delays, prints, resync) | feature/webshop/WebshopScreen.kt (WebshopRoute, WebshopContent), WebshopCard.kt, WebshopItems.kt, WebshopChannel.kt, WebshopButton.kt, WebshopDialogs.kt, WebshopViewModel.kt, WebshopRules.kt, WebshopEntryPoint.kt; OnlineAlert.kt and OnlineAlertModel.kt (Android only) | `pull_online_orders` |
+| ui/src/views/WebshopOrdersView.vue, components/WebshopRejectDialog.vue, utils/webshopRights.ts (board, cards, actions, reject reasons, rights, delays, prints, resync) | feature/webshop/WebshopScreen.kt (WebshopRoute, WebshopContent), WebshopCard.kt, WebshopItems.kt, WebshopChannel.kt, WebshopButton.kt, WebshopDialogs.kt, WebshopCancelDialogs.kt, WebshopViewModel.kt, WebshopRules.kt, WebshopEntryPoint.kt; OnlineAlert.kt and OnlineAlertModel.kt (Android only) | `pull_online_orders` |
 | stores/webshopOrders.ts (list, refetch on events) | ui/state/WebshopOrdersStore.kt (fetchOrders) | `hubrise_list_webshop_orders` |
 | stores/webshopOrders.ts (acceptOrder, rejectOrder) | ui/state/WebshopOrdersStore.kt (acceptOrder, rejectOrder) | `webshop_accept_order` `webshop_reject_order` |
 | stores/webshopOrders.ts (startPreparation, markReady, markOutForDelivery, delayByMinutes) | ui/state/WebshopOrdersStore.kt (patchStatus, delayByMinutes) | `hubrise_patch_order_status` `hubrise_set_confirmed_time` |

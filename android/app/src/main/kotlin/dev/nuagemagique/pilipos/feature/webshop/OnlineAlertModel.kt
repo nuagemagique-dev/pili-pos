@@ -65,7 +65,26 @@ internal class OnlineAlertModel(
         val refusing: Long? = null,
         val reason: RejectReason? = null,
         val busy: Boolean = false,
-    )
+    ) {
+        /** What the alert shows of the [waiting] orders; [payer] is false for an Apprenti. */
+        fun over(
+            waiting: List<WebshopOrderSummary>,
+            payer: Boolean,
+        ): OnlineAlertState {
+            val order = waiting.firstOrNull()
+            val refused = order != null && refusing == order.id
+            return OnlineAlertState(
+                order = order,
+                more = (waiting.size - 1).coerceAtLeast(0),
+                now = now,
+                minutes = order?.let { minutes[it.id] },
+                refusing = refused,
+                reason = if (refused) reason else null,
+                busy = busy,
+                canTakePayment = payer,
+            )
+        }
+    }
 
     private val own = MutableStateFlow(Own(clock.instant()))
     private val guard = TapGuard(uptime)
@@ -80,32 +99,13 @@ internal class OnlineAlertModel(
             own,
         ) { waiting, user, payer, training, o ->
             val open = user != null && !training && (popsUp || o.asked)
-            build(if (open) waiting else emptyList(), payer, o)
+            o.over(if (open) waiting else emptyList(), payer)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, OnlineAlertState(now = own.value.now))
 
     init {
         viewModelScope.launch {
             state.map { it.order?.id }.distinctUntilChanged().collect { shown -> if (shown != null) guard.hold(ALERT_HOLD_MS) }
         }
-    }
-
-    private fun build(
-        waiting: List<WebshopOrderSummary>,
-        payer: Boolean,
-        o: Own,
-    ): OnlineAlertState {
-        val order = waiting.firstOrNull()
-        val refusing = order != null && o.refusing == order.id
-        return OnlineAlertState(
-            order = order,
-            more = (waiting.size - 1).coerceAtLeast(0),
-            now = o.now,
-            minutes = order?.let { o.minutes[it.id] },
-            refusing = refusing,
-            reason = if (refusing) o.reason else null,
-            busy = o.busy,
-            canTakePayment = payer,
-        )
     }
 
     /** Moves the countdown; the alert calls it every second while it is on screen. */
@@ -119,7 +119,7 @@ internal class OnlineAlertModel(
 
     /** "Plus tard": the orders waiting now go to the strip under the header; the next new one raises the alert again. */
     fun later() =
-        tap {
+        guard.tap(own.value.busy) {
             store.putAside(unanswered(store.orders.value).map { it.id })
             own.update { it.copy(asked = false, refusing = null) }
         }
@@ -141,7 +141,7 @@ internal class OnlineAlertModel(
     fun askReject() {
         val shown = state.value
         val order = shown.order?.takeIf { shown.canTakePayment } ?: return
-        tap { own.update { it.copy(refusing = order.id, reason = null) } }
+        guard.tap(own.value.busy) { own.update { it.copy(refusing = order.id, reason = null) } }
     }
 
     /** A reason is picked (a second tap picks another one). */
@@ -150,7 +150,7 @@ internal class OnlineAlertModel(
     }
 
     /** "Retour" from the reasons. */
-    fun keepOrder() = tap { own.update { it.copy(refusing = null) } }
+    fun keepOrder() = guard.tap(own.value.busy) { own.update { it.copy(refusing = null) } }
 
     /** The refusal is confirmed; nothing is sent before a reason is picked. */
     fun reject() {
@@ -160,15 +160,9 @@ internal class OnlineAlertModel(
         answer { store.rejectOrder(order, reason.code) }
     }
 
-    private inline fun tap(action: () -> Unit) {
-        if (own.value.busy || !guard.open()) return
-        guard.hold()
-        action()
-    }
-
     /** One answer at a time; the store shows a refusal as a toast and the order then stays. */
     private fun answer(send: suspend () -> Boolean) =
-        tap {
+        guard.tap(own.value.busy) {
             own.update { it.copy(busy = true) }
             viewModelScope.launch {
                 try {
@@ -186,4 +180,14 @@ internal class OnlineAlertModel(
         fun unanswered(orders: List<WebshopOrderSummary>): List<WebshopOrderSummary> =
             WebshopRules.byStage(orders.filter(WebshopRules::canReject)).values.flatten()
     }
+}
+
+/** Runs [action] for a tap that counts: none while an answer is [busy] going out, nor right after another tap. */
+private inline fun TapGuard.tap(
+    busy: Boolean,
+    action: () -> Unit,
+) {
+    if (busy || !open()) return
+    hold()
+    action()
 }
