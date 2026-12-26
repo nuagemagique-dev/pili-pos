@@ -240,6 +240,12 @@ impl SignedByCa {
                 "the certificate is of FDM {named}, not {expected}"
             )));
         }
+        // A certificate limited to other uses (a client's) is no FDM's.
+        if let Ok(Some(usage)) = cert.extended_key_usage()
+            && !(usage.value.server_auth || usage.value.any)
+        {
+            return Err(bad(CertificateError::InvalidPurpose));
+        }
         let mut failure = bad(CertificateError::UnknownIssuer);
         let mut matched = false;
         for ca_der in &self.cas_der {

@@ -529,8 +529,13 @@ async fn users_and_pins_are_wired() {
         "pin_format"
     );
 
-    // The waiter changes their own PIN; they cannot change another user's.
-    e.set_pin(NEW_INSZ.into(), "8888".into(), None)
+    // The waiter changes their own PIN, with the current one; they cannot
+    // change another user's.
+    assert_eq!(
+        code_of(e.set_pin(NEW_INSZ.into(), "8888".into(), None).await),
+        "pin_required"
+    );
+    e.set_pin(NEW_INSZ.into(), "8888".into(), Some("7777".into()))
         .await
         .unwrap();
     assert_eq!(
@@ -563,6 +568,19 @@ async fn users_and_pins_are_wired() {
     e.set_pin(NEW_INSZ.into(), "5555".into(), Some(MANAGER_PIN.into()))
         .await
         .unwrap();
+
+    // A manager confirms with their own PIN.
+    assert_eq!(
+        code_of(e.confirm_manager(MANAGER_INSZ.into(), "0000".into()).await),
+        "pin_wrong"
+    );
+    assert_eq!(
+        e.confirm_manager(MANAGER_INSZ.into(), MANAGER_PIN.into())
+            .await
+            .unwrap()
+            .insz,
+        MANAGER_INSZ
+    );
 
     // Deactivate: never oneself; the others leave the login tiles.
     assert_eq!(

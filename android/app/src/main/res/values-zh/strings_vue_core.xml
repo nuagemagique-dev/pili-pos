@@ -70,6 +70,7 @@
     <string name="end_shift_action">下班</string>
     <string name="login_action">登录</string>
     <string name="pin_changed">PIN已修改</string>
+    <string name="pin_confirm_current">请输入您当前的PIN确认</string>
     <string name="pin_confirm_manager">请输入您的经理PIN确认</string>
     <string name="support_title">远程协助</string>
     <string name="support_desc">启动RustDesk：将显示的ID和密码告诉技术人员。完成后请结束会话。</string>

@@ -8,6 +8,5 @@
     <string name="plat_kiosk_confirm_cancel">取消</string>
     <string name="plat_kiosk_running">正在退出信息亭模式…</string>
     <string name="plat_kiosk_done">已退出信息亭模式。现在按 Android 主屏幕键可打开启动器和系统设置。</string>
-    <string name="plat_kiosk_not_manager">仅限经理。</string>
     <string name="plat_kiosk_failed">退出信息亭模式失败：%1$s</string>
 </resources>

@@ -2689,8 +2689,8 @@ M182 to M184 stay to be checked on a device.
   `_pili-fdm._tcp.local`), else a connection to the device's port on each host of the till's /24. One sweep every 30 s at most,
   every 2 minutes after ten of them. Nothing runs while every device answers.
 - **ND-D2 Followed when proven, else offered.** A printer is known by its serial number (`GS I 68`) or its certificate, the
-  terminal by its `TerminalID`, the FDM by its certificate and `fdmId`. Everything else waits for "Utiliser" on the device's
-  sheet: a scale (Dialog 06 carries no identity), a device never identified, another device, and an FDM over plain HTTP, where
+  FDM by its certificate and `fdmId`. Everything else waits for "Utiliser" on the device's sheet: a payment terminal (known by
+  its `TerminalID`, offered as the same one since 2026-12-26), a scale (Dialog 06 carries no identity), a device never identified, another device, and an FDM over plain HTTP, where
   whoever answers can claim any `fdmId`. Any logged-in operator may confirm: the till may be unable to sell until then. The
   change is logged with who made it.
 - **ND-D3 The token goes only to the right FDM.** The `fdmId` is public. Over HTTPS the certificate is checked first, and when
@@ -2731,3 +2731,9 @@ Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What 
   to 60 else, also when a webshop order carries an estimate. With a requested time: that time (« Prévue ») and up to 60 minutes
   later, never earlier than asked. A platform's own estimate stays its proposed time; Deliveroo keeps 10 minutes at most. A source
   that takes no other time says so on the alert.
+
+## Leaving the kiosk (2026-12-26)
+
+- **KE-D1 The manager's PIN confirms it.** "Quitter le mode kiosque" asks for the logged-in manager's PIN after the question, as
+  remote support does (`confirm_manager`, `platform/kiosk/`). The audit row `exit_started` names who confirmed. Linux has the
+  command too, for the same map of commands, but no screen calls it.

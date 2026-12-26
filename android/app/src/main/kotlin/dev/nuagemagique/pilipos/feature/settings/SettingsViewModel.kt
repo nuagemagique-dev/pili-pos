@@ -448,8 +448,8 @@ internal class SettingsViewModel(
     /** The PIN button of the employee [user] (`openPin`): the own PIN or another employee's. */
     fun openPin(user: User) {
         val purpose = if (isSelf(user.insz)) PinPurpose.Own else PinPurpose.Other
-        // While one tap switches staff, the open session does not prove who taps: the own PIN is confirmed too.
-        val confirmed = purpose != PinPurpose.Own || session.staffSwitch.value.enabled
+        // The own PIN is confirmed with the current one, once there is one.
+        val confirmed = purpose != PinPurpose.Own || user.hasPin
         own.update { it.copy(pin = SettingsPinFlow(purpose, user.insz, user.name, confirmed = confirmed)) }
     }
 
@@ -459,9 +459,9 @@ internal class SettingsViewModel(
     }
 
     /**
-     * The PIN typed twice in the choose dialog. Your own PIN is saved at once (`set_pin`, no operator PIN) and
-     * confirmed by a toast, unless one tap switches staff ([SettingsPinFlow.confirmed]); another employee's or a new
-     * manager's is kept and the manager's own PIN is asked next.
+     * The PIN typed twice in the choose dialog. A first own PIN is saved at once (`set_pin`, no operator PIN) and
+     * confirmed by a toast; any other one is kept and the operator's current PIN is asked next
+     * ([SettingsPinFlow.confirmed]).
      * A refusal is thrown for the dialog.
      */
     suspend fun submitChosenPin(pin: String) {

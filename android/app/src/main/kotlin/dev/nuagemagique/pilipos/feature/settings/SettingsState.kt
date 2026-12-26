@@ -58,7 +58,7 @@ internal data class SettingsPinFlow(
     val name: String,
     val stage: PinStage = PinStage.Choose,
     val chosen: String? = null,
-    /** The chosen PIN is confirmed by the manager's current one: always, except for the own PIN when no tap switches staff. */
+    /** The chosen PIN is confirmed by the manager's current one: always, except for a first own PIN. */
     val confirmed: Boolean = purpose != PinPurpose.Own,
 )
 

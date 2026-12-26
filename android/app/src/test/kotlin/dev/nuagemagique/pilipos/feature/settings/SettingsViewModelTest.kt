@@ -703,17 +703,20 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun theOperatorsOwnPinIsSavedAtOnceWithoutAnOperatorPin() =
+    fun theOperatorsOwnPinIsConfirmedWithTheCurrentOne() =
         runTest {
             val r = start()
-            coEvery { r.engine.setPin(ADMIN_INSZ, "4321", null) } returns Unit
+            coEvery { r.engine.setPin(ADMIN_INSZ, "4321", "1234") } returns Unit
 
             r.model.openPin(admin)
             assertEquals(PinPurpose.Own, r.state.pin?.purpose)
 
             r.model.submitChosenPin("4321")
+            assertEquals(PinStage.ConfirmWithManager, r.state.pin?.stage)
+            coVerify(exactly = 0) { r.engine.setPin(any(), any(), any()) }
+            r.model.confirmWithManagerPin("1234")
 
-            coVerify(exactly = 1) { r.engine.setPin(ADMIN_INSZ, "4321", null) }
+            coVerify(exactly = 1) { r.engine.setPin(ADMIN_INSZ, "4321", "1234") }
             assertEquals(ToastVariant.Success, r.env.lastToast().variant)
             assertEquals(r.env.text("pin_changed"), r.env.lastToast().message)
         }
@@ -723,7 +726,7 @@ class SettingsViewModelTest {
         runTest {
             val r = start()
             coEvery { r.engine.setPin(ADMIN_INSZ, "4321", null) } throws PosException.Coded("pin_weak", emptyMap())
-            r.model.openPin(admin)
+            r.model.openPin(admin.copy(hasPin = false))
 
             assertTrue(runCatching { r.model.submitChosenPin("4321") }.exceptionOrNull() is PosException.Coded)
         }

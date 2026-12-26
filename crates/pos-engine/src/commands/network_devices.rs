@@ -1039,7 +1039,8 @@ async fn found_by_asking(state: &AppState, device: &Device, open: &[SocketAddrV4
                 address,
                 ip: *socket.ip(),
                 identity,
-                proven: true,
+                // A person confirms a payment terminal at another address.
+                proven: device.role != Role::PaymentTerminal,
             });
         }
     }

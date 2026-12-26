@@ -691,7 +691,8 @@ fn sign_outcome(e: &FdmError) -> SignOutcome {
 /// or unreadable answer, a response that does not match its request, a
 /// partly signed pair (no codes), a key conflict (module2 answers an
 /// event whose key it already signed with other values "same key fields
-/// ... already processed": something was signed under that key) and any
+/// ... already processed": something was signed under that key), a refusal
+/// of this sending only (the token, the address) and any
 /// refusal carrying `INVALID_REQUEST`, the code module2 gives that
 /// conflict, so a reworded conflict text can never make it closable.
 fn refusal_codes(e: &FdmError) -> Option<String> {
@@ -699,6 +700,7 @@ fn refusal_codes(e: &FdmError) -> Option<String> {
         return None;
     };
     if codes.is_empty()
+        || e.refuses_only_this_sending()
         || codes.iter().any(|c| c.trim().is_empty())
         || codes
             .iter()
@@ -1628,7 +1630,9 @@ pub(crate) async fn resolve_open(
 
     let results = match state.fdm_client(&config).send(&request).await {
         Ok(results) => results,
-        Err(e) if sign_outcome(&e) == SignOutcome::Refused => {
+        // A refused token or address says nothing about the first sending: the
+        // request stays open.
+        Err(e) if sign_outcome(&e) == SignOutcome::Refused && !e.refuses_only_this_sending() => {
             {
                 let db = state.db.lock().map_err(errors::internal)?;
                 pending_signs::mark_unsigned(&db, row.id, Unsigned::Refused, &e.to_string())
