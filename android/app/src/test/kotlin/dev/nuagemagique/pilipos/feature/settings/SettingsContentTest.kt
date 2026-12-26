@@ -399,7 +399,8 @@ class SettingsContentTest {
 
         compose.onNodeWithTag("settings_presence_note").assertTextEquals(text("settings_presence_note"))
         compose.onNodeWithTag("settings_presence_block").assertDoesNotExist()
-        compose.onNodeWithTag(cashier.tag("_presence")).assertTextEquals(text("settings_on_shift_since", mapOf("time" to "12:02")))
+        val shift = text("settings_on_shift_since", mapOf("time" to "le 17/10 à 12:02"))
+        compose.onNodeWithTag(cashier.tag("_presence")).assertTextEquals(shift)
         compose.onNodeWithTag(waiter.tag("_presence")).assertTextEquals(text("settings_off_shift"))
     }
 

@@ -16,6 +16,7 @@ import uniffi.pos_ffi.AddWithModifiersInput
 import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.MenuItem
 import uniffi.pos_ffi.OrderLine
+import uniffi.pos_ffi.PosException
 
 /** How long the "Annuler" of a removed line stays on screen, in milliseconds (as for a table move). */
 internal const val REMOVE_UNDO_TTL_MS: Long = 5_000L
@@ -60,6 +61,8 @@ internal class LineEdits(
     /** The order [CartLine.orderId] is the one on this screen. */
     private val isCurrent: (orderId: Long) -> Boolean,
     private val showDialog: (OrderDialog) -> Unit,
+    /** What the last round could not add, one text for each product; empty clears it. */
+    private val onRefused: (List<String>) -> Unit,
 ) {
     private val order = entry.order()
     private val undoToasts = mutableListOf<Long>()
@@ -95,34 +98,34 @@ internal class LineEdits(
     private suspend fun orderAgain(line: CartLine) {
         if (!isCurrent(line.orderId)) return
         val item = product(line) ?: return
-        addLike(item, line, line.quantity, line.kitchenNote)
+        order.addLineWith(item, line.quantity) { orderId -> create(orderId, item, line, line.quantity, line.kitchenNote) }
     }
 
-    /** Orders [quantity] of [item] with the options and the typed price of [line]; false when the engine refused. */
-    private suspend fun addLike(
+    /** One entry of the engine: [quantity] of [item] with the options and the typed price of [line], and its [note]. */
+    private suspend fun create(
+        orderId: Long,
         item: MenuItem,
         line: CartLine,
         quantity: Int,
         note: String?,
-    ): Boolean {
+    ): OrderLine {
         val options = lineOptionIds(line.modifiersJson)
-        return order.addLineWith(item, quantity) { orderId ->
-            entry.gateway().call { engine ->
-                val added: OrderLine =
-                    if (options.isEmpty()) {
-                        val price = line.unitPriceCents.takeIf { item.openPrice }
-                        engine.addOrderLine(AddOrderLineInput(orderId, item.id, quantity, null, price))
-                    } else {
-                        engine.addOrderLineWithModifiers(AddWithModifiersInput(orderId, item.id, quantity, options))
-                    }
-                note?.takeIf { it.isNotBlank() }?.let { engine.setLineNote(added.id, it) }
-                added
-            }
+        return entry.gateway().call { engine ->
+            val added: OrderLine =
+                if (options.isEmpty()) {
+                    val price = line.unitPriceCents.takeIf { item.openPrice }
+                    engine.addOrderLine(AddOrderLineInput(orderId, item.id, quantity, null, price))
+                } else {
+                    engine.addOrderLineWithModifiers(AddWithModifiersInput(orderId, item.id, quantity, options))
+                }
+            note?.takeIf { it.isNotBlank() }?.let { engine.setLineNote(added.id, it) }
+            added
         }
     }
 
-    /** "Remettre une tournée": what the table already got and the menu still sells, to pick from. */
+    /** "Remettre une tournée": what the table already got, to pick from what the menu still sells. */
     fun askRound() {
+        onRefused(emptyList())
         scope.launch {
             val language = entry.settings().language.value
             attempt { entry.gateway().call { engine -> engine.getMenuItems(null, language.code) } }.fold(
@@ -141,16 +144,22 @@ internal class LineEdits(
 
     /**
      * The round picked ([picked]: how many of each row): each one is a new line like the first time, without its note,
-     * and waits for "Envoyer en cuisine" as any other. A refused product is said and the others still go in.
+     * and waits for "Envoyer en cuisine" as any other. A product the engine refuses is not added at all, the others still
+     * go in, and one message names each refused product with its reason ([onRefused]).
      */
     fun addRound(
         rows: List<RoundRow>,
         picked: List<Int>,
     ) {
         scope.launch {
+            val refused = mutableListOf<String>()
             rows.zip(picked).filter { it.second > 0 }.forEach { (row, quantity) ->
-                if (isCurrent(row.line.orderId)) addLike(row.item, row.line, quantity, note = null)
+                if (row.item == null || row.block != null || !isCurrent(row.line.orderId)) return@forEach
+                order
+                    .refusalOfLineWith(row.item, quantity) { orderId -> create(orderId, row.item, row.line, quantity, note = null) }
+                    ?.let { refused += entry.refusalText(row.line, it) }
             }
+            if (refused.isNotEmpty()) onRefused(refused)
         }
     }
 
@@ -195,4 +204,24 @@ internal class LineEdits(
         }
         return item
     }
+}
+
+/** "Maki Avocat : épuisé": the product and why the engine refused it. */
+private fun OrderEntryPoint.refusalText(
+    line: CartLine,
+    error: Exception,
+): String {
+    val language = settings().language.value
+    val reason =
+        when ((error as? PosException.Coded)?.code) {
+            "product_sold_out" -> R.string.ui_order_round_why_sold_out
+            "product_unavailable" -> R.string.ui_order_round_why_off_menu
+            "modifier_unknown" -> R.string.ui_order_round_why_option
+            "modifier_count" -> R.string.ui_order_round_why_choices
+            else -> null
+        }
+    val texts = catalog()
+    val why = reason?.let { texts.text(it, language) } ?: errors().text(error, language)
+    val name = bilingualName(line, language, ProductLabelMode.NAME).primary
+    return texts.text(R.string.ui_order_round_refused_line, language, mapOf("name" to name, "why" to why))
 }

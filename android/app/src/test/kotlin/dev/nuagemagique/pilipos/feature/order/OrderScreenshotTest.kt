@@ -367,11 +367,36 @@ class OrderScreenshotTest {
                     modifiersJson = """[{"id":7,"name":"Miso","price_cents":0},{"id":8,"name":"Œuf","price_cents":100}]""",
                 ),
             )
-        val rows = roundRows(sent, sent.map { menuItem(it.menuItemId, 1, it.name) })
+        // The green tea is sold out: it stays in the list, marked, without a quantity to pick.
+        val rows = roundRows(sent, sent.map { menuItem(it.menuItemId, 1, it.name, soldOut = it.menuItemId == 31L) })
         capture(
             OrderUiState(signedIn = true, menu = menu, cart = fullCart.copy(canRepeat = true), dialog = OrderDialog.Round(rows)),
             "order_round",
         )
+    }
+
+    // What the round could not add is in the cart: the categories and the dishes stay free.
+    @Test
+    fun roundRefused() {
+        val refused = listOf("Maki Avocat : épuisé", "Menu ramen : option qui n’existe plus")
+        capture(OrderUiState(signedIn = true, menu = menu, cart = fullCart.copy(roundRefused = refused)), "order_round_refused")
+    }
+
+    // A long name and its options take the lines they need: nothing is cut.
+    @Test
+    fun longNames() {
+        val line =
+            cartLine(
+                1,
+                16,
+                "Menu plateau Assortiment royal de sushi, maki et sashimi pour deux personnes",
+                quantity = 2,
+                nameZh = "双人豪华拼盘",
+                modifiersJson = """["Soupe miso", "Salade de chou", "Sauce soja sucrée", "Sans gingembre"]""",
+                kitchenNote = "Sans wasabi, allergie aux fruits à coque",
+            )
+        val rows = listOf(CartRow(line, LineAmount.Total(9_600))) + fullCart.rows.drop(1)
+        capture(OrderUiState(signedIn = true, menu = menu, cart = fullCart.copy(rows = rows)), "order_long_names")
     }
 
     private val busyTables = setOf(2, 9)

@@ -236,12 +236,12 @@ Les noms textuels avec code couleur de catégorie sont plus rapides à scanner v
 ### 7.1 - Flow en minimum d'étapes
 
 ```
-[PAYER] → [Encaisser 47,30 € en espèces] → Appel FDM → Ticket imprimé → retour aux Tables (2 s)
+[PAYER] → [Encaisser 47,30 € en espèces] → Appel FDM → Ticket imprimé → retour aux Tables (2 s, ou au toucher s'il y a de la monnaie à rendre)
 ```
 
 Le montant exact est déjà saisi à l'arrivée (espèces présélectionnées, arrondi de 5 centimes compris) et le bouton principal dit ce qu'il encaisse et comment (« Encaisser 47,30 € en espèces », « … par carte », « … en chèques-repas », « Encaisser la part 2 · 15,77 € »). Un paiement simple (cash, montant exact) fait donc 2 taps : Payer → Encaisser. Une touche du pavé ou un billet rapide remplace le montant. Carte sur terminal : Payer → Carte → Encaisser, puis l'approbation du terminal.
 
-L'écran de fin affiche « OK » et le rendu monnaie en très grand, puis retourne seul aux Tables après 2 s (un tap, ou « Terminer », y retourne tout de suite). Il reste affiché seulement s'il y a quelque chose à lire ou à décider : ticket non imprimé (« Imprimer le ticket »), ticket numérique en attente, FDM non connecté, note d'un bon cadeau.
+L'écran de fin affiche « OK » et le rendu monnaie en très grand, puis retourne seul aux Tables après 2 s (un tap, ou « Terminer », y retourne tout de suite). S'il y a de la monnaie à rendre, « À rendre » reste affiché jusqu'à ce qu'on touche l'écran, pour une table comme pour une vente à emporter (Android). Il reste aussi affiché s'il y a quelque chose à lire ou à décider : ticket non imprimé (« Imprimer le ticket »), ticket numérique en attente, FDM non connecté, note d'un bon cadeau.
 
 **Nombre de taps des gestes courants** (depuis l'écran de commande, en comptant la confirmation finale ; un nombre saisi sur un pavé compte pour un seul geste). Ces nombres sont des plafonds : une régression qui en ajoute un est un défaut.
 
@@ -293,7 +293,7 @@ Rendu monnaie: €3.00
 Le système fait les calculs, le staff choisit seulement comment partager. Le partage reste UNE vente : un seul ticket N, plusieurs lignes de paiement, aucun événement de scission de table. Trois façons :
 
 - **Parts égales** : les boutons 2, 3, 4, ou « Autre » qui ouvre un pavé (2 à 20 parts). Les centimes qui restent vont aux premières parts. Quand la table a des couverts (§3.1), le bouton du même nombre est marqué, « N couverts » est rappelé et le pavé d'« Autre » commence à N ; la caisse ne partage jamais d'elle-même, une table payée d'un coup reste un seul geste.
-- **« Par plats »** : les lignes de la commande sont listées, chaque unité se met dans la part (une ligne de 3 peut donner 1 unité à une part). La part est la somme des unités choisies, les remises et les lignes offertes réparties au prorata, les centimes de reste sur les premières unités ; le bouton dit « Encaisser la part 1 · 18,40 € ». Les lignes déjà payées sont grisées. Les unités ne servent qu'à l'écran : rien n'en entre dans la requête signée.
+- **« Par plats »** : les lignes de la commande sont listées, chaque unité se met dans la part (une ligne de 3 peut donner 1 unité à une part). La part est la somme des unités choisies, les remises et les lignes offertes réparties au prorata, les centimes de reste sur les premières unités ; le bouton dit « Encaisser la part 1 · 18,40 € ». Les lignes déjà payées sont grisées. Après une part payée, la suivante reçoit d'office tous les plats restants (sauf si les couverts disent que plusieurs personnes doivent encore payer) ; un toucher sur un plat ne garde que celui-là (Android). Les unités ne servent qu'à l'écran : rien n'en entre dans la requête signée.
 - Le nombre de parts est figé dès qu'une part est prise ; « Annuler les parts » rend la main, et « Retour à la commande » garde les parts déjà saisies (le panier affiche « Parts déjà saisies : N »).
 
 Après chaque part, une seule ligne « Reste 12,30 € : » suit, avec les méthodes encore permises (Espèces, Carte…). **La méthode de la part précédente reste choisie** pour la suivante, avec le reste déjà saisi : chaque part suivante est donc le seul bouton principal. Toucher une autre méthode de la ligne « Reste » la choisit.

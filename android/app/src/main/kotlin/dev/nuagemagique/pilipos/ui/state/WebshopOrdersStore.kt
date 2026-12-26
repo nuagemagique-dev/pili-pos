@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.ui.state
 
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.engine.EngineEvents
 import dev.nuagemagique.pilipos.engine.EngineGateway
@@ -197,7 +198,9 @@ class WebshopOrdersStore
             val target = base.plus(Duration.ofMinutes(minutes.toLong())).toString()
             return run(null) {
                 gateway.call { engine -> engine.hubriseSetConfirmedTime(SetConfirmedTimeRequest(hubriseOrderId, target)) }
-                toasts.show("${text("webshop_toast_delay_ok")} +$minutes min", ToastVariant.Success)
+                val delay =
+                    catalog.text(R.string.ui_webshop_delay_minutes, settings.language.value, mapOf("minutes" to minutes))
+                toasts.show("${text("webshop_toast_delay_ok")} $delay", ToastVariant.Success)
             }
         }
 

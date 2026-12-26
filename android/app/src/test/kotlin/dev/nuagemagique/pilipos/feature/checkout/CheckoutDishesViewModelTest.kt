@@ -138,11 +138,13 @@ class CheckoutDishesViewModelTest {
             assertEquals(1_999L, r.state.amounts.restCents)
             // The method stays selected for the next part.
             assertEquals(PaymentMethod.CARD, r.state.method)
-            assertTrue(r.state.pick.isEmpty())
+            // The next part could be the last: it has every dish left.
+            assertEquals(mapOf(1L to 2, 3L to 2), r.state.pick)
             assertEquals(listOf(DishUnits(1, 1), DishUnits(2, 1)), r.state.taken.single().units)
 
-            // Part 2: one more Sushi Mix in cash.
-            r.model.stepDish(1, 1)
+            // Part 2: one more Sushi Mix in cash, a third friend pays the rest.
+            r.model.toggleDish(1)
+            r.model.stepDish(1, -1)
             r.model.selectMethod(PaymentMethod.CASH)
             runCurrent()
             assertEquals(1_000L, r.state.amounts.roundedDueCents)
@@ -151,10 +153,7 @@ class CheckoutDishesViewModelTest {
             assertEquals(2, r.state.taken.size)
             assertEquals(PaymentMethod.CASH, r.state.method)
 
-            // Part 3: the last Sushi Mix and the offered teas pay the rest; every unit left is checked.
-            r.model.toggleDish(1)
-            r.model.toggleDish(3)
-            runCurrent()
+            // Part 3: the last Sushi Mix and the offered teas pay the rest; every unit left is checked by itself.
             assertTrue(r.state.amounts.everythingPicked)
             assertTrue(r.state.isLastPart)
             assertEquals(999L, r.state.amounts.dueCents)
@@ -169,6 +168,45 @@ class CheckoutDishesViewModelTest {
             }
             assertEquals(CheckoutStep.DONE, r.state.step)
         }
+
+    @Test
+    fun theLastPartTakesEveryDishLeftAndNoEmptyThirdPartShows() =
+        runTest {
+            val r = started(3_459L, bill)
+            r.model.selectDishes()
+            r.model.selectMethod(PaymentMethod.CARD)
+            r.model.toggleDish(2)
+            runCurrent()
+            r.model.validate()
+            runCurrent()
+
+            assertEquals(listOf(ChipState.PAID, ChipState.CURRENT), r.state.amounts.chips.map { it.state })
+            assertEquals(2_999L, r.state.amounts.dueCents)
+            assertTrue(r.state.isLastPart)
+            assertTrue(r.state.canValidate)
+
+            // With every dish taken off nothing is offered either: the empty part shows no part after it.
+            r.model.toggleDish(1)
+            r.model.toggleDish(1)
+            runCurrent()
+            assertEquals(listOf(ChipState.PAID, ChipState.CURRENT), r.state.amounts.chips.map { it.state })
+            assertFalse(r.state.canValidate)
+        }
+
+    @Test
+    fun theRestIsLeftAloneWhileTheCoversSayThatMoreThanOneFriendStillPays() {
+        val lines = dishLinesOf(bill)
+        val one = TakenPart(PaymentMethod.CARD, 460L, 0L, units = listOf(DishUnits(2, 1)))
+        val two = TakenPart(PaymentMethod.CARD, 1_000L, 0L, units = listOf(DishUnits(1, 1)))
+
+        assertEquals(emptyMap<Long, Int>(), restPick(lines, emptyList(), covers = null))
+        assertEquals(emptyMap<Long, Int>(), restPick(lines, listOf(one), covers = 3))
+        assertEquals(mapOf(1L to 2, 3L to 2), restPick(lines, listOf(one, two), covers = 3))
+        assertEquals(mapOf(1L to 3, 3L to 2), restPick(lines, listOf(one), covers = null))
+        // A single unit is nobody else's.
+        val rest = TakenPart(PaymentMethod.CARD, 0L, 0L, units = listOf(DishUnits(1, 3), DishUnits(3, 1)))
+        assertEquals(mapOf(3L to 1), restPick(lines, listOf(one, rest), covers = 6))
+    }
 
     @Test
     fun onlyOfferedLinesCheckedLeavesNothingToCollect() =

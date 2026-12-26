@@ -2540,3 +2540,13 @@ M182 to M184 stay to be checked on a device.
   ticks from it, lives in memory and goes away with the training mode, whose switch, PIN and open-order rule are unchanged.
 - **SD-D4 A slip that did not print is told on the order screen**, and the screen then stays on the order instead of going back to
   the tables.
+- **SD-D7 "Remettre une tournée" says what it could not add in the cart**, one text with a product and its reason on each line,
+  until it is tapped: a toast hid the categories and the dishes. The engine writes a line with its options in one savepoint after
+  all its checks, so a refused product leaves nothing. A sold-out product or one off the menu stays in the dialog, blocked.
+- **SD-D8 The change stays on the screen until it is tapped** (`CheckoutDone.holdsChange`), for a table and a takeaway. Without
+  change the step still leaves by itself.
+- **SD-D9 The part that may be the last gets every dish left** (`restPick`). The till does not know how many friends pay by dishes:
+  it goes by the covers when they are set, else it proposes the whole rest, and a tap on a dish keeps only that dish.
+- **SD-D10 Quick kitchen notes are not proposed for a drink** (`noKitchenIds`): a product the menu does not send to the kitchen, or
+  taxed with code A on the premises. No list of names. A drink that goes to a bar printer and has another code than A would still
+  get them. The free note stays for every product.

@@ -142,6 +142,9 @@ internal data class CheckoutDone(
     /** A till takeaway: "Nouvelle vente à emporter" is the main button (UX review 2026-12-18 section 2.3). */
     val takeaway: Boolean = false,
 ) {
+    /** Cash goes back to the customer: the amount stays on the screen until it is tapped, for a table and a takeaway alike. */
+    val holdsChange: Boolean get() = changeCents > 0L
+
     /**
      * Something must be read or decided, so the done step does not leave by itself (`doneNeedsAttention` of the Vue
      * view): the paper ticket was not printed or the printer stopped on it, the digital ticket waits in the outbox, the

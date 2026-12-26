@@ -150,7 +150,7 @@ private fun FlowActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!closed) {
-            Action(uiText(R.string.ui_reports_day_quit), "quit", callbacks.onQuit, PiliButtonVariant.Ghost, free)
+            Action(uiText(R.string.ui_reports_day_quit), "quit", callbacks.onQuit, PiliButtonVariant.Secondary, free)
             if (flow.kind == DayFlowKind.CLOSE && flow.step != DayStep.ORDERS) {
                 Action(vueText("back"), "back", callbacks.onBack, PiliButtonVariant.Secondary, free)
             }

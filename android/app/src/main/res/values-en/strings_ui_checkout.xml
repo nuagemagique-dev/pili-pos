@@ -25,4 +25,6 @@
     <string name="ui_checkout_bill_rest">Left on the table: {amount} €</string>
     <string name="ui_checkout_bill_cancel">Cancel this bill</string>
     <string name="ui_checkout_bill_next">Next bill</string>
+    <string name="ui_checkout_change_due">Change due</string>
+    <string name="ui_checkout_change_tap">Tap the screen once the change is given</string>
 </resources>

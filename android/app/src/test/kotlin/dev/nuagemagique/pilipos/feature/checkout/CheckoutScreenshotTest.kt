@@ -232,6 +232,53 @@ class CheckoutScreenshotTest {
     }
 
     @Test
+    fun doneWithChange() {
+        // The change of a plain sale: it stays until the screen is tapped.
+        val done =
+            CheckoutDone(
+                ticketLabel = "Ticket de vente",
+                totalCents = 1_270L,
+                changeCents = 730L,
+                fdmId = "FDM0123456789",
+                fdmConnected = true,
+                delivery = null,
+                fiscalEventId = 99L,
+            )
+        capture(base.copy(step = CheckoutStep.DONE, hasOrder = false, done = done), "checkout_done_change")
+    }
+
+    @Test
+    fun dishesLastPart() {
+        // One part paid: the last one has every dish left, no third part shows.
+        val taken = listOf(TakenPart(PaymentMethod.CARD, 450L, 0L, units = listOf(DishUnits(2, 1))))
+        val paid = paidUnits(taken)
+        val rest = dishLinesOf(base.summary.lines).associate { it.id to unitsLeft(it, paid) }.filterValues { it > 0 }
+        val chips = listOf(PartChip(ChipState.PAID, PaymentMethod.CARD, 450L), PartChip(ChipState.CURRENT, PaymentMethod.CARD, 2_740L))
+        val amounts =
+            CheckoutAmounts(
+                restCents = 2_740L,
+                dueCents = 2_740L,
+                roundedDueCents = 2_740L,
+                restShownCents = 2_740L,
+                shares = listOf(3_190L),
+                chips = chips,
+                everythingPicked = true,
+            )
+        capture(
+            base.copy(
+                splitMode = SplitMode.DISHES,
+                pick = rest,
+                method = PaymentMethod.CARD,
+                taken = taken,
+                entry = AmountEntryState("2740"),
+                fresh = true,
+                amounts = amounts,
+            ),
+            "checkout_dishes_last",
+        )
+    }
+
+    @Test
     fun cashExactEntered() {
         // P1: cash starts at the exact amount, the button says what it collects.
         capture(

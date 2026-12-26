@@ -462,6 +462,37 @@ class OrderStore
             }
 
         /**
+         * [addLineWith] for one product of several ordered together: the engine's refusal comes back to the caller, who
+         * names the product, and is not on [failures]. The engine writes the whole line or nothing.
+         *
+         * @return the refusal, null when the line was added
+         */
+        @Suppress("TooGenericExceptionCaught") // whatever the engine answers is the refusal handed back
+        suspend fun refusalOfLineWith(
+            item: MenuItem,
+            quantity: Int,
+            create: suspend (orderId: Long) -> OrderLine,
+        ): Exception? {
+            var refusal: Exception? = null
+            reported {
+                val order = requireCurrent()
+                val line =
+                    try {
+                        create(order.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        refusal = e
+                        return@reported
+                    }
+                categories[item.id] = item.categoryId
+                refresh(order.id)
+                noteAdd(line.id, item.id, quantity)
+            }
+            return refusal
+        }
+
+        /**
          * Sells a gift voucher of [amountCents]: a fixed-quantity line of the system product. The engine
          * checks the setting, the amount and the order.
          *

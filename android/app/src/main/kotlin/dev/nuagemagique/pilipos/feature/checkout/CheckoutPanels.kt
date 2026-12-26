@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +32,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.NumPad
@@ -231,7 +231,7 @@ private fun ChipRow(state: CheckoutUiState) {
     val c = PiliTheme.colors
     val d = PiliTheme.dimens
     val t = PiliTheme.typography
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.spaceSm)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(d.spaceSm)) {
         state.amounts.chips.forEachIndexed { index, chip ->
             val fill =
                 when (chip.state) {
@@ -247,7 +247,8 @@ private fun ChipRow(state: CheckoutUiState) {
                 modifier =
                     Modifier
                         .weight(1f)
-                        .height(ChipMinHeight)
+                        .fillMaxHeight()
+                        .heightIn(min = ChipMinHeight)
                         .background(fill, shape)
                         .border(borderWidth, borderColor, shape)
                         .padding(horizontal = d.spaceSm, vertical = d.spaceXs)
@@ -255,13 +256,15 @@ private fun ChipRow(state: CheckoutUiState) {
                         .testTag("checkout_chip_$index"),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(vueText("part_n", "n" to (index + 1)), style = t.label, color = c.textSecondary)
+                Text(
+                    vueText("part_n", "n" to (index + 1)),
+                    style = t.label,
+                    color = if (chip.state == ChipState.PAID) c.selectedFg else c.textSecondary,
+                )
                 Text(
                     text = chipLabel(chip),
                     style = t.figure.copy(fontSize = t.sizeSm, fontWeight = t.weightBold),
                     color = if (chip.state == ChipState.PAID) c.selectedFg else c.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

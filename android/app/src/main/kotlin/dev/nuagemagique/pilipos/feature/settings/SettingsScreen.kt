@@ -80,6 +80,7 @@ import dev.nuagemagique.pilipos.ui.scaffold.HeaderArea
 import dev.nuagemagique.pilipos.ui.scaffold.PosScaffold
 import dev.nuagemagique.pilipos.ui.state.LanguageChoices
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
+import dev.nuagemagique.pilipos.ui.text.sinceText
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
@@ -795,7 +796,7 @@ private fun WorkerRow(
     }
 }
 
-/** "En service depuis HH:MM" (Brussels time of [since]) or "Hors service". */
+/** "En service depuis HH:MM" (Brussels time of [since], with its date when it is not today) or "Hors service". */
 @Composable
 private fun ShiftState(
     insz: String,
@@ -806,7 +807,7 @@ private fun ShiftState(
         if (since == null) {
             vueText("settings_off_shift")
         } else {
-            vueText("settings_on_shift_since", "time" to PosDateTime.formatTimestamp(since, PosDateTime::formatTime))
+            vueText("settings_on_shift_since", "time" to sinceText(since))
         },
         style = PiliTheme.typography.body,
         color = if (since == null) colors.textSecondary else colors.textPrimary,

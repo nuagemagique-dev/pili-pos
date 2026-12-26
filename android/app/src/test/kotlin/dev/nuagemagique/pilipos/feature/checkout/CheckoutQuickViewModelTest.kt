@@ -156,7 +156,6 @@ class CheckoutQuickViewModelTest {
     fun theDoneStepGoesToTheTablesAfterTwoSeconds() =
         runTest {
             val r = started(1_152)
-            r.type("2000")
             r.model.validate()
             runCurrent()
             assertEquals(CheckoutStep.DONE, r.state.step)
@@ -171,6 +170,32 @@ class CheckoutQuickViewModelTest {
             assertEquals(listOf<CheckoutEffect>(CheckoutEffect.NewOrder), r.effects)
             assertEquals(null, r.state.done)
         }
+
+    private suspend fun TestScope.theChangeWaitsForATap(table: Int?) {
+        val f = checkoutFixture(tmp.root, 1_270)
+        coEvery { f.engine.getOrder(ORDER_ID) } returns checkoutOrder(1_270, table = table)
+        coEvery { f.engine.checkout(ORDER_ID, any(), any()) } returns sale()
+        val r = startCheckout(f, context)
+        r.type("2000")
+        r.model.validate()
+        runCurrent()
+        assertEquals(730L, requireNotNull(r.state.done).changeCents)
+
+        testScheduler.advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals(CheckoutStep.DONE, r.state.step)
+        assertEquals(emptyList<CheckoutEffect>(), r.effects)
+
+        r.model.finish()
+        runCurrent()
+        assertEquals(listOf<CheckoutEffect>(CheckoutEffect.NewOrder), r.effects)
+    }
+
+    @Test
+    fun theChangeOfATableStaysUntilTheScreenIsTapped() = runTest { theChangeWaitsForATap(table = 5) }
+
+    @Test
+    fun theChangeOfATakeawayStaysUntilTheScreenIsTapped() = runTest { theChangeWaitsForATap(table = null) }
 
     @Test
     fun aTapBeforeTheTimerLeavesAtOnceAndOnlyOnce() =

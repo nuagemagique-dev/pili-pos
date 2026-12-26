@@ -63,6 +63,22 @@ internal fun allLeftPicked(
     pick: Map<Long, Int>,
 ): Boolean = lines.all { (pick[it.id] ?: 0) >= unitsLeft(it, paid) }
 
+/**
+ * What the next part gets by itself after [parts]: every dish left when it can be the last part, so it pays the rest in
+ * one tap and no empty part follows. Nothing before the first part, nor while the [covers] of the table say that more
+ * than one friend still pays (unless a single unit is left, which cannot be shared).
+ */
+internal fun restPick(
+    lines: List<DishLine>,
+    parts: List<TakenPart>,
+    covers: Int?,
+): Map<Long, Int> {
+    val paid = paidUnits(parts)
+    val left = lines.associate { it.id to unitsLeft(it, paid) }.filterValues { it > 0 }
+    val others = covers != null && covers - parts.size > 1 && left.values.sum() > 1
+    return if (parts.isEmpty() || others) emptyMap() else left
+}
+
 /** The checks with [count] units on a line that has [left] units, clamped (0 removes the entry). */
 internal fun withUnits(
     pick: Map<Long, Int>,

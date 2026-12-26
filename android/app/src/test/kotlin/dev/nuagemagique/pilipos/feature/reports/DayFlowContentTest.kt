@@ -102,6 +102,15 @@ class DayFlowContentTest {
     }
 
     @Test
+    fun theOpeningIsLeftWithoutSigningAnything() {
+        show(DayFlow(DayFlowKind.OPEN))
+
+        compose.onNodeWithTag("day_flow_quit").assertIsDisplayed().assertTextEquals("Quitter")
+        tap("day_flow_quit")
+        assertEquals(listOf("quit"), calls)
+    }
+
+    @Test
     fun openOrdersAreListedAndCanBeSkippedOrSettled() {
         show(closing, DayState(openTables = listOf(table(4, orderId = 40L, lines = 2, totalCents = 4_730))))
 

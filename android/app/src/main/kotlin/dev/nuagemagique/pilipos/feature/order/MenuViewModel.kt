@@ -175,6 +175,9 @@ private data class Data(
     val giftVouchersEnabled: Boolean = false,
     val allergenLegendError: String? = null,
     val codePad: CodePadState = CodePadState(),
+    /** The products without kitchen notes ([noKitchenIds]), and what the last round could not add. */
+    val noKitchen: Set<Long> = emptySet(),
+    val roundRefused: List<String> = emptyList(),
     /** The last add to the cart: its line flashes for 200 ms (null until this screen saw one). */
     val lastAdd: LineAdd? = null,
     /** The payment parts kept for an order when the operator came back from the checkout (UX audit P4). */
@@ -250,9 +253,13 @@ internal class MenuViewModel(
             clock,
         )
     private val lineEdits =
-        LineEdits(entry, viewModelScope, { id -> id == routeOrderId && isRouteOrderCurrent() }) { open ->
-            data.update { it.copy(dialog = open) }
-        }
+        LineEdits(
+            entry,
+            viewModelScope,
+            { id -> id == routeOrderId && isRouteOrderCurrent() },
+            showDialog = { open -> data.update { it.copy(dialog = open) } },
+            onRefused = { texts -> data.update { it.copy(roundRefused = texts) } },
+        )
     private val reload = MutableStateFlow(0)
     private val menuLock = Mutex()
     private val noteLock = Mutex()
@@ -395,6 +402,8 @@ internal class MenuViewModel(
                     canSetCovers = tableView.canSetCovers,
                     pickup = pickupViewOf(current, d),
                     quickNotes = d.quickNotes,
+                    noKitchen = d.noKitchen,
+                    roundRefused = d.roundRefused,
                     canRepeat =
                         current?.orderType == OrderType.DINE_IN && current.status == OrderStatus.OPEN && lines.any(::canRepeat),
                 ),
@@ -520,6 +529,7 @@ internal class MenuViewModel(
                 MenuRead(categories, favourites, selected, items)
             }.fold(
                 onSuccess = { read ->
+                    if (read.categories.isNotEmpty()) readNoKitchen(language)
                     data.update {
                         // A tab tapped while the read ran wins: its own job reads its products, so only the tabs are published.
                         if (it.selectedCategoryId == keep) {
@@ -540,6 +550,13 @@ internal class MenuViewModel(
                 onFailure = { Timber.d(it, "Menu not loaded") },
             )
         }
+
+    /** The products without kitchen notes, over the whole menu; a failure keeps the last list. */
+    private suspend fun readNoKitchen(language: AppLanguage) {
+        attempt { gateway.call { engine -> engine.getMenuItems(null, language.code) } }
+            .onSuccess { menu -> data.update { it.copy(noKitchen = noKitchenIds(menu)) } }
+            .onFailure { Timber.d(it, "Products without kitchen notes not loaded") }
+    }
 
     /** The products of the "Favoris" tab; a failure hides the tab: it is a shortcut, never a blocker. */
     private suspend fun readFavourites(language: AppLanguage): List<MenuItem> =
@@ -978,6 +995,9 @@ internal class MenuViewModel(
         if (isRouteOrderCurrent()) lineEdits.addRound(dialog.rows, picked)
     }
 
+    /** A tap on the message of what the round could not add: it goes away. */
+    fun dismissRoundRefused() = data.update { it.copy(roundRefused = emptyList()) }
+
     /** The covers button of the cart header: opens the pad on the covers set now (`coversOpen` of `CartSidebar.vue`). */
     fun askCovers() {
         val cart = state.value.cart
@@ -1125,7 +1145,7 @@ internal class MenuViewModel(
         val sent = line.quantity - line.unsentQuantity > 0
         // C11: the chips are read each time the dialog opens, so a manager's change shows at once.
         viewModelScope.launch {
-            val chips = order.quickNotes()
+            val chips = if (line.menuItemId in data.value.noKitchen) emptyList() else order.quickNotes()
             data.update { it.copy(dialog = OrderDialog.Note(lineId, line.kitchenNote.orEmpty(), sent, chips)) }
         }
     }
@@ -1143,7 +1163,7 @@ internal class MenuViewModel(
             noteLock.withLock {
                 val line = order.lines.value.firstOrNull { it.id == lineId }
                 val open = isRouteOrderCurrent() && order.current.value?.status == OrderStatus.OPEN
-                if (!open || line == null || !takesQuickNotes(line)) return@withLock
+                if (!open || line == null || !takesQuickNotes(line, data.value.noKitchen)) return@withLock
                 toggledQuickNote(line.kitchenNote.orEmpty(), chip)?.let { order.setLineNote(lineId, it) }
             }
         }
