@@ -631,6 +631,7 @@ The MVP is the minimum to run a single dine-in service at Tokyo Sushi Bar with f
 ### Service settings and cash position (in the certified binary, non-fiscal)
 - `commands/service_settings.rs`, `get_service_settings` (staff) and `set_service_settings` (manager), owner setting `service` (append-only log, no migration): `returnToTables` (default on: the order screen goes back to the tables after "Envoyer en cuisine") and `tableWaitMinutes` (default 30, 0 = never, else 5 to 180, error `service_settings_invalid`: a table that waits longer is marked on the plan). Screens on Android only.
 - `commands/cash_position.rs`, `get_cash_position` (manager, read only, signs nothing): the last signed drawer count (M133) and what moved cash since, across a Z (a Z does not empty the drawer): cash sales with their rounding, less refunds, payment corrections, cash in and out. `expectedCents` is null until a first count. Training and real events never mix (`tests/service_day.rs`).
+- `commands/open_day.rs`, `get_open_day` (manager, read only, signs nothing): the open booking period before its Z (tickets, sales, cash, card, other, rounding, whether it holds an event and a drawer count), read from the turnover of the Z itself (`report_totals::turnover`), so `cash + card + other = sales + rounding`.
 - `list_copyable_tickets` and `find_ticket_by_number` say how a ticket was paid (`paymentMethods`: `cash`, `card`, `other`).
 
 ### Favourites tab (in the certified binary, non-fiscal)

@@ -199,6 +199,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_item_modifiers | modifiers::do_get_item_modifiers_localized | blocking | posEngine.getItemModifiers() |
 | get_kitchen_printing | kitchen_printing::do_get_kitchen_printing | blocking | posEngine.getKitchenPrinting() |
 | get_menu_items | menu::do_get_menu_items | blocking | posEngine.getMenuItems() |
+| get_open_day | open_day::do_get_open_day | blocking | posEngine.getOpenDay() |
 | get_order | order::do_get_order | blocking | posEngine.getOrder() |
 | get_order_covers | covers::do_get_order_covers | blocking | posEngine.getOrderCovers() |
 | get_owner_alerts | alerts::do_get_owner_alerts | blocking | posEngine.getOwnerAlerts() |

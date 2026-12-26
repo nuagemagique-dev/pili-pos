@@ -79,7 +79,7 @@ pub fn do_get_cash_position(state: &AppState) -> Result<CashPosition, String> {
 
 /// An archive row with its id, or the error of a row that cannot be read:
 /// skipping it would give a wrong amount.
-fn read(event: archive::ArchivedEvent) -> Result<(i64, ReportEvent), String> {
+pub(super) fn read(event: archive::ArchivedEvent) -> Result<(i64, ReportEvent), String> {
     ReportEvent::from_archive(&event)
         .map(|e| (event.id, e))
         .ok_or_else(|| {

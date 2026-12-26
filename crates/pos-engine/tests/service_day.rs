@@ -24,6 +24,7 @@ use pos_engine::commands::checkout::{
 };
 use pos_engine::commands::copy::do_list_copyable_tickets;
 use pos_engine::commands::financial::{DrawerAfter, MoneyDirection, do_money_in_out};
+use pos_engine::commands::open_day::{OpenDay, do_get_open_day};
 use pos_engine::commands::payment_correction::do_correct_payment;
 use pos_engine::commands::refund::{RefundItem, do_refund_checkout};
 use pos_engine::commands::report::do_generate_z_report;
@@ -271,6 +272,122 @@ async fn reading_the_cash_position_is_for_managers_and_signs_nothing() {
     assert_eq!(events(&app), before);
     app.login_as(WAITER, UserRole::Waiter);
     assert_eq!(do_get_cash_position(&app.state).unwrap_err(), ERR_FORBIDDEN);
+}
+
+// ── The open day ───────────────────────────────────────────────────
+
+/// Refund the whole of a sale made by [`sale`] just before.
+async fn refund_last(app: &TestApp, sale: i64) {
+    let menu_item_id: i64 = app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .query_row("SELECT MAX(menu_item_id) FROM order_lines", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let item = RefundItem {
+        menu_item_id,
+        quantity: 1,
+        line_id: None,
+    };
+    let r = do_refund_checkout(&app.state, sale, vec![item], MANAGER.into())
+        .await
+        .unwrap();
+    assert!(r.success, "{:?}", r.error);
+}
+
+#[tokio::test]
+async fn the_open_day_is_what_the_z_then_signs() {
+    let (app, _fdm) = app().await;
+    assert_eq!(do_get_open_day(&app.state).unwrap(), OpenDay::default());
+
+    // 11,52 paid 11,50; a card sale; a refund; a cash sale moved to card.
+    sale(&app, 1152, CheckoutPaymentMethod::Cash).await;
+    sale(&app, 7000, CheckoutPaymentMethod::Card).await;
+    let refunded = sale(&app, 1000, CheckoutPaymentMethod::Cash).await;
+    refund_last(&app, refunded).await;
+    let wrong = sale(&app, 3000, CheckoutPaymentMethod::Cash).await;
+    let r = do_correct_payment(
+        &app.state,
+        wrong,
+        0,
+        PaymentMethod::Card,
+        MANAGER.into(),
+        Some(PIN.into()),
+    )
+    .await
+    .unwrap();
+    assert!(r.success, "{:?}", r.error);
+    // Cash in and out of the drawer is no turnover.
+    movement(&app, 5000, MoneyDirection::In, "Fond").await;
+    let day = do_get_open_day(&app.state).unwrap();
+    assert_eq!(
+        day,
+        OpenDay {
+            ticket_count: 5,
+            sales_cents: 11_152,
+            cash_cents: 1150,
+            card_cents: 10_000,
+            other_cents: 0,
+            rounding_cents: -2,
+            has_events: true,
+            has_drawer_count: false,
+        }
+    );
+    count(&app, 6150).await;
+    assert!(do_get_open_day(&app.state).unwrap().has_drawer_count);
+
+    let z = do_generate_z_report(&app.state, MANAGER.into())
+        .await
+        .unwrap();
+    assert!(z.success, "{:?}", z.error);
+    let signed: serde_json::Value = {
+        let db = app.state.db.lock().unwrap();
+        let json: String = db
+            .query_row(
+                "SELECT event_data_json FROM fiscal_events
+                 WHERE event_type = 'R' AND json_extract(event_data_json, '$.turnover') IS NOT NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        serde_json::from_str(&json).unwrap()
+    };
+    let n = signed["turnover"]["transactions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["eventLabel"] == "N")
+        .unwrap();
+    assert_eq!(n["ticketCount"], day.ticket_count);
+    assert_eq!(
+        pos_fiscal::report_totals::cents(&n["amount"]),
+        day.sales_cents
+    );
+
+    // The Z closed the day: the next one starts at nothing.
+    assert_eq!(do_get_open_day(&app.state).unwrap(), OpenDay::default());
+}
+
+#[tokio::test]
+async fn the_open_day_never_mixes_training_and_real_and_is_for_managers() {
+    let (app, _fdm) = app().await;
+    sale(&app, 1000, CheckoutPaymentMethod::Cash).await;
+    count(&app, 1000).await;
+    let real = do_get_open_day(&app.state).unwrap();
+    app.state.config.lock().unwrap().training_mode = true;
+    let empty = do_get_open_day(&app.state).unwrap();
+    assert_eq!((empty.ticket_count, empty.has_drawer_count), (0, false));
+    sale(&app, 2000, CheckoutPaymentMethod::Card).await;
+    let training = do_get_open_day(&app.state).unwrap();
+    assert_eq!((training.ticket_count, training.sales_cents), (1, 2000));
+    assert_eq!((training.cash_cents, training.card_cents), (0, 2000));
+    app.state.config.lock().unwrap().training_mode = false;
+    assert_eq!(do_get_open_day(&app.state).unwrap(), real);
+    app.login_as(WAITER, UserRole::Waiter);
+    assert_eq!(do_get_open_day(&app.state).unwrap_err(), ERR_FORBIDDEN);
 }
 
 // ── Payment methods of a ticket ────────────────────────────────────

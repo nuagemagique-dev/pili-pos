@@ -188,6 +188,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `get_item_modifiers` | `modifiers` | `commands::modifiers::do_get_item_modifiers_localized` | sync |
 | `get_kitchen_printing` | `kitchen_printing` | `commands::kitchen_printing::do_get_kitchen_printing` | sync |
 | `get_menu_items` | `menu` | `commands::menu::do_get_menu_items` | sync |
+| `get_open_day` | `open_day` | `commands::open_day::do_get_open_day` | sync |
 | `get_order` | `order` | `commands::order::do_get_order` | sync |
 | `get_order_covers` | `covers` | `commands::covers::do_get_order_covers` | sync |
 | `get_owner_alerts` | `alerts` | `commands::alerts::do_get_owner_alerts` | sync |
