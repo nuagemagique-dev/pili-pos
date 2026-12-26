@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.feature.order.lineDetail
 import dev.nuagemagique.pilipos.ui.components.NumPad
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
@@ -50,9 +51,6 @@ import dev.nuagemagique.pilipos.ui.text.LocalUiLanguage
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONTokener
 import uniffi.pos_ffi.CartLine
 import uniffi.pos_ffi.EftPayment
 import uniffi.pos_ffi.OrderType
@@ -640,7 +638,8 @@ private fun DishLabel(
             color = ink,
             modifier = Modifier.alpha(doneAlpha).testTag("checkout_dish_name_${line.id}"),
         )
-        name.secondary?.let { Text(it, style = t.label, color = if (on) ink else c.textSecondary, modifier = Modifier.alpha(doneAlpha)) }
+        val under = listOfNotNull(name.secondary, lineDetail(line, LocalUiLanguage.current).ifEmpty { null })
+        under.forEach { Text(it, style = t.label, color = if (on) ink else c.textSecondary, modifier = Modifier.alpha(doneAlpha)) }
         if (row.paid > 0) {
             val paid = if (done) vueText("dish_paid") else vueText("dish_paid_of", "paid" to row.paid, "n" to line.quantity)
             Text(
@@ -739,7 +738,7 @@ private fun SummaryLine(
     val d = PiliTheme.dimens
     val t = PiliTheme.typography
     val name = bilingualName(line, LocalUiLanguage.current, state.labelMode)
-    val notes = lineNotes(line.modifiersJson)
+    val notes = lineDetail(line, LocalUiLanguage.current)
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("checkout_line_${line.id}")) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -750,7 +749,7 @@ private fun SummaryLine(
             Column(Modifier.weight(1f)) {
                 Text(name.primary, style = t.body.copy(fontWeight = t.weightBold), color = c.textPrimary)
                 name.secondary?.let { Text(it, style = t.label, color = c.textSecondary) }
-                notes?.let { Text(it, style = t.label, color = c.accentWarning) }
+                if (notes.isNotEmpty()) Text(notes, style = t.label, color = c.accentWarning)
             }
             Text(
                 text =
@@ -775,22 +774,6 @@ private fun SummaryLine(
                 Text(formatCents(change.amountCents), style = t.figure.copy(fontSize = t.sizeSm), color = c.accentWarning)
             }
         }
-    }
-}
-
-/** The notes or modifiers of a line, when it has some: a JSON list of strings, or a plain string (Vue `lineNotes`). */
-internal fun lineNotes(raw: String?): String? {
-    if (raw.isNullOrEmpty()) return null
-    return try {
-        when (raw.first()) {
-            '[' -> JSONArray(raw).let { list -> (0 until list.length()).joinToString(" · ") { list.opt(it).toString() } }.ifEmpty { null }
-            '"' -> (JSONTokener(raw).nextValue() as? String)?.ifEmpty { null }
-            // Anything else is shown as is, as Vue does for text that is not a list or a string.
-            else -> raw
-        }
-    } catch (_: JSONException) {
-        // Not JSON: shown as is.
-        raw
     }
 }
 

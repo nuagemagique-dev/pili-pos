@@ -28,9 +28,15 @@ internal const val REMOVE_UNDO_TTL_MS: Long = 5_000L
 internal fun lineOptionIds(raw: String?): List<Long> =
     lineOptions(raw).flatMap { option -> List(option.optInt("quantity", 1)) { option.getLong("id") } }
 
-/** The names of the options recorded on a till line, "2 × Miso" for one picked twice. */
-internal fun lineOptionNames(raw: String?): List<String> =
-    lineOptions(raw).map { option ->
+/**
+ * The options recorded on a till line that the [shown] name does not say, "2 × Miso" for one picked twice. The name of
+ * the ticket has them all ("Ramen (piquant)"), the Chinese name of the product has none.
+ */
+internal fun optionsNotInName(
+    raw: String?,
+    shown: String,
+): List<String> =
+    lineOptions(raw).filterNot { it.optString("name") in shown }.map { option ->
         val count = option.optInt("quantity", 1)
         if (count > 1) "$count × ${option.optString("name")}" else option.optString("name")
     }
