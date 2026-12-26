@@ -121,6 +121,7 @@ internal class TablesViewModel(
         val takeaways: List<TakeawayInfo> = emptyList(),
         val cardCharged: Set<Long> = emptySet(),
         val loaded: Boolean = false,
+        val waitMinutes: Long = 0L,
     )
 
     private val sheetState = combine(sheet, session.canTakePayment) { table, pay -> table?.let { TableSheet(it, pay) } }
@@ -166,7 +167,7 @@ internal class TablesViewModel(
         signedIn: Boolean,
         mode: MoveState,
         open: TableSheet?,
-    ) = TablesUiState(lists.tables, lists.takeaways, instant, signedIn, lists.loaded, lists.cardCharged, mode, open)
+    ) = TablesUiState(lists.tables, lists.takeaways, instant, signedIn, lists.loaded, lists.cardCharged, mode, open, lists.waitMinutes)
 
     // ── Loading ───────────────────────────────────────────────────
 
@@ -187,7 +188,8 @@ internal class TablesViewModel(
                 val charged = attempt { gateway.call { engine -> engine.listUnsettledCardPayments() } }.getOrDefault(emptyList())
                 // The tables say their own zones: the other screens write "A-19" from them (UX audit T1).
                 order.learnTables(tables)
-                own.value = Lists(tables, takeaways, charged.map { it.orderId }.toSet(), loaded = true)
+                val waitMinutes = order.serviceSettings()?.tableWaitMinutes ?: own.value.waitMinutes
+                own.value = Lists(tables, takeaways, charged.map { it.orderId }.toSet(), loaded = true, waitMinutes)
             },
             // The lists stay as they were: the next resume or resync reads them again.
             onFailure = { Timber.d(it, "Tables not loaded") },

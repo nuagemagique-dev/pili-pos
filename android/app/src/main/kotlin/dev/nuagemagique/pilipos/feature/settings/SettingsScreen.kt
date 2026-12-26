@@ -51,6 +51,8 @@ import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncViewModel
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesSection
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesViewModel
+import dev.nuagemagique.pilipos.feature.settings.service.ServiceSection
+import dev.nuagemagique.pilipos.feature.settings.service.ServiceViewModel
 import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersCallbacks
 import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersSection
 import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersViewModel
@@ -168,6 +170,7 @@ internal fun SettingsRoute(
     val favouritesModel = viewModel { FavouritesViewModel(entry) }
     val fdmTokenModel = viewModel { FdmTokenViewModel(entry) }
     val staffSwitchModel = viewModel { StaffSwitchViewModel(entry) }
+    val serviceModel = viewModel { ServiceViewModel(entry) }
     val loaded by model.state.collectAsState()
     val hubrise by hubriseModel.state.collectAsState()
     val peppol by peppolModel.state.collectAsState()
@@ -179,6 +182,7 @@ internal fun SettingsRoute(
     val favourites by favouritesModel.state.collectAsState()
     val fdmToken by fdmTokenModel.state.collectAsState()
     val staffSwitch by staffSwitchModel.state.collectAsState()
+    val service by serviceModel.state.collectAsState()
     val pending by entry.webshop().pendingCount.collectAsState()
     LaunchedEffect(hubriseModel) {
         hubriseModel.effects.collect {
@@ -244,6 +248,7 @@ internal fun SettingsRoute(
                     quickNotes = { QuickNotesSection(quickNotes, quickNotesCallbacks) },
                     fdmToken = { FdmTokenSection(fdmToken, fdmTokenCallbacks) },
                     slipPrinters = { SlipPrintersSection(slipPrinters, slipPrintersCallbacks) },
+                    service = { ServiceSection(service, serviceModel::setReturnToTables, serviceModel::setWaitMinutes) },
                 ),
         )
     }
@@ -433,6 +438,7 @@ private fun NarrowLayout(
             slots.quickNotes()
             slots.fdmToken()
             slots.slipPrinters()
+            slots.service()
         }
         InfoPanel(state.info)
         IntegrationPanel(state.hubrise, callbacks.onToggleHubrise)

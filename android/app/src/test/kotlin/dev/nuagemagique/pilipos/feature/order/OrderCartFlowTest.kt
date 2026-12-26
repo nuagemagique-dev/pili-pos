@@ -6,6 +6,7 @@ import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.state.OrderRefusedException
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,7 +26,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import uniffi.pos_ffi.CheckoutResult
 import uniffi.pos_ffi.LeaveReason
+import uniffi.pos_ffi.OrderType
 import uniffi.pos_ffi.PosException
+import uniffi.pos_ffi.ServiceSettings
 import uniffi.pos_ffi.SlipOutcome
 import uniffi.pos_ffi.User
 import uniffi.pos_ffi.UserRole
@@ -209,6 +212,83 @@ class OrderCartFlowTest {
             assertEquals(ToastVariant.Success, r.lastToast().variant)
             assertEquals("Envoyé en cuisine · 3 articles", r.lastToast().message)
             assertEquals(0, r.state.cart.unsentCount)
+            assertFalse(r.state.cart.sending)
+        }
+
+    /** A cart whose round goes out with [slip], on an installation that goes back to the tables or not. */
+    private suspend fun TestScope.readyToSend(
+        slip: SlipOutcome,
+        back: Boolean = true,
+        type: OrderType = OrderType.DINE_IN,
+    ): OrderRig {
+        val w = world
+        val f = orderFixture(tmp.root, w)
+        coEvery { f.engine.getServiceSettings() } returns ServiceSettings(returnToTables = back, tableWaitMinutes = 30)
+        val stored = f.engine.getOrder(ORDER_ID)
+        coEvery { f.engine.getOrder(ORDER_ID) } returns stored.copy(orderType = type)
+        coEvery { f.engine.leaveOrder(ORDER_ID, any()) } coAnswers {
+            w.cart = w.cart.map { cartLine(it.id, it.menuItemId, it.name, it.quantity, it.unitPriceCents) }
+            slip
+        }
+        val r = startOrder(f, w, context)
+        r.login()
+        runCurrent()
+        return r
+    }
+
+    private fun TestScope.backAfterSend(r: OrderRig): Int {
+        var back = 0
+        r.model.sendToKitchen { back++ }
+        runCurrent()
+        return back
+    }
+
+    @Test
+    fun aSentRoundGoesBackToTheTablesAsTheTablesButtonDoes() =
+        runTest {
+            val r = readyToSend(SlipOutcome.PRINTED)
+
+            assertEquals(1, backAfterSend(r))
+
+            coVerifyOrder {
+                r.f.engine.leaveOrder(ORDER_ID, LeaveReason.SEND_TO_KITCHEN)
+                r.f.engine.leaveOrder(ORDER_ID, LeaveReason.NAVIGATE)
+            }
+            assertEquals("Envoyé en cuisine · 3 articles", r.lastToast().message)
+        }
+
+    @Test
+    fun aSentRoundStaysOnTheOrderWhenTheSettingIsOffOrCannotBeRead() =
+        runTest {
+            assertEquals(0, backAfterSend(readyToSend(SlipOutcome.PRINTED, back = false)))
+        }
+
+    @Test
+    fun aSentTakeawayStaysOnTheOrder() =
+        runTest {
+            assertEquals(0, backAfterSend(readyToSend(SlipOutcome.PRINTED, type = OrderType.TAKEAWAY)))
+        }
+
+    @Test
+    fun aSlipThatDidNotPrintStaysOnTheOrderAndSaysSo() =
+        runTest {
+            val r = readyToSend(SlipOutcome.FAILED)
+
+            assertEquals(0, backAfterSend(r))
+
+            assertEquals(ToastVariant.Warning, r.lastToast().variant)
+            assertTrue(r.lastToast().message.startsWith("Bon de commande non imprimé"))
+        }
+
+    @Test
+    fun aRefusedRoundStaysOnTheOrder() =
+        runTest {
+            val r = readyToSend(SlipOutcome.PRINTED)
+            coEvery { r.f.engine.leaveOrder(ORDER_ID, any()) } throws refusal
+
+            assertEquals(0, backAfterSend(r))
+
+            assertEquals(ToastVariant.Error, r.lastToast().variant)
             assertFalse(r.state.cart.sending)
         }
 

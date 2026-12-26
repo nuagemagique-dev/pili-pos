@@ -29,4 +29,11 @@
     <string name="ui_settings_group_floor">Salle</string>
     <string name="ui_settings_group_devices">Appareils</string>
     <string name="ui_settings_group_advanced">Avancé</string>
+    <!-- Service panel: after a round, waiting time of a table. -->
+    <string name="ui_settings_service_title">Service</string>
+    <string name="ui_settings_service_back">Après « Envoyer en cuisine »</string>
+    <string name="ui_settings_service_back_on">Revenir aux tables</string>
+    <string name="ui_settings_service_back_off">Rester sur la commande</string>
+    <string name="ui_settings_service_wait">Signaler une table qui attend depuis plus de (minutes)</string>
+    <string name="ui_settings_service_wait_never">Jamais</string>
 </resources>

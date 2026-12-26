@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.nuagemagique.pilipos.feature.settings.service.ServiceSection
+import dev.nuagemagique.pilipos.feature.settings.service.ServiceUiState
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
@@ -21,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.ServiceSettings
 
 /**
  * Goldens of the settings screen at 1920 x 1080 dp: the main view, the employees with a confirmation and the online
@@ -94,7 +97,15 @@ class SettingsScreenshotTest {
                 zoneNamesInput = "A \u00B7 Salle, B \u00B7 Terrasse",
             )
         capture("settings_zones") {
-            SettingsContent(managerState().copy(tablePlan = plan), SettingsCallbacks(), initialGroup = SettingsGroup.FLOOR)
+            SettingsContent(
+                managerState().copy(tablePlan = plan),
+                SettingsCallbacks(),
+                slots =
+                    SettingsSlots(
+                        service = { ServiceSection(ServiceUiState(ServiceSettings(true, 30)), {}, {}) },
+                    ),
+                initialGroup = SettingsGroup.FLOOR,
+            )
         }
     }
 

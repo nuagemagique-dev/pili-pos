@@ -44,6 +44,7 @@ import uniffi.pos_ffi.Order
 import uniffi.pos_ffi.OrderStatus
 import uniffi.pos_ffi.OrderType
 import uniffi.pos_ffi.PosEvent
+import uniffi.pos_ffi.SlipOutcome
 import uniffi.pos_ffi.SoldOutItem
 import uniffi.pos_ffi.TakeawayTag
 import uniffi.pos_ffi.VatSplitRow
@@ -187,6 +188,8 @@ private data class Data(
     val closingPickup: Boolean = false,
     /** The first quick notes of this installation, the chips under the selected cart line. */
     val quickNotes: List<String> = emptyList(),
+    /** Back to the tables once a round went to the kitchen; off until the setting is read. */
+    val returnToTables: Boolean = false,
 )
 
 /** What the cart shows of the table (UX audit T1, T5). */
@@ -476,7 +479,9 @@ internal class MenuViewModel(
         openRouteOrder()
         checkZ()
         // Read each time the screen opens, so a manager's change in the settings shows.
-        data.update { it.copy(quickNotes = order.quickNotes().take(LINE_QUICK_NOTES)) }
+        val notes = order.quickNotes().take(LINE_QUICK_NOTES)
+        val back = order.serviceSettings()?.returnToTables ?: false
+        data.update { it.copy(quickNotes = notes, returnToTables = back) }
     }
 
     /** Makes the order of the route the current one: a different (or no) current order is replaced by loading it. */
@@ -877,21 +882,49 @@ internal class MenuViewModel(
     /**
      * Sends what was ordered to the bar and kitchen without leaving the table (`sendToKitchen`, event P as when
      * leaving the order). Ignored while a send runs and when nothing is unsent.
+     *
+     * [onBackToTables] is called when the round of a table went out and the installation goes back to the tables by
+     * itself. It is not called after a refusal or a slip that did not print, so the message stays under the eyes of who
+     * must act on it, nor for a takeaway, nor when the operator went on with the order meanwhile.
      */
-    fun sendToKitchen() {
+    fun sendToKitchen(onBackToTables: () -> Unit = {}) {
         val count = order.unsentCount.value
         if (!isRouteOrderCurrent() || data.value.sending || count == 0) return
         data.update { it.copy(sending = true) }
         viewModelScope.launch {
             val language = settings.language.value
-            attempt { order.leave(LeaveReason.SEND_TO_KITCHEN) }.fold(
-                onSuccess = {
-                    entry.toasts().show(entry.catalog().text("sent_to_kitchen", language, mapOf("n" to count)), ToastVariant.Success)
-                },
-                onFailure = { entry.errors().show(it, language, entry.catalog().text("order_register_failed", language), ERROR_TTL_MS) },
-            )
+            val back =
+                attempt { order.leave(LeaveReason.SEND_TO_KITCHEN) }.fold(
+                    onSuccess = { slip ->
+                        if (slip == SlipOutcome.FAILED) {
+                            entry.toasts().show(entry.catalog().text("kitchen_slip_failed", language), ToastVariant.Warning, ERROR_TTL_MS)
+                        } else {
+                            entry.toasts().show(
+                                entry.catalog().text("sent_to_kitchen", language, mapOf("n" to count)),
+                                ToastVariant.Success,
+                            )
+                        }
+                        slip != SlipOutcome.FAILED && leaveForTables()
+                    },
+                    onFailure = {
+                        entry.errors().show(it, language, entry.catalog().text("order_register_failed", language), ERROR_TTL_MS)
+                        false
+                    },
+                )
             data.update { it.copy(sending = false) }
+            if (back) onBackToTables()
         }
+    }
+
+    /**
+     * Leaves the table as the Tables button of the header does, when the setting says so; true when the screen may go.
+     * Everything was just registered, so nothing is signed here. An order that is not idle any more is left alone.
+     */
+    private suspend fun leaveForTables(): Boolean {
+        val idle = data.value.dialog == OrderDialog.None && order.unsentCount.value == 0
+        val table = isRouteOrderCurrent() && order.current.value?.orderType == OrderType.DINE_IN
+        if (!data.value.returnToTables || !idle || !table) return false
+        return attempt { order.leave(LeaveReason.NAVIGATE) }.isSuccess
     }
 
     /** Prints the provisional bill of a dine-in order with lines (`printPreBill`). */

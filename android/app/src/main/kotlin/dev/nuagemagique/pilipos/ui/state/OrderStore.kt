@@ -34,6 +34,7 @@ import uniffi.pos_ffi.OrderStatus
 import uniffi.pos_ffi.OrderType
 import uniffi.pos_ffi.PaymentMethod
 import uniffi.pos_ffi.PosEvent
+import uniffi.pos_ffi.ServiceSettings
 import uniffi.pos_ffi.SlipOutcome
 import uniffi.pos_ffi.TableInfo
 import uniffi.pos_ffi.TablePlan
@@ -522,6 +523,20 @@ class OrderStore
                 emptyList()
             }
 
+        /**
+         * How the service runs on the screens (back to the tables after a round, the waiting time of a table). Null when
+         * the till does not answer: the screens then keep what they do without it.
+         */
+        @Suppress("TooGenericExceptionCaught", "SwallowedException")
+        suspend fun serviceSettings(): ServiceSettings? =
+            try {
+                gateway.call { engine -> engine.getServiceSettings() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+
         /** Reads the open orders again. */
         suspend fun loadOpenOrders() {
             mutableOpenOrders.value = gateway.call { engine -> engine.listOpenOrders() }
@@ -531,8 +546,10 @@ class OrderStore
          * The operator leaves the order (another screen, another order, or "send to kitchen"). The engine
          * registers what was ordered for an open dine-in order and does nothing for a takeaway. A slip that did
          * not print is emitted on [slipFailures]; a refusal is thrown.
+         *
+         * @return what became of the slip, null when nothing was sent to the engine
          */
-        suspend fun leave(reason: LeaveReason) = mutex.withLock { leaveUnlocked(reason) }
+        suspend fun leave(reason: LeaveReason): SlipOutcome? = mutex.withLock { leaveUnlocked(reason) }
 
         /**
          * [leave] when there is an order.
@@ -816,18 +833,20 @@ class OrderStore
             return noteAdd(lineId, item.id, quantity)
         }
 
-        private suspend fun leaveUnlocked(reason: LeaveReason) {
-            val order = mutableCurrent.value ?: return
+        @Suppress("ReturnCount") // Two cases with nothing to register, then the registration.
+        private suspend fun leaveUnlocked(reason: LeaveReason): SlipOutcome? {
+            val order = mutableCurrent.value ?: return null
             if (mutableOnlineCollect.value != null) {
                 // An online order at the checkout was never the engine's active order: nothing to register.
                 clearUnlocked()
-                return
+                return null
             }
             val seen = generation.get()
             val outcome = gateway.call { engine -> engine.leaveOrder(order.id, reason) }
             warnIfSlipFailed(outcome)
             // The lines carry the new unsent quantities.
             publishLines(gateway.call { engine -> engine.listCartLines(order.id) }, seen)
+            return outcome
         }
 
         @Suppress("TooGenericExceptionCaught", "SwallowedException")

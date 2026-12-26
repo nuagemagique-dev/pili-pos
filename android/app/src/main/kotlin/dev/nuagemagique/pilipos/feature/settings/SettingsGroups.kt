@@ -77,6 +77,7 @@ internal class SettingsSlots(
     val quickNotes: @Composable () -> Unit = {},
     val fdmToken: @Composable () -> Unit = {},
     val slipPrinters: @Composable () -> Unit = {},
+    val service: @Composable () -> Unit = {},
 )
 
 /** The till's own width: the group menu on the left, then the panels of the group in two columns that scroll. */
@@ -97,7 +98,7 @@ internal fun WideSettings(
             when (group) {
                 SettingsGroup.TEAM -> TeamGroup(state, callbacks, slots)
                 SettingsGroup.MENU -> MenuGroup(state, callbacks, slots)
-                SettingsGroup.FLOOR -> FloorGroup(state, callbacks)
+                SettingsGroup.FLOOR -> FloorGroup(state, callbacks, slots)
                 SettingsGroup.DEVICES -> DevicesGroup(state, callbacks, slots)
                 SettingsGroup.ADVANCED -> AdvancedGroup(state, callbacks, slots)
             }
@@ -196,9 +197,10 @@ private fun RowScope.MenuGroup(
 private fun RowScope.FloorGroup(
     state: SettingsUiState,
     callbacks: SettingsCallbacks,
+    slots: SettingsSlots,
 ) {
     GroupColumn { TablePlanPanel(state.tablePlan, state.takeawayFirst, callbacks) }
-    GroupColumn { }
+    GroupColumn { slots.service() }
 }
 
 @Composable

@@ -192,7 +192,7 @@ internal fun OrderRoute(
             onIncrement = model::incrementLine,
             onDecrement = model::decrementLine,
             onRemove = model::removeLine,
-            onSend = model::sendToKitchen,
+            onSend = { model.sendToKitchen { navigator.navigate(TablesRoutes.TABLES) } },
             onPreBill = model::printPreBill,
             onCloseUnpaid = model::askCloseUnpaid,
             onTransfer = model::askTransfer,
