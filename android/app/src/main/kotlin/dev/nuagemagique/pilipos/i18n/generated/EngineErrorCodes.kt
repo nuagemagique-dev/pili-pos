@@ -145,6 +145,7 @@ object EngineErrorCodes {
             "presence_already_in",
             "presence_not_in",
             "end_shift_other_session",
+            "network_device_gone",
             "badge_reader_off",
             "badge_token_invalid",
             "badge_key_unavailable",

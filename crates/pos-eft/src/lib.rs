@@ -235,6 +235,24 @@ impl Terminal {
         }
     }
 
+    /// What names the terminal on the LAN, as it answered a payment: known
+    /// for OPI only, the cloud kinds have no local address to follow.
+    pub fn seen_terminal(&self) -> Option<String> {
+        match &self.driver {
+            Driver::CcvOpi(d) => d.seen_terminal(),
+            _ => None,
+        }
+    }
+
+    /// Ask the terminal who it is (OPI only); see
+    /// [`ccv_opi::CcvOpi::identify`]. Never while a payment runs on it.
+    pub async fn identify(&self) -> Result<Option<String>, EftError> {
+        match &self.driver {
+            Driver::CcvOpi(d) => d.identify().await,
+            _ => Ok(None),
+        }
+    }
+
     /// Ask the terminal to stop the payment `reference` in progress.
     /// The payment's own [`Terminal::pay`] then returns
     /// [`Outcome::Cancelled`], or an approval when the abort came too

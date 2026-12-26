@@ -19,6 +19,7 @@ pub mod commands;
 pub mod engine;
 pub mod events;
 pub mod install;
+pub mod lan;
 pub mod state;
 #[cfg(feature = "test-hooks")]
 pub mod test_hooks;

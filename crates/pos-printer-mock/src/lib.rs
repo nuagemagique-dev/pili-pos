@@ -41,7 +41,7 @@ use axum::routing::get;
 use pos_print::escpos::PaperWidth;
 use pos_print::transport::{
     DLE_EOT, OFFLINE_COVER_OPEN, OFFLINE_ERROR, OFFLINE_PAPER_END, PAPER_END, PAPER_NEAR_END,
-    STATUS_FIXED,
+    SERIAL_QUERY, STATUS_FIXED,
 };
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -78,12 +78,15 @@ pub struct Control {
     pub unplugged: bool,
     /// Only encrypted jobs print.
     pub secure_printing: bool,
+    /// The serial number it answers to GS I 68; empty: no answer.
+    pub serial: String,
 }
 
 impl Control {
     /// Start-up states: `MOCK_PRINTER_PAPER` (`ok`, `near_end`, `end`),
     /// `MOCK_PRINTER_COVER_OPEN`, `MOCK_PRINTER_ERROR`,
-    /// `MOCK_PRINTER_UNPLUGGED`, `MOCK_PRINTER_SECURE` (`1` or `true`).
+    /// `MOCK_PRINTER_UNPLUGGED`, `MOCK_PRINTER_SECURE` (`1` or `true`),
+    /// `MOCK_PRINTER_SERIAL` (text).
     pub fn from_env() -> Self {
         let flag = |key: &str| {
             std::env::var(key).is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
@@ -98,6 +101,7 @@ impl Control {
             error: flag("MOCK_PRINTER_ERROR"),
             unplugged: flag("MOCK_PRINTER_UNPLUGGED"),
             secure_printing: flag("MOCK_PRINTER_SECURE"),
+            serial: std::env::var("MOCK_PRINTER_SERIAL").unwrap_or_default(),
         }
     }
 
@@ -300,13 +304,15 @@ impl Printer {
     }
 }
 
-/// The bytes with every complete DLE EOT n taken out.
+/// The bytes with every complete DLE EOT n and serial number query taken out.
 fn without_status_queries(raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(raw.len());
     let mut i = 0;
     while i < raw.len() {
         if raw[i..].starts_with(&DLE_EOT) && i + 2 < raw.len() {
             i += 3;
+        } else if raw[i..].starts_with(&SERIAL_QUERY) {
+            i += SERIAL_QUERY.len();
         } else {
             out.push(raw[i]);
             i += 1;
@@ -324,6 +330,7 @@ async fn handle(
     let mut data = Vec::new();
     let mut chunk = [0u8; 4096];
     let mut scanned = 0;
+    let mut serial_told = false;
     loop {
         match tokio::time::timeout(IDLE, stream.read(&mut chunk)).await {
             Ok(Ok(0) | Err(_)) | Err(_) => break,
@@ -339,6 +346,16 @@ async fn handle(
                         let _ = stream.write_all(&[control.status_byte(n)]).await;
                     }
                     scanned = at + 3;
+                }
+                let control = printer.control();
+                if !serial_told
+                    && !control.serial.is_empty()
+                    && (port != Port::Raw || !control.secure_printing)
+                    && data.ends_with(&SERIAL_QUERY)
+                {
+                    serial_told = true;
+                    let answer = format!("_{}\0", control.serial);
+                    let _ = stream.write_all(answer.as_bytes()).await;
                 }
             }
         }
@@ -786,5 +803,50 @@ mod tests {
         let raw = [b'a', 0x10, 0x04, 2, b'b', 0x10, 0x04, 4, 0x10, 0x04];
         // A query cut at the end of the stream stays: it was not asked.
         assert_eq!(without_status_queries(&raw), [b'a', b'b', 0x10, 0x04]);
+    }
+
+    async fn printer_with_serial(control: Control) -> (Arc<Printer>, SocketAddr) {
+        let printer = Printer::new(control, None);
+        let addr = bind("127.0.0.1:0".parse().unwrap(), Arc::clone(&printer))
+            .await
+            .unwrap();
+        (printer, addr)
+    }
+
+    #[tokio::test]
+    async fn the_printer_says_its_serial_number_and_prints_nothing() {
+        let (printer, addr) = printer_with_serial(Control {
+            serial: "X7ZZ000001".into(),
+            ..Control::default()
+        })
+        .await;
+        let identity = pos_print::transport::TcpPrinter::new(&addr.to_string())
+            .identify()
+            .await
+            .unwrap();
+        assert_eq!(identity.serial.as_deref(), Some("X7ZZ000001"));
+        assert_eq!(identity.certificate, None);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(printer.jobs().len(), 0);
+    }
+
+    /// An office printer on port 9100 must not get the serial number query:
+    /// it would print it.
+    #[tokio::test]
+    async fn a_machine_that_is_no_receipt_printer_gets_only_the_status_query() {
+        let office = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = office.local_addr().unwrap();
+        let got = tokio::spawn(async move {
+            let (mut stream, _) = office.accept().await.unwrap();
+            let mut got = Vec::new();
+            stream.read_to_end(&mut got).await.unwrap();
+            got
+        });
+        let identity = pos_print::transport::TcpPrinter::new(&addr.to_string())
+            .identify()
+            .await
+            .unwrap();
+        assert_eq!(identity, pos_print::transport::PrinterIdentity::default());
+        assert_eq!(got.await.unwrap(), [0x10, 0x04, 1]);
     }
 }

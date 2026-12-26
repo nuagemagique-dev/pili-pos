@@ -7,4 +7,13 @@
     <string name="ui_common_header_logo">Pili</string>
     <string name="ui_common_light_fdm">FDM</string>
     <string name="ui_common_header_pin">PIN</string>
+    <!-- The device sheet: where a device is on the network, and what the search found (no Vue key). -->
+    <string name="ui_common_network_address">地址：{host}</string>
+    <string name="ui_common_network_id">编号：{id}</string>
+    <string name="ui_common_network_searching">收银机正在网络上查找该设备。请检查设备是否已开机并连接。</string>
+    <string name="ui_common_network_choose">收银机在网络上找到以下设备，请选择要使用的设备。</string>
+    <string name="ui_common_network_same">同一设备：{id}</string>
+    <string name="ui_common_network_other">其他设备：{id}</string>
+    <string name="ui_common_network_unknown">未提供编号</string>
+    <string name="ui_common_network_use">使用</string>
 </resources>

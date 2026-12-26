@@ -78,13 +78,13 @@ fn the_certificate_dates_are_checked() {
 
 #[test]
 fn a_missing_file_is_named() {
-    let err = client_config("/nonexistent/ca.crt", None).unwrap_err();
+    let err = client_config("/nonexistent/ca.crt", None, None).unwrap_err();
     assert!(err.to_string().contains("/nonexistent/ca.crt"), "{err}");
     let ca = format!(
         "{}/tests/fixtures/module2_tls/ca.crt",
         env!("CARGO_MANIFEST_DIR")
     );
-    client_config(&ca, None).expect("the CA alone is enough for HTTPS without mTLS");
+    client_config(&ca, None, None).expect("the CA alone is enough for HTTPS without mTLS");
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn every_ca_of_a_bundle_counts() {
     pem.push_str(&std::fs::read_to_string(format!("{fixtures}/ca.crt")).unwrap());
     let path = dir.join("bundle.pem");
     std::fs::write(&path, pem).unwrap();
-    client_config(path.to_str().unwrap(), None).expect("a bundle of two certificates");
+    client_config(path.to_str().unwrap(), None, None).expect("a bundle of two certificates");
     std::fs::remove_dir_all(&dir).ok();
 }
 

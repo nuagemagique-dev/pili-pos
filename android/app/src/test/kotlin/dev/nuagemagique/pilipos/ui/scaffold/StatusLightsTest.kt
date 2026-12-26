@@ -67,6 +67,21 @@ internal class FakeProbe(
 
     override suspend fun scale(): ScaleStatus = scaleAnswer()
 
+    var devices: List<uniffi.pos_ffi.NetworkDevice> = emptyList()
+    var useAnswer: (String, String) -> List<uniffi.pos_ffi.NetworkDevice> = { _, _ -> emptyList() }
+    var searches = 0
+
+    override suspend fun networkDevices(): List<uniffi.pos_ffi.NetworkDevice> = devices
+
+    override suspend fun useNetworkDevice(
+        role: String,
+        address: String,
+    ): List<uniffi.pos_ffi.NetworkDevice> = useAnswer(role, address).also { devices = it }
+
+    override suspend fun searchNetworkDevices() {
+        searches += 1
+    }
+
     override suspend fun hubrise(): uniffi.pos_ffi.OnlineOrdersStatus {
         hubriseCalls += 1
         return hubriseAnswer()

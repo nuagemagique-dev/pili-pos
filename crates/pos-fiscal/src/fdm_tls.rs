@@ -46,10 +46,12 @@ fn read(path: &str) -> Result<Vec<u8>, TlsSetupError> {
 
 /// A rustls client for an FDM whose server certificate is signed by the
 /// CA in `ca_file`, presenting the client certificate of `client` (cert
-/// and key files, PEM) when set.
+/// and key files, PEM) when set. With `fdm_id`, a certificate that names
+/// another FDM is refused before anything (the token first) is sent to it.
 pub fn client_config(
     ca_file: &str,
     client: Option<(&str, &str)>,
+    fdm_id: Option<&str>,
 ) -> Result<rustls::ClientConfig, TlsSetupError> {
     // Every certificate of the file counts (a CA bundle, or a root and
     // its renewal side by side), not only the first.
@@ -62,6 +64,10 @@ pub fn client_config(
     }
     let verifier =
         SignedByCa::from_cas(cas).ok_or_else(|| TlsSetupError::Certificate(ca_file.to_string()))?;
+    let verifier = SignedByCa {
+        fdm_id: fdm_id.map(str::to_string),
+        ..verifier
+    };
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()?
@@ -174,6 +180,20 @@ impl rustls::client::ResolvesClientCert for OneClientCert {
 #[derive(Debug)]
 pub struct SignedByCa {
     cas_der: Vec<Vec<u8>>,
+    /// The FDM expected; checked on a certificate that names one.
+    fdm_id: Option<String>,
+}
+
+/// The `fdmId` a certificate is made for: its common name when it reads as
+/// one (three capitals and eight digits, as Pili FDMs have). module2's
+/// certificates name no FDM.
+fn named_fdm(cert: &X509Certificate<'_>) -> Option<String> {
+    let name = cert.subject().iter_common_name().next()?.as_str().ok()?;
+    let (maker, number) = name.split_at_checked(3)?;
+    let reads = maker.bytes().all(|b| b.is_ascii_uppercase())
+        && number.len() == 8
+        && number.bytes().all(|b| b.is_ascii_digit());
+    reads.then(|| name.to_string())
 }
 
 impl SignedByCa {
@@ -193,7 +213,10 @@ impl SignedByCa {
         for ca in &cas_der {
             X509Certificate::from_der(ca).ok()?;
         }
-        Some(Self { cas_der })
+        Some(Self {
+            cas_der,
+            fdm_id: None,
+        })
     }
 
     /// The end-entity certificate is signed by one of the CAs, and both
@@ -209,6 +232,14 @@ impl SignedByCa {
         let bad = |e: CertificateError| Error::InvalidCertificate(e);
         let (_, cert) = X509Certificate::from_der(end_entity)
             .map_err(|_| bad(CertificateError::BadEncoding))?;
+        if let Some(expected) = &self.fdm_id
+            && let Some(named) = named_fdm(&cert)
+            && named != *expected
+        {
+            return Err(Error::General(format!(
+                "the certificate is of FDM {named}, not {expected}"
+            )));
+        }
         let mut failure = bad(CertificateError::UnknownIssuer);
         let mut matched = false;
         for ca_der in &self.cas_der {

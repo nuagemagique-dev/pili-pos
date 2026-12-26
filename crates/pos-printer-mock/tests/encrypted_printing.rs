@@ -17,6 +17,7 @@ const SECURE: Control = Control {
     error: false,
     unplugged: false,
     secure_printing: true,
+    serial: String::new(),
 };
 
 /// A free port nobody listens on.

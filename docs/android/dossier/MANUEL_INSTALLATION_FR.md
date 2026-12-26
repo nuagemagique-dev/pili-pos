@@ -273,7 +273,7 @@ on refait un lot signé et on le réimporte.
 | `restaurant_legal_name` | Facultatif. Dénomination légale imprimée en bas du ticket avec l'adresse et la TVA ; absent : le nom commercial. | Client |
 | `restaurant_vat` | `BE` suivi de 10 chiffres commençant par 0 ou 1, valide modulo 97 | Client |
 | `restaurant_est_no` | Unité d'établissement : 10 chiffres commençant par 2 à 8, valide modulo 97 | BCE / client |
-| `fdm_url` | URL GraphQL du FDM sur le LAN. Module2, configuration retenue : `https://<IP du FDM>/graphql/` (443, mTLS, §7.3) ; `http://<IP du FDM>/graphql/` (80) reste possible. | Configuration FDM |
+| `fdm_url` | URL GraphQL du FDM sur le LAN. Module2, configuration retenue : `https://<IP du FDM>/graphql/` (443, mTLS, §7.3) ; `http://<IP du FDM>/graphql/` (80) reste possible. Avec un FDM Pili dont l'adresse n'est pas connue : `https://auto/graphql` ; la caisse liste les FDM qui s'annoncent et l'installateur choisit le sien (§4.3). | Configuration FDM |
 | `fdm_token_file` | Fichier du lot contenant le seul jeton Bearer du FDM (page de paramètres du FDM ou portail module2) ; jamais le jeton dans `pos.json`. | Configuration FDM |
 | `fdm_ca_file` | Requis en `https://` : autorité du FDM (PEM, `ca.crt` de module2). | Configuration FDM |
 | `fdm_client_cert_file`, `fdm_client_key_file` | Ensemble ou pas du tout : `client.crt` et `client.key` de module2 pour un FDM en mTLS. | Configuration FDM |
@@ -415,6 +415,25 @@ type, subnet `192.168.1.0/24`, réservations DHCP sur le routeur : terminal
 `192.168.1.30` (TCP 9100), box `192.168.1.1` (`SCHEMA_ASSEMBLAGE_FR.md`
 §4). Le terminal n'ouvre aucun port en écoute. Il se relie par câble
 (port RJ45 du D3 Pro) ou en Wi-Fi.
+
+**Si un appareil change d'adresse** (routeur redémarré ou remplacé, sans
+réservation), la caisse le cherche elle-même sur le LAN et le reprend :
+
+| Appareil | Reconnu par | Repris |
+|---|---|---|
+| FDM en HTTPS | certificat signé par `fdm_ca_file`, et `fdmId` | tout seul |
+| FDM en HTTP | `fdmId` annoncé, sans preuve | après confirmation |
+| Imprimante | numéro de série, sinon certificat | tout seul |
+| Terminal de paiement (OPI) | `TerminalID`, connu dès le premier paiement | tout seul |
+| Balance | ne donne aucun numéro | après confirmation |
+
+La confirmation se fait en touchant le voyant de l'appareil, puis
+« Utiliser ». Un appareil inconnu n'est jamais pris sans confirmation, et
+un FDM connu en HTTPS n'est jamais repris en HTTP. Les réservations DHCP
+restent conseillées : elles évitent la recherche. Seule une adresse IPv4
+privée est suivie, pas un nom d'hôte. L'adresse trouvée est gardée par la
+caisse ; `pos.json` n'est pas modifié, et une nouvelle adresse écrite dans
+`pos.json` l'emporte.
 
 **Comme construit en 1.0.0, l'application n'a aucun écran de réseau** :
 le mode kiosque suspend les Réglages d'Android
