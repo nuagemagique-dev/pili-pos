@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,8 +72,8 @@ private val ControlHeight = 56.dp
 private val BadgeHeight = 48.dp
 private val MenuMarkSize = 18.dp
 private val CountBadgeSize = 26.dp
-private val SegmentPadding = 22.dp
-private val AdminPadding = 20.dp
+private val SegmentPadding = 18.dp
+private val AdminPadding = 16.dp
 private val SegmentRadius = 12.dp
 
 /** Length of the one-shot pulse of the online orders badge when the count goes up, in milliseconds (180 ms). */
@@ -113,45 +114,66 @@ internal fun AppHeader(
         horizontalArrangement = Arrangement.spacedBy(d.spaceMd + d.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LogoButton(actions.onTables)
-        HeaderDivider()
-        lights()
-        HeaderDivider()
-        UserButton(state, actions)
-        when {
-            state.onlineCollect ->
-                TableBadge(vueText("online_orders"), warning = false, tag = "header_online")
-            state.tableNumber != null ->
-                TableBadge(
-                    vueText("table") + " " + (state.tableLabel ?: state.tableNumber.toString()),
-                    warning = false,
-                    tag = "header_table",
-                    onClick = if (state.canMoveTable) actions.onMoveTable else null,
-                )
-            state.takeawayActive -> {
-                TableBadge(
-                    TakeawayText.title(vueText("takeaway_badge"), state.takeawayLabel, state.customerName),
-                    warning = true,
-                    tag = "header_takeaway_badge",
-                )
-                if (state.customerEditable) {
-                    CustomerButton(
-                        text = vueText(if (state.hasCustomer) "takeaway_edit_customer" else "takeaway_add_name"),
-                        onClick = actions.onAddCustomer,
-                    )
-                }
-            }
+        // The left part takes what the buttons leave: however many lights there are, the buttons and the lock always show.
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(d.spaceMd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HeaderStart(state, actions, clock, lights)
         }
-        Text(
-            text = clock,
-            style = PiliTheme.typography.figure,
-            color = c.textSecondary,
-            maxLines = 1,
-            modifier = Modifier.testTag("header_clock"),
-        )
-        Box(Modifier.weight(1f))
         Navigation(state, actions)
     }
+}
+
+/** Left of the buttons: the logo, the lights, who is ordering, the table or the takeaway (its long name ends in "...") and the clock. */
+@Composable
+private fun RowScope.HeaderStart(
+    state: HeaderUiState,
+    actions: HeaderActions,
+    clock: String,
+    lights: @Composable () -> Unit,
+) {
+    val c = PiliTheme.colors
+    LogoButton(actions.onTables)
+    HeaderDivider()
+    lights()
+    HeaderDivider()
+    UserButton(state, actions)
+    when {
+        state.onlineCollect ->
+            TableBadge(vueText("online_orders"), warning = false, tag = "header_online")
+        state.tableNumber != null ->
+            TableBadge(
+                vueText("table") + " " + (state.tableLabel ?: state.tableNumber.toString()),
+                warning = false,
+                tag = "header_table",
+                onClick = if (state.canMoveTable) actions.onMoveTable else null,
+            )
+        state.takeawayActive -> {
+            TableBadge(
+                TakeawayText.title(vueText("takeaway_badge"), state.takeawayLabel, state.customerName),
+                warning = true,
+                tag = "header_takeaway_badge",
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (state.customerEditable) {
+                CustomerButton(
+                    text = vueText(if (state.hasCustomer) "takeaway_edit_customer" else "takeaway_add_name"),
+                    onClick = actions.onAddCustomer,
+                    // Once there is a name, a pencil beside it: the header needs the room for the name itself.
+                    iconOnly = state.hasCustomer,
+                )
+            }
+        }
+    }
+    Text(
+        text = clock,
+        style = PiliTheme.typography.figure,
+        color = c.textSecondary,
+        maxLines = 1,
+        modifier = Modifier.testTag("header_clock"),
+    )
 }
 
 /** The mark at the far left goes to the tables, as the Tables button does. Test tag: `header_logo`. */
@@ -305,6 +327,7 @@ private fun TableBadge(
     text: String,
     warning: Boolean,
     tag: String,
+    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
     val c = PiliTheme.colors
@@ -314,7 +337,7 @@ private fun TableBadge(
     val label = vueText("transfer_table") + " · " + text
     Box(
         modifier =
-            Modifier
+            modifier
                 .height(if (onClick != null) ControlHeight else BadgeHeight)
                 .then(
                     if (onClick != null) {
@@ -335,6 +358,7 @@ private fun TableBadge(
             style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightHeavy),
             color = tone,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = if (onClick != null) Modifier else Modifier.testTag(tag),
         )
     }
@@ -353,7 +377,9 @@ private fun Navigation(
             horizontalArrangement = Arrangement.spacedBy(d.spaceXs),
         ) {
             NavButton(vueText("tables"), state.tablesActive, NavStyle.Segment, "header_nav_tables", actions.onTables)
-            NavButton(vueText("takeaway_new"), state.takeawayActive, NavStyle.Segment, "header_nav_takeaway", actions.onNewTakeaway)
+            if (state.takeawayInHeader) {
+                NavButton(vueText("takeaway_new"), state.takeawayActive, NavStyle.Segment, "header_nav_takeaway", actions.onNewTakeaway)
+            }
             if (state.hubriseVisible) {
                 NavButton(
                     text = vueText("online_orders"),

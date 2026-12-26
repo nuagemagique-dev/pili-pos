@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.KeypadSymbols
@@ -188,6 +193,7 @@ internal fun CustomerPhoneDialog(
 internal fun CustomerButton(
     text: String,
     onClick: () -> Unit,
+    iconOnly: Boolean = false,
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
@@ -199,10 +205,15 @@ internal fun CustomerButton(
                 .tapScale(source)
                 .background(c.bgSurface, RoundedCornerShape(PiliTheme.dimens.radiusSm))
                 .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+                .semantics { if (iconOnly) contentDescription = text }
                 .padding(horizontal = 16.dp)
                 .testTag("header_takeaway_customer"),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = t.body.copy(fontSize = t.sizeSm, fontWeight = t.weightBold), color = c.textPrimary, maxLines = 1)
+        if (iconOnly) {
+            Icon(Icons.Filled.Edit, contentDescription = null, tint = c.textPrimary)
+        } else {
+            Text(text, style = t.body.copy(fontSize = t.sizeSm, fontWeight = t.weightBold), color = c.textPrimary, maxLines = 1)
+        }
     }
 }

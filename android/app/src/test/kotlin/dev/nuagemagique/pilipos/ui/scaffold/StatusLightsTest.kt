@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -262,7 +263,10 @@ class StatusLightsTest {
         show(hubriseVisible = true)
 
         compose.onNodeWithText("TICKET").assertIsDisplayed()
-        compose.onNodeWithText(catalog.text("online_orders_title", AppLanguage.FR), ignoreCase = true).assertIsDisplayed()
+        // Short on the light ("En ligne"), whole for a screen reader.
+        compose.onNodeWithText(catalog.text("online_orders", AppLanguage.FR), ignoreCase = true).assertIsDisplayed()
+        val spoken = catalog.text("online_orders_title", AppLanguage.FR)
+        compose.onNodeWithTag("status_light_hubrise").assertContentDescriptionContains(spoken, substring = true)
     }
 
     // ── Card terminal ─────────────────────────────────────────────

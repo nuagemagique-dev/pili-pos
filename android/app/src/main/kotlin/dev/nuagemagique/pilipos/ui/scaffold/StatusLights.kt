@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
@@ -501,7 +500,12 @@ internal fun StatusLights(
         scale?.let {
             StatusLight("scale", vueText("status_scale"), it.state, onOpenDevice, description = vueText(it.descriptionKey))
         }
-        if (hubriseVisible) hubrise?.let { StatusLight("hubrise", vueText("online_orders_title"), it, onOpenDevice) }
+        // "En ligne" on the light, short enough to leave the buttons of the header their room; read out in full.
+        if (hubriseVisible) {
+            hubrise?.let {
+                StatusLight("hubrise", vueText("online_orders"), it, onOpenDevice, spokenName = vueText("online_orders_title"))
+            }
+        }
     }
 }
 
@@ -527,6 +531,7 @@ private fun StatusLight(
     onOpen: (String) -> Unit,
     pulseOnDegrade: Boolean = false,
     description: String? = null,
+    spokenName: String = label,
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
@@ -536,7 +541,7 @@ private fun StatusLight(
         animationSpec = tween(durationMillis = (PULSE_MS / 2).toInt()),
         label = "lightPulse",
     )
-    val spoken = description ?: vueText("status_light_aria", "name" to label, "state" to vueText(stateWordKey(state)))
+    val spoken = description ?: vueText("status_light_aria", "name" to spokenName, "state" to vueText(stateWordKey(state)))
     // The visible dot and label sit in a box of at least 56 dp; a transparent button lies over it, so the dot and the
     // label stay separate nodes (tests, TalkBack) while the whole box takes the tap.
     Box(modifier = Modifier.heightIn(min = LightHitSize).widthIn(min = LightHitSize)) {
@@ -556,7 +561,7 @@ private fun StatusLight(
             )
             Text(
                 text = label.uppercase(),
-                style = t.body.copy(fontSize = t.sizeLg, fontFamily = t.familyFigures, fontWeight = t.weightBold, letterSpacing = 0.04.em),
+                style = t.body.copy(fontSize = t.sizeSm, fontFamily = t.familyFigures, fontWeight = t.weightBold),
                 color = if (pulseOnDegrade && state == LightState.ERR) c.accentDanger else c.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
