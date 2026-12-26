@@ -687,6 +687,16 @@ class InvoiceViewModelTest {
     // ── Pure helpers ──────────────────────────────────────────────
 
     @Test
+    fun aTicketRowSaysHowTheEngineSaysItWasPaid() {
+        val paid = listOf("cash", "card")
+        val rows = mergeRows(listOf(copyable(5L, paymentMethods = paid), copyable(4L)), listOf(refundable(5L), refundable(3L)))
+
+        assertEquals(listOf(paid, emptyList(), emptyList()), rows.map { it.paymentMethods })
+        val match = ticketMatch(7L).let { it.copy(copyable = it.copyable?.copy(paymentMethods = paid)) }
+        assertEquals(listOf(paid), lookupRows(ticketLookup(7L, match)).map { it.paymentMethods })
+    }
+
+    @Test
     fun salesNotInTheTicketsListGetTheirOwnRowsNewestFirst() {
         val rows = mergeRows(listOf(copyable(5L)), emptyList())
         val merged = ticketRowsWith(rows, listOf(invoiceableSale(5L), invoiceableSale(9L), invoiceableSale(3L, isRefund = true)))

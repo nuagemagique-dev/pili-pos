@@ -12,4 +12,30 @@
     <string name="ui_reports_open_takeaway">À emporter {label} · {amount}</string>
     <string name="ui_reports_open_note">Le Z reste possible : elles compteront dans la journée où elles seront payées.</string>
     <string name="ui_reports_paid_other">Autre</string>
+    <!-- Guided opening and closing of the day. -->
+    <string name="ui_reports_day_open">Ouvrir la journée</string>
+    <string name="ui_reports_day_close">Fermer la journée</string>
+    <string name="ui_reports_day_step_orders">Commandes</string>
+    <string name="ui_reports_day_step_drawer">Tiroir</string>
+    <string name="ui_reports_day_step_staff">Équipe</string>
+    <string name="ui_reports_day_step_z">Clôture</string>
+    <string name="ui_reports_day_quit">Quitter</string>
+    <string name="ui_reports_day_skip">Passer cette étape</string>
+    <string name="ui_reports_day_next">Continuer</string>
+    <string name="ui_reports_day_finish">Terminer</string>
+    <string name="ui_reports_day_tables">Voir les tables</string>
+    <string name="ui_reports_day_save_count">Enregistrer le comptage</string>
+    <string name="ui_reports_day_clear">Aucune commande ouverte, aucun paiement en attente.</string>
+    <string name="ui_reports_day_counted">Compté dans le tiroir</string>
+    <string name="ui_reports_day_not_counted">Non compté</string>
+    <string name="ui_reports_day_empty_drawer">Tiroir vide</string>
+    <string name="ui_reports_day_never_counted">Le tiroir n’a jamais été compté : aucun montant attendu à comparer.</string>
+    <string name="ui_reports_day_last_count">Dernier comptage ({at})</string>
+    <string name="ui_reports_day_cash_sales">Ventes en espèces</string>
+    <string name="ui_reports_day_expected">Attendu dans le tiroir</string>
+    <string name="ui_reports_day_gap">Écart</string>
+    <string name="ui_reports_day_gap_none">Aucun</string>
+    <string name="ui_reports_day_staff_none">Plus personne d’autre n’est en service.</string>
+    <string name="ui_reports_day_staff_self">Votre service se termine avec « Fin de service », après la clôture.</string>
+    <string name="ui_reports_day_sales">Ventes de la journée</string>
 </resources>

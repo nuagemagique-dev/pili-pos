@@ -873,6 +873,7 @@ internal fun mergeRows(
                 kind = kindOf(ticket),
                 copyable = ticket,
                 refundable = null,
+                paymentMethods = ticket.paymentMethods,
             )
     }
     for (event in refundable) {

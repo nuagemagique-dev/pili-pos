@@ -85,6 +85,7 @@ internal fun copyable(
     id: Long,
     label: String = "N",
     totalCents: Long = 1000L,
+    paymentMethods: List<String> = emptyList(),
 ): CopyableTicket =
     CopyableTicket(
         fiscalEventId = id,
@@ -93,6 +94,7 @@ internal fun copyable(
         tableNumber = 4,
         totalCents = totalCents,
         createdAt = "2026-10-09T12:00:00",
+        paymentMethods = paymentMethods,
     )
 
 internal fun refundable(
@@ -400,4 +402,18 @@ internal fun salesReport(
         refundsCents = -400L,
         ticketCount = 7L,
         totalCents = 18_050L,
+    )
+
+/** What the drawer holds: [expected] of which 150,00 EUR were counted at [countedAt], the rest cash sales. */
+internal fun drawerPosition(
+    expected: Long = 32_450L,
+    countedAt: String = "2026-10-17T11:02:00+02:00",
+): uniffi.pos_ffi.CashPosition =
+    uniffi.pos_ffi.CashPosition(
+        countedCents = 15_000L,
+        countedAt = countedAt,
+        cashSalesCents = expected - 15_000L + 2_000L,
+        cashInCents = 0L,
+        cashOutCents = 2_000L,
+        expectedCents = expected,
     )
