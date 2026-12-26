@@ -297,12 +297,14 @@ fn is_cash_ref(conn: &Connection, payment_ref: Option<&str>) -> Result<bool> {
     )?)
 }
 
-/// An active menu element by key: (id, catalog price).
+/// An active menu element by key: (id, catalog price). One whose category
+/// is switched off is not on sale either.
 fn menu_item(conn: &Connection, key: &str, kind: &str) -> Result<Option<(i64, i64)>> {
     Ok(conn
         .query_row(
-            "SELECT id, price_cents FROM menu_items
-             WHERE external_id = ?1 AND active = 1 AND kind = ?2",
+            "SELECT m.id, m.price_cents FROM menu_items m
+             JOIN categories c ON c.id = m.category_id
+             WHERE m.external_id = ?1 AND m.active = 1 AND c.active = 1 AND m.kind = ?2",
             params![key, kind],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )

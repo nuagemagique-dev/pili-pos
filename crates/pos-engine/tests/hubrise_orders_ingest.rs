@@ -214,6 +214,38 @@ async fn the_board_keeps_the_order_details() {
     assert_eq!(order.total_cents, 1600);
 }
 
+/// A product of a switched-off category is not on sale: its order waits
+/// for review, and the orders behind it come in.
+#[tokio::test]
+async fn an_order_for_a_switched_off_category_waits_and_the_next_ones_come_in() {
+    let (app, _db, mock) = started().await;
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE categories SET active = 0 WHERE id =
+                 (SELECT category_id FROM menu_items WHERE external_id = 'COCA-33')",
+            [],
+        )
+        .unwrap();
+    for (sku, name) in [("COCA-33", "Coca-Cola 33cl"), ("NOPE-1", "Inconnu")] {
+        mock.inject_body(
+            OrderBuilder::new("Deliveroo", "delivery")
+                .item(sku, name, 300, 1)
+                .paid_by("DELIVEROO", "Deliveroo")
+                .build(),
+        );
+    }
+    poll_once(&poller(&app)).await.unwrap();
+    let resolutions: Vec<String> = board(&app)
+        .into_iter()
+        .map(|o| o.webshop.unwrap().resolution)
+        .collect();
+    assert_eq!(resolutions, ["needs_review", "needs_review"]);
+    assert_eq!(fiscal_events(&app), 0);
+}
+
 /// The menu is edited at the till: once the manager puts the missing
 /// product back, the waiting order resolves without a new pull.
 #[tokio::test]
