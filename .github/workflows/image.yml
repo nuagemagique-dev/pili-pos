@@ -22,9 +22,9 @@ name: Kiosk image
 #                 the guest journal, or if pili-pos.service does not
 #                 stay up (scripts/qemu/boot-check.sh).
 #
-# runs-on: ubuntu-26.04 everywhere (needs KVM, and matches the
+# Ubuntu 26.04 x86_64 everywhere (needs KVM, and matches the
 # platform deploy/image/build.sh and the manual assume).
-# By hand or on a Linux release tag only (GitHub-hosted x86_64 with KVM; the
+# By hand or on a Linux release tag only (Blacksmith x86_64 with KVM; the
 # test runners are ARM64). The Linux product is not part of the v1 filing.
 # A final linux-vX.Y.Z tag is built by release.yml, which calls this file
 # (workflow_call) and then publishes the artifacts: only a pre-release tag
@@ -45,7 +45,7 @@ jobs:
   # ── Reproducible build: same inputs, same binary, twice ──────────
   repro:
     name: Reproducible build (SHA-1 match)
-    runs-on: ubuntu-26.04
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     outputs:
       sha1: ${{ steps.compare.outputs.sha1 }}
     steps:
@@ -81,7 +81,7 @@ jobs:
   image:
     name: Kiosk image (mkosi)
     needs: repro
-    runs-on: ubuntu-26.04
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     strategy:
       fail-fast: false
       matrix:
@@ -157,12 +157,12 @@ jobs:
   boot-smoke:
     name: Boot smoke test (admission image)
     needs: image
-    runs-on: ubuntu-26.04
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Enable /dev/kvm for this runner
-        # GitHub-hosted Linux runners expose /dev/kvm but not
+        # x86_64 Linux runners expose /dev/kvm but not
         # necessarily group-writable by the job user; this is the
         # standard workaround (see actions/runner-images issues on
         # KVM access).

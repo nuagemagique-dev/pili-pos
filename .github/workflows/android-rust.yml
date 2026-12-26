@@ -50,7 +50,7 @@ env:
 jobs:
   ffi:
     name: UniFFI facade and parity
-    runs-on: ubuntu-24.04-arm
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     container: ubuntu:26.04
     steps:
       - name: Git for the checkout
@@ -94,7 +94,7 @@ jobs:
 
   kotlin:
     name: Kotlin checks and JVM tests
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 60
     env:
       # The runner's own toolchain, not the one of the ffi container.

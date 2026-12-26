@@ -29,7 +29,7 @@ jobs:
       github.actor == 'dependabot[bot]'
       && startsWith(github.head_ref, 'dependabot/npm_and_yarn/ui/')
       && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
       contents: write

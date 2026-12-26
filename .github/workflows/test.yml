@@ -35,8 +35,9 @@ env:
   # `npm ci` in ui/ runs `vp config` (prepare): no git hooks in a CI checkout.
   VP_GIT_HOOKS: "0"
 
-# Every job runs on a GitHub-hosted Linux ARM64 runner (the repository is
-# private: its minutes count against the plan) in a fresh Ubuntu container;
+# Every job runs on a Blacksmith Linux runner (the repository is private:
+# GitHub's included minutes are too few for it), ARM64 in a fresh Ubuntu
+# container except the release tooling (x86_64);
 # the runner VM is discarded after the job. No cache, no artifact upload.
 # Pull requests from forks run only after a maintainer approves them
 # (repository setting).
@@ -49,7 +50,7 @@ jobs:
   # suites all run here; any failure or warning blocks.
   rust:
     name: Rust (${{ matrix.features.name }})
-    runs-on: ubuntu-24.04-arm
+    runs-on: blacksmith-4vcpu-ubuntu-2404-arm
     container: ubuntu:26.04
     strategy:
       fail-fast: false
@@ -115,7 +116,7 @@ jobs:
   # ── Layer 2: UI - Vite+ gate, unit tests, Playwright E2E (mock IPC) ──
   playwright-e2e:
     name: UI (Vite+ check, unit tests, Playwright E2E)
-    runs-on: ubuntu-24.04-arm
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     container: ubuntu:26.04
     steps:
       - name: Git for the checkout
@@ -160,7 +161,7 @@ jobs:
   # (ui/e2e/real-binary/).
   integration:
     name: Integration (real binary)
-    runs-on: ubuntu-24.04-arm
+    runs-on: blacksmith-4vcpu-ubuntu-2404-arm
     container: ubuntu:26.04
     needs: [rust, playwright-e2e]
     steps:
@@ -228,7 +229,7 @@ jobs:
   # leftover placeholders).
   dossier:
     name: Dossier consistency
-    runs-on: ubuntu-24.04-arm
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     container: ubuntu:26.04
     steps:
       - name: Git and Python
@@ -258,7 +259,7 @@ jobs:
   # container (the terminal's platform).
   release-tooling:
     name: Linux release tooling
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
