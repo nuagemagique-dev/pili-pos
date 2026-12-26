@@ -878,7 +878,7 @@ async fn a_manager_registers_the_presence_of_a_presence_only_employee() {
     );
 
     let r = e.clock_in_employee(INSZ.into()).await.unwrap();
-    assert!(r.success, "{:?}", r.error);
+    assert!(r.success, "the arrival was not registered");
     let open = e.list_open_shifts().await.unwrap();
     assert!(open.iter().any(|s| s.user_insz == INSZ), "{open:?}");
     let err = e.clock_in_employee(INSZ.into()).await.unwrap_err();
@@ -888,7 +888,7 @@ async fn a_manager_registers_the_presence_of_a_presence_only_employee() {
     assert!(coded(&err, "deactivate_on_shift"), "{err:?}");
 
     let r = e.clock_out_employee(INSZ.into()).await.unwrap();
-    assert!(r.success, "{:?}", r.error);
+    assert!(r.success, "the departure was not registered");
     assert!(
         !e.list_open_shifts()
             .await
