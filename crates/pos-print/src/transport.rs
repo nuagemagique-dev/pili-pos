@@ -578,6 +578,27 @@ mod tests {
         assert_eq!(status.warnings.len(), 0);
     }
 
+    /// Unplugged, or switched off, with the job half received: an error or
+    /// an unknown status, never "the printer said it is fine".
+    #[tokio::test]
+    async fn a_printer_that_hangs_up_during_the_job_is_never_confirmed() {
+        let job = vec![b'x'; 4 * 1024 * 1024];
+        for read_before in [0, 16, 4096] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap().to_string();
+            tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut some = vec![0u8; read_before];
+                let _ = stream.read_exact(&mut some).await;
+            });
+            let sent = send_to_printer(&addr, &job).await;
+            assert!(
+                sent.as_ref().map_or(true, |status| !status.status_known),
+                "{read_before} bytes read: {sent:?}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn a_silent_printer_is_unknown_yet_ready_within_the_default_wait() {
         let addr = fake_printer(Duration::ZERO, None).await;

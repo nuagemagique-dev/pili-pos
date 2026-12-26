@@ -705,6 +705,27 @@ mod tests {
         }
     }
 
+    /// The order is checked again under the signing lock: while one of its
+    /// events waits for the FDM's answer, no discount changes it.
+    #[test]
+    fn an_order_with_an_open_sign_request_takes_no_discount() {
+        let conn = Connection::open_in_memory().unwrap();
+        pos_db::schema::run_migrations(&conn).unwrap();
+        let id = orders::create_order(&conn, OrderType::Takeaway, None, "00000000029")
+            .unwrap()
+            .id;
+        assert_eq!(check(&conn, id).unwrap().id, id);
+        conn.execute(
+            "INSERT INTO pending_signs (event_label, first_ticket_no, ticket_count, mutation,
+                is_training, request_body, archive_json, kind, subject, order_id, context_json,
+                user_insz)
+             VALUES ('N', 1, 1, 'signSale', 0, '{}', '[]', 'sale', '1', ?1, '{}', '00000000029')",
+            [id],
+        )
+        .unwrap();
+        assert_eq!(check(&conn, id).unwrap_err(), errors::ORDER_SIGN_PENDING);
+    }
+
     #[test]
     fn the_percent_is_one_to_ninety_nine() {
         for bad in [None, Some(0), Some(100), Some(-5)] {

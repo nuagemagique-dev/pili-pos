@@ -447,6 +447,34 @@ async fn a_z_report_prints_and_is_listed_in_the_history() {
     assert_eq!(backups.len(), 1);
 }
 
+/// The two papers of a Z carry the FDM time of their own event.
+#[tokio::test]
+async fn each_paper_of_a_z_shows_the_fdm_time_of_its_own_event() {
+    let (app, printer) = with_printer().await;
+    let mut signed = read_response_envelope(&load_uc(&reports_root(), "M184"));
+    let results = signed["data"].as_object_mut().unwrap();
+    for (name, result) in results.iter_mut() {
+        let minute = if name == "signReportUserZ" {
+            "22"
+        } else {
+            "11"
+        };
+        result["fdmRef"]["fdmDateTime"] = format!("2024-07-30T13:{minute}:00+02:00").into();
+    }
+    sale(&app, CheckoutPaymentMethod::Card).await;
+    let before = printer.settle(1).await.len();
+    mock_response(&app, signed).await;
+    let z = do_generate_z_report(&app.state, INSZ.into()).await.unwrap();
+    assert!(z.success, "{:?}", z.error);
+    printer.settle(before + 2).await;
+    let mut papers = printer.rendered();
+    let papers = papers.split_off(papers.len() - 2);
+    assert!(papers[0].contains("13:11"), "{}", papers[0]);
+    assert!(!papers[0].contains("13:22"), "{}", papers[0]);
+    assert!(papers[1].contains("13:22"), "{}", papers[1]);
+    assert!(!papers[1].contains("13:11"), "{}", papers[1]);
+}
+
 #[tokio::test]
 async fn a_training_z_is_not_listed_in_the_history() {
     let (app, _printer) = with_printer().await;

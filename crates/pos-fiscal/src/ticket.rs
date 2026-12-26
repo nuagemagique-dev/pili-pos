@@ -820,7 +820,46 @@ mod tests {
             operator: "Test",
         });
         assert_eq!(ticket.ticket_type_label, "TRAINING");
+        assert!(ticket.is_training);
         assert!(ticket.needs_invalid_disclaimer());
+    }
+
+    /// The two times of a ticket and its copy stay apart: the POS's time of
+    /// the sale, the FDM's, and the time the copy was made.
+    #[test]
+    fn a_ticket_and_its_copy_each_keep_their_own_time() {
+        let result = mock_sign_result(EventLabel::N);
+        let ticket = FiscalTicket::from_sign_result(TicketParams {
+            identity: &ident(),
+            result: &result,
+            restaurant_name: "Test",
+            restaurant_address: "",
+            restaurant_vat: "",
+            restaurant_est_no: "",
+            restaurant_legal_name: "",
+            lines: vec![],
+            payments: vec![],
+            total: 0.0,
+            is_training: false,
+            rounding: None,
+            lang: ReceiptLanguage::default(),
+            operator: "Test",
+        });
+        assert!(!ticket.is_training);
+        assert_eq!(ticket.pos_datetime, "2026-04-12T19:30:00+02:00");
+        assert_eq!(
+            ticket.fdm_ref.as_ref().unwrap().fdm_date_time,
+            "2026-04-12T19:30:01+02:00"
+        );
+
+        let mut copied = mock_sign_result(EventLabel::C);
+        copied.pos_date_time = "2026-04-13T10:00:00+02:00".into();
+        let copy = ticket.into_copy(&copied);
+        assert_eq!(copy.pos_datetime, "2026-04-12T19:30:00+02:00");
+        assert_eq!(
+            copy.copy_made_at.as_deref(),
+            Some("2026-04-13T10:00:00+02:00")
+        );
     }
 
     #[test]

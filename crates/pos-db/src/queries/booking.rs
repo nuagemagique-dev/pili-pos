@@ -202,7 +202,12 @@ mod tests {
             open_or_proposed(&conn, "bp-2", "2026-07-04").unwrap(),
             proposed
         );
-        assert!(open_for_event(&conn, "bp-2", "2026-07-04").is_err());
+        // Told by the check itself, before the unique index has to.
+        let refused = open_for_event(&conn, "bp-2", "2026-07-04").unwrap_err();
+        assert!(
+            refused.to_string().contains("while period bp-1 is open"),
+            "{refused}"
+        );
 
         conn.execute(
             "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id, user_insz, event_data_json)
