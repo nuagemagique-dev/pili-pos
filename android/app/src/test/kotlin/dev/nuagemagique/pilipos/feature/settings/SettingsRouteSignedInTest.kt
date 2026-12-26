@@ -116,7 +116,7 @@ class SettingsRouteSignedInTest {
             settle()
 
             coVerify(exactly = 1) { env.f.engine.listPeppolDeliveries(100L) }
-            // The third column scrolls: the badge reader panel sits above Peppol.
+            compose.onNodeWithTag("settings_group_advanced").performClick()
             compose.onNodeWithTag("peppol_section").performScrollTo().assertIsDisplayed()
             advanceTimeBy(PEPPOL_POLL_MS + 1L)
             settle()
@@ -160,7 +160,7 @@ class SettingsRouteSignedInTest {
             compose.setContent { SettingsRoute(navigator, Lazy { registry }, env.entry) }
             settle()
 
-            // The rows list scrolls: with 56 dp controls the row may sit under the fold of the test screen.
+            compose.onNodeWithTag("settings_group_menu").performClick()
             compose.onNodeWithTag("settings_row_settings.menu").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("settings_row_settings.menu").performClick()
 
@@ -174,8 +174,10 @@ class SettingsRouteSignedInTest {
             compose.setContent { SettingsRoute(navigator, Lazy { registry }, env.entry) }
             settle()
 
-            compose.onNodeWithTag("settings_row_a.open").assertIsDisplayed()
+            compose.onNodeWithTag("settings_group_menu").performClick()
             compose.onNodeWithTag("settings_row_settings.menu").assertDoesNotExist()
+            compose.onNodeWithTag("settings_group_advanced").performClick()
+            compose.onNodeWithTag("settings_row_a.open").assertIsDisplayed()
         }
 
     private companion object {

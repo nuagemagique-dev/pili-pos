@@ -5,6 +5,8 @@ import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.nuagemagique.pilipos.feature.settings.SettingsCallbacks
 import dev.nuagemagique.pilipos.feature.settings.SettingsContent
+import dev.nuagemagique.pilipos.feature.settings.SettingsGroup
+import dev.nuagemagique.pilipos.feature.settings.SettingsSlots
 import dev.nuagemagique.pilipos.feature.settings.managerState
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
@@ -54,7 +56,8 @@ class FavouritesScreenshotTest {
                             SettingsContent(
                                 managerState().copy(info = null, deliveries = emptyList(), rows = emptyList()),
                                 SettingsCallbacks(),
-                                managerPanels = { FavouritesSection(state, FavouritesCallbacks()) },
+                                slots = SettingsSlots(favourites = { FavouritesSection(state, FavouritesCallbacks()) }),
+                                initialGroup = SettingsGroup.MENU,
                             )
                         },
                     )

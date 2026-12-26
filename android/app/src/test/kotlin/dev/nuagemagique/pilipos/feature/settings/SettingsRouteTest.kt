@@ -68,6 +68,7 @@ class SettingsRouteTest {
     fun withTheEngineClosedTheScreenShowsTheHeaderAndTheRowsAndDoesNotNavigate() {
         compose.setContent { SettingsRoute(navigator, lazyRegistry) }
         compose.waitForIdle()
+        compose.onNodeWithTag("settings_group_advanced").performClick()
 
         compose.onNodeWithTag("placeholder_settings").assertIsDisplayed()
         compose.onNodeWithTag("app_header").assertIsDisplayed()
@@ -96,6 +97,7 @@ class SettingsRouteTest {
         val row = registry.settingsEntries.first { !it.managerOnly }
         compose.setContent { SettingsRoute(navigator, lazyRegistry) }
         compose.waitForIdle()
+        compose.onNodeWithTag("settings_group_advanced").performClick()
 
         compose.onNodeWithTag("settings_row_" + row.id).performClick()
 

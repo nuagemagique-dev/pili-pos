@@ -23,4 +23,10 @@
     <string name="ui_settings_fdm_token_replace">Replace the token</string>
     <string name="ui_settings_fdm_token_saved">Token saved</string>
     <string name="ui_settings_fdm_token_hint">Copy the token of the FDM, dashes included.</string>
+    <!-- Groups of the settings screen (left menu). -->
+    <string name="ui_settings_group_team">Team</string>
+    <string name="ui_settings_group_menu">Menu</string>
+    <string name="ui_settings_group_floor">Floor</string>
+    <string name="ui_settings_group_devices">Devices</string>
+    <string name="ui_settings_group_advanced">Advanced</string>
 </resources>

@@ -3,15 +3,29 @@ package dev.nuagemagique.pilipos.feature.settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsCallbacks
 import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsSection
 import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsUiState
 import dev.nuagemagique.pilipos.feature.settings.alerts.ownerAlerts
 import dev.nuagemagique.pilipos.feature.settings.alerts.toDraft
+import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesCallbacks
+import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesSection
+import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesUiState
+import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenCallbacks
+import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenSection
+import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenUiState
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
+import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesSection
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesUiState
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersCallbacks
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersSection
+import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersUiState
+import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchSection
+import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchUiState
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherCallbacks
+import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherSection
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherUiState
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
@@ -30,7 +44,7 @@ import uniffi.pos_ffi.GiftVoucherSettings
  * and in the narrow layout (`SettingsView.vue`: `v-if="auth.isManager"`).
  */
 @RunWith(RobolectricTestRunner::class)
-abstract class ManagerPanelsRules {
+internal abstract class ManagerPanelsRules {
     @get:Rule
     val compose = createComposeRule()
 
@@ -71,15 +85,16 @@ abstract class ManagerPanelsRules {
                     SettingsContent(
                         state,
                         noop,
-                        alertsSection = { OwnerAlertsSection(alerts, OwnerAlertsCallbacks()) },
-                        managerPanels = {
-                            ManagerPanels(
-                                vouchers,
-                                GiftVoucherCallbacks({}, {}, {}, {}),
-                                quickNotes,
-                                QuickNotesCallbacks(),
-                            )
-                        },
+                        slots =
+                            SettingsSlots(
+                                alerts = { OwnerAlertsSection(alerts, OwnerAlertsCallbacks()) },
+                                vouchers = { GiftVoucherSection(vouchers, GiftVoucherCallbacks({}, {}, {}, {})) },
+                                quickNotes = { QuickNotesSection(quickNotes, QuickNotesCallbacks()) },
+                                fdmToken = { FdmTokenSection(FdmTokenUiState(), FdmTokenCallbacks()) },
+                                favourites = { FavouritesSection(FavouritesUiState(), FavouritesCallbacks()) },
+                                slipPrinters = { SlipPrintersSection(SlipPrintersUiState(), SlipPrintersCallbacks()) },
+                                staffSwitch = { StaffSwitchSection(StaffSwitchUiState(), onEnabled = {}) },
+                            ),
                     )
                 }
             }
@@ -87,13 +102,25 @@ abstract class ManagerPanelsRules {
         compose.waitForIdle()
     }
 
-    private val panels = listOf("alerts_section", "gv_settings", "quick_notes_section", "fdm_token_section")
+    private val panels =
+        mapOf(
+            SettingsGroup.TEAM to listOf("staff_switch_section"),
+            SettingsGroup.MENU to listOf("gv_settings", "quick_notes_section", "favourites_section"),
+            SettingsGroup.DEVICES to listOf("fdm_token_section", "slip_printers_section"),
+            SettingsGroup.ADVANCED to listOf("alerts_section"),
+        )
+
+    /** Shows [group]: a tap in the wide layout, nothing in the narrow one, which stacks every panel. */
+    protected abstract fun open(group: SettingsGroup)
 
     @Test
     fun aNonManagerGetsNoneOfThePanels() {
         show(workerState())
 
-        panels.forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+        panels.forEach { (group, tags) ->
+            open(group)
+            tags.forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+        }
         compose.onNodeWithTag("settings_rows").assertIsDisplayed()
     }
 
@@ -101,27 +128,34 @@ abstract class ManagerPanelsRules {
     fun aManagerGetsAllOfThem() {
         show(managerState())
 
-        panels.forEach { compose.onNodeWithTag(it).performScrollTo().assertIsDisplayed() }
+        panels.forEach { (group, tags) ->
+            open(group)
+            tags.forEach { compose.onNodeWithTag(it).performScrollTo().assertIsDisplayed() }
+        }
     }
 
-    protected fun top(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+    protected fun left(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.x
 
     protected fun showManager() = show(managerState())
 }
 
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
-class SettingsManagerPanelsWideTest : ManagerPanelsRules() {
+internal class SettingsManagerPanelsWideTest : ManagerPanelsRules() {
+    override fun open(group: SettingsGroup) {
+        compose.onNodeWithTag("settings_group_" + group.key).performClick()
+    }
+
     @Test
-    fun theEmployeesStayBesideThePanelsInTheSameColumn() {
+    fun theEmployeesStayBesideThePanelsInTheirOwnColumn() {
         showManager()
 
         compose.onNodeWithTag("settings_workers").assertIsDisplayed()
-        compose.onNodeWithTag("gv_settings").assertIsDisplayed()
-        // The employees come first, the vouchers under them in the same column.
-        assertTrue(top("settings_workers") < top("gv_settings"))
-        assertTrue(top("gv_settings") < top("quick_notes_section"))
+        compose.onNodeWithTag("staff_switch_section").assertIsDisplayed()
+        assertTrue(left("settings_workers") < left("staff_switch_section"))
     }
 }
 
 @Config(qualifiers = "w800dp-h1280dp-mdpi")
-class SettingsManagerPanelsNarrowTest : ManagerPanelsRules()
+internal class SettingsManagerPanelsNarrowTest : ManagerPanelsRules() {
+    override fun open(group: SettingsGroup) = Unit
+}

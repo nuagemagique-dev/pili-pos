@@ -50,7 +50,8 @@ class PeppolScreenshotTest {
                         SettingsContent(
                             managerState().copy(info = null, deliveries = emptyList()),
                             SettingsCallbacks(),
-                            peppolSection = { PeppolSection(panel, PeppolCallbacks()) },
+                            slots = SettingsSlots(peppol = { PeppolSection(panel, PeppolCallbacks()) }),
+                            initialGroup = SettingsGroup.ADVANCED,
                         )
                     }
                 }

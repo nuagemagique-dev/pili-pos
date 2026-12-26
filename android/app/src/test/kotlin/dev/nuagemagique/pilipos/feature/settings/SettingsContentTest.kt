@@ -48,6 +48,7 @@ class SettingsContentTest {
     private val catalog = I18nTestSupport.catalog()
     private val navigator = RecordingNavigator()
     private val taps = mutableListOf<String>()
+    private val menuRow = shownOpen.copy(id = SettingsModule.MENU_SETTINGS_ID)
 
     private val callbacks =
         SettingsCallbacks(
@@ -83,9 +84,18 @@ class SettingsContentTest {
     ) {
         compose.setContent {
             PiliTheme {
-                ProvideUiText(AppLanguage.FR, catalog) { SettingsContent(state, callbacks, hubriseSection = hubriseSection) }
+                ProvideUiText(
+                    AppLanguage.FR,
+                    catalog,
+                ) { SettingsContent(state, callbacks, slots = SettingsSlots(hubrise = hubriseSection)) }
             }
         }
+        compose.waitForIdle()
+    }
+
+    /** Opens a group from the left menu, as the operator does. */
+    private fun open(group: SettingsGroup) {
+        compose.onNodeWithTag("settings_group_" + group.key).performClick()
         compose.waitForIdle()
     }
 
@@ -94,20 +104,26 @@ class SettingsContentTest {
     // ── Sections by role ──────────────────────────────────────────
 
     @Test
-    fun aManagerSeesEveryPanelOfTheThreeColumns() {
-        show(managerState())
+    fun aManagerReachesEveryPanelFromItsGroup() {
+        show(managerState(rows = listOf(shownOpen, shownAbout, shownExport, menuRow)))
 
-        listOf(
-            "settings_training",
-            "settings_language",
-            "settings_labels",
-            "settings_rows",
-            "settings_workers",
-            "settings_info",
-            "integration_switch",
-        ).forEach { compose.onNodeWithTag(it).assertIsDisplayed() }
-        // The third column scrolls: the table plan panel grew with the first takeaway number row (UX audit T2).
-        compose.onNodeWithTag("settings_deliveries").performScrollTo().assertIsDisplayed()
+        val panels =
+            mapOf(
+                SettingsGroup.TEAM to
+                    listOf("settings_workers", "settings_training", "settings_language", "settings_badges"),
+                SettingsGroup.MENU to listOf("settings_row_settings.menu", "settings_labels"),
+                SettingsGroup.FLOOR to listOf("settings_tables"),
+                SettingsGroup.DEVICES to listOf("settings_info", "settings_beep"),
+                SettingsGroup.ADVANCED to listOf("settings_rows", "settings_deliveries", "integration_switch"),
+            )
+        assertEquals(SettingsGroup.entries.toSet(), panels.keys)
+        panels.forEach { (group, tags) ->
+            open(group)
+            compose.onNodeWithTag("settings_group_" + group.key).assertIsSelected()
+            tags.forEach { compose.onNodeWithTag(it).performScrollTo().assertIsDisplayed() }
+        }
+        // The menu editor has its own place in its group and is not listed twice.
+        compose.onNodeWithTag("settings_row_settings.menu").assertDoesNotExist()
     }
 
     @Test
@@ -115,17 +131,40 @@ class SettingsContentTest {
         show(workerState())
 
         compose.onNodeWithTag("settings_workers").assertDoesNotExist()
-        compose.onNodeWithTag("settings_rows").assertIsDisplayed()
         compose.onNodeWithTag("settings_training").assertIsDisplayed()
         compose.onNodeWithTag("settings_language").assertIsDisplayed()
+        // The group that would be empty is not offered.
+        compose.onNodeWithTag("settings_group_floor").assertDoesNotExist()
+        open(SettingsGroup.MENU)
+        compose.onNodeWithTag("settings_labels").assertIsDisplayed()
+        open(SettingsGroup.DEVICES)
         compose.onNodeWithTag("settings_info").assertIsDisplayed()
+        compose.onNodeWithTag("settings_beep").assertIsDisplayed()
+        open(SettingsGroup.ADVANCED)
+        compose.onNodeWithTag("settings_rows").assertIsDisplayed()
         compose.onNodeWithTag("integration_switch").assertIsDisplayed()
+    }
+
+    @Test
+    fun aGroupOfManagersIsLeftWhenAWorkerTakesOver() {
+        var state by mutableStateOf(managerState())
+        compose.setContent {
+            PiliTheme { ProvideUiText(AppLanguage.FR, catalog) { SettingsContent(state, callbacks) } }
+        }
+        open(SettingsGroup.FLOOR)
+
+        state = workerState()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("settings_tables").assertDoesNotExist()
+        compose.onNodeWithTag("settings_group_team").assertIsSelected()
     }
 
     @Test
     fun theHubriseSectionIsDrawnOnlyWhenTheSwitchMakesItVisible() {
         val section: @Composable () -> Unit = { Box(Modifier.fillMaxSize().testTag("hubrise_slot")) }
         show(managerState(hubrise = HubriseSwitchState(enabled = false, visible = false)), section)
+        open(SettingsGroup.ADVANCED)
         compose.onNodeWithTag("hubrise_slot").assertDoesNotExist()
     }
 
@@ -133,6 +172,7 @@ class SettingsContentTest {
     fun theHubriseSectionShowsWhileTheSwitchIsOn() {
         val section: @Composable () -> Unit = { Text("slot", Modifier.testTag("hubrise_slot")) }
         show(managerState(hubrise = hubriseOn()), section)
+        open(SettingsGroup.ADVANCED)
         compose.onNodeWithTag("hubrise_slot").assertExists()
     }
 
@@ -141,6 +181,7 @@ class SettingsContentTest {
     @Test
     fun theRowsAreDrawnInTheOrderGivenWithATagEach() {
         show(managerState())
+        open(SettingsGroup.ADVANCED)
 
         // The rows panel scrolls: with the beep switch above it the last rows start below the fold at 1080 p.
         listOf(shownOpen, shownAbout, shownExport).forEach {
@@ -154,6 +195,7 @@ class SettingsContentTest {
     fun aNonManagerGetsOnlyTheRowsOpenToEveryRole() {
         val all = listOf(shownOpen, shownAbout, shownExport)
         show(workerState(rows = visibleRows(all, isManager = false)))
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("settings_row_a.open").assertIsDisplayed()
         compose.onNodeWithTag("settings_row_platform.about").assertDoesNotExist()
@@ -163,6 +205,7 @@ class SettingsContentTest {
     @Test
     fun aRowTapOpensItsRouteOnTheNavigatorAndNothingElse() {
         show(managerState())
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("settings_row_platform.about").performScrollTo().performClick()
         compose.onNodeWithTag("settings_row_platform.export").performScrollTo().performClick()
@@ -173,6 +216,7 @@ class SettingsContentTest {
     @Test
     fun aRowShowsItsTitle() {
         show(managerState())
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("settings_row_a.open").assertTextContains("Aucune table configurée.")
     }
@@ -230,6 +274,7 @@ class SettingsContentTest {
     @Test
     fun theProductLabelButtonsMarkTheCurrentOneAndCallBack() {
         show(managerState().copy(productLabel = ProductLabel.NAME))
+        open(SettingsGroup.MENU)
 
         compose.onNodeWithTag("settings_label_name").assertIsSelected()
         compose.onNodeWithTag("settings_label_code").performClick()
@@ -240,6 +285,7 @@ class SettingsContentTest {
     @Test
     fun theAddBeepButtonsMarkTheCurrentOneAndCallBack() {
         show(managerState().copy(addBeep = true))
+        open(SettingsGroup.DEVICES)
 
         compose.onNodeWithTag("settings_beep_on").assertIsSelected()
         compose.onNodeWithTag("settings_beep_off").performClick()
@@ -252,6 +298,7 @@ class SettingsContentTest {
     @Test
     fun aManagerSeesTheTablePlanAndSavesWhatTheFieldHolds() {
         show(managerState().copy(tablePlan = TablePlanState(plan = "1-12, 20-25", count = 18L, input = "1-12, 20-25")))
+        open(SettingsGroup.FLOOR)
 
         compose.onNodeWithTag("settings_tables_current").assertTextEquals("18 tables : 1-12, 20-25")
         compose.onNodeWithTag("settings_tables_input").performClick()
@@ -265,6 +312,7 @@ class SettingsContentTest {
     @Test
     fun aRefusedTablePlanShowsItsReason() {
         show(managerState().copy(tablePlan = TablePlanState(plan = "1-20", count = 20L, input = "A1", error = "format")))
+        open(SettingsGroup.FLOOR)
         compose.onNodeWithTag("settings_tables_error").assertTextEquals("format")
     }
 
@@ -275,6 +323,7 @@ class SettingsContentTest {
                 tablePlan = TablePlanState(plan = "A 1-12", count = 12L, input = "A 1-12", zoneNamesInput = "A \u00B7 Salle"),
             ),
         )
+        open(SettingsGroup.FLOOR)
 
         compose.onNodeWithTag("settings_zone_names_input").performClick()
         compose.typeOnKeypad("x")
@@ -287,6 +336,7 @@ class SettingsContentTest {
     @Test
     fun theFirstTakeawayNumberShowsInThePlanPanelAndItsButtonOpensThePad() {
         show(managerState().copy(takeawayFirst = 61))
+        open(SettingsGroup.FLOOR)
 
         compose.onNodeWithTag("settings_takeaway_first_value").assertTextEquals("E-61")
         compose.onNodeWithTag("settings_takeaway_first_edit").assertIsEnabled()
@@ -298,6 +348,7 @@ class SettingsContentTest {
     @Test
     fun theEditButtonWaitsForTheEngineToAnswer() {
         show(managerState())
+        open(SettingsGroup.FLOOR)
 
         compose.onNodeWithTag("settings_takeaway_first_edit").assertIsNotEnabled()
     }
@@ -305,6 +356,7 @@ class SettingsContentTest {
     @Test
     fun aWorkerSeesNoTablePlan() {
         show(workerState())
+        compose.onNodeWithTag("settings_group_floor").assertDoesNotExist()
         compose.onNodeWithTag("settings_tables").assertDoesNotExist()
     }
 
@@ -455,6 +507,7 @@ class SettingsContentTest {
     @Test
     fun theInformationPanelShowsTheEngineValues() {
         show(managerState())
+        open(SettingsGroup.DEVICES)
 
         compose.onNodeWithTag("settings_info").assertIsDisplayed()
         compose.onNodeWithText("POS1").assertIsDisplayed()
@@ -469,6 +522,7 @@ class SettingsContentTest {
         label: String,
     ) {
         show(managerState().copy(info = engineSettings().copy(paymentTerminal = kind)))
+        open(SettingsGroup.DEVICES)
         compose.onNodeWithText(catalog.text(R.string.ui_eft_terminal_label, AppLanguage.FR)).assertIsDisplayed()
         compose.onNodeWithText(label).assertIsDisplayed()
     }
@@ -485,6 +539,7 @@ class SettingsContentTest {
     @Test
     fun withoutATerminalTheInformationPanelSaysCardsAreEnteredByHand() {
         show(managerState())
+        open(SettingsGroup.DEVICES)
 
         compose.onNodeWithText(catalog.text(R.string.ui_eft_terminal_none, AppLanguage.FR)).assertIsDisplayed()
     }
@@ -492,6 +547,7 @@ class SettingsContentTest {
     @Test
     fun theSwitchShowsOffAndTurnsOnWithOneTap() {
         show(managerState())
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("integration_pill").assertTextEquals(text("integrations_off"))
         compose.onNodeWithTag("integration_toggle").assertTextContains(text("integrations_turn_on"))
@@ -505,6 +561,7 @@ class SettingsContentTest {
     fun theSwitchShowsOnWithTheSettleNoteAndTheLogInBrusselsTime() {
         val log = listOf(switchChange(true), switchChange(false, source = "config", by = null, at = "2026-10-08T22:30:00Z"))
         show(managerState(hubrise = hubriseOn(open = 2L, log = log)))
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("integration_pill").assertTextEquals(text("integrations_on"))
         compose.onNodeWithTag("integration_toggle").assertTextContains(text("integrations_turn_off"))
@@ -521,6 +578,7 @@ class SettingsContentTest {
     @Test
     fun theSwitchButtonIsDisabledWhileASwitchRuns() {
         show(managerState(hubrise = hubriseOn().copy(busy = true)))
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("integration_toggle").assertIsNotEnabled()
     }
@@ -529,6 +587,7 @@ class SettingsContentTest {
     fun theLogShowsAtMostFiveChanges() {
         val log = List(7) { switchChange(it % 2 == 0, by = "Gérant$it") }
         show(managerState(hubrise = hubriseOn(log = log)))
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("integration_log_4").assertTextContains("Gérant4", substring = true)
         compose.onNodeWithTag("integration_log_5").assertDoesNotExist()
@@ -537,6 +596,7 @@ class SettingsContentTest {
     @Test
     fun theDeliveriesShowStatusDateAttemptsAndTheLastErrorInBrusselsTime() {
         show(managerState())
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("delivery_1").assertExists()
         compose.onNodeWithTag("delivery_1_status").assertTextEquals(text("delivery_status_sent"))
@@ -550,6 +610,7 @@ class SettingsContentTest {
     @Test
     fun withoutDeliveriesTheEmptyNoteShows() {
         show(managerState().copy(deliveries = emptyList()))
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("deliveries_empty").assertTextEquals(text("delivery_settings_empty"))
     }
@@ -557,6 +618,7 @@ class SettingsContentTest {
     @Test
     fun theMailPillsFollowTheMailStatus() {
         show(managerState().copy(mailStatus = mail(configured = true, reachable = false)))
+        open(SettingsGroup.ADVANCED)
         compose.onNodeWithTag("mail_status_configured").assertTextEquals(text("delivery_settings_configured"))
         compose.onNodeWithTag("mail_status_reachable").assertTextEquals(text("delivery_settings_unreachable"))
     }
@@ -564,6 +626,7 @@ class SettingsContentTest {
     @Test
     fun withoutAMailServiceOnlyTheNotConfiguredPillShows() {
         show(managerState().copy(mailStatus = null))
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("mail_status_configured").assertTextEquals(text("delivery_settings_not_configured"))
         compose.onNodeWithTag("mail_status_reachable").assertDoesNotExist()
@@ -572,6 +635,7 @@ class SettingsContentTest {
     @Test
     fun theRefreshButtonCallsBackAndIsOffWhileLoading() {
         show(managerState())
+        open(SettingsGroup.ADVANCED)
         compose.onNodeWithTag("deliveries_refresh").performScrollTo().assertIsEnabled().performClick()
         assertEquals(listOf("reload"), taps)
     }
@@ -579,6 +643,7 @@ class SettingsContentTest {
     @Test
     fun theRefreshButtonIsDisabledWhileLoading() {
         show(managerState().copy(deliveriesLoading = true))
+        open(SettingsGroup.ADVANCED)
 
         compose.onNodeWithTag("deliveries_refresh").assertIsNotEnabled()
     }

@@ -69,6 +69,22 @@ class SettingsScreenshotTest {
     }
 
     @Test
+    fun menuGroup() {
+        capture("settings_menu_group") {
+            SettingsContent(
+                managerState().let { it.copy(rows = listOf(it.rows.first().copy(id = SettingsModule.MENU_SETTINGS_ID))) },
+                SettingsCallbacks(),
+                initialGroup = SettingsGroup.MENU,
+            )
+        }
+    }
+
+    @Test
+    fun devicesGroup() {
+        capture("settings_devices") { SettingsContent(managerState(), SettingsCallbacks(), initialGroup = SettingsGroup.DEVICES) }
+    }
+
+    @Test
     fun zonesInThePlan() {
         val plan =
             TablePlanState(
@@ -77,7 +93,9 @@ class SettingsScreenshotTest {
                 input = "A 1-20, B 21-40",
                 zoneNamesInput = "A \u00B7 Salle, B \u00B7 Terrasse",
             )
-        capture("settings_zones") { SettingsContent(managerState().copy(tablePlan = plan), SettingsCallbacks()) }
+        capture("settings_zones") {
+            SettingsContent(managerState().copy(tablePlan = plan), SettingsCallbacks(), initialGroup = SettingsGroup.FLOOR)
+        }
     }
 
     @Test
@@ -153,13 +171,19 @@ class SettingsScreenshotTest {
     fun hubrise() {
         val state = managerState(hubrise = hubriseOn(open = 1L, log = log)).copy(info = null, deliveries = emptyList())
         capture("settings_hubrise") {
-            SettingsContent(state, SettingsCallbacks(), hubriseSection = {
-                HubriseSection(
-                    connectedState(status = onlineStatus(catalogExportedAt = "2026-12-12T09:00:00Z")),
-                    2,
-                    HubriseCallbacks(),
-                )
-            })
+            SettingsContent(
+                state,
+                SettingsCallbacks(),
+                initialGroup = SettingsGroup.ADVANCED,
+                slots =
+                    SettingsSlots(hubrise = {
+                        HubriseSection(
+                            connectedState(status = onlineStatus(catalogExportedAt = "2026-12-12T09:00:00Z")),
+                            2,
+                            HubriseCallbacks(),
+                        )
+                    }),
+            )
         }
     }
 }

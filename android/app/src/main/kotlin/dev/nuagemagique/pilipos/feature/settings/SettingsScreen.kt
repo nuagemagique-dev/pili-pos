@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -42,28 +41,23 @@ import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsSection
 import dev.nuagemagique.pilipos.feature.settings.alerts.OwnerAlertsViewModel
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesSection
-import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesUiState
 import dev.nuagemagique.pilipos.feature.settings.favourites.FavouritesViewModel
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenCallbacks
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenSection
-import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenUiState
 import dev.nuagemagique.pilipos.feature.settings.fdmtoken.FdmTokenViewModel
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncCallbacks
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncSection
 import dev.nuagemagique.pilipos.feature.settings.menusync.MenuSyncViewModel
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesCallbacks
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesSection
-import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesUiState
 import dev.nuagemagique.pilipos.feature.settings.quicknotes.QuickNotesViewModel
 import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersCallbacks
 import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersSection
-import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersUiState
 import dev.nuagemagique.pilipos.feature.settings.slipprinters.SlipPrintersViewModel
 import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchSection
 import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchViewModel
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherCallbacks
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherSection
-import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherUiState
 import dev.nuagemagique.pilipos.feature.settings.vouchers.GiftVoucherViewModel
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.nav.AppNavigator
@@ -93,7 +87,7 @@ import uniffi.pos_ffi.PosSettings
 import uniffi.pos_ffi.SwitchChange
 import uniffi.pos_ffi.User
 
-/** Width from which the three columns of `SettingsView.vue` are drawn; narrower, the panels stack in one column. */
+/** Width from which the group menu and its two columns are drawn; narrower, the panels stack in one column. */
 private val WideLayoutMin = 900.dp
 
 /** Tallest the ticket deliveries panel grows in the third column before its list scrolls. */
@@ -236,27 +230,21 @@ internal fun SettingsRoute(
         SettingsContent(
             state,
             callbacks,
-            hubriseSection = { HubriseSection(hubrise, pending, hubriseCallbacks) },
-            peppolSection = { PeppolSection(peppol, PeppolCallbacks(onRetry = peppolModel::retry)) },
-            alertsSection = { OwnerAlertsSection(alerts, alertsCallbacks) },
-            menuSyncSection = {
-                if (menuSync.shown) MenuSyncSection(menuSync, MenuSyncCallbacks(menuSyncModel::syncNow, menuSyncModel::retry))
-            },
-            managerPanels = {
-                ManagerPanels(
-                    vouchers,
-                    vouchersCallbacks,
-                    quickNotes,
-                    quickNotesCallbacks,
-                    favourites,
-                    favouritesCallbacks,
-                    fdmToken,
-                    fdmTokenCallbacks,
-                    slipPrinters,
-                    slipPrintersCallbacks,
+            slots =
+                SettingsSlots(
+                    hubrise = { HubriseSection(hubrise, pending, hubriseCallbacks) },
+                    peppol = { PeppolSection(peppol, PeppolCallbacks(onRetry = peppolModel::retry)) },
+                    alerts = { OwnerAlertsSection(alerts, alertsCallbacks) },
+                    menuSync = {
+                        if (menuSync.shown) MenuSyncSection(menuSync, MenuSyncCallbacks(menuSyncModel::syncNow, menuSyncModel::retry))
+                    },
                     staffSwitch = { StaffSwitchSection(staffSwitch, staffSwitchModel::setEnabled) },
-                )
-            },
+                    vouchers = { GiftVoucherSection(vouchers, vouchersCallbacks) },
+                    favourites = { FavouritesSection(favourites, favouritesCallbacks) },
+                    quickNotes = { QuickNotesSection(quickNotes, quickNotesCallbacks) },
+                    fdmToken = { FdmTokenSection(fdmToken, fdmTokenCallbacks) },
+                    slipPrinters = { SlipPrintersSection(slipPrinters, slipPrintersCallbacks) },
+                ),
         )
     }
 }
@@ -290,31 +278,6 @@ private fun slipPrintersCallbacksOf(model: SlipPrintersViewModel) =
         onProduct = model::setProduct,
         onSave = model::save,
     )
-
-/** The manager panels of the second column: staff switch, gift vouchers, favourites, quick notes, FDM token and slip printers. */
-@Composable
-internal fun ManagerPanels(
-    vouchers: GiftVoucherUiState,
-    vouchersCallbacks: GiftVoucherCallbacks,
-    quickNotes: QuickNotesUiState = QuickNotesUiState(),
-    quickNotesCallbacks: QuickNotesCallbacks = QuickNotesCallbacks(),
-    favourites: FavouritesUiState = FavouritesUiState(),
-    favouritesCallbacks: FavouritesCallbacks = FavouritesCallbacks(),
-    fdmToken: FdmTokenUiState = FdmTokenUiState(),
-    fdmTokenCallbacks: FdmTokenCallbacks = FdmTokenCallbacks(),
-    slipPrinters: SlipPrintersUiState = SlipPrintersUiState(),
-    slipPrintersCallbacks: SlipPrintersCallbacks = SlipPrintersCallbacks(),
-    staffSwitch: @Composable () -> Unit = {},
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceMd)) {
-        staffSwitch()
-        GiftVoucherSection(vouchers, vouchersCallbacks)
-        FavouritesSection(favourites, favouritesCallbacks)
-        QuickNotesSection(quickNotes, quickNotesCallbacks)
-        FdmTokenSection(fdmToken, fdmTokenCallbacks)
-        SlipPrintersSection(slipPrinters, slipPrintersCallbacks)
-    }
-}
 
 /** What the screen calls on [model]; a row tap opens `row.route` on [navigator] (UI-PD308). */
 private fun settingsCallbacks(
@@ -418,75 +381,25 @@ private fun hubriseCallbacksOf(model: HubriseViewModel): HubriseCallbacks =
     )
 
 /**
- * The settings screen, stateless: three columns for 1920 x 1080 dp (training, language, product label and the
- * rows of other features; the employees of a manager; the information, the HubRise switch, the ticket deliveries
- * and the HubRise panel), or one scrolling column on a narrow window. Test tags: `settings_content`,
- * `settings_training`, `settings_language`, `settings_labels`, `settings_rows`, `settings_row_<id>`,
- * `settings_workers`, `settings_info`, `integration_switch`, `settings_deliveries`.
+ * The settings screen, stateless: on the till a left menu of five groups ([SettingsGroup]) beside the panels of the
+ * chosen group in two columns, or every panel in one scrolling column on a narrow window. Test tags:
+ * `settings_content`, `settings_group_<key>`, `settings_training`, `settings_language`, `settings_labels`,
+ * `settings_rows`, `settings_row_<id>`, `settings_workers`, `settings_info`, `integration_switch`,
+ * `settings_deliveries`.
  */
 @Composable
 internal fun SettingsContent(
     state: SettingsUiState,
     callbacks: SettingsCallbacks,
     modifier: Modifier = Modifier,
-    hubriseSection: @Composable () -> Unit = {},
-    peppolSection: @Composable () -> Unit = {},
-    alertsSection: @Composable () -> Unit = {},
-    managerPanels: (@Composable () -> Unit)? = null,
-    menuSyncSection: @Composable () -> Unit = {},
+    slots: SettingsSlots = SettingsSlots(),
+    initialGroup: SettingsGroup = SettingsGroup.TEAM,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(PiliTheme.colors.bgPrimary).testTag("settings_content")) {
         if (maxWidth >= WideLayoutMin) {
-            WideLayout(state, callbacks, ManagerSlots(hubriseSection, peppolSection, alertsSection, managerPanels, menuSyncSection))
+            WideSettings(state, callbacks, slots, initialGroup)
         } else {
-            NarrowLayout(state, callbacks, ManagerSlots(hubriseSection, peppolSection, alertsSection, managerPanels, menuSyncSection))
-        }
-    }
-}
-
-@Composable
-private fun WideLayout(
-    state: SettingsUiState,
-    callbacks: SettingsCallbacks,
-    slots: ManagerSlots,
-) {
-    val gap = PiliTheme.dimens.spaceLg
-    Row(Modifier.fillMaxSize().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
-        // Each column scrolls as a whole (D3 PRO review 2026-12-18: with the larger text a fixed share left the
-        // employee list a few pixels high).
-        Column(
-            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            TrainingPanel(state.training, state.trainingArmed, callbacks.onToggleTraining, callbacks.onCancelTraining)
-            LanguagePanel(state.language, callbacks.onLanguage)
-            ProductLabelPanel(state.productLabel, callbacks.onProductLabel)
-            AddBeepPanel(state.addBeep, callbacks.onAddBeep)
-            if (state.isManager) state.kitchenPrinting?.let { KitchenPrintingPanel(it, callbacks.onKitchenPrinting) }
-            RowsPanel(state.rows, callbacks.onRow, Modifier, scroll = false)
-        }
-        if (state.isManager) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(gap),
-            ) {
-                EmployeesPanel(state, callbacks, Modifier, scrollList = false)
-                slots.managerPanels?.let { ManagerPanelsSlot(it) }
-            }
-        }
-        Column(
-            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            if (state.isManager) TablePlanPanel(state.tablePlan, state.takeawayFirst, callbacks)
-            if (state.isManager) BadgePanel(state.badge, callbacks.badge)
-            if (state.isManager) slots.menuSync()
-            if (state.isManager) slots.alerts()
-            InfoPanel(state.info)
-            IntegrationPanel(state.hubrise, callbacks.onToggleHubrise)
-            if (state.hubrise.visible) slots.hubrise()
-            slots.peppol()
-            DeliveriesPanel(state.deliveries, state.deliveriesLoading, state.mailStatus, callbacks.onReloadDeliveries)
+            NarrowLayout(state, callbacks, slots)
         }
     }
 }
@@ -495,7 +408,7 @@ private fun WideLayout(
 private fun NarrowLayout(
     state: SettingsUiState,
     callbacks: SettingsCallbacks,
-    slots: ManagerSlots,
+    slots: SettingsSlots,
 ) {
     val gap = PiliTheme.dimens.spaceMd
     Column(
@@ -513,7 +426,14 @@ private fun NarrowLayout(
         if (state.isManager) slots.menuSync()
         if (state.isManager) slots.alerts()
         if (state.isManager) EmployeesPanel(state, callbacks, Modifier, scrollList = false)
-        if (state.isManager) slots.managerPanels?.invoke()
+        if (state.isManager) {
+            slots.staffSwitch()
+            slots.vouchers()
+            slots.favourites()
+            slots.quickNotes()
+            slots.fdmToken()
+            slots.slipPrinters()
+        }
         InfoPanel(state.info)
         IntegrationPanel(state.hubrise, callbacks.onToggleHubrise)
         if (state.hubrise.visible) slots.hubrise()
@@ -522,27 +442,10 @@ private fun NarrowLayout(
     }
 }
 
-/** The panels other view models draw, slotted into the layouts of [SettingsContent]. */
-private class ManagerSlots(
-    val hubrise: @Composable () -> Unit,
-    val peppol: @Composable () -> Unit,
-    val alerts: @Composable () -> Unit,
-    val managerPanels: (@Composable () -> Unit)?,
-    val menuSync: @Composable () -> Unit,
-)
-
-/** The manager panels under the employees: at most half of the column, scrolling inside when it needs more. */
-@Composable
-private fun ManagerPanelsSlot(managerPanels: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().heightIn(max = ManagerPanelsMaxHeight).verticalScroll(rememberScrollState())) { managerPanels() }
-}
-
-private val ManagerPanelsMaxHeight = 480.dp
-
-// ── Column 1: training, language, product label, rows ─────────────
+// ── Training, language, product label, rows ─────────────
 
 @Composable
-private fun TrainingPanel(
+internal fun TrainingPanel(
     training: Boolean,
     armed: Boolean,
     onToggle: () -> Unit,
@@ -581,7 +484,7 @@ private fun TrainingPanel(
 }
 
 @Composable
-private fun LanguagePanel(
+internal fun LanguagePanel(
     language: AppLanguage,
     onLanguage: (AppLanguage) -> Unit,
 ) {
@@ -598,7 +501,7 @@ private fun LanguagePanel(
 }
 
 @Composable
-private fun ProductLabelPanel(
+internal fun ProductLabelPanel(
     label: ProductLabel,
     onLabel: (ProductLabel) -> Unit,
 ) {
@@ -618,7 +521,7 @@ private val BeepSwitchWidth = 240.dp
 
 /** The beep on each add (`settings_add_beep`): this terminal only, on until switched off. */
 @Composable
-private fun AddBeepPanel(
+internal fun AddBeepPanel(
     on: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
@@ -643,7 +546,7 @@ private fun AddBeepPanel(
 
 /** The kitchen printing switch of a manager: bar and kitchen slips printed or not. Test tag `settings_kitchen`. */
 @Composable
-private fun KitchenPrintingPanel(
+internal fun KitchenPrintingPanel(
     on: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
@@ -668,7 +571,7 @@ private fun KitchenPrintingPanel(
 
 /** The table plan of a manager: the plan in use, a field and its save button (`.table-plan`). */
 @Composable
-private fun TablePlanPanel(
+internal fun TablePlanPanel(
     plan: TablePlanState,
     takeawayFirst: Int?,
     callbacks: SettingsCallbacks,
@@ -727,7 +630,7 @@ private fun TablePlanPanel(
  * `settings_row_<id>`. Nothing here knows what a route is: a tap hands the row to [onRow].
  */
 @Composable
-private fun RowsPanel(
+internal fun RowsPanel(
     rows: List<SettingsEntry>,
     onRow: (SettingsEntry) -> Unit,
     modifier: Modifier,
@@ -740,7 +643,7 @@ private fun RowsPanel(
 }
 
 @Composable
-private fun SettingsRowButton(
+internal fun SettingsRowButton(
     row: SettingsEntry,
     onRow: (SettingsEntry) -> Unit,
 ) {
@@ -765,10 +668,10 @@ private fun SettingsRowButton(
     }
 }
 
-// ── Column 2: employees ───────────────────────────────────────────
+// ── Employees ───────────────────────────────────────────
 
 @Composable
-private fun EmployeesPanel(
+internal fun EmployeesPanel(
     state: SettingsUiState,
     callbacks: SettingsCallbacks,
     modifier: Modifier,
@@ -948,7 +851,7 @@ private fun AddEmployeeForm(
 // ── Column 3: information, HubRise switch, deliveries ─────────────
 
 @Composable
-private fun InfoPanel(info: PosSettings?) {
+internal fun InfoPanel(info: PosSettings?) {
     Panel(modifier = Modifier.testTag("settings_info")) {
         PanelTitle(vueText("info"))
         if (info != null) {
@@ -967,7 +870,7 @@ private fun InfoPanel(info: PosSettings?) {
 
 /** The HubRise switch (`IntegrationSwitch.vue`): its state, the button, the settle-first note and the log. */
 @Composable
-private fun IntegrationPanel(
+internal fun IntegrationPanel(
     hubrise: HubriseSwitchState,
     onToggle: () -> Unit,
 ) {
@@ -1043,7 +946,7 @@ private fun LogLine(
 
 /** The ticket deliveries (`.deliveries-section`): the mail status pills, then the last deliveries, times in Brussels. */
 @Composable
-private fun DeliveriesPanel(
+internal fun DeliveriesPanel(
     deliveries: List<DeliveryView>,
     loading: Boolean,
     mail: MailStatus?,

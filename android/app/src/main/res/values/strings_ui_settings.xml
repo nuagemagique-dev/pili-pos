@@ -23,4 +23,10 @@
     <string name="ui_settings_fdm_token_replace">Remplacer le jeton</string>
     <string name="ui_settings_fdm_token_saved">Jeton enregistré</string>
     <string name="ui_settings_fdm_token_hint">Recopiez le jeton du FDM, tirets compris.</string>
+    <!-- Groups of the settings screen (left menu). -->
+    <string name="ui_settings_group_team">Équipe</string>
+    <string name="ui_settings_group_menu">Carte</string>
+    <string name="ui_settings_group_floor">Salle</string>
+    <string name="ui_settings_group_devices">Appareils</string>
+    <string name="ui_settings_group_advanced">Avancé</string>
 </resources>
