@@ -30,6 +30,7 @@ object EngineErrorCodes {
             "staff_switch_off",
             "staff_switch_payment",
             "quick_notes_too_many",
+            "service_settings_invalid",
             "fdm_token_invalid",
             "slip_printers_invalid",
             "favourites_invalid",

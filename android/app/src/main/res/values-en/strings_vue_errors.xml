@@ -75,6 +75,7 @@
     <string name="err_staff_switch_off">Switching staff with one tap is off in the settings.</string>
     <string name="err_staff_switch_payment">A card payment is not finished: finish it before switching staff.</string>
     <string name="err_quick_notes_too_many">Too many quick notes: {max} at most.</string>
+    <string name="err_service_settings_invalid">Waiting time: 0 (never) or between {min} and {max} minutes.</string>
     <string name="err_slip_printers_invalid">Check the printers: each needs its own name and an address without spaces.</string>
     <string name="err_slip_not_printed">A kitchen slip did not print. Tap the Kitchen light to print it again.</string>
     <string name="err_note_unprintable">The note has a character the kitchen printer cannot print (letters, digits and accents only).</string>

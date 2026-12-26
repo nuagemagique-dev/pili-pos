@@ -104,6 +104,7 @@ pub fn do_find_ticket_by_number(state: &AppState, number: i64) -> Result<TicketL
             table_number: ticket.table_number,
             total_cents: ticket.total_cents,
             created_at: ticket.created_at.clone(),
+            payment_methods: ticket.payment_methods.clone(),
         });
         let (refundable, refund_blocked) = if ticket.event_label == "N" {
             match refund_blocker(&db, mode, &ticket)? {

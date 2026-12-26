@@ -173,6 +173,8 @@ pub const STAFF_SWITCH_OFF: &str = "staff_switch_off";
 pub const STAFF_SWITCH_PAYMENT: &str = "staff_switch_payment";
 
 // Quick notes (the chips of the kitchen note dialog, local data).
+/// A waiting time outside its bounds (`service_settings_invalid|min=<n>|max=<n>`).
+pub const SERVICE_SETTINGS_INVALID: &str = "service_settings_invalid";
 /// More quick notes than the list holds (`quick_notes_too_many|max=<n>`).
 pub const QUICK_NOTES_TOO_MANY: &str = "quick_notes_too_many";
 
@@ -547,6 +549,7 @@ pub const ALL: &[&str] = &[
     STAFF_SWITCH_OFF,
     STAFF_SWITCH_PAYMENT,
     QUICK_NOTES_TOO_MANY,
+    SERVICE_SETTINGS_INVALID,
     FDM_TOKEN_INVALID,
     SLIP_PRINTERS_INVALID,
     FAVOURITES_INVALID,

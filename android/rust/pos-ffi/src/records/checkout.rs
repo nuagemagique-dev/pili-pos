@@ -155,6 +155,8 @@ pub struct CopyableTicket {
     /// The ticket's own total, negative for a refund.
     pub total_cents: i64,
     pub created_at: String,
+    /// How it was paid: `cash`, `card`, `other`; empty when nothing was paid.
+    pub payment_methods: Vec<String>,
 }
 
 /// `pos_engine::commands::refund::TicketMatch`: a ticket of the archive found by its printed number.

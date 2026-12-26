@@ -575,6 +575,8 @@ export interface CopyableTicket {
   /** The ticket's own total; negative for a refund. */
   totalCents: number
   createdAt: string
+  /** How it was paid; empty when nothing was paid. Shown on Android only so far. */
+  paymentMethods?: ('cash' | 'card' | 'other')[]
 }
 
 export function listCopyableTickets(limit?: number): Promise<CopyableTicket[]> {

@@ -178,6 +178,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `generate_z_report` | `report` | `commands::report::do_generate_z_report` | async |
 | `get_allergen_sheet` | `allergens` | `commands::allergens::do_get_allergen_sheet` | sync |
 | `get_badge_settings` | `badges` | `commands::badges::do_get_badge_settings` | sync |
+| `get_cash_position` | `cash_position` | `commands::cash_position::do_get_cash_position` | sync |
 | `get_categories` | `menu` | `commands::menu::do_get_categories` | sync |
 | `get_current_user` | `auth` | `commands::auth::do_get_current_user` | sync |
 | `get_favourites_settings` | `favourites` | `commands::favourites::do_get_favourites_settings` | sync |
@@ -192,6 +193,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `get_owner_alerts` | `alerts` | `commands::alerts::do_get_owner_alerts` | sync |
 | `get_quick_notes` | `quick_notes` | `commands::quick_notes::do_get_quick_notes` | sync |
 | `get_scale_status` | `scale` | `commands::scale::do_get_scale_status` | async |
+| `get_service_settings` | `service_settings` | `commands::service_settings::do_get_service_settings` | sync |
 | `get_settings` | `settings` | `commands::settings::do_get_settings` | sync |
 | `get_slip_printers` | `slip_printers` | `commands::slip_printers::do_get_slip_printers` | sync |
 | `get_staff_switch` | `staff_switch` | `commands::staff_switch::do_get_staff_switch` | sync |
@@ -283,6 +285,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `set_owner_alerts` | `alerts` | `commands::alerts::do_set_owner_alerts` | sync |
 | `set_pin` | `auth` | `commands::auth::do_set_pin` | sync |
 | `set_quick_notes` | `quick_notes` | `commands::quick_notes::do_set_quick_notes` | sync |
+| `set_service_settings` | `service_settings` | `commands::service_settings::do_set_service_settings` | sync |
 | `set_slip_printers` | `slip_printers` | `commands::slip_printers::do_set_slip_printers` | sync |
 | `set_sold_out` | `sold_out` | `commands::sold_out::do_set_sold_out` | sync |
 | `set_staff_switch` | `staff_switch` | `commands::staff_switch::do_set_staff_switch` | sync |

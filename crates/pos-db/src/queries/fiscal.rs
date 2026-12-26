@@ -268,6 +268,29 @@ pub struct CopyableTicket {
     /// table may have changed since.
     pub total_cents: i64,
     pub created_at: String,
+    /// How it was paid, in signing order without repeats: `cash`, `card`
+    /// or `other`. Empty when nothing was paid (a pre-bill, a free sale).
+    pub payment_methods: Vec<String>,
+}
+
+/// The payment methods of a signed request's `financials`, as
+/// [`CopyableTicket::payment_methods`] names them.
+fn payment_methods(financials: Option<String>) -> Vec<String> {
+    let lines: Vec<serde_json::Value> = financials
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    let mut methods: Vec<String> = Vec::new();
+    for line in lines.iter().filter(|l| l["amountType"] == "PAYMENT") {
+        let method = match line["type"].as_str().unwrap_or_default() {
+            "CASH" => "cash",
+            t if t.starts_with("CARD_") => "card",
+            _ => "other",
+        };
+        if !methods.iter().any(|m| m == method) {
+            methods.push(method.to_string());
+        }
+    }
+    methods
 }
 
 /// Recent tickets that may be copied (event C): signed N, P and T
@@ -284,7 +307,8 @@ pub fn list_copyable_tickets(
                 o.table_number,
                 CAST(ROUND(COALESCE(json_extract(fe.event_data_json,
                     '$.transaction.transactionTotal'), 0) * 100) AS INTEGER),
-                fe.created_at
+                fe.created_at,
+                json_extract(fe.event_data_json, '$.financials')
          FROM fiscal_events fe
          LEFT JOIN orders o ON o.id = fe.order_id
          WHERE fe.event_type IN ('N', 'P', 'T')
@@ -301,6 +325,7 @@ pub fn list_copyable_tickets(
             table_number: row.get(3)?,
             total_cents: row.get(4)?,
             created_at: row.get(5)?,
+            payment_methods: payment_methods(row.get(6)?),
         })
     })?;
     rows.collect()
@@ -324,6 +349,8 @@ pub struct TicketByNumber {
     /// `ticketMedium` of the request: NONE when no ticket was given.
     pub ticket_medium: String,
     pub created_at: String,
+    /// See [`CopyableTicket::payment_methods`].
+    pub payment_methods: Vec<String>,
 }
 
 /// The query of [`find_tickets_by_number`]: `idx_fiscal_events_ticket_no` (migration 103)
@@ -334,7 +361,8 @@ const TICKETS_BY_NUMBER_SQL: &str = "SELECT fe.id, fe.event_label,
                 CAST(ROUND(COALESCE(json_extract(fe.event_data_json,
                     '$.transaction.transactionTotal'), 0) * 100) AS INTEGER),
                 COALESCE(json_extract(fe.event_data_json, '$.ticketMedium'), 'NONE'),
-                fe.created_at
+                fe.created_at,
+                json_extract(fe.event_data_json, '$.financials')
          FROM fiscal_events fe
          LEFT JOIN orders o ON o.id = fe.order_id
          WHERE fe.event_type IN ('N', 'P', 'T')
@@ -370,6 +398,7 @@ pub fn find_tickets_by_number(
             total_cents: row.get(7)?,
             ticket_medium: row.get(8)?,
             created_at: row.get(9)?,
+            payment_methods: payment_methods(row.get(10)?),
         })
     })?;
     rows.collect()
