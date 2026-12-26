@@ -4,6 +4,7 @@
 // `pos-engine` crate.
 use pili_pos::events::TauriEventSink;
 use pili_pos::{cli, health, ipc, paths};
+use pos_engine::commands::support::SupportProgram;
 use pos_engine::engine::{
     ALLOW_NEWER_DB_ENV, Engine, EngineConfig, EnginePaths, EngineTimers, allow_newer_db_from,
     config_source_from,
@@ -103,7 +104,7 @@ fn main() {
         http_tls: HttpTls::Platform,
         // The pos.json value: the Linux kiosk has no override.
         device_id_override: None,
-        support_program: paths::support_program(),
+        support_program: paths::support_program().map(SupportProgram::Process),
         // The technician's override after a rollback to an older binary
         // (deploy/UPDATE-STRATEGY.md, "Rollback"): only the exact value
         // "1" opens a database a newer build migrated; the engine logs it.

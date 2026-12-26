@@ -90,19 +90,15 @@ Run A (P5) and the P5b ui-common pieces (FDM, scaffold, delivery, webshop orders
 | components/WeighDialog.vue and OrderView.vue (`weigh`) | feature/order/WeighDialog.kt, MenuViewModel.kt (weigh, cancelWeighing) | `scale_start_weighing` `scale_cancel_weighing` |
 | components/StatusLights.vue (scale light) | ui/scaffold/StatusLights.kt (scaleLight) | `get_scale_status` |
 | composables/useBadgeCue.ts | ui/badge/BadgeCue.kt (AudioTrackBadgeCue) | - |
+| components/SupportBanner.vue and stores/support.ts | platform/support/ (RemoteSupport.kt, SupportScreen.kt, SupportBannerOverlay.kt) | `start_remote_support` `stop_remote_support` `remote_support_running` |
 | (Android only: built-in NFC reader, lane 5-nfc) | ui/badge/NfcBadgeSource.kt (NfcBadgeSource, NfcSupport), wired in MainActivity.onResume and onPause | - |
-
-Not ported: components/SupportBanner.vue and stores/support.ts. There is no remote support in v1 (DECISIONS section 7).
 
 ## Declarations
 
 One line per command: `<command> <status> <note...>`. The status is `excluded` or `pending:<owner>`. `user_activity` has no line: the foundation already calls it. Lines starting with `#` and blank lines are ignored.
 
 ```ui-parity
-start_remote_support excluded no remote support in v1, DECISIONS section 7
-stop_remote_support excluded no remote support in v1, DECISIONS section 7
-remote_support_status excluded no remote support in v1, DECISIONS section 7
-remote_support_running excluded no remote support in v1, DECISIONS section 7
+remote_support_status excluded the app asks the package manager whether RustDesk is there (RS-D4)
 check_fdm_status excluded no Vue caller; fdm_health and fdm_check_now replace it
 list_fiscal_events excluded no Vue caller
 sign_table_order excluded no Vue caller; leave_order registers the P

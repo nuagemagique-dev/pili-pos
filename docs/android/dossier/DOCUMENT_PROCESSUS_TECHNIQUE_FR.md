@@ -438,4 +438,4 @@ Ces fonctions n'existent que sur Android et n'interviennent pas dans le calcul f
 - **Mise à jour** : lancée par le Gérant, artefact déclaré seul (`GARANTIE_MAJ_LANGUES_FR.md` §2.1).
 - **Chien de garde et reprise** : redémarrage de l'application après un état fatal du moteur, au plus 3 fois en 10 minutes (`PLATEFORME_ANDROID_FR.md` §8).
 - **Journal d'audit de la plateforme** : fichier JSON Lines privé, distinct du journal fiscal de `pos.db` (`PLATEFORME_ANDROID_FR.md` §3.8).
-- **Pas d'assistance à distance** : le moteur est ouvert sans programme de support, la commande de session d'assistance répond « non disponible » et l'interface n'en propose pas l'entrée (`PLATEFORME_ANDROID_FR.md` §7).
+- **Assistance à distance à la demande** : le moteur vérifie le Gérant et son PIN, tient la session et sa limite de 2 heures (`commands/support.rs`) ; la plateforme démarre RustDesk pour la session, puis l'arrête et le suspend dès qu'elle finit (`PLATEFORME_ANDROID_FR.md` §7).

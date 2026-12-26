@@ -13,6 +13,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.nuagemagique.pilipos.di.AppLifecycleHooks
 import dev.nuagemagique.pilipos.engine.EngineService
 import dev.nuagemagique.pilipos.kiosk.KioskController
+import dev.nuagemagique.pilipos.kiosk.TillTask
 import dev.nuagemagique.pilipos.kiosk.UserActivityForwarder
 import dev.nuagemagique.pilipos.kiosk.applyImmersive
 import dev.nuagemagique.pilipos.shell.ShellRoot
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (TillTask.yieldToRunningCopy(this)) return
         kiosk.prepare()
         hooks.activityCreated(this)
         setContent { ShellRoot() }

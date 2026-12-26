@@ -226,10 +226,16 @@ Le terminal porte les services Google, la caisse n'en utilise aucun.
 
 ### 4.1 Accès maintenance
 
-Sans objet sur Android : ni SSH, ni console, ni compte de maintenance, ni
-assistance à distance, et adb est coupé en production. L'assistance se
-fait sur place, par les écrans de la caisse sous PIN de Gérant, un nouveau
-lot signé (§3.4) et l'export des données (`SECURITE_BD_FR.md` §8).
+Ni SSH, ni console, ni compte de maintenance, et adb est coupé en
+production. L'assistance se fait sur place, par les écrans de la caisse
+sous PIN de Gérant, un nouveau lot signé (§3.4) et l'export des données
+(`SECURITE_BD_FR.md` §8), ou à distance, par une session que le Gérant
+démarre (`MANUEL_UTILISATEUR_FR.md` §12.6).
+
+RustDesk s'installe au banc, avant que l'application devienne propriétaire
+de l'appareil, avec `scripts/android/install_remote_support.sh` (version,
+empreinte et signature vérifiées). Sans lui, la caisse fonctionne
+normalement et l'écran "Assistance à distance" dit "Non disponible".
 
 ### 4.2 Fichier de configuration `pos.json`
 

@@ -10,7 +10,7 @@ codes TVA) et la **gestion des utilisateurs**.
 
 Attention : **Ces opérations ne sont PAS accessibles à l'opérateur du
 restaurant.** Le terminal n'a ni console, ni clavier de maintenance, ni
-compte de contrôle, ni fichier à éditer, ni accès à distance
+compte de contrôle, ni fichier à éditer, ni accès à distance permanent
 (`PLATEFORME_ANDROID_FR.md` §3 et §7). Le catalogue et la configuration
 initiale se préparent sur le poste du producteur et entrent dans la caisse
 par le **lot de mise en service signé** (`MANUEL_INSTALLATION_FR.md` §2
@@ -478,5 +478,6 @@ des commandes en ligne non terminées) sont celles du moteur
 
 Tout le reste (identité fiscale, FDM, imprimantes, `language`,
 `day_end_hour`, `table_count`, blocs facultatifs) est dans `pos.json` et
-ne se change pas sur la caisse (§9). Pas d'écran de réseau, pas
-d'assistance à distance (`PLATEFORME_ANDROID_FR.md` §7).
+ne se change pas sur la caisse (§9). Pas d'écran de réseau. Une
+session d'assistance à distance ne donne accès à rien de plus que ces
+écrans (`PLATEFORME_ANDROID_FR.md` §7).

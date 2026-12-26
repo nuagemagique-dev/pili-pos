@@ -38,6 +38,7 @@ class KioskExitTest {
                 if (clearFails) throw SecurityException("refused") else owner = false
             },
             audit = audit,
+            endSupport = { calls += "support" },
         )
 
     private fun events(): List<String> = audit.files().first().readLines().map { JSONObject(it).getString("event") }
@@ -47,7 +48,7 @@ class KioskExitTest {
         runTest {
             val result = exit().exit { calls += "stopLockTask" }
             assertEquals(KioskExitResult.Done, result)
-            assertEquals(listOf("revert", "release", "stopLockTask", "clear"), calls)
+            assertEquals(listOf("support", "revert", "release", "stopLockTask", "clear"), calls)
             assertEquals(listOf("exit_started", "exited"), events())
             val last = JSONObject(audit.files().first().readLines().last())
             assertEquals("kiosk", last.getString("kind"))
@@ -79,7 +80,7 @@ class KioskExitTest {
             val result = exit().exit { error("not in lock task") }
             assertTrue(result is KioskExitResult.Failed)
             assertTrue((result as KioskExitResult.Failed).detail.contains("SecurityException"))
-            assertEquals(listOf("revert", "release", "clear"), calls)
+            assertEquals(listOf("support", "revert", "release", "clear"), calls)
             assertEquals(listOf("exit_started", "exit_failed"), events())
         }
 
@@ -88,6 +89,6 @@ class KioskExitTest {
         runTest {
             owner = false
             assertEquals(KioskExitResult.Done, exit().exit { calls += "stopLockTask" })
-            assertEquals(listOf("revert", "release", "stopLockTask"), calls)
+            assertEquals(listOf("support", "revert", "release", "stopLockTask"), calls)
         }
 }

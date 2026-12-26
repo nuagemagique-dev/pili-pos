@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.nuagemagique.pilipos.MainActivity
 import dev.nuagemagique.pilipos.di.ApplicationScope
 import dev.nuagemagique.pilipos.platform.audit.PlatformAudit
+import dev.nuagemagique.pilipos.platform.support.RemoteSupport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -20,12 +21,14 @@ import timber.log.Timber
 internal interface BootEntryPoint {
     fun platformAudit(): PlatformAudit
 
+    fun remoteSupport(): RemoteSupport
+
     @ApplicationScope
     fun applicationScope(): CoroutineScope
 }
 
 /**
- * Audits the boot and starts [MainActivity] as a fallback to the HOME role (PD207).
+ * Closes RustDesk, audits the boot and starts [MainActivity] as a fallback to the HOME role (PD207).
  *
  * Any other action is ignored. Nothing is thrown out of [onReceive]: the receiver may run in a process whose
  * graph is not ready, and a failure here must never crash the till.
@@ -40,16 +43,18 @@ class BootReceiver : BroadcastReceiver() {
     ) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         Timber.d("BootReceiver: %s", intent.action)
-        auditBoot(context)
+        onBoot(context)
         startMainActivity(context)
     }
 
-    private fun auditBoot(context: Context) {
+    private fun onBoot(context: Context) {
         try {
             val entry = resolver(context) ?: return
             val pending = goAsync()
             entry.applicationScope().launch {
                 try {
+                    // First: RustDesk hears of the boot before the till (its receiver has a higher priority).
+                    entry.remoteSupport().closeLeftover()
                     entry.platformAudit().append("boot", "completed")
                 } finally {
                     pending?.finish()
@@ -58,7 +63,7 @@ class BootReceiver : BroadcastReceiver() {
         } catch (
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {
-            Timber.w(e, "BootReceiver: audit failed")
+            Timber.w(e, "BootReceiver: boot work failed")
         }
     }
 

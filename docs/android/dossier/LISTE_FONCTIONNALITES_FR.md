@@ -358,7 +358,7 @@ la section `pili_api` de `pos.json`). Détail : `COMMANDES_EN_LIGNE_FR.md`.
   proposé. **Correction d'un paiement par terminal** : une carte prise sur
   le terminal de paiement relié ne se corrige pas ; la correction de
   paiement (M132) porte sur une ligne saisie à la main.
-- **Assistance à distance** : aucun outil d'assistance sur Android ; le support se fait sur place (§7.3).
+- **Assistance à distance** : à la demande seulement, démarrée sur la caisse par un Gérant ; jamais d'accès sans quelqu'un sur place (§7.3).
 - **Balance : limites de la v1.0.0** : liaison réseau seulement (ni USB ni série), contrôle du logiciel par valeurs fixes,
   jamais essayée sur une vraie balance à ce jour ; pas de remboursement d'une partie d'une pesée (*BALANCE_FR.md* §1).
 
@@ -412,7 +412,7 @@ la certification SCE 2.0.
 
 ## 7. Interface Android
 
-L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affiche et transmet, le moteur décide (`DOCUMENT_PROCESSUS_TECHNIQUE_FR.md` §1). Le moteur a 161 commandes, chacune avec son enveloppe, sa fonction du moteur et sa méthode FFI (`scripts/android/check_command_parity.py` : 161/161). Sur les 158 commandes de l'interface Vue (`scripts/android/check_ui_parity.py`), **147 sont appelées par un écran Compose**, **9 ne le sont par aucun**, avec leurs raisons (§7.2), et **2 sont en attente de leur écran** : `catalog_sync_status` et `sync_catalog_now`, le panneau « Synchronisation du menu » (À effectuer, `docs/android/phases/CATALOG_SYNC_KOTLIN.md`), la synchronisation elle-même tournant déjà en tâche de fond. Les liaisons Kotlin sont en attente de régénération (À effectuer) : `catalogSyncStatus`, `syncCatalogNow`, `onlineOrdersStatus` et `pullOnlineOrders` ne figurent pas encore dans `android/pos-core/api/pos-core.api`, si bien que `check_ui_parity.py` échoue aujourd'hui sur ces quatre méthodes (« not-in-ffi »). Les commandes de facture, de produit épuisé, d'édition de la carte et de rapport de ventes sont appelées par des écrans.
+L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affiche et transmet, le moteur décide (`DOCUMENT_PROCESSUS_TECHNIQUE_FR.md` §1). Le moteur a 161 commandes, chacune avec son enveloppe, sa fonction du moteur et sa méthode FFI (`scripts/android/check_command_parity.py` : 161/161). Sur les 160 commandes de l'interface Vue (`scripts/android/check_ui_parity.py`), **155 sont appelées par un écran Compose** et **5 ne le sont par aucun**, avec leurs raisons (§7.2). Les commandes de facture, de produit épuisé, d'édition de la carte et de rapport de ventes sont appelées par des écrans.
 
 ### 7.1 Écrans offerts
 
@@ -425,19 +425,19 @@ L'interface Kotlin et Compose n'ajoute aucune règle fiscale : l'interface affic
 - Facturation B2B (choix des ventes, client, aperçu, liste des factures, panneau Peppol) : §2.7. Produit épuisé : §2.1. Édition de la carte : §2.6. Rapport de ventes : §2.3.
 - Allergènes : §2.8. Bons cadeaux (bouton de commande, méthode d'encaissement, onglet de rapports) : §2.10. Alertes du propriétaire (réglages) : §2.11.
 
-### 7.2 Commandes sans écran (9)
+### 7.2 Commandes sans écran (5)
 
 | Commandes | Raison |
 |---|---|
-| `start_remote_support`, `stop_remote_support`, `remote_support_status`, `remote_support_running` | Assistance à distance absente de la version 1.0 (§7.3) |
+| `remote_support_status` | L'écran d'assistance vérifie lui-même la présence de RustDesk ; `remote_support_running` suit la session |
 | `check_fdm_status` | Sans appelant dans l'interface ; `fdm_health` et `fdm_check_now` le remplacent |
 | `list_fiscal_events` | Sans appelant dans l'interface |
 | `sign_table_order` | Sans appelant dans l'interface ; `leave_order` enregistre l'événement P |
 | `work_in` | Sans appelant dans l'interface ; la connexion fait entrer ; le Gérant pointe un autre employé avec `clock_in_employee` |
 
-### 7.3 Assistance à distance absente
+### 7.3 Assistance à distance
 
-La version 1.0 ne comporte aucun outil d'assistance à distance : le moteur est ouvert sans programme de support, l'interface ne propose ni écran ni bandeau d'assistance, et aucun port n'écoute (`PLATEFORME_ANDROID_FR.md` §6 et §7).
+Réglages, « Assistance à distance » (Gérant) : `start_remote_support` avec le PIN, `stop_remote_support` depuis l'écran ou le bandeau rouge visible sur tous les écrans. RustDesk n'est accessible que pendant la session, 2 heures au plus ; aucun port n'écoute (`PLATEFORME_ANDROID_FR.md` §6 et §7).
 
 ### 7.4 Fonctions propres à Android
 

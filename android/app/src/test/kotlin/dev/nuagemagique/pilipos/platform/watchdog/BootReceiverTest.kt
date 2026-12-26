@@ -6,6 +6,8 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.MainActivity
 import dev.nuagemagique.pilipos.platform.audit.PlatformAudit
+import dev.nuagemagique.pilipos.platform.support.RemoteSupport
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -34,11 +36,15 @@ class BootReceiverTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val dir get() = File(tmp.root, "platform")
 
+    private val support = mockk<RemoteSupport>(relaxed = true)
+
     private fun entryPoint(): BootEntryPoint {
         val audit = PlatformAudit(dir, { 1_000L }, UnconfinedTestDispatcher(), { 1L to "t" }, { 1 })
         val scope = CoroutineScope(Dispatchers.Unconfined)
         return object : BootEntryPoint {
             override fun platformAudit() = audit
+
+            override fun remoteSupport() = support
 
             override fun applicationScope() = scope
         }
@@ -55,6 +61,7 @@ class BootReceiverTest {
         val receiver = BootReceiver().apply { resolver = { entryPoint() } }
         receiver.onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
         assertEquals(listOf("boot/completed"), auditEvents())
+        coVerify(exactly = 1) { support.closeLeftover() }
         val started = shadowOf(app).nextStartedActivity
         assertNotNull(started)
         assertEquals(MainActivity::class.java.name, started.component?.className)
