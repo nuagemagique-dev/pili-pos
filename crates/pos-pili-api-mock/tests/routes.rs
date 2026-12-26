@@ -398,7 +398,7 @@ async fn a_patch_needs_a_status_or_a_confirmed_time() {
         json!({}),
         json!({ "status": null, "confirmed_time": null, "idempotency_key": "k" }),
         json!({ "status": "new" }),
-        json!({ "status": "cancelled" }),
+        json!({ "status": "delivery_failed" }),
         json!({ "status": 3 }),
         json!({ "confirmed_time": "tonight" }),
         json!({ "status": "rejected", "reason": "x".repeat(201) }),
