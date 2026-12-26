@@ -962,6 +962,15 @@ async fn training_signs_t_events() {
     apply(&app, o, pct(50)).await.unwrap();
     sell(&app, o).await;
     assert_eq!(labels(&app), vec!["T", "T", "T"]);
+    // No money came in: nothing for the day's takings.
+    let payments: i64 = app
+        .state
+        .db
+        .lock()
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM payments", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(payments, 0);
     let last_sale = requests(&app).pop().unwrap();
     assert_eq!(cents(&last_sale["transaction"]["transactionTotal"]), 650);
 }
@@ -1169,6 +1178,54 @@ async fn removing_an_offered_line_gives_it_back_its_full_price() {
     assert_eq!(lines[2]["mainProduct"]["quantity"], -1.0);
     assert_eq!(lines[2]["mainProduct"]["negQuantityReason"], "PRICE_CHANGE");
     assert_eq!(cents(&last_sale["transaction"]["transactionTotal"]), 1500);
+}
+
+/// A line can carry another change beside the removed one (here a
+/// supplier's promotion written on it): the removal takes its own and keeps
+/// the other, on the paper and in the signed sale.
+#[tokio::test]
+async fn removing_one_of_two_changes_of_a_line_keeps_the_other() {
+    let (app, _p) = world().await;
+    let o = takeaway(&app);
+    let maki = add(&app, o, 2, 1);
+    apply(&app, o, pct(10)).await.unwrap();
+    {
+        let db = app.state.db.lock().unwrap();
+        pos_db::queries::price_changes::add_to_line(
+            &db,
+            maki,
+            &[pos_db::queries::price_changes::NewPriceChange {
+                grouping_id: 9,
+                change_id: "PROMO",
+                name: "Promotion",
+                scope: "LINE",
+                change_type: "PUBLIC",
+                amount_cents: -200,
+            }],
+        )
+        .unwrap();
+    }
+    assert_eq!(total(&app, o), 1200 - 120 - 200);
+
+    let done = remove(&app, o, None).await.unwrap();
+
+    assert_eq!(done.order.total_cents, 1000);
+    sell(&app, o).await;
+    let sale = requests(&app).pop().unwrap();
+    assert_eq!(cents(&sale["transaction"]["transactionTotal"]), 1000);
+    let last = sale["transaction"]["transactionLines"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    let kept = last["mainProduct"]["vats"][0]["priceChanges"]
+        .as_array()
+        .unwrap();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(
+        (&kept[0]["id"], cents(&kept[0]["amount"])),
+        (&"PROMO".into(), -200)
+    );
 }
 
 #[tokio::test]

@@ -460,6 +460,238 @@ async fn m112b_partial_refund_as_a_separate_ticket() {
     app.dump_evidence("M112B");
 }
 
+/// M112A asks for a refund and a new sale on ONE ticket. The till declares
+/// M112B instead (`FLUX_REMBOURSEMENT_FR.md`): the same scenario comes out as
+/// a refund and a sale, each its own ticket. Together they are the lines, the
+/// total and the cash of the fixture, and no ticket mixes the two signs.
+#[tokio::test]
+async fn the_refund_and_the_new_sale_are_two_tickets_with_the_same_lines() {
+    let sale = variables("M112A_signSale_RefundPartial/M112A_1");
+    let mixed = variables("M112A_signSale_RefundPartial/M112A_2");
+    let app = spf_app(&operator(&sale)).await;
+    app.use_admission_mock().await;
+    let order_id = order_from(&app, &sale, OrderType::DineIn, Some(1));
+    let sold = do_checkout(&app.state, order_id, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(sold.success, "{:?}", sold.error);
+    assert_matches_fixture("M112A_1", &requests(&app)[0], &sale, &[TABLE_SALE]);
+
+    app.login_as(&operator(&mixed), pos_core::user::UserRole::Admin);
+    let martini = RefundItem {
+        line_id: None,
+        menu_item_id: 10006,
+        quantity: 1,
+    };
+    let back = do_refund_checkout(
+        &app.state,
+        sold.fiscal_event_id.unwrap(),
+        vec![martini],
+        operator(&mixed),
+    )
+    .await
+    .unwrap();
+    assert!(back.success, "{:?}", back.error);
+    // `order_from` orders the positive lines only: the Coca and the dessert.
+    let order_id = order_from(&app, &mixed, OrderType::DineIn, Some(1));
+    let again = do_checkout(&app.state, order_id, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(again.success, "{:?}", again.error);
+
+    let all = requests(&app);
+    let [first, refund, new_sale] = &all[..] else {
+        panic!("three tickets: {}", all.len());
+    };
+    let number = |r: &Value| r["posFiscalTicketNo"].as_i64().unwrap();
+    assert_eq!(number(refund), number(first) + 1);
+    assert_eq!(number(new_sale), number(refund) + 1);
+    // Only the refund names the ticket it takes back.
+    assert!(refund["fdmRef"].is_object());
+    assert_eq!(new_sale.get("fdmRef"), None);
+
+    let lines = |r: &Value| {
+        let view = business_view(r);
+        view["transaction"]["transactionLines"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let negative = |r: &Value| -> Vec<bool> {
+        lines(r)
+            .iter()
+            .map(|l| l["quantity"].as_f64().unwrap() < 0.0)
+            .collect()
+    };
+    assert_eq!(negative(refund), [true]);
+    assert_eq!(negative(new_sale), [false, false]);
+    let ours: Vec<Value> = [lines(refund), lines(new_sale)].concat();
+    let mut found = Vec::new();
+    diff("", &json!(ours), &json!(lines(&mixed)), &mut found);
+    // The accents of "crème brûlée" are folded before the FDM.
+    found.retain(|(path, _, fixture)| {
+        let name = fixture.as_str().unwrap_or_default();
+        !(path == "[2].productName" && name == "crème brûlée")
+    });
+    assert!(found.is_empty(), "{found:#?}");
+
+    let cents = |v: &Value| pos_core::money::cents_from_eur(v.as_f64().unwrap());
+    let total = |r: &Value| cents(&r["transaction"]["transactionTotal"]);
+    assert_eq!(total(refund) + total(new_sale), total(&mixed));
+    let cash = |r: &Value| -> i64 {
+        r["financials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| cents(&f["amount"]))
+            .sum()
+    };
+    assert_eq!((cash(refund), cash(new_sale)), (-1200, 1305));
+    assert_eq!(cash(refund) + cash(new_sale), cash(&mixed));
+}
+
+/// `UC4103bis` splits a bottle of wine in halves. The till splits whole units
+/// only: the same table gives the same two bills but for the bottle, which is
+/// whole on one of them, and what is signed adds up to the order. (Two people
+/// who share it pay one ticket with two payments: UC4119.)
+#[cfg(feature = "hubrise")]
+#[tokio::test]
+async fn the_bottle_stays_whole_on_one_of_the_two_bills() {
+    use pos_engine::commands::bill_split::{BillUnits, do_start_bill_split};
+    use pos_engine::commands::order::do_list_order_lines;
+    const BOTTLE: &str = "15001";
+    let uc = |step: &str| {
+        let uc = load_uc(&advanced_set_root(), &format!("UC4103bis_SplitBill/{step}"));
+        read_variables(&uc)["data"].clone()
+    };
+    let (order, bill_1, bill_2) = (uc("UC4103bis_1"), uc("UC4103bis_2"), uc("UC4103bis_3"));
+    let app = spf_app(&operator(&order)).await;
+    app.use_admission_mock().await;
+    let table = order_from(&app, &order, OrderType::DineIn, Some(1));
+    do_sign_table_order(&app.state, table).await.unwrap();
+
+    app.login_as(&operator(&bill_1), pos_core::user::UserRole::Admin);
+    let units = do_list_order_lines(&app.state, table)
+        .unwrap()
+        .iter()
+        .filter(|l| l.menu_item_id.to_string() != BOTTLE)
+        .map(|l| BillUnits {
+            line_id: l.id,
+            quantity: 1,
+        })
+        .collect();
+    let bill = do_start_bill_split(&app.state, table, units).await.unwrap();
+    for (order_id, method) in [
+        (bill.order.id, CheckoutPaymentMethod::Cash),
+        (table, CheckoutPaymentMethod::Card),
+    ] {
+        let paid = do_checkout(&app.state, order_id, method).await.unwrap();
+        assert!(paid.success, "{:?}", paid.error);
+    }
+
+    let all = requests(&app);
+    let [signed_order, signed_1, signed_2] = &all[..] else {
+        panic!("an order and two bills: {}", all.len());
+    };
+    assert_matches_fixture("UC4103bis_1", signed_order, &order, &[]);
+    let bottles = |r: &Value| -> Vec<f64> {
+        r["transaction"]["transactionLines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|l| l["mainProduct"]["productId"] == BOTTLE)
+            .map(|l| l["mainProduct"]["quantity"].as_f64().unwrap())
+            .collect()
+    };
+    let without_bottle = |r: &Value| -> Value {
+        let view = business_view(r);
+        let lines = view["transaction"]["transactionLines"].as_array().unwrap();
+        lines
+            .iter()
+            .filter(|l| l["productId"] != BOTTLE)
+            .cloned()
+            .collect()
+    };
+    for (ours, fixture) in [(signed_1, &bill_1), (signed_2, &bill_2)] {
+        let mut found = Vec::new();
+        diff(
+            "",
+            &without_bottle(ours),
+            &without_bottle(fixture),
+            &mut found,
+        );
+        assert!(found.is_empty(), "{found:#?}");
+        assert_eq!(ours["costCenter"], signed_order["costCenter"]);
+        assert_eq!(bottles(fixture), [0.5]);
+    }
+    assert_eq!((bottles(signed_1), bottles(signed_2)), (vec![], vec![1.0]));
+    let total = |r: &Value| {
+        pos_core::money::cents_from_eur(r["transaction"]["transactionTotal"].as_f64().unwrap())
+    };
+    assert_eq!((total(signed_1), total(signed_2)), (7152, 9500));
+    assert_eq!(total(&bill_1) + total(&bill_2), 16652);
+    assert_eq!(total(signed_order), 16652);
+}
+
+/// UC280: a menu with its dishes and wines. The till signs it as one product
+/// at one VAT rate. That is right for a menu of food; one with wines in it,
+/// like this one, needs its share at 21 % (`subProducts`), which the till
+/// does not offer: the dossier declares it so, and the seed keeps the product
+/// off the menu.
+#[tokio::test]
+async fn a_menu_is_one_product_at_one_rate() {
+    let uc = load_uc(&advanced_set_root(), "UC280_CompositeProduct");
+    let vars = read_variables(&uc)["data"].clone();
+    let app = spf_app(&operator(&vars)).await;
+    app.use_admission_mock().await;
+    let on_the_menu = |app: &TestApp| -> bool {
+        app.state
+            .db
+            .lock()
+            .unwrap()
+            .query_row("SELECT active FROM menu_items WHERE id = 30010", [], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    };
+    assert!(!on_the_menu(&app), "not offered as it is");
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "UPDATE menu_items SET active = 1 WHERE id = 30010;
+             UPDATE categories SET active = 1 WHERE id = 30;",
+        )
+        .unwrap();
+    let order_id = order_from(&app, &vars, OrderType::DineIn, Some(1));
+    let sold = do_checkout(&app.state, order_id, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(sold.success, "{:?}", sold.error);
+
+    let signed = requests_last(&app);
+    let line = &signed["transaction"]["transactionLines"][0];
+    assert_eq!(line["mainProduct"]["vats"].as_array().unwrap().len(), 1);
+    assert_eq!(line.get("subProducts"), None);
+    assert_matches_fixture(
+        "UC280",
+        &signed,
+        &vars,
+        &[
+            TABLE_SALE,
+            Deviation {
+                path: "transaction.transactionLines[0].lineType",
+                reason: "composite products are not supported: the menu is a single product",
+            },
+            Deviation {
+                path: "transaction.transactionLines[0].vats",
+                reason: "a single product carries its own VAT line (B 58,00)",
+            },
+        ],
+    );
+}
+
 // ── Orders and pre-bills (P) ───────────────────────────────────────
 
 #[tokio::test]

@@ -318,3 +318,37 @@ async fn a_key_conflict_can_never_be_closed() {
     assert_eq!(closures(&app), vec![]);
     assert_eq!(app.fiscal_events().len(), 0);
 }
+
+/// A closure needs the FDM's answer to this very call: a request the till
+/// can no longer send is not closed on its earlier refusals.
+#[tokio::test]
+async fn a_request_that_cannot_be_sent_again_is_not_closed_on_old_refusals() {
+    let (app, order_id) = app().await;
+    refuse_forever(&app).await;
+    let sale = do_checkout(&app.state, order_id, CheckoutPaymentMethod::Cash)
+        .await
+        .unwrap();
+    assert!(!sale.success);
+    // Refused often enough, then what is stored with it cannot be read.
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(&format!(
+            "DROP TRIGGER pending_signs_context_on_resolution;
+             UPDATE pending_signs SET refusals = {CLOSE_AFTER_REFUSALS},
+                context_json = '{{\"unreadable\":true}}' WHERE status = 'open'"
+        ))
+        .unwrap();
+    let before = app.open_pending().unwrap();
+
+    let refused = close(&app).await.unwrap_err();
+
+    assert!(
+        refused.starts_with("sign_request_not_closable|"),
+        "{refused}"
+    );
+    let after = app.open_pending().expect("still open");
+    assert_eq!(after.attempts, before.attempts, "nothing was sent");
+    assert_eq!(closures(&app), vec![]);
+}

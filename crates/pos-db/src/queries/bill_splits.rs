@@ -300,3 +300,99 @@ pub fn void_drafts(conn: &Connection, parent: Option<i64>) -> rusqlite::Result<u
         params![parent],
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::migrate::run_migrations;
+    use crate::queries::orders;
+    use pos_core::order::OrderType;
+    use pos_core::vat::VatCode;
+
+    /// A table with 3 units of one product, entered as 2 then 1, all
+    /// registered. Returns the order and its line.
+    fn table() -> (Connection, i64, i64) {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO categories (id, sort_order, active) VALUES (1, 0, 1);
+             INSERT INTO menu_items (id, category_id, price_cents, vat_code, sort_order, active)
+                VALUES (1, 1, 1000, 'B', 0, 1);",
+        )
+        .unwrap();
+        let order = orders::create_order(&conn, OrderType::DineIn, Some(4), "00000000029")
+            .unwrap()
+            .id;
+        let line = add(&conn, order, 2).unwrap();
+        orders::update_order_line_quantity(&conn, line, 3).unwrap();
+        (conn, order, line)
+    }
+
+    fn add(conn: &Connection, order_id: i64, quantity: i32) -> Result<i64, rusqlite::Error> {
+        orders::add_order_line(
+            conn,
+            orders::NewOrderLine {
+                order_id,
+                menu_item_id: 1,
+                quantity,
+                unit_price_cents: 1000,
+                vat_code: VatCode::B,
+                name: "Maki",
+                modifiers_json: None,
+                department_id: "1",
+                department_name: "Test",
+            },
+        )
+        .map(|line| line.id)
+    }
+
+    /// The queries hold the lock themselves, whatever the command above
+    /// them checked: neither the table nor the bill changes while the bill
+    /// waits.
+    #[test]
+    fn no_line_changes_while_a_bill_waits() {
+        let (conn, order, line) = table();
+        let unit = SplitUnits {
+            line_id: line,
+            quantity: 1,
+        };
+        let bill = create_draft(&conn, order, &[unit]).unwrap();
+        for id in [order, bill] {
+            let refused = add(&conn, id, 1).unwrap_err();
+            assert!(refused.to_string().contains("bill_split_open"), "{refused}");
+        }
+        let refused = orders::update_order_line_quantity(&conn, line, 1).unwrap_err();
+        assert!(refused.to_string().contains("bill_split_open"), "{refused}");
+
+        assert_eq!(void_drafts(&conn, Some(order)).unwrap(), 1);
+        orders::update_order_line_quantity(&conn, line, 1).unwrap();
+    }
+
+    /// The units of a bill come off the latest addition first, the one a
+    /// discount of the line sits on.
+    #[test]
+    fn a_bill_takes_the_latest_additions_first() {
+        let (conn, order, line) = table();
+        let entries: Vec<(i64, i32)> = conn
+            .prepare("SELECT id, quantity FROM order_entries WHERE line_id = ?1 ORDER BY id")
+            .unwrap()
+            .query_map([line], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let [(first, 2), (second, 1)] = entries[..] else {
+            panic!("two additions: {entries:?}");
+        };
+        let sell = |quantity| {
+            let unit = SplitUnits {
+                line_id: line,
+                quantity,
+            };
+            let bill = create_draft(&conn, order, &[unit]).unwrap();
+            settle(&conn, bill).unwrap();
+            sold_units(&conn, order).unwrap()
+        };
+        assert_eq!(sell(1), BTreeMap::from([(second, 1)]));
+        assert_eq!(sell(1), BTreeMap::from([(first, 1), (second, 1)]));
+    }
+}

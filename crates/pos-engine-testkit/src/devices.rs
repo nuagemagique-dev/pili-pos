@@ -98,6 +98,11 @@ impl PrinterSink {
         *self.stopped.lock().unwrap() = why;
     }
 
+    /// Every job as it was received, byte for byte, in order.
+    pub fn raw_jobs(&self) -> Vec<Vec<u8>> {
+        self.jobs.lock().unwrap().clone()
+    }
+
     /// Printed documents (the drawer kick and status queries alone are
     /// a handful of bytes).
     fn documents(&self) -> Vec<String> {
