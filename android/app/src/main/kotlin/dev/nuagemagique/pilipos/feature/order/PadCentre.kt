@@ -99,7 +99,7 @@ internal fun ColumnScope.PadCentre(
         sections = sections,
         // Each view starts at its top: the scroll of the one before is not the next one's.
         view = if (results != null) pad.name ?: pad.text else menu.selectedCategoryId,
-        wholeNames = true,
+        padDishes = true,
     )
 }
 

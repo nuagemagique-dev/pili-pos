@@ -16,12 +16,16 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -31,6 +35,7 @@ import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
 import dev.nuagemagique.pilipos.ui.format.LineAmount
+import dev.nuagemagique.pilipos.ui.format.ProductLabelMode
 import dev.nuagemagique.pilipos.ui.scaffold.DeviceLights
 import dev.nuagemagique.pilipos.ui.scaffold.FakeProbe
 import dev.nuagemagique.pilipos.ui.scaffold.HeaderActions
@@ -48,6 +53,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.MenuItem
 import java.time.Instant
 
 /**
@@ -93,7 +99,7 @@ class PadLettersScreenTest {
             selectedCategoryId = view,
             items = if (view == FAVOURITES_TAB) favourites else demo.items.filter { it.categoryId == view },
             favourites = favourites,
-            cartQuantities = mapOf(favourites[0].id to 2, favourites[4].id to 1),
+            cartQuantities = ORDERED.mapKeys { (code, _) -> demo.items.first { it.code == code }.id },
             language = language,
             loaded = true,
             canSoldOut = true,
@@ -102,16 +108,16 @@ class PadLettersScreenTest {
     }
 
     private fun screen(menu: MenuState): OrderUiState {
-        val (first, second) = menu.favourites[0] to menu.favourites[4]
+        val demo = DemoMenu(menu.language)
         val rows =
-            listOf(
+            ORDERED.entries.mapIndexed { i, (code, quantity) ->
+                val dish = demo.items.first { it.code == code }
                 CartRow(
-                    cartLine(1, first.id, first.name, quantity = 2, unitPriceCents = first.priceCents),
-                    LineAmount.Total(first.priceCents * 2),
-                ),
-                CartRow(cartLine(2, second.id, second.name, unitPriceCents = second.priceCents), LineAmount.Total(second.priceCents)),
-            )
-        val total = first.priceCents * 2 + second.priceCents
+                    cartLine(i + 1L, dish.id, dish.name, quantity = quantity, unitPriceCents = dish.priceCents, code = code),
+                    LineAmount.Total(dish.priceCents * quantity),
+                )
+            }
+        val total = rows.sumOf { it.line.unitPriceCents * it.line.quantity }
         val cart = OrderCartState(order = order(table = 4, totalCents = total), rows = rows, canPay = true)
         return OrderUiState(signedIn = true, menu = menu, cart = cart)
     }
@@ -144,10 +150,17 @@ class PadLettersScreenTest {
             }
         }
         compose.waitForIdle()
+        foldCart()
     }
 
     private fun change(menu: MenuState) {
         state = screen(menu)
+        compose.waitForIdle()
+    }
+
+    /** Folds the newest line of the cart, which is open at first: the captures show the order alone. */
+    private fun foldCart() {
+        compose.onNodeWithTag("cart_line_${ORDERED.size}_row").performClick()
         compose.waitForIdle()
     }
 
@@ -267,11 +280,18 @@ class PadLettersScreenTest {
         capture("letter_d")
 
         val titles = listOf("Spring roll", "Boisson", "Dessert").map { fr -> d.categories.first { it.nameFr == fr } }
-        val tops = titles.map { box("category_title_${it.id}").top }
-        assertEquals(tops.sorted(), tops)
-        titles.forEach { compose.onNodeWithTag("category_title_${it.id}").assertIsDisplayed() }
-        val drink = d.codePad.items.first { it.code == "DR1" }
-        assertTrue("under its title", box("menu_item_${drink.id}").top > tops[1] && box("menu_item_${drink.id}").bottom < tops[2])
+        val first = d.codePad.results.orEmpty()
+        assertTrue("under its title", box("category_title_${titles[0].id}").bottom <= box("menu_item_${first[0].id}").top)
+        // The list is long: each title is reached by scrolling, after the dishes of the one before.
+        titles.zipWithNext().forEach { (before, title) ->
+            val last = first.last { it.categoryId == before.id }
+            compose
+                .onNode(hasScrollToNodeAction() and hasAnyAncestor(hasTestTag("menu_grid")))
+                .performScrollToNode(hasTestTag("category_title_${title.id}"))
+            compose.onNodeWithTag("category_title_${title.id}").assertIsDisplayed()
+            val end = "menu_item_${last.id}"
+            assertTrue("after ${last.name}", !exists(end) || box(end).bottom <= box("category_title_${title.id}").top)
+        }
     }
 
     @Test
@@ -337,16 +357,76 @@ class PadLettersScreenTest {
     }
 
     @Test
-    fun aSoldOutDishKeepsItsWholeNameAndItsMark() {
-        val base = menu(text = "K")
-        val items = base.codePad.items.map { it.copy(soldOut = it.code == "K20") }
-        show(base.copy(codePad = base.codePad.copy(items = items)))
+    fun everyDishShowsItsCodeInBothLabelModes() {
+        val base = menu(text = "A")
+        show(base)
+        for (mode in ProductLabelMode.entries) {
+            change(base.copy(labelMode = mode))
+            base.codePad.results.orEmpty().forEach { assertDish("$mode", it) }
+        }
+        // Without a code, the name and the price only.
+        val plain = base.codePad.items.first { it.code == "A1" }.copy(code = null)
+        change(menu().copy(items = listOf(plain)))
+        assertEquals(listOf(plain.name, "2,10"), texts("menu_item_${plain.id}").map { it.layoutInput.text.text }.take(2))
+    }
 
-        val dish = items.first { it.soldOut }
-        assertTrue(exists("menu_item_${dish.id}_soldout"))
-        assertReadable("sold out", "menu_item_${dish.id}")
-        val name = texts("menu_item_${dish.id}").first { it.layoutInput.text.text == dish.name }
-        assertTrue("four lines at most", name.lineCount <= 4)
+    /** Badges, marks and long names together, the worst a tile holds: each text whole, none over another. */
+    @Test
+    fun nothingCoversTheCodeOrTheNameOfADish() {
+        show(menu())
+        for (language in AppLanguage.entries) {
+            for (mode in ProductLabelMode.entries) {
+                val base = menu(language).copy(labelMode = mode)
+                val dishes =
+                    LONGEST.map { code -> base.codePad.items.first { it.code == code } }.flatMapIndexed { i, dish ->
+                        listOf(
+                            dish.copy(id = 2000L + i, allergens = ALLERGENS.take(3)),
+                            dish.copy(id = 3000L + i, code = "DR12", allergens = ALLERGENS),
+                            dish.copy(id = 4000L + i, soldOut = true, allergens = ALLERGENS.take(1)),
+                            dish.copy(id = 5000L + i, openPrice = true),
+                        )
+                    }
+                change(base.copy(items = dishes, cartQuantities = dishes.associate { it.id to 12 }))
+                dishes.forEach { assertDish("$language $mode", it) }
+            }
+            capture("dishes_full_${language.name.lowercase()}")
+        }
+    }
+
+    /** The code (24 sp, bold, figures), the whole name (20 sp) and the price or its mark, clear of every badge. */
+    private fun assertDish(
+        where: String,
+        dish: MenuItem,
+    ) {
+        val tag = "menu_item_${dish.id}"
+        assertReadable(where, tag)
+        val code = texts("${tag}_code").single()
+        assertEquals(where, dish.code, code.layoutInput.text.text)
+        assertTrue("$where: the code is 24 sp and bold", code.layoutInput.style.let { it.fontSize.value >= 24f && it.fontWeight == Bold })
+        val name = compose.onNode(hasText(dish.name) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+        assertTrue("$where: ${dish.name} >= 20 sp", texts(tag).first { it.layoutInput.text.text == dish.name }.fontSp() >= 20f)
+        val nodes =
+            compose
+                .onAllNodes(
+                    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag(tag)),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+        nodes.forEachIndexed { i, a -> nodes.drop(i + 1).forEach { b -> assertTrue("$where: ${dish.name}: $a over $b", !a.overlaps(b)) } }
+        val whole = name.getUnclippedBoundsInRoot()
+        listOf("${tag}_qty", "${tag}_soldout").filter(::exists).map(::box).forEach {
+            assertTrue("$where: ${dish.name}: a badge covers the name", it.top >= whole.bottom)
+        }
+    }
+
+    private fun TextLayoutResult.fontSp() = layoutInput.style.fontSize.value
+
+    @Test
+    fun fiveRowsOfFavouritesAreWholeOnTheScreen() {
+        val base = menu()
+        show(base)
+        val rows = base.items.map { box("menu_item_${it.id}") }.filter { it.bottom <= 1080.dp }.map { it.top }.distinct()
+        assertEquals(5, rows.size)
     }
 
     @Test
@@ -495,9 +575,16 @@ class PadLettersScreenTest {
     private companion object {
         const val HALF = 0.5f
         const val LATIN_END = 0x250
+
+        /** The longest French name, two of four lines, and a short one. */
+        val LONGEST = listOf("K11", "K20", "E20", "A1")
+        val ALLERGENS = listOf("gluten", "crustaceans", "eggs", "fish", "peanuts", "soybeans", "milk")
+
+        /** The order of the table: 34,40 EUR. */
+        val ORDERED = mapOf("A1" to 2, "E1" to 1, "G14" to 1, "K1" to 2, "DR1" to 1)
         val FAVOURITE_CODES =
             listOf(
-                "A1", "B8", "E1", "D1", "K1", "I1", "R5", "E4", "G1", "B2", "A16", "K13", "DR6", "M14", "F1", "H1", "C6", "K37",
+                "A1", "B8", "E1", "D1", "K1", "I1", "R5", "E4", "G14", "B2", "A16", "K13", "DR1", "M14", "F1", "H1", "C6", "K37",
             )
     }
 }
