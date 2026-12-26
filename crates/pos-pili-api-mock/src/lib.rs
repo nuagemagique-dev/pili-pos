@@ -58,6 +58,8 @@
 //! `idempotency_conflict`; a status after `completed` or `rejected`, or
 //! `in_delivery` on an order that is not a delivery, is 422
 //! `invalid_transition`; a repeated `rejected` keeps the first reason;
+//! `cancelled` is taken from an accepted order whose `can_cancel` is true
+//! (the webshop and Uber Eats), else 422, and once more is a no-op;
 //! `PUT /inventory` refuses an `until` with `available: true` or more
 //! than 5 minutes in the past (400). `GET /inventory` answers `{items,
 //! options, server_time}`, one entry per key ever set, sorted by key, with
@@ -228,7 +230,7 @@ struct DoneKey {
 }
 
 /// The statuses the POS may push (contract v1, section 2).
-pub const PUSH_STATUSES: [&str; 7] = [
+pub const PUSH_STATUSES: [&str; 8] = [
     "received",
     "accepted",
     "rejected",
@@ -236,6 +238,15 @@ pub const PUSH_STATUSES: [&str; 7] = [
     "awaiting_collection",
     "in_delivery",
     "completed",
+    "cancelled",
+];
+
+/// The statuses an order is cancelled from: accepted, not handed over.
+const CANCELLABLE: [&str; 4] = [
+    "accepted",
+    "in_preparation",
+    "awaiting_collection",
+    "in_delivery",
 ];
 
 /// The longest `reason` pili-api takes.
@@ -529,10 +540,19 @@ fn patch_order(inner: &mut Inner, id: &str, body: &Value) -> Response {
         return api_error(StatusCode::NOT_FOUND, "not_found");
     };
     let current = order["status"].as_str().unwrap_or_default().to_string();
-    if current == "cancelled" {
+    let status = body["status"].as_str();
+    let repeated_cancel = current == "cancelled" && status == Some("cancelled");
+    if (current == "cancelled" && !repeated_cancel)
+        || (repeated_cancel && !body["confirmed_time"].is_null())
+    {
         return api_error(StatusCode::CONFLICT, "cancelled");
     }
-    let status = body["status"].as_str();
+    if status == Some("cancelled")
+        && !repeated_cancel
+        && (order["can_cancel"] != json!(true) || !CANCELLABLE.contains(&current.as_str()))
+    {
+        return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_transition");
+    }
     if matches!(current.as_str(), "completed" | "rejected") && status.is_some_and(|s| s != current)
     {
         return api_error(StatusCode::UNPROCESSABLE_ENTITY, "invalid_transition");
@@ -542,7 +562,7 @@ fn patch_order(inner: &mut Inner, id: &str, body: &Value) -> Response {
     }
     // A repeated `rejected` (with another reason or none) is a no-op.
     let repeated_reject = current == "rejected" && status == Some("rejected");
-    if !repeated_reject {
+    if !repeated_reject && !repeated_cancel {
         if let Some(status) = status {
             order["status"] = json!(status);
         }
@@ -551,6 +571,9 @@ fn patch_order(inner: &mut Inner, id: &str, body: &Value) -> Response {
         }
         if status == Some("rejected") {
             order["reject_reason"] = body["reason"].clone();
+        }
+        if status == Some("cancelled") {
+            order["cancel_reason"] = body["reason"].clone();
         }
     }
     // The POS's own change is not sent back in the feed: no new seq.
@@ -709,7 +732,13 @@ pub fn external_of(body: &Value) -> Value {
         "expected_time": text(&body["expected_time"]),
         "asap": body["asap"].as_bool(),
         "confirmed_time": text(&body["confirmed_time"]),
+        "can_cancel": matches!(source, "webshop" | "uber_eats"),
         "customer_notes": text(&body["customer_notes"]),
+        // Read by pili-api from its own webshop orders; a body names them
+        // as pili-api does.
+        "customer_comment": text(&body["customer_comment"]),
+        "extras": list("extras"),
+        "cash_tendered_cents": body["cash_tendered_cents"].as_i64(),
         "customer": customer,
         "driver_pickup_url": text(&body["driver_pickup_url"]),
         "items": items,

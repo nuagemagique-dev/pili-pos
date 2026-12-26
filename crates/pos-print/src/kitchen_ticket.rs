@@ -76,6 +76,9 @@ pub struct KitchenTicket {
     /// Order-level note from the customer (delivery instructions,
     /// allergies, …).
     pub order_notes: Option<String>,
+    /// What to put in the bag with the food (chopsticks, sauce), in French
+    /// and in Chinese.
+    pub extras: Vec<(String, String)>,
     /// The language of the tickets: that of the legal mention.
     pub lang: ReceiptLanguage,
     /// The language of the printer.
@@ -158,6 +161,24 @@ pub fn format_kitchen_ticket(ticket: &KitchenTicket, paper: PaperWidth) -> Vec<u
         // Per-item customer note in quotes
         if let Some(note) = &item.notes {
             p.textln(&format!("    \"{note}\""));
+        }
+    }
+
+    // ── Extras ───────────────────────────────────────────────────
+    if !ticket.extras.is_empty() {
+        p.separator('-');
+        p.align(Alignment::Left);
+        p.style(TextStyle {
+            bold: true,
+            ..Default::default()
+        });
+        p.textln(&l("EXTRAS", "附加"));
+        p.style_reset();
+        for (fr, zh) in &ticket.extras {
+            p.textln_wrapped(&format!(
+                "  + {}",
+                pair(ticket.language, fr, Some(zh), " / ")
+            ));
         }
     }
 
@@ -290,6 +311,7 @@ pub(crate) mod tests {
                 },
             ],
             order_notes: Some("Sonner a l'etage".to_string()),
+            extras: vec![("Baguettes (2)".into(), "筷子 (2)".into())],
             lang: ReceiptLanguage::Fr,
             language: SlipLanguage::default(),
         }
@@ -300,6 +322,30 @@ pub(crate) mod tests {
         crate::render::assert_58_mm_prints_the_80_mm_words(|paper| {
             format_kitchen_ticket(&sample(), paper)
         });
+    }
+
+    #[test]
+    fn the_extras_print_in_the_language_of_the_printer() {
+        for (language, title, line) in [
+            (SlipLanguage::Ticket, "EXTRAS", "+ Baguettes (2)"),
+            (SlipLanguage::Chinese, "附加", "+ 筷子 (2)"),
+            (
+                SlipLanguage::Both,
+                "附加 EXTRAS",
+                "+ 筷子 (2) / Baguettes (2)",
+            ),
+        ] {
+            let mut ticket = sample();
+            ticket.language = language;
+            let text = |t: &KitchenTicket| {
+                crate::render::render_plain_text(&format_kitchen_ticket(t, PaperWidth::Mm80))
+            };
+            let with = text(&ticket);
+            assert!(with.lines().any(|l| l.trim() == title), "{with}");
+            assert!(with.lines().any(|l| l.trim() == line), "{with}");
+            ticket.extras.clear();
+            assert!(!text(&ticket).contains(title));
+        }
     }
 
     #[test]

@@ -335,7 +335,7 @@ async fn the_card_has_the_customers_number_and_the_time_asked_for() {
 }
 
 #[tokio::test]
-async fn a_delivery_shows_the_door_instructions() {
+async fn a_delivery_shows_its_notes_and_the_code_apart() {
     let (order, _app, _db) = on_board(
         OrderBuilder::new("Deliveroo", "delivery")
             .item("MISO-1", "Soupe miso", 350, 1)
@@ -354,6 +354,7 @@ async fn a_delivery_shows_the_door_instructions() {
         order.customer_notes.as_deref(),
         Some("Sans wasabi - Phone access code: 4321. Deuxieme etage")
     );
+    assert_eq!(order.phone_access_code.as_deref(), Some("4321"));
 }
 
 /// The Chinese name of the option of key `ref_`, as the menu holds it.

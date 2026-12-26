@@ -74,8 +74,10 @@ pub enum DeliveredBy {
 pub struct Customer {
     #[serde(default)]
     pub name: Option<String>,
+    /// For a platform's order, the number of the platform's support.
     #[serde(default)]
     pub phone: Option<String>,
+    /// The code to give when calling that support; never a door code.
     #[serde(default)]
     pub phone_access_code: Option<String>,
     #[serde(default)]
@@ -216,8 +218,21 @@ pub struct ExternalOrder {
     pub asap: Option<bool>,
     #[serde(default)]
     pub confirmed_time: Option<String>,
+    /// Everything the customer said, the extras and the change to prepare
+    /// included (in English, for a POS that does not read the fields below).
     #[serde(default)]
     pub customer_notes: Option<String>,
+    /// The customer's comment alone.
+    #[serde(default)]
+    pub customer_comment: Option<String>,
+    #[serde(default)]
+    pub extras: Vec<pos_hubrise::pili_fields::Extra>,
+    /// The amount a cash customer pays with.
+    #[serde(default)]
+    pub cash_tendered_cents: Option<i64>,
+    /// Whether `cancelled` is taken once the order is accepted.
+    #[serde(default)]
+    pub can_cancel: bool,
     #[serde(default)]
     pub customer: Option<Customer>,
     #[serde(default)]

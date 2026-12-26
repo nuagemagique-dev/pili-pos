@@ -5,9 +5,10 @@
 //! same field names, same serde attributes, `deny_unknown_fields` on records. Shared types
 //! (`CheckoutResult`, `PaymentPart`, `TicketDeliveryRequest`, `VatCode`) come from [`super::common`].
 //!
-//! Types of the T4 table defined here: `AcceptRequest`, `AcceptResult`, `Attention`, `Backlog`, `CatalogExportOutcome`, `CatalogIssue`,
+//! Types of the T4 table defined here: `AcceptChoices`, `AcceptFrom`, `AcceptRequest`,
+//! `AcceptResult`, `Attention`, `Backlog`, `CancelRequest`, `CatalogExportOutcome`, `CatalogIssue`,
 //! `CatalogSyncOutcome`, `CatalogSyncStatus`, `RefusedChange`, `WaitingEntry`, `PublishState` (the
-//! menu sync, engine module `menu_sync`), `Channel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
+//! menu sync, engine module `menu_sync`), `Channel`, `ExtraLabel`, `HandoverRequest`, `LineDiscount`, `LineKind`, `OnlineOrdersStatus`,
 //! `PatchStatusRequest`, `PiliApiHealth`, `RefundRequest` (the webshop one), `ResolvedLine`,
 //! `SetConfirmedTimeRequest`, `Warning`, `WebshopOption`, `WebshopOrderItem`, `WebshopOrderSummary` and
 //! `WebshopState`. No type outside the table is needed.
@@ -65,8 +66,19 @@ pub struct WebshopOrderSummary {
     pub total_cents: i64,
     pub created_at: String,
     pub items: Vec<WebshopOrderItem>,
+    /// The customer's comment and delivery notes, without the extras, the cash and the code.
     pub customer_notes: Option<String>,
     pub customer_name: Option<String>,
+    /// The customer's number on a webshop order, the platform's support on a platform's.
+    pub customer_phone: Option<String>,
+    /// The code to give when calling the platform's support.
+    pub phone_access_code: Option<String>,
+    /// What the customer asked for with the order (chopsticks, sauce).
+    pub extras: Vec<ExtraLabel>,
+    /// What the customer pays with, on an order still to be paid in cash.
+    pub cash_tendered_cents: Option<i64>,
+    /// The change to prepare for it.
+    pub cash_change_cents: Option<i64>,
     /// `HubRise` `confirmed_time` (RFC 3339).
     pub confirmed_time: Option<String>,
     /// The time the customer asked for (RFC 3339); `None` for as soon as possible.
@@ -75,9 +87,47 @@ pub struct WebshopOrderSummary {
     pub customer_address_2: Option<String>,
     pub customer_postal_code: Option<String>,
     pub customer_city: Option<String>,
+    /// When the platform gives up on the order if nobody answers (RFC 3339).
+    pub answer_by: Option<String>,
+    /// The times to choose from before accepting; `None` when the source takes no other.
+    pub accept_choices: Option<AcceptChoices>,
+    /// The minutes "Retarder" may add; empty when it is not possible.
+    pub delay_choices: Vec<i64>,
+    /// Whether a manager may cancel the accepted order.
+    pub can_cancel: bool,
+    /// The kitchen slip of an order in hand did not come out.
+    pub kitchen_slip_missing: bool,
     /// How the order resolved against the menu and where it stands fiscally; `None` for rows
     /// stored before migration 22.
     pub webshop: Option<WebshopState>,
+}
+
+/// `pos_hubrise::pili_fields::ExtraLabel`: one extra, in the languages of the staff.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct ExtraLabel {
+    pub name: String,
+    pub name_zh: String,
+    pub name_en: String,
+}
+
+/// `pos_engine::commands::online_times::AcceptFrom`: from when the minutes count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum AcceptFrom {
+    Now,
+    /// The time the order already has: 0 keeps it.
+    Promised,
+}
+
+/// `pos_engine::commands::online_times::AcceptChoices`: the times beside "Accepter".
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptChoices {
+    pub from: AcceptFrom,
+    pub minutes: Vec<i64>,
+    /// The one "Accepter" sends when nobody chooses.
+    pub proposed: i64,
 }
 
 /// `pos_hubrise::webshop::WebshopState`: the stored state of an online order.
@@ -323,6 +373,22 @@ pub struct HandoverRequest {
     pub order_id: i64,
     /// What the customer paid, as at the till.
     pub payments: Vec<PaymentPart>,
+    #[serde(default)]
+    pub delivery: Option<TicketDeliveryRequest>,
+}
+
+/// `pos_engine::commands::webshop::CancelRequest`: cancel an accepted online order at the POS.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(deny_unknown_fields)]
+pub struct CancelRequest {
+    pub order_id: i64,
+    /// The manager confirming the cancellation.
+    pub employee_insz: String,
+    #[serde(default)]
+    pub pin: Option<String>,
+    /// `out_of_stock`, `too_busy`, `closed`, `customer_request`, or none.
+    #[serde(default)]
+    pub reason: Option<String>,
     #[serde(default)]
     pub delivery: Option<TicketDeliveryRequest>,
 }

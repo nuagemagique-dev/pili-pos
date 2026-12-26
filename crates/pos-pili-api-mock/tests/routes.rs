@@ -578,3 +578,31 @@ async fn an_inventory_until_follows_the_contract() {
         5
     );
 }
+
+#[tokio::test]
+async fn an_accepted_order_is_cancelled_where_its_source_allows() {
+    let t = Mock::new().await;
+    let id = t.inject("webshop_online").await;
+    let cancel = json!({ "status": "cancelled", "reason": "too_busy" });
+    // Not accepted yet: it is rejected, not cancelled.
+    let (status, body) = t.patch(&id, cancel.clone()).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (422, Some("invalid_transition"))
+    );
+    t.patch(&id, json!({ "status": "accepted" })).await;
+    let (status, order) = t.patch(&id, cancel.clone()).await;
+    assert_eq!((status, &order["status"]), (200, &json!("cancelled")));
+    assert_eq!(order["cancel_reason"], "too_busy");
+    // Sent again: nothing changes. Another time: too late.
+    assert_eq!(t.patch(&id, cancel.clone()).await.0, 200);
+    assert_eq!(t.patch(&id, json!({ "status": "completed" })).await.0, 409);
+
+    let platform = t.inject("deliveroo_prepaid").await;
+    t.patch(&platform, json!({ "status": "accepted" })).await;
+    let (status, body) = t.patch(&platform, cancel).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (422, Some("invalid_transition"))
+    );
+}

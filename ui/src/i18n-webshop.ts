@@ -263,6 +263,11 @@ export const webshopMessages: Messages = {
     en: 'Only a signed order that was then cancelled is refunded or closed.',
     zh: '只有已签署后被取消的订单才能退款或结清。',
   },
+  err_webshop_cancel_not_possible: {
+    fr: "La plateforme n'accepte pas d'annulation d'ici : appelez son support.",
+    en: 'The platform takes no cancellation from here: call its support.',
+    zh: '平台不接受在此取消：请致电平台客服。',
+  },
   err_webshop_payment_not_at_till: {
     fr: "Ce moyen de paiement n'est pas accepté en caisse.",
     en: 'This payment method is not taken at the till.',

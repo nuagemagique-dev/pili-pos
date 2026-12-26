@@ -239,6 +239,11 @@ const HUBRISE_MIGRATIONS: &[Migration] = &[
         name: "pili-api",
         sql: crate::schema_hubrise::MIGRATION_094_PILI_API,
     },
+    Migration {
+        version: 113,
+        name: "online-order-cancel-and-slip",
+        sql: crate::schema_hubrise::MIGRATION_113_ONLINE_ORDER_CANCEL_AND_SLIP,
+    },
 ];
 
 /// Migrations of the menu mirrored from an external catalog (feature
@@ -469,6 +474,7 @@ const GATED_VERSIONS: &[(i64, &str)] = &[
     (26, "product-codes"),
     (94, "pili-api"),
     (102, "price-change-line-index"),
+    (113, "online-order-cancel-and-slip"),
 ];
 
 /// Run all pending migrations. Idempotent - a second call is a no-op. A database that a
@@ -870,9 +876,11 @@ mod tests {
         assert_eq!(versions.contains(&94), cfg!(feature = "hubrise"));
         // 102 (the price change index) needs the online orders schema too.
         assert_eq!(versions.contains(&102), cfg!(feature = "hubrise"));
+        // 113 (a cancelled online order, its kitchen slip) as well.
+        assert_eq!(versions.contains(&113), cfg!(feature = "hubrise"));
         let from_28: Vec<i64> = versions
             .into_iter()
-            .filter(|v| *v >= 28 && *v != 94 && *v != 102)
+            .filter(|v| *v >= 28 && ![94, 102, 113].contains(v))
             .collect();
         assert_eq!(
             from_28,

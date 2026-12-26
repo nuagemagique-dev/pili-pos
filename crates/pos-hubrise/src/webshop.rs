@@ -237,22 +237,6 @@ pub fn channel_key(order: &Order) -> String {
         .to_lowercase()
 }
 
-/// What the driver needs at the door: the customer's delivery notes
-/// and, unless they already carry it, the phone access code.
-pub fn delivery_instructions(notes: Option<&str>, access_code: Option<&str>) -> Option<String> {
-    let filled = |t: Option<&str>| {
-        t.map(str::trim)
-            .filter(|t| !t.is_empty())
-            .map(str::to_owned)
-    };
-    match (filled(notes), filled(access_code)) {
-        (Some(n), Some(code)) if !n.contains(&code) => Some(format!("Code: {code}. {n}")),
-        (Some(n), _) => Some(n),
-        (None, Some(code)) => Some(format!("Code: {code}")),
-        (None, None) => None,
-    }
-}
-
 pub fn channel(conn: &Connection, key: &str) -> Result<Option<Channel>> {
     Ok(conn
         .query_row(
@@ -867,8 +851,15 @@ pub fn ingest(conn: &Connection, order: &Order) -> Result<Ingested> {
 
 /// What `HubRise` last said of an order ends it without the food being
 /// handed over.
-const CANCELLED_UPSTREAM: &str = "json_extract(o.raw_hubrise_json, '$.status')
-    IN ('cancelled', 'rejected', 'delivery_failed')";
+///
+/// Or the restaurant cancelled it here (`cancelled_by`, migration 113):
+/// that stands whatever an older state of the order the pull still brings
+/// says.
+const CANCELLED_UPSTREAM: &str = "(json_extract(o.raw_hubrise_json, '$.status')
+        IN ('cancelled', 'rejected', 'delivery_failed')
+     OR EXISTS (SELECT 1 FROM webshop_orders cancelled_here
+                WHERE cancelled_here.order_id = o.id
+                  AND cancelled_here.cancelled_by IS NOT NULL))";
 
 /// A signed order `HubRise` cancelled waits for staff: a prepaid sale
 /// (N) for its refund, an unpaid order (P) for its closing. Nothing is
@@ -890,7 +881,7 @@ pub fn follow_cancellation(conn: &Connection, order_id: i64) -> Result<Option<St
     Ok(state)
 }
 
-/// Whether `HubRise` cancelled the order.
+/// Whether the order is cancelled, by `HubRise` or by the restaurant.
 pub fn cancelled_upstream(conn: &Connection, order_id: i64) -> Result<bool> {
     Ok(conn.query_row(
         &format!("SELECT EXISTS (SELECT 1 FROM orders o WHERE o.id = ?1 AND {CANCELLED_UPSTREAM})"),
@@ -922,7 +913,11 @@ fn upsert_order_sql() -> String {
              raw_hubrise_json)
          VALUES (?1, 'open', ?2, ?3, ?3, ?4, 0, ?5, ?6, ?7, ?8)
          ON CONFLICT(hubrise_order_id) WHERE hubrise_order_id IS NOT NULL DO UPDATE SET
-            hubrise_status = excluded.hubrise_status,
+            -- Cancelled at the POS: a state from before that never undoes it.
+            hubrise_status = CASE WHEN EXISTS (
+                    SELECT 1 FROM webshop_orders w
+                    WHERE w.order_id = orders.id AND w.cancelled_by IS NOT NULL)
+                THEN 'cancelled' ELSE excluded.hubrise_status END,
             raw_hubrise_json = excluded.raw_hubrise_json,
             -- The total follows the order while nothing is signed or
             -- written for it; after that the lines are what counts.
@@ -937,7 +932,15 @@ fn upsert_order_sql() -> String {
 /// The parts of a stored online order that name or reach the customer:
 /// the customer record (name, e-mail, phone, address), the delivery
 /// tracking (driver, address) and the order's free note to the shop.
-const CONTACT_PATHS: [&str; 3] = ["$.customer", "$.delivery", "$.customer_notes"];
+/// The comment alone sits beside the note: under `custom_fields.pili` in a
+/// stored order, at the top in one that could not be stored.
+const CONTACT_PATHS: [&str; 5] = [
+    "$.customer",
+    "$.delivery",
+    "$.customer_notes",
+    "$.customer_comment",
+    "$.custom_fields.pili.customer_comment",
+];
 
 /// Clear the customer's contact details from the stored order of every
 /// online order settled (closed or voided) at or before `cutoff`

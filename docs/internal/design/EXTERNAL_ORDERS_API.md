@@ -59,7 +59,7 @@ Leaves the POS (moves to pili-api):
   cancelled upstream), oldest first. `seq` is monotonic per location.
 - The POS stores `next` after it has stored the page. Same order twice is
   handled once (keyed by `id`, newer `revision` wins).
-- Called every 30 s while online, at start-up, and on demand.
+- Called every 10 s while online (every 30 s before 2026-12-26), at start-up, and on demand.
 - `after=0` on first start returns the orders still open (not completed,
   rejected or cancelled).
 
@@ -86,6 +86,14 @@ Leaves the POS (moves to pili-api):
   such: pili-api maps each one to the platform's own reason or text),
   or null when staff picked "other". At most 200 characters, so a code
   added later still fits.
+- (Addition, 2026-12-26) `status` may also be `cancelled`: the restaurant
+  cancels an order it had accepted (from `accepted`, `in_preparation`,
+  `awaiting_collection` or `in_delivery`), only when the order says
+  `can_cancel: true`; otherwise 422 `invalid_transition`. An order
+  already cancelled answers 200. `reason` takes the codes of `rejected`
+  and `customer_request`. pili-api cancels the order at its source: a
+  webshop order paid online is refunded to the customer, Uber Eats gets
+  the cancellation. The refund N (or the closing of the P) is the POS's.
 - `idempotency_key` is `pili-pos-<outbox row id>`, the same on every
   retry: pili-api does it once.
 - 200: done. 409: cancelled upstream, the POS parks the change and pulls
@@ -200,7 +208,9 @@ applies the entries of origin `dashboard` to its own sold-out tables
   "status": "new",
   "service_type": "delivery", "delivered_by": "platform",
   "created_at": "...", "expected_time": "...", "asap": true, "confirmed_time": null,
+  "can_cancel": false,
   "customer_notes": "no wasabi",
+  "customer_comment": null,    "extras": [],          "cash_tendered_cents": null,
   "customer": { "name": "Anna D.", "phone": "+32...", "phone_access_code": "123 45",
                 "address_1": "...", "address_2": "...", "postal_code": "4000",
                 "city": "Liège", "delivery_notes": "door code 12" },
@@ -225,6 +235,23 @@ applies the entries of origin `dashboard` to its own sold-out tables
   `in_preparation`, `awaiting_collection`, `in_delivery`, `completed`,
   `rejected`, `cancelled`.
 - `delivered_by`: `platform` or `restaurant` (pili-api decides it).
+- (Addition, 2026-12-26) `can_cancel`: whether the POS may cancel the
+  order after its acceptance (section 2). True for `webshop` and
+  `uber_eats`; false for `deliveroo`, `takeaway_com` and `other`, where
+  staff call the platform. Absent (an older pili-api) means false.
+- `customer_notes`: everything the customer said, in one text. For a
+  webshop order it also holds the extras and the change to prepare, in
+  English, for a POS that does not read the three fields below.
+- (Addition, 2026-12-26) `customer_comment` is the comment alone,
+  `extras` what the customer asked for with the order
+  (`[{"name": "sauce", "options": ["sweet"]}]`), `cash_tendered_cents`
+  the amount a cash customer pays with. Only the webshop fills them.
+  A POS that reads them shows `customer_comment` in place of
+  `customer_notes` as soon as `extras` or `cash_tendered_cents` is set,
+  and `customer_notes` otherwise.
+- `customer.phone` and `customer.phone_access_code`: for a platform order
+  both belong to the platform's customer support (the code is what the
+  restaurant gives when it calls that number), not to the customer.
 - `item_key` / `option_key`: POS catalog keys from the last export.
   `null` when pili-api could not match: the POS shows the line for
   review and refuses to accept until it is fixed.

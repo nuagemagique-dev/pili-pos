@@ -1297,7 +1297,7 @@ Commandes en ligne à reprendre.)
   configuration de la caisse."
 - **Réception** : "Dernière réception" (date et heure, ou "Jamais") et
   le bouton "Actualiser les commandes", qui va chercher tout de suite
-  les commandes (la caisse le fait seule toutes les 30 secondes) et
+  les commandes (la caisse le fait seule toutes les 10 secondes) et
   affiche "<n> commande(s) reçue(s)".
   L'état de la liaison (`pili_api_sync.last_ok_at` et `last_error`)
   suit tout échange avec le serveur Pili : lecture des commandes, envoi

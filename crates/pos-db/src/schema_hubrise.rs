@@ -90,6 +90,21 @@ CREATE INDEX IF NOT EXISTS idx_webshop_orders_state
     ON webshop_orders(fiscal_state, resolution);
 ";
 
+/// v113 - an accepted order cancelled at the POS, and its kitchen slip.
+///
+/// - `cancelled_by`: the manager who confirmed the cancellation;
+///   `cancel_reason`: the reason code pili-api got, `NULL` without one.
+/// - `kitchen_slip`: `due` from the signature of the acceptance until the
+///   slip is out of the printer, `missing` when it did not come out, `NULL`
+///   when nothing is owed. Kept here so the board still says it after a
+///   restart. Local data, never fiscal.
+pub(crate) const MIGRATION_113_ONLINE_ORDER_CANCEL_AND_SLIP: &str = r"
+ALTER TABLE webshop_orders ADD COLUMN cancelled_by TEXT;
+ALTER TABLE webshop_orders ADD COLUMN cancel_reason TEXT;
+ALTER TABLE webshop_orders ADD COLUMN kitchen_slip TEXT
+    CHECK(kitchen_slip IN ('due','missing'));
+";
+
 /// v23 - price changes on order lines (POS spec v2.2 `priceChange`):
 /// the discounts of an online order, spread over its lines. One row per
 /// change on one journal entry; a correction of the line carries the

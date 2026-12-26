@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use pos_hubrise::outbox;
+use pos_hubrise::pili_fields::{Extra, ExtraLabel, PiliFields};
 use pos_pili_api::client::Client;
 use pos_pili_api::poller::{ClientSource, PollerCtx};
 use rusqlite::OptionalExtension;
@@ -19,6 +20,7 @@ use serde_json::json;
 use crate::commands::access::{self, Access};
 use crate::commands::errors;
 use crate::commands::online_options::WebshopOption;
+use crate::commands::online_times::{AcceptChoices, OnlineOrder};
 use crate::state::AppState;
 
 /// The pili-api client of the installation: the `pili_api` section of
@@ -88,7 +90,7 @@ fn pili_api_configured(state: &AppState) -> Result<bool, String> {
 }
 
 /// Pull the online orders now (the "Actualiser" button), without
-/// waiting for the next 30 s pass. Returns how many orders the pass
+/// waiting for the next 10 s pass. Returns how many orders the pass
 /// read plus how many waiting orders it released. Staff only.
 ///
 /// The menu is synced first (push, then the dashboard's changes), with
@@ -387,10 +389,22 @@ pub struct WebshopOrderSummary {
     pub total_cents: i64,
     pub created_at: String,
     pub items: Vec<WebshopOrderItem>,
+    /// The customer's comment and delivery notes; the extras, the cash
+    /// and the support code are apart.
     pub customer_notes: Option<String>,
     pub customer_name: Option<String>,
-    /// `HubRise` `confirmed_time` (RFC3339). Populated by the
-    /// "+15/+30/+45/+60 min" delay chips so the staff sees the
+    /// The customer's number on a webshop order, the number of the
+    /// platform's support on a platform's.
+    pub customer_phone: Option<String>,
+    /// The code to give when calling the platform's support.
+    pub phone_access_code: Option<String>,
+    /// Chopsticks, sauce: what the customer asked for with the order.
+    pub extras: Vec<ExtraLabel>,
+    /// What the customer pays with, on an order still to be paid in cash.
+    pub cash_tendered_cents: Option<i64>,
+    /// The change to prepare for it.
+    pub cash_change_cents: Option<i64>,
+    /// `HubRise` `confirmed_time` (RFC3339), so the staff sees the
     /// agreed-upon ready-at time on the card.
     pub confirmed_time: Option<String>,
     /// The time the customer asked for (RFC3339), `None` for an order
@@ -405,6 +419,17 @@ pub struct WebshopOrderSummary {
     pub customer_address_2: Option<String>,
     pub customer_postal_code: Option<String>,
     pub customer_city: Option<String>,
+    /// When the platform gives up on the order if nobody answers (RFC3339).
+    pub answer_by: Option<String>,
+    /// The times to choose from before accepting, `None` when the source
+    /// takes no other.
+    pub accept_choices: Option<AcceptChoices>,
+    /// The minutes "Retarder" may add; empty when it is not possible.
+    pub delay_choices: Vec<i64>,
+    /// Whether a manager may cancel the order now it is accepted.
+    pub can_cancel: bool,
+    /// The kitchen slip of an order in hand did not come out.
+    pub kitchen_slip_missing: bool,
     /// How the order resolved against the menu and where it stands
     /// fiscally; `None` for rows stored before migration 22.
     pub webshop: Option<pos_hubrise::webshop::WebshopState>,
@@ -426,22 +451,25 @@ struct CustomerAddress {
     city: Option<String>,
 }
 
-/// The notes of the order, then what the driver needs at the door.
-fn notes_from_raw(value: &serde_json::Value) -> Option<String> {
-    let customer_notes = value
-        .get("customer_notes")
-        .and_then(|v| v.as_str())
-        .map(std::string::ToString::to_string);
-    let delivery = value.get("customer").and_then(|c| {
-        pos_hubrise::webshop::delivery_instructions(
-            c.get("delivery_notes").and_then(|v| v.as_str()),
-            c.get("phone_access_code").and_then(|v| v.as_str()),
-        )
-    });
-    match (customer_notes, delivery) {
+/// The comment of the order, then the delivery notes.
+fn notes_from_raw(value: &serde_json::Value, pili: &PiliFields) -> Option<String> {
+    let comment = pili.comment(value.get("customer_notes").and_then(|v| v.as_str()));
+    let delivery = customer_text(value, "delivery_notes");
+    match (comment, delivery) {
         (Some(notes), Some(door)) if !notes.contains(&door) => Some(format!("{notes} - {door}")),
         (notes, door) => notes.or(door),
     }
+}
+
+/// A filled text of the order's customer.
+fn customer_text(value: &serde_json::Value, key: &str) -> Option<String> {
+    value
+        .get("customer")?
+        .get(key)?
+        .as_str()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
 }
 
 /// The order number people outside the restaurant know: the reference of
@@ -474,9 +502,14 @@ struct RawSummary {
     order_number: Option<String>,
     customer_notes: Option<String>,
     customer_name: Option<String>,
+    phone: Option<String>,
+    access_code: Option<String>,
+    ordered_at: Option<String>,
+    expected_time: Option<String>,
     confirmed_time: Option<String>,
     requested_time: Option<String>,
     address: CustomerAddress,
+    pili: PiliFields,
 }
 
 /// The options of an item of the stored order and, in the same order, the
@@ -555,7 +588,8 @@ fn summary_from_raw(raw: Option<String>) -> RawSummary {
         }
     }
 
-    let customer_notes = notes_from_raw(&value);
+    let pili = PiliFields::of(&value);
+    let customer_notes = notes_from_raw(&value, &pili);
     let customer_name = value.get("customer").and_then(|c| {
         let first = c.get("first_name").and_then(|v| v.as_str()).unwrap_or("");
         let last = c.get("last_name").and_then(|v| v.as_str()).unwrap_or("");
@@ -600,9 +634,14 @@ fn summary_from_raw(raw: Option<String>) -> RawSummary {
         order_number,
         customer_notes,
         customer_name,
+        phone: customer_text(&value, "phone"),
+        access_code: customer_text(&value, "phone_access_code"),
+        ordered_at: text("created_at").map(str::to_string),
+        expected_time: text("expected_time").map(str::to_string),
         confirmed_time,
         requested_time,
         address,
+        pili,
     }
 }
 
@@ -614,61 +653,149 @@ pub fn do_list_webshop_orders(state: &AppState) -> Result<Vec<WebshopOrderSummar
     let db = state.db.lock().map_err(|e| e.to_string())?;
     let mut stmt = db
         .prepare(
-            "SELECT id, hubrise_order_id, status, hubrise_status, source, service_type, total_cents, created_at, raw_hubrise_json
-             FROM orders
-             WHERE hubrise_order_id IS NOT NULL
-             ORDER BY created_at DESC
+            "SELECT o.id, o.hubrise_order_id, o.status, o.hubrise_status, o.source,
+                    o.service_type, o.total_cents, o.created_at, o.raw_hubrise_json,
+                    COALESCE(w.kitchen_slip = 'missing', 0)
+             FROM orders o LEFT JOIN webshop_orders w ON w.order_id = o.id
+             WHERE o.hubrise_order_id IS NOT NULL
+             ORDER BY o.created_at DESC
              LIMIT 200",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |row| {
-            let raw_json: Option<String> = row.get(8)?;
-            let raw = summary_from_raw(raw_json);
+            let raw = summary_from_raw(row.get(8)?);
             let summary = WebshopOrderSummary {
                 id: row.get(0)?,
                 hubrise_order_id: row.get(1)?,
-                order_number: raw.order_number,
+                order_number: raw.order_number.clone(),
                 status: row.get(2)?,
                 hubrise_status: row.get(3)?,
                 source: row.get(4)?,
                 service_type: row.get(5)?,
                 total_cents: row.get(6)?,
                 created_at: row.get(7)?,
-                items: raw.items,
-                customer_notes: raw.customer_notes,
-                customer_name: raw.customer_name,
-                confirmed_time: raw.confirmed_time,
-                requested_time: raw.requested_time,
-                customer_address_1: raw.address.address_1,
-                customer_address_2: raw.address.address_2,
-                customer_postal_code: raw.address.postal_code,
-                customer_city: raw.address.city,
+                items: raw.items.clone(),
+                customer_notes: raw.customer_notes.clone(),
+                customer_name: raw.customer_name.clone(),
+                customer_phone: raw.phone.clone(),
+                phone_access_code: raw.access_code.clone(),
+                extras: raw.pili.extras.iter().map(Extra::label).collect(),
+                cash_tendered_cents: None,
+                cash_change_cents: None,
+                confirmed_time: raw.confirmed_time.clone(),
+                requested_time: raw.requested_time.clone(),
+                customer_address_1: raw.address.address_1.clone(),
+                customer_address_2: raw.address.address_2.clone(),
+                customer_postal_code: raw.address.postal_code.clone(),
+                customer_city: raw.address.city.clone(),
+                answer_by: None,
+                accept_choices: None,
+                delay_choices: Vec::new(),
+                can_cancel: false,
+                kitchen_slip_missing: row.get(9)?,
                 webshop: None,
             };
-            Ok((summary, raw.keys))
+            Ok((summary, raw))
         })
         .map_err(|e| e.to_string())?;
+    let now = chrono::Utc::now();
     let mut out = Vec::new();
     let mut names = OptionNames::default();
     for r in rows {
-        let (mut order, keys) = r.map_err(|e| e.to_string())?;
-        for (item, keys) in order.items.iter_mut().zip(&keys) {
+        let (mut order, raw) = r.map_err(|e| e.to_string())?;
+        for (item, keys) in order.items.iter_mut().zip(&raw.keys) {
             for (option, zh) in item.options.iter_mut().zip(names.of(&db, keys)) {
                 option.name_zh = zh;
                 *option = option.clone().tidied();
             }
         }
-        out.push(order);
-    }
-    for order in &mut out {
         order.webshop = pos_hubrise::webshop::load(&db, order.id).map_err(errors::internal)?;
+        rules_of_the_moment(&mut order, &raw, now);
+        out.push(order);
     }
     let chinese = chinese_names_by_french_name(&db).map_err(|e| e.to_string())?;
     for item in out.iter_mut().flat_map(|o| o.items.iter_mut()) {
         item.product_name_zh = chinese.get(&item.product_name.to_lowercase()).cloned();
     }
     Ok(out)
+}
+
+/// The statuses of an order in the restaurant's hands: accepted, not
+/// handed over.
+pub(crate) const IN_HAND_STATUSES: &[&str] = &[
+    "accepted",
+    "in_preparation",
+    "awaiting_shipment",
+    "awaiting_collection",
+    "in_delivery",
+];
+
+/// What staff may do with the order at `now`, and the cash to prepare.
+fn rules_of_the_moment(
+    order: &mut WebshopOrderSummary,
+    raw: &RawSummary,
+    now: chrono::DateTime<chrono::Utc>,
+) {
+    let fiscal = order.webshop.as_ref().map(|w| w.fiscal_state.as_str());
+    let status = order.hubrise_status.as_deref().unwrap_or("new");
+    let in_hand =
+        matches!(fiscal, Some("signed_n" | "signed_p")) && IN_HAND_STATUSES.contains(&status);
+    order.can_cancel = in_hand && raw.pili.can_cancel;
+    order.kitchen_slip_missing &= in_hand;
+
+    let to_pay = matches!(fiscal, Some("pending" | "signed_p"))
+        && order
+            .webshop
+            .as_ref()
+            .and_then(|w| w.payment_mode.as_deref())
+            == Some("unpaid");
+    if to_pay && let Some(tendered) = raw.pili.cash_tendered_cents {
+        order.cash_tendered_cents = Some(tendered);
+        order.cash_change_cents = cash_change(tendered, order.total_cents);
+    }
+
+    let channel_kind = order
+        .webshop
+        .as_ref()
+        .and_then(|w| w.channel_kind.as_deref());
+    let address = [
+        &raw.address.address_1,
+        &raw.address.address_2,
+        &raw.address.postal_code,
+        &raw.address.city,
+    ];
+    // A platform sends the address only for the orders the restaurant
+    // delivers itself.
+    let restaurant_delivers = order.service_type.as_deref() == Some("delivery")
+        && (channel_kind != Some("platform")
+            || address
+                .iter()
+                .any(|a| a.as_deref().is_some_and(|t| !t.trim().is_empty())));
+    let rules = OnlineOrder {
+        source: &order.source,
+        channel_kind,
+        status,
+        restaurant_delivers,
+        ordered_at: raw.ordered_at.as_deref(),
+        expected_time: raw.expected_time.as_deref(),
+        promised_time: order.confirmed_time.as_deref(),
+    };
+    let (answer_by, accept_choices, delay_choices) = match fiscal {
+        Some("pending") => (rules.answer_by(), rules.accept_choices(), Vec::new()),
+        Some("signed_n" | "signed_p") => (None, None, rules.delay_choices(now)),
+        _ => (None, None, Vec::new()),
+    };
+    order.answer_by = answer_by;
+    order.accept_choices = accept_choices;
+    order.delay_choices = delay_choices;
+}
+
+/// The change for `tendered` on a cash payment of `total`, which is
+/// rounded to 5 cents; `None` when it does not cover it.
+pub(crate) fn cash_change(tendered: i64, total: i64) -> Option<i64> {
+    let due = total + pos_fiscal::ticket::round_to_5_cents(total);
+    (tendered >= due).then_some(tendered - due)
 }
 
 /// The Chinese names of the options of online orders, each looked up once
