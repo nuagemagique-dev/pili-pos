@@ -146,6 +146,35 @@ export const webshopMessages: Messages = {
   },
   webshop_items_less: { fr: 'Réduire la liste', en: 'Show fewer items', zh: '收起列表' },
 
+  // What came with the order besides the food, and whom to call about it.
+  webshop_extras: { fr: 'Extras : {list}', en: 'Extras: {list}', zh: '附加物品：{list}' },
+  webshop_cash_change: {
+    fr: 'Rendre {change} € sur {given} €',
+    en: 'Give {change} € back on {given} €',
+    zh: '收 {given} €，找零 {change} €',
+  },
+  webshop_phone_customer: {
+    fr: 'Client : {phone}',
+    en: 'Customer: {phone}',
+    zh: '顾客电话：{phone}',
+  },
+  // A platform gives the number of its own support, never the customer's.
+  webshop_phone_support: {
+    fr: 'Support {source} : {phone}',
+    en: '{source} support: {phone}',
+    zh: '{source} 客服：{phone}',
+  },
+  webshop_phone_code: {
+    fr: 'code à donner : {code}',
+    en: 'code to give: {code}',
+    zh: '需提供的代码：{code}',
+  },
+  webshop_kitchen_missing: {
+    fr: 'Ticket cuisine non imprimé',
+    en: 'Kitchen ticket not printed',
+    zh: '厨房单未打印',
+  },
+
   // WebshopOrdersView - state messages
   webshop_loading: { fr: 'Chargement…', en: 'Loading…', zh: '加载中…' },
   webshop_empty: {
