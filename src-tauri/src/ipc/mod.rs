@@ -36,6 +36,7 @@ pub mod menu;
 pub mod menu_admin;
 #[cfg(feature = "hubrise")]
 pub mod modifiers;
+pub mod open_day;
 pub mod order;
 pub mod print;
 pub mod quick_notes;

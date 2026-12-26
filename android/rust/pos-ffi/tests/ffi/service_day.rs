@@ -1,10 +1,11 @@
 //! Tests of the service settings and cash position facades (engine modules `service_settings` and
 //! `cash_position`): the records are the engine's field by field, and the methods reach the engine.
 
-use pos_engine::commands::{cash_position as cash, service_settings as service};
+use pos_engine::commands::{cash_position as cash, open_day, service_settings as service};
 use pos_ffi::PosError;
 use pos_ffi::records::cash_position::CashPosition;
 use pos_ffi::records::common::{contract_inp, contract_out};
+use pos_ffi::records::open_day::OpenDay;
 use pos_ffi::records::service_settings::ServiceSettings;
 
 use crate::support::{MANAGER_INSZ, MANAGER_PIN};
@@ -36,6 +37,20 @@ fn the_records_are_the_engines_field_by_field() {
     .unwrap();
     assert_eq!(position.counted_cents, Some(20_000));
     assert_eq!(position.expected_cents, Some(25_500));
+
+    let day: OpenDay = contract_out(&open_day::OpenDay {
+        ticket_count: 3,
+        sales_cents: 9_002,
+        cash_cents: 1_000,
+        card_cents: 7_000,
+        other_cents: 1_000,
+        rounding_cents: -2,
+        has_events: true,
+        has_drawer_count: true,
+    })
+    .unwrap();
+    assert_eq!((day.ticket_count, day.rounding_cents), (3, -2));
+    assert!(day.has_events && day.has_drawer_count);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -63,5 +78,6 @@ async fn the_methods_reach_the_engine() {
         "service_settings_invalid"
     );
     assert_eq!(e.get_cash_position().await.unwrap().expected_cents, None);
+    assert_eq!(e.get_open_day().await.unwrap().ticket_count, 0);
     e.shutdown().await.unwrap();
 }

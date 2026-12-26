@@ -143,6 +143,7 @@ fn fixture(name: &str) -> Fixture {
             ipc::quick_notes::get_quick_notes,
             ipc::quick_notes::set_quick_notes,
             ipc::cash_position::get_cash_position,
+            ipc::open_day::get_open_day,
             ipc::service_settings::get_service_settings,
             ipc::service_settings::set_service_settings,
             ipc::slip_printers::get_slip_printers,

@@ -151,6 +151,7 @@
 //! | `FavouritesMode` | `pos_engine::commands::favourites::FavouritesMode` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `FavouritesSettings` | `pos_engine::commands::favourites::FavouritesSettings` | favourites | get_favourites_settings, set_favourites_settings, set_favourite |
 //! | `CashPosition` | `pos_engine::commands::cash_position::CashPosition` | cash_position | get_cash_position |
+//! | `OpenDay` | `pos_engine::commands::open_day::OpenDay` | open_day | get_open_day |
 //! | `ServiceSettings` | `pos_engine::commands::service_settings::ServiceSettings` | service_settings | get_service_settings, set_service_settings |
 //! | `QuickNotes` | `pos_engine::commands::quick_notes::QuickNotes` | quick_notes | get_quick_notes, set_quick_notes |
 //! | `FailedSlip` | `pos_engine::commands::slip_printers::FailedSlip` | slip_printers | list_failed_slips |
@@ -257,6 +258,7 @@ pub mod gift_vouchers;
 pub mod hubrise;
 pub mod invoice;
 pub mod menu_admin;
+pub mod open_day;
 pub mod orders;
 pub mod quick_notes;
 pub mod reports;
