@@ -1,10 +1,10 @@
 # Remote support (RustDesk)
 
-See and use a till from a Mac, at the restaurant's request. Decisions RS-D1 to D6 in `DECISIONS.md`; what the SPF reads is
+See and use a till from a Mac, at the restaurant's request. Decisions RS-D1 to D8 in `DECISIONS.md`; what the SPF reads is
 `dossier/PLATEFORME_ANDROID_FR.md` section 7. The Linux build has its own way (`deploy/REMOTE-OPS.md`).
 
-Tried on a D3 Pro (Android 13) on 2026-12-24 in its first form, where the staff worked in RustDesk: seen and controlled from a
-Mac, inside Lock Task, stopped at the end. **The start without RustDesk's screens (RS-D7) is not tried yet.**
+Tried on a D3 Pro (Android 13, till 1.0.16) on 2026-12-26, in the kiosk: two sessions in a row from a Mac, started with
+"Démarrer" and the PIN alone. **Not checked yet: a session after a restart, and the floating window switched off (below).**
 
 ## Install (once per till, at the bench)
 
@@ -22,9 +22,11 @@ A till that is already in the kiosk refuses installs and has adb off. RustDesk g
 
 Then, in RustDesk on the till, once:
 
-1. "Settings": "Start on boot" on. Without it RustDesk ignores the till.
+1. "Settings": "Start on boot" on (without it RustDesk ignores the till) and "Floating window" off (with it the process of
+   RustDesk stays after a session, see below).
 2. "Share screen", three dots: "Set permanent password" (long, another for each till), then "Use permanent password".
-3. Put the ID and the password in the password manager.
+3. Put the password in the password manager. RustDesk shows its ID only while it shares: read it during the first session
+   ("Ouvrir RustDesk (technicien)", tab "Share screen") and add it there.
 
 On the Mac: RustDesk from <https://rustdesk.com>, any version from 1.4.9.
 
@@ -53,6 +55,12 @@ Never ask for a manager's PIN by phone: they type it. Start a session only for a
 Outside a session the package is suspended and its process ended (RS-D3). Android still wakes RustDesk at boot, and with
 "Start on boot" its service starts; `BootReceiver` ends it (12 s later on an Android 13 emulator, 2026-12-26, where a second
 session and one after a restart started with no question). Its accessibility service is set again at each start.
+
+RustDesk's floating window is a service of its own, started when someone leaves a screen of RustDesk while it shares. Android
+starts such a service again after the process is ended, so on the D3 Pro (2026-12-26) the process came back one second after
+"Arrêter la session": suspended, sharing nothing, without a network connection. The till cannot stop that service (not
+exported), and ending the process again changes nothing. Hence "Floating window" off. The till keeps the screen on by itself.
+
 If `WRITE_SECURE_SETTINGS` is missing, the session is view only and the screen says so.
 
 A till that ran 1.0.13 or older has RustDesk hidden, and its bench permissions are lost. adb cannot show a package the owner
@@ -73,6 +81,6 @@ The band has a dot that blinks: Android captures a screen only when it changes, 
 - the image comes at once;
 - touch and typing from the Mac reach the till, the PIN pad included;
 - the Home button returns to the till, and is gone after the session;
-- after "Arrêter", a crash of the till and a power cut: RustDesk is not running (`adb shell pidof com.carriez.flutter_hbb`,
-  debug build);
+- after "Arrêter", a crash of the till and a power cut: RustDesk is not running (`adb shell pidof com.carriez.flutter_hbb`
+  empty after 10 s, also when RustDesk was opened during the session);
 - a sale during a session: speed and FDM signature unchanged.

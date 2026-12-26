@@ -2560,6 +2560,7 @@ in v1" (section 7) and the `support_program: None` of PD53. How it works: `REMOT
   removed one: it drops its app ops and battery exemption, so the second session of RS-D7 did not start (shown on an emulator
   with RustDesk 1.4.9). The device owner now suspends it and ends its process by taking a permission back. No session without
   the device owner: a till out of the kiosk has no remote support, and leaving the kiosk hides RustDesk.
+  RustDesk's "Floating window" is switched off at the bench: its service made Android start the process again (D3 Pro).
 - **RS-D4 The engine keeps the rules** of Linux: manager and PIN, one session, 2 hours, anyone stops. `SupportProgram::Shell`
   tells it that the shell runs the app; the shell asks every 5 s and closes RustDesk when the engine does not answer.
 - **RS-D5 Someone on site** starts every session with a manager's PIN. (First version: Android's screen sharing question too;
@@ -2570,7 +2571,7 @@ in v1" (section 7) and the `support_program: None` of PD53. How it works: `REMOT
   capture (`PROJECT_MEDIA`), so Android asks nothing. Not kept: our own build of RustDesk (AGPL source to publish, a large
   build to maintain).
 - **RS-D8 A permanent password for each till** (owner, 2026-12-24), set at the bench, so that nothing is read out by phone. It
-  opens nothing outside a session, because RustDesk does not run then. Changed when it may be known to someone else.
+  opens nothing outside a session, because RustDesk shares nothing then. Changed when it may be known to someone else.
 
 ## Lost FDM answers (2026-12-25)
 
