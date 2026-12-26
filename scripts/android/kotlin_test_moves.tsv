@@ -9,3 +9,7 @@
 # once the card that needed it is merged. Lines starting with # and blank lines are
 # ignored.
 
+
+# Changing the own PIN asks for the current one, whatever the staff switch option.
+app/test:dev.nuagemagique.pilipos.ui.scaffold.HeaderViewModelTest#theOwnPinIsSavedWithoutAnOperatorPinAndConfirmedByAToast	app/test:dev.nuagemagique.pilipos.ui.scaffold.HeaderViewModelTest#theOwnPinIsConfirmedWithTheCurrentOneAndAToast
+app/test:dev.nuagemagique.pilipos.feature.settings.SettingsViewModelTest#theOperatorsOwnPinIsSavedAtOnceWithoutAnOperatorPin	app/test:dev.nuagemagique.pilipos.feature.settings.SettingsViewModelTest#theOperatorsOwnPinIsConfirmedWithTheCurrentOne

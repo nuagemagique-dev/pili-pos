@@ -3,6 +3,7 @@ import {
   mockTauriIPC,
   loginAndGoto,
   ipcCalls,
+  live,
   overrideIPC,
   DEFAULT_USER,
   tapUserTile,
@@ -74,6 +75,27 @@ test.describe('Own PIN - tap your name on the order screen', () => {
     await expect(page.locator('.pin-dialog')).toHaveCount(0)
     expect(await ipcCalls(page, 'set_pin')).toHaveLength(0)
   })
+})
+
+test('a user who has a PIN confirms the new one with the current one', async ({ page }) => {
+  await mockTauriIPC(page, {
+    login: () => DEFAULT_USER,
+    list_users: () => [DEFAULT_USER],
+    // The real screen passes no `operatorPin` at first, then the current one.
+    set_pin: live((args: any) => (args.operatorPin ? null : Promise.reject('pin_required'))),
+  })
+  await loginAndGoto(page, '/order')
+  await page.locator('.header-user').click()
+  await page.getByTestId('user-menu-pin').click()
+  await typePin(page, '1234')
+  await typePin(page, '1234')
+  await expect(page.locator('.pin-dialog .hint')).toHaveText('Confirmez avec votre PIN actuel')
+  await typePin(page, '4321')
+  await expect(page.locator('.pin-dialog')).toHaveCount(0)
+  expect(await ipcCalls(page, 'set_pin')).toEqual([
+    { insz: DEFAULT_USER.insz, newPin: '1234' },
+    { insz: DEFAULT_USER.insz, newPin: '1234', operatorPin: '4321' },
+  ])
 })
 
 test.describe('Employee PIN - set by a manager in Settings', () => {

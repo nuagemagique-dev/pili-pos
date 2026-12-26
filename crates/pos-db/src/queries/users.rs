@@ -1,5 +1,16 @@
 use pos_core::user::{User, UserRole};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
+
+/// The name of `insz`, active or not: documents of a past event still
+/// name who made it.
+pub fn name_of(conn: &Connection, insz: &str) -> Result<Option<String>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT name FROM users WHERE insz = ?1",
+        params![insz],
+        |row| row.get(0),
+    )
+    .optional()
+}
 
 pub fn get_user(conn: &Connection, insz: &str) -> Result<Option<User>, rusqlite::Error> {
     let mut stmt = conn.prepare(
@@ -449,6 +460,19 @@ mod tests {
         create_user(&conn, "12345678958", "Anna", UserRole::Admin).unwrap();
         deactivate_user(&conn, "12345678958").unwrap();
         assert!(!set_first_pin_hash(&conn, "12345678958", "hash").unwrap());
+    }
+
+    #[test]
+    fn a_departed_user_keeps_a_name_on_past_documents() {
+        let conn = db();
+        create_user(&conn, "12345678958", "Anna", UserRole::Waiter).unwrap();
+        deactivate_user(&conn, "12345678958").unwrap();
+        assert!(get_user(&conn, "12345678958").unwrap().is_none());
+        assert_eq!(
+            name_of(&conn, "12345678958").unwrap().as_deref(),
+            Some("Anna")
+        );
+        assert_eq!(name_of(&conn, "99999999999").unwrap(), None);
     }
 
     /// Low: an unknown or deactivated user is an error, not "no PIN".

@@ -523,6 +523,48 @@ async fn a_refused_replay_frees_the_number_for_the_next_sale() {
     );
 }
 
+/// A refusal of the token or of the address answers this sending only: the
+/// first one may have been signed, so the same request is sent until the FDM
+/// answers it, and a manager cannot close it.
+#[tokio::test]
+async fn a_refused_token_or_address_keeps_the_request_whose_answer_was_lost() {
+    let fdm = LossyFdm::start().await;
+    fdm.lose_first("signSale");
+    let app = app_with(&fdm).await;
+    let order = new_order(&app);
+    let first = do_checkout(&app.state, order, CheckoutPaymentMethod::Card)
+        .await
+        .unwrap();
+    assert_pending(first.error.as_deref(), "N", 1);
+    let good_url = app.state.config.lock().unwrap().fdm_url.clone();
+
+    let elsewhere = wiremock::MockServer::start().await;
+    app.state.config.lock().unwrap().fdm_url = format!("{}/graphql", elsewhere.uri());
+    for status in [401, 403, 404] {
+        elsewhere.reset().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(&elsewhere)
+            .await;
+        let again = do_checkout(&app.state, order, CheckoutPaymentMethod::Card)
+            .await
+            .unwrap();
+        assert!(!again.success);
+        let open = app.open_pending().expect("the request stays open");
+        assert_eq!(open.refusals, 0, "HTTP {status} does not make it closable");
+    }
+
+    app.state.config.lock().unwrap().fdm_url = good_url;
+    let last = do_checkout(&app.state, order, CheckoutPaymentMethod::Card)
+        .await
+        .unwrap();
+    assert!(last.success, "{:?}", last.error);
+    let sent = fdm.sent_op("signSale");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0].body, sent[1].body);
+    assert_eq!(events_of(&app, "N").len(), 1, "archived once");
+}
+
 #[tokio::test]
 async fn a_request_that_never_left_is_not_kept() {
     let app = TestApp::new().await;

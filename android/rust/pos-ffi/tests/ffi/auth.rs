@@ -529,8 +529,13 @@ async fn users_and_pins_are_wired() {
         "pin_format"
     );
 
-    // The waiter changes their own PIN; they cannot change another user's.
-    e.set_pin(NEW_INSZ.into(), "8888".into(), None)
+    // The waiter changes their own PIN, with the current one; they cannot
+    // change another user's.
+    assert_eq!(
+        code_of(e.set_pin(NEW_INSZ.into(), "8888".into(), None).await),
+        "pin_required"
+    );
+    e.set_pin(NEW_INSZ.into(), "8888".into(), Some("7777".into()))
         .await
         .unwrap();
     assert_eq!(
