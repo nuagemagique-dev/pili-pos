@@ -114,12 +114,12 @@ class TokensMatchCssTest {
     @Test
     fun fontSizesAndWeightsMatch() {
         val t = PiliTypography()
-        assertEquals(cssPx("font-size-xs"), t.sizeXs.value, 0f)
-        assertEquals(cssPx("font-size-sm"), t.sizeSm.value, 0f)
-        assertEquals(cssPx("font-size-md"), t.sizeMd.value, 0f)
-        assertEquals(cssPx("font-size-lg"), t.sizeLg.value, 0f)
-        assertEquals(cssPx("font-size-xl"), t.sizeXl.value, 0f)
-        assertEquals(cssPx("font-size-price"), t.sizePrice.value, 0f)
+        // The sizes are this app's own since 2026-12-26, never under those of the Vue tokens and never under 18.
+        val sizes =
+            mapOf("xs" to t.sizeXs, "sm" to t.sizeSm, "md" to t.sizeMd, "lg" to t.sizeLg, "xl" to t.sizeXl, "price" to t.sizePrice)
+        assertEquals(listOf(18f, 18f, 20f, 22f, 30f, 20f), sizes.values.map { it.value })
+        assertEquals(24f, t.sizeCode.value, 0f)
+        sizes.forEach { (name, size) -> assertTrue(name, size.value >= cssPx("font-size-$name")) }
         assertEquals(requireNotNull(root["font-weight-normal"]).toInt(), t.weightNormal.weight)
         assertEquals(requireNotNull(root["font-weight-bold"]).toInt(), t.weightBold.weight)
         assertEquals(requireNotNull(root["font-weight-heavy"]).toInt(), t.weightHeavy.weight)

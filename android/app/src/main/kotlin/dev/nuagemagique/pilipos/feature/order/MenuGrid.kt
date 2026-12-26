@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.tapScale
 import dev.nuagemagique.pilipos.ui.format.ProductLabelMode
@@ -59,6 +60,11 @@ private data class ButtonLook(
 )
 
 private const val NAME_LINES = 2
+
+/** Tight lines: a name on two lines and its price stay inside [ButtonMinHeight], so no row of products is lost. */
+private val NameLineHeight = 26.sp
+private val SecondaryLineHeight = 23.sp
+private val LabelGap = 2.dp
 
 /**
  * The product buttons (`MenuGrid.vue`): [columns] columns (five, four beside the code pad), vertical scroll.
@@ -204,17 +210,21 @@ private fun ItemLabel(
     val t = PiliTheme.typography
     val names = bilingualName(item, language, labelMode)
     Column(
-        modifier = Modifier.fillMaxWidth().heightIn(min = ButtonMinHeight).padding(horizontal = d.spaceMd, vertical = d.spaceSm),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = ButtonMinHeight)
+                .padding(horizontal = d.spaceSm + ColorBand, vertical = d.spaceXs),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(d.spaceXs, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(LabelGap, Alignment.CenterVertically),
     ) {
         Text(
             text = names.primary,
             style =
                 if (names.isCode) {
-                    t.figure.copy(fontSize = t.sizeLg, fontWeight = t.weightBold)
+                    t.figure.copy(fontSize = t.sizeCode, fontWeight = t.weightBold)
                 } else {
-                    t.body.copy(fontSize = t.sizeMd, fontWeight = t.weightBold)
+                    t.body.copy(fontSize = t.sizeLg, lineHeight = NameLineHeight, fontWeight = t.weightBold)
                 },
             color = c.textPrimary,
             maxLines = NAME_LINES,
@@ -224,7 +234,7 @@ private fun ItemLabel(
         names.secondary?.let {
             Text(
                 text = it,
-                style = t.body.copy(fontSize = t.sizeSm),
+                style = t.body.copy(fontSize = t.sizeMd, lineHeight = SecondaryLineHeight),
                 color = c.textSecondary,
                 maxLines = NAME_LINES,
                 overflow = TextOverflow.Ellipsis,

@@ -43,7 +43,7 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 internal val ToolbarHeight = 64.dp
 private val ButtonHeight = 56.dp
 private val ButtonIcon = 22.dp
-private val LegendBadge = 20.dp
+private val LegendBadge = 28.dp
 private const val HINT_LINES = 2
 
 /** What the buttons of the row do. */

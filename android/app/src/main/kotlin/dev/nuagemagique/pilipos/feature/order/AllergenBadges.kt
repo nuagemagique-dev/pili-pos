@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
@@ -68,9 +67,8 @@ internal fun tileBadges(
     return TileBadges(numbers.take(max), (numbers.size - max).coerceAtLeast(0))
 }
 
-private val BadgeSize = 22.dp
+private val BadgeSize = 28.dp
 private val BadgeGap = 3.dp
-private const val BADGE_TEXT_SP = 12
 
 /**
  * The allergens an item contains as the numbered circles of Annex II (`AllergenBadges.vue`): at most [max], then
@@ -96,7 +94,7 @@ internal fun AllergenBadges(
         if (badges.more > 0) {
             Text(
                 text = "+${badges.more}",
-                style = PiliTheme.typography.figure.copy(fontSize = BADGE_TEXT_SP.sp, fontWeight = FontWeight.Bold),
+                style = PiliTheme.typography.figure.copy(fontSize = PiliTheme.typography.sizeXs, fontWeight = FontWeight.Bold),
                 color = c.textSecondary,
                 modifier = Modifier.testTag("allergen_more"),
             )
@@ -117,7 +115,7 @@ internal fun NumberCircle(
     ) {
         Text(
             text = number.toString(),
-            style = PiliTheme.typography.figure.copy(fontSize = BADGE_TEXT_SP.sp, fontWeight = FontWeight.Bold),
+            style = PiliTheme.typography.figure.copy(fontSize = PiliTheme.typography.sizeXs, fontWeight = FontWeight.Bold),
             color = c.textOnAccent,
         )
     }

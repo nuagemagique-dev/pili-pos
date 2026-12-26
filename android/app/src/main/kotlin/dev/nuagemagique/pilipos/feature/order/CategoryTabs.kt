@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +48,7 @@ private val StripeHeight = 5.dp
 private val FavouritesIconSize = 20.dp
 
 /** Room kept beside a name; a narrow tab (code pad open) gives nearly all of its width to the name. */
-private val TabPadding = 6.dp
+private val TabPadding = 3.dp
 private val NarrowTabPadding = 2.dp
 
 /** Length of `#RRGGBB`. */
@@ -125,6 +126,8 @@ private fun nameStyle(
     return t.body.copy(
         fontSize = if (narrow) t.sizeSm else t.sizeMd,
         fontWeight = t.weightBold,
+        // The hyphenation rules are those of the language of the text: the names are French when there is no Chinese one.
+        localeList = LocaleList("fr"),
         hyphens = if (name.trim().contains(' ')) Hyphens.None else Hyphens.Auto,
     )
 }
