@@ -348,7 +348,7 @@ Takeaway.com, ou celui de Pili pour le webshop du restaurant ; un autre canal es
 actions du moteur : « Accepter » (§4), « Commencer », « Prête », « En livraison »,
 « Terminer », « Refuser », « Annuler », « Retarder », « Ticket cuisine »,
 « Ticket client ». Le moteur dit ce qui est possible pour chaque source
-(`commands/online_times.rs`) : les heures proposées à côté d'« Accepter », les
+(`commands/online_times.rs`) : les heures proposées au-dessus d'« Accepter » (« Prête à quelle heure ? »), les
 minutes de « Retarder » (+15, +30, +45 sur le webshop ; +4, +6, +10 sur
 Deliveroo, 10 minutes au plus en tout ; aucune ailleurs) et « Annuler » (§6).
 « Refuser », « Annuler » et « Rembourser » (§6, Gérant seulement) demandent une

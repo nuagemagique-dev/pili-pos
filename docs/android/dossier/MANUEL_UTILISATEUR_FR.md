@@ -1419,10 +1419,14 @@ quand les nouvelles commandes n'arrivent plus.
 L'avancement d'une commande suit ces boutons :
 
 - **"Accepter · prête à 13:10"** (Serveur ou Gérant ; l'heure est celle
-  annoncée au client ; les minutes proposées au-dessus du bouton la
-  changent, sauf pour une plateforme qui n'accepte pas d'autre heure) :
-  une commande déjà payée sur la
-  plateforme ou le webshop est vendue (événement N) et son ticket de
+  annoncée au client). Au-dessus du bouton, "Prête à quelle heure ?"
+  propose d'autres heures : de 30 à 90 minutes pour une livraison du
+  restaurant, de 20 à 60 pour un retrait ; pour une commande qui a déjà son
+  heure, cette heure ("Prévue") et jusqu'à 60 minutes de plus (10 sur
+  Deliveroo). Une plateforme qui n'accepte pas d'autre heure n'en propose
+  pas ("L'heure est fixée par Takeaway.com."). À l'acceptation,
+  une commande déjà payée sur la plateforme ou le webshop est vendue
+  (événement N) et son ticket de
   caisse TVA imprimé ; une commande "À encaisser" est enregistrée
   (événement P) et le bon part en cuisine. **"Refuser"** : la caisse
   demande confirmation ("La plateforme et le client seront prévenus du

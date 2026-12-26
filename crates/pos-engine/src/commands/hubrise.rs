@@ -508,6 +508,8 @@ struct RawSummary {
     expected_time: Option<String>,
     confirmed_time: Option<String>,
     requested_time: Option<String>,
+    /// As soon as possible: `expected_time` is only an estimate.
+    asap: bool,
     address: CustomerAddress,
     pili: PiliFields,
 }
@@ -640,6 +642,7 @@ fn summary_from_raw(raw: Option<String>) -> RawSummary {
         expected_time: text("expected_time").map(str::to_string),
         confirmed_time,
         requested_time,
+        asap,
         address,
         pili,
     }
@@ -776,6 +779,7 @@ fn rules_of_the_moment(
         source: &order.source,
         channel_kind,
         status,
+        asap: raw.asap,
         restaurant_delivers,
         ordered_at: raw.ordered_at.as_deref(),
         expected_time: raw.expected_time.as_deref(),

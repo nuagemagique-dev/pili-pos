@@ -436,6 +436,25 @@ class WebshopScreenshotTest {
     @Test
     fun alertChinese() = captureAlert("online_alert_zh", AppLanguage.ZH)
 
+    /** An order with a requested time: seven clocks, the widest row the alert draws. */
+    private fun planned(state: OnlineAlertState): OnlineAlertState {
+        val later = AcceptChoices(AcceptFrom.PROMISED, listOf(0L, 10L, 20L, 30L, 40L, 50L, 60L), proposed = 0L)
+        return state.copy(order = state.order?.copy(source = "Webshop", acceptChoices = later, answerBy = null), minutes = 20L)
+    }
+
+    @Test
+    fun alertOfAPlannedOrder() = captureAlert("online_alert_planned_fr", change = ::planned)
+
+    @Test
+    fun alertOfAPlannedOrderInChinese() = captureAlert("online_alert_planned_zh", AppLanguage.ZH, ::planned)
+
+    @Test
+    fun alertOfAPlannedOrderInEnglish() = captureAlert("online_alert_planned_en", AppLanguage.EN, ::planned)
+
+    @Test
+    fun alertOfAFixedTime() =
+        captureAlert("online_alert_fixed") { it.copy(order = it.order?.copy(source = "takeaway", acceptChoices = null)) }
+
     @Test
     fun alertOfALongOrderKeepsItsButtons() =
         captureAlert("online_alert_long") { it.copy(order = it.order?.copy(items = List(20) { i -> item("Article $i", quantity = 1) })) }

@@ -5,17 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.R
-import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.PiliDialog
 import dev.nuagemagique.pilipos.ui.format.formatEuro
@@ -184,33 +181,14 @@ private fun DelayDialog(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
             order.delayChoices.forEach { minutes ->
-                DelayButton(
-                    minutes = minutes,
+                TimeButton(
+                    label = uiText(R.string.ui_webshop_delay_minutes, "minutes" to minutes),
                     time = WebshopRules.delayClock(order, minutes, now),
                     onClick = { callbacks.onDelayMinutes(minutes) },
-                    modifier = Modifier.weight(1f).testTag("webshop_delay_$minutes"),
+                    timeSize = DelayTimeSize,
+                    modifier = Modifier.weight(1f).heightIn(min = ChoiceButtonHeight).testTag("webshop_delay_$minutes"),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun DelayButton(
-    minutes: Long,
-    time: String,
-    onClick: () -> Unit,
-    modifier: Modifier,
-) {
-    val t = PiliTheme.typography
-    PiliButton(onClick = onClick, variant = PiliButtonVariant.Secondary, modifier = modifier.heightIn(min = ChoiceButtonHeight)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = uiText(R.string.ui_webshop_delay_minutes, "minutes" to minutes),
-                style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightBold),
-                color = LocalContentColor.current,
-            )
-            Text(time, style = t.price.copy(fontSize = DelayTimeSize), color = LocalContentColor.current)
         }
     }
 }

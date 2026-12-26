@@ -19,6 +19,10 @@ use serde::Serialize;
 /// The most Deliveroo lets a restaurant move an order.
 const DELIVEROO_MAX_DELAY: i64 = 10;
 
+/// The minutes a source without a limit of its own may add to the time an
+/// order already has.
+const LATER: [i64; 7] = [0, 10, 20, 30, 40, 50, 60];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Origin {
     Webshop,
@@ -54,6 +58,9 @@ pub struct OnlineOrder<'a> {
     /// `platform` or `webshop`.
     pub channel_kind: Option<&'a str>,
     pub status: &'a str,
+    /// The customer wants it as soon as possible: a time it carries is an
+    /// estimate, not a wish.
+    pub asap: bool,
     /// The restaurant's own driver takes it.
     pub restaurant_delivers: bool,
     /// When the customer ordered (RFC 3339).
@@ -107,10 +114,13 @@ impl OnlineOrder<'_> {
         if !self.is_new() {
             return None;
         }
-        let promised = self.promised_time.and_then(parse).is_some();
+        // Only the restaurant answers for its own webshop: an estimate
+        // does not hold it, the kitchen says how long it needs.
+        let estimate = self.asap && self.origin() == Origin::Webshop;
+        let promised = !estimate && self.promised_time.and_then(parse).is_some();
         let later = match self.origin() {
-            Origin::Webshop | Origin::UberEats => vec![0, 10, 20, 30],
-            Origin::JustEat if self.restaurant_delivers => vec![0, 10, 20, 30],
+            Origin::Webshop | Origin::UberEats => LATER.to_vec(),
+            Origin::JustEat if self.restaurant_delivers => LATER.to_vec(),
             Origin::Deliveroo if promised => vec![0, 4, 6, 10],
             Origin::Deliveroo | Origin::JustEat | Origin::OtherPlatform => return None,
         };
@@ -239,10 +249,29 @@ mod tests {
         for order in [planned, platform("Uber Eats")] {
             let choices = order.accept_choices().unwrap();
             assert_eq!(choices.from, AcceptFrom::Promised);
-            assert_eq!(choices.minutes, [0, 10, 20, 30]);
+            assert_eq!(choices.minutes, [0, 10, 20, 30, 40, 50, 60]);
             assert_eq!(choices.proposed, 0);
         }
         let deliveroo = platform("Deliveroo").accept_choices().unwrap();
+        assert_eq!(deliveroo.minutes, [0, 4, 6, 10]);
+    }
+
+    #[test]
+    fn an_estimate_holds_a_platform_order_but_not_the_webshop() {
+        let estimated = |order| OnlineOrder {
+            asap: true,
+            promised_time: Some("2026-12-26T19:30:00+01:00"),
+            ..order
+        };
+        let own = estimated(webshop("delivery")).accept_choices().unwrap();
+        assert_eq!(own.from, AcceptFrom::Now);
+        assert_eq!(own.minutes, [30, 40, 50, 60, 70, 80, 90]);
+        assert_eq!(own.proposed, 40);
+        // The platform told its customer and its rider that time.
+        let uber = estimated(platform("Uber Eats")).accept_choices().unwrap();
+        assert_eq!(uber.from, AcceptFrom::Promised);
+        assert_eq!(uber.proposed, 0);
+        let deliveroo = estimated(platform("Deliveroo")).accept_choices().unwrap();
         assert_eq!(deliveroo.minutes, [0, 4, 6, 10]);
     }
 
@@ -253,7 +282,7 @@ mod tests {
             restaurant_delivers: true,
             ..platform("Takeaway.com")
         };
-        assert_eq!(own.accept_choices().unwrap().minutes, [0, 10, 20, 30]);
+        assert_eq!(own.accept_choices().unwrap().minutes, LATER);
         assert_eq!(platform("Other").accept_choices(), None);
     }
 
