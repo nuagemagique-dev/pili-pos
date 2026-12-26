@@ -1,6 +1,8 @@
 package dev.nuagemagique.pilipos.platform.kiosk
 
 import dev.nuagemagique.pilipos.platform.audit.PlatformAudit
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -57,13 +59,28 @@ class KioskExitTest {
         runTest {
             val result = exit().confirmedExit { calls += "stopLockTask" }
             assertEquals(KioskExitResult.Done, result)
-            assertEquals(listOf("pin $PIN", "support", "revert", "release", "stopLockTask", "clear"), calls)
+            assertEquals(listOf("pin $PIN", "support", "revert", "stopLockTask", "release", "clear"), calls)
             assertEquals(listOf("exit_started", "exited"), events())
             val started = JSONObject(audit.files().first().readLines().first())
             assertEquals("Marie", started.getJSONObject("detail").getString("by"))
             val last = JSONObject(audit.files().first().readLines().last())
             assertEquals("kiosk", last.getString("kind"))
             assertEquals("show:x", last.getJSONObject("detail").getString("policy_failed"))
+        }
+
+    @Test
+    fun anExitThatStartedRunsToItsEndWhenTheScreenCloses() =
+        runTest {
+            val screen =
+                launch(UnconfinedTestDispatcher(testScheduler)) {
+                    exit().confirmedExit {
+                        calls += "stopLockTask"
+                        coroutineContext.cancel()
+                    }
+                }
+            screen.join()
+            assertEquals(listOf("pin $PIN", "support", "revert", "stopLockTask", "release", "clear"), calls)
+            assertEquals(listOf("exit_started", "exited"), events())
         }
 
     @Test
@@ -110,7 +127,7 @@ class KioskExitTest {
         runTest {
             owner = false
             assertEquals(KioskExitResult.Done, exit().confirmedExit { calls += "stopLockTask" })
-            assertEquals(listOf("pin $PIN", "support", "revert", "release", "stopLockTask"), calls)
+            assertEquals(listOf("pin $PIN", "support", "revert", "stopLockTask", "release"), calls)
         }
 
     private companion object {

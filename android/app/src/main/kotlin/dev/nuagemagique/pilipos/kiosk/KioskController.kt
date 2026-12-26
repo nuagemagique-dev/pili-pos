@@ -119,8 +119,9 @@ class KioskController
         }
 
         /**
-         * Undoes [prepare]: ends Lock Task (empty package list), unsuspends the stored packages,
+         * Undoes [prepare]: empties the Lock Task package list, unsuspends the stored packages,
          * removes the persistent HOME and clears the flag. Without the role only the flag is cleared.
+         * Stop Lock Task first: Android closes the till when it is still locked and no longer allowed.
          */
         fun release() {
             if (deviceOwner.isDeviceOwner()) {

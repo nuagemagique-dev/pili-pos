@@ -10,6 +10,8 @@ import dev.nuagemagique.pilipos.platform.policy.PolicyApplier
 import dev.nuagemagique.pilipos.platform.support.RemoteSupport
 import dev.nuagemagique.pilipos.provisioning.DeviceOwner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import uniffi.pos_ffi.PosException
 import javax.inject.Inject
@@ -28,10 +30,13 @@ sealed interface KioskExitResult {
 
 /**
  * The manager's "exit kiosk mode" (Settings, manager only): the till leaves the kiosk for good. In order:
- * the owner policies are reverted ([PolicyApplier.revert]), the kiosk is released ([KioskController.release]),
- * Lock Task is stopped and the device owner role is removed (`clearDeviceOwnerApp`, as the debug teardown
+ * the owner policies are reverted ([PolicyApplier.revert]), Lock Task is stopped, the kiosk is released
+ * ([KioskController.release]) and the device owner role is removed (`clearDeviceOwnerApp`, as the debug teardown
  * receiver does). The database and every file of the app are kept. Going back to the kiosk needs a new
  * provisioning by a technician.
+ *
+ * Lock Task stops before the release: Android closes the screens of a locked app that is no longer allowed, which
+ * left a blank screen on the D3 Pro (2026-12-26). The till stays open and says that the exit is done.
  *
  * There is no precondition other than the logged-in manager's PIN ([confirm]): open orders or a due Z report
  * do not block it. Audit rows, kind `kiosk`: `exit_refused` (`code`), `exit_started` (`by`), then `exited`
@@ -93,16 +98,24 @@ class KioskExit internal constructor(
             throw e
         }
 
-    /** Leaves the kiosk; [stopLockTask] ends Lock Task on the activity that shows the screen. */
+    /**
+     * Leaves the kiosk; [stopLockTask] ends Lock Task on the activity that shows the screen. Once started it runs to
+     * its end and is audited, even when that screen closes.
+     */
     suspend fun exit(
+        confirmed: Confirmed,
+        stopLockTask: () -> Unit,
+    ): KioskExitResult = withContext(NonCancellable) { leave(confirmed, stopLockTask) }
+
+    private suspend fun leave(
         confirmed: Confirmed,
         stopLockTask: () -> Unit,
     ): KioskExitResult {
         audit.append(KIND, "exit_started", mapOf("by" to confirmed.by))
         endSupport()
         val failedPolicies = isolated("revert policies") { revertPolicies() }.getOrDefault(emptyList())
-        isolated("release kiosk") { releaseKiosk() }
         isolated("stop lock task") { stopLockTask() }
+        isolated("release kiosk") { releaseKiosk() }
         val cleared = if (isOwner()) isolated("clear device owner") { clearOwner() } else Result.success(Unit)
         val error = cleared.exceptionOrNull()
         val failure =
