@@ -76,8 +76,8 @@ on_till shell dumpsys package "$TILL" | grep -q "WRITE_SECURE_SETTINGS: granted=
     fail "WRITE_SECURE_SETTINGS was not granted to $TILL"
 cat <<NEXT
 RustDesk $VERSION is on $SERIAL, ready for $TILL. Now, in RustDesk on the till:
-  1. Settings: "Start on boot" on.
+  1. Settings: "Start on boot" on, "Floating window" off.
   2. Share screen, three dots: "Set permanent password" (a long one, another for each till), then "Use permanent password".
-  3. Note the ID and the password in the password manager, never in a chat, a ticket or this repository.
+  3. Note the password in the password manager (the ID shows during the first session), never in a chat, a ticket or this repository.
 Next: dpm set-device-owner, then restart the till.
 NEXT
