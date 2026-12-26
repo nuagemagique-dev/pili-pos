@@ -152,6 +152,7 @@ internal fun scaleLight(status: ScaleStatus): ScaleLight? =
     }
 
 /** What the lights ask of the engine; the seam of the tests. A failure of any call turns its light grey. */
+@Suppress("TooManyFunctions") // one method per engine question
 internal interface LightProbe {
     /** True while the engine is ready: the only time the lights are polled. */
     val ready: StateFlow<Boolean>
@@ -199,21 +200,12 @@ internal interface LightProbe {
     suspend fun searchNetworkDevices() = Unit
 }
 
-/** The light and the sheet of a device of `get_network_devices`, by its role. */
-internal fun sheetKeyOf(role: String): String =
-    when (role) {
-        "printer" -> "ticket"
-        "payment_terminal" -> "terminal"
-        "fdm", "scale" -> role
-        // `kitchen_printer`, `slip_printer:<id>`.
-        else -> "kitchen"
-    }
-
 /** `check_printer` answers false without a printer too: null tells a till that has none from one that is down. */
 internal suspend fun ticketPrinterAnswer(gateway: EngineGateway): Boolean? =
     gateway.call { engine -> if (engine.getSettings().printerAddress.isNullOrBlank()) null else engine.checkPrinter() }
 
 /** The [LightProbe] of the running app: every question is one engine command through the gateway. */
+@Suppress("TooManyFunctions") // one method per engine question
 internal class GatewayLightProbe(
     private val gateway: EngineGateway,
 ) : LightProbe {

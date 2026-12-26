@@ -467,7 +467,7 @@ async fn bad_day(seed: u64) {
 #[tokio::test]
 async fn a_day_of_broken_answers_signs_every_operation_once() {
     for seed in [1, 20_261_225, 98] {
-        bad_day(seed).await;
+        Box::pin(bad_day(seed)).await;
     }
 }
 

@@ -25,6 +25,16 @@ import uniffi.pos_ffi.NetworkDeviceState
 
 private val DevicesMaxHeight = 320.dp
 
+/** The light and the sheet of a device of `get_network_devices`, by its role. */
+internal fun sheetKeyOf(role: String): String =
+    when (role) {
+        "printer" -> "ticket"
+        "payment_terminal" -> "terminal"
+        "fdm", "scale" -> role
+        // `kitchen_printer`, `slip_printer:<id>`.
+        else -> "kitchen"
+    }
+
 /**
  * Where the [devices] of a status sheet are on the network. A device that does not answer is looked for; what the
  * engine is not sure of is listed with "Utiliser" ([onUse], role and address). [gone] says that the last one chosen
