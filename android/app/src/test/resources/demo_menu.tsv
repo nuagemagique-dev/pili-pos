@@ -1,0 +1,169 @@
+# A sushi menu for the tests of the code pad: category fr, zh, en, colour, code, product fr, zh, en, price in cents.
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M1	Menu plateau M1	拼盘套餐 M1	Platter menu M1	1790
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M2	Menu plateau M2	拼盘套餐 M2	Platter menu M2	1880
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M3	Menu plateau M3	拼盘套餐 M3	Platter menu M3	2380
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M4	Menu plateau M4	拼盘套餐 M4	Platter menu M4	2680
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M5	Menu plateau M5	拼盘套餐 M5	Platter menu M5	3080
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M6	Menu plateau M6	拼盘套餐 M6	Platter menu M6	5180
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M18	Plateau 18 pièces	拼盘18件	Platter 18 pieces	1850
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M36	Plateau 36 pièces	拼盘36件	Platter 36 pieces	4580
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M38	Plateau 38 pièces	拼盘38件	Platter 38 pieces	4980
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M42	Plateau 42 pièces	拼盘42件	Platter 42 pieces	5580
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M46	Plateau 46 pièces	拼盘46件	Platter 46 pieces	5280
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M92	Plateau 92 pièces	拼盘92件	Platter 92 pieces	10980
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M8	Plateau California	加州卷拼盘	California platter	2380
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M9	Plateau Tokyo	东京拼盘	Tokyo platter	10580
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M10	Plateau saumon	三文鱼拼盘	Salmon platter	2180
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M11	Plateau sushi grillé	烤寿司拼盘	Grilled sushi platter	2480
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M12	Plateau sushi mix	什锦寿司拼盘	Mixed sushi platter	2480
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M13	Plateau végétarien	素食拼盘	Vegetarian platter	1750
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M14	Menu plateau Saumon Time	拼盘套餐 三文鱼时光	Platter menu Salmon Time	1680
+Menu plateau	拼盘套餐	Platter menu	#E74C3C	M15	Menu plateau Sushi saumon menu	拼盘套餐 三文鱼寿司拼盘	Platter menu Salmon sushi menu	1580
+Menu bento box	便当套餐	Bento box menu	#E67E22	BE1	Bento box 1	便当1	Bento box 1	1980
+Menu bento box	便当套餐	Bento box menu	#E67E22	BE2	Bento box 2	便当2	Bento box 2	2080
+Menu lunch	午餐套餐	Lunch menu	#F5B041	MA	Menu lunch A	午餐套餐A	Lunch menu A	1480
+Menu lunch	午餐套餐	Lunch menu	#F5B041	MC	Menu lunch C	午餐套餐C	Lunch menu C	1580
+Menu lunch	午餐套餐	Lunch menu	#F5B041	MD	Menu lunch D	午餐套餐D	Lunch menu D	1780
+Sushi	寿司	Sushi	#F39C12	A1	Sushi Saumon	寿司 三文鱼	Sushi Salmon	210
+Sushi	寿司	Sushi	#F39C12	A2	Sushi Crevette	寿司 虾	Sushi Shrimp	210
+Sushi	寿司	Sushi	#F39C12	A3	Sushi Thon	寿司 金枪鱼	Sushi Tuna	240
+Sushi	寿司	Sushi	#F39C12	A4	Sushi Dorade	寿司 鲷鱼	Sushi Sea bream	230
+Sushi	寿司	Sushi	#F39C12	A5	Sushi Omelette	寿司 玉子	Sushi Omelette	190
+Sushi	寿司	Sushi	#F39C12	A6	Sushi Poulpe	寿司 章鱼	Sushi Octopus	220
+Sushi	寿司	Sushi	#F39C12	A7	Sushi Dorade grillée	寿司 烤鲷鱼	Sushi Grilled sea bream	270
+Sushi	寿司	Sushi	#F39C12	A8	Sushi Maquereau	寿司 鲭鱼	Sushi Mackerel	220
+Sushi	寿司	Sushi	#F39C12	A10	Sushi Avocat	寿司 牛油果	Sushi Avocado	200
+Sushi	寿司	Sushi	#F39C12	A11	Sushi Anguille	寿司 鳗鱼	Sushi Eel	280
+Sushi	寿司	Sushi	#F39C12	A12	Sushi Saumon mi-cuit	寿司 半熟三文鱼	Sushi Semi-cooked salmon	240
+Sushi	寿司	Sushi	#F39C12	A13	Sushi Thon mi-cuit	寿司 半熟金枪鱼	Sushi Semi-cooked tuna	270
+Sushi	寿司	Sushi	#F39C12	A14	Sushi Saint-Jacques mi-cuit	寿司 半熟扇贝	Sushi Semi-cooked scallop	290
+Sushi	寿司	Sushi	#F39C12	A15	Sushi Tofu	寿司 豆腐	Sushi Tofu	210
+Sushi	寿司	Sushi	#F39C12	A16	Sushi Saumon cheese	寿司 三文鱼芝士	Sushi Salmon cheese	230
+Sushi	寿司	Sushi	#F39C12	A17	Sushi Foie gras	寿司 鹅肝	Sushi Foie gras	290
+Sushi	寿司	Sushi	#F39C12	A18	Sushi Maquereau grillé	寿司 烤鲭鱼	Sushi Grilled mackerel	290
+Sushi	寿司	Sushi	#F39C12	A19	Sushi Saumon cuit caramélisé	寿司 焦糖熟三文鱼	Sushi Caramelized cooked salmon	260
+Maki	卷寿司	Maki	#F1C40F	B1	Maki Concombre sésame	卷寿司 芝麻黄瓜	Maki Cucumber sesame	450
+Maki	卷寿司	Maki	#F1C40F	B2	Maki Avocat	卷寿司 牛油果	Maki Avocado	450
+Maki	卷寿司	Maki	#F1C40F	B3	Maki Surimi	卷寿司 蟹肉棒	Maki Surimi	470
+Maki	卷寿司	Maki	#F1C40F	B4	Maki Radis japonais	卷寿司 日式萝卜	Maki Japanese radish	450
+Maki	卷寿司	Maki	#F1C40F	B5	Maki Cheese concombre	卷寿司 黄瓜芝士	Maki Cucumber cheese	490
+Maki	卷寿司	Maki	#F1C40F	B6	Maki Cheese avocat	卷寿司 牛油果芝士	Maki Avocado cheese	530
+Maki	卷寿司	Maki	#F1C40F	B7	Maki Anguille	卷寿司 鳗鱼	Maki Eel	600
+Maki	卷寿司	Maki	#F1C40F	B8	Maki Saumon	卷寿司 三文鱼	Maki Salmon	550
+Maki	卷寿司	Maki	#F1C40F	B9	Maki Thon	卷寿司 金枪鱼	Maki Tuna	620
+Maki	卷寿司	Maki	#F1C40F	B10	Maki Tempura crevette	卷寿司 天妇罗虾	Maki Shrimp tempura	550
+Maki	卷寿司	Maki	#F1C40F	B11	Maki Saumon spicy	卷寿司 辣三文鱼	Maki Spicy salmon	590
+Maki	卷寿司	Maki	#F1C40F	B12	Maki Dorade mangue	卷寿司 鲷鱼芒果	Maki Sea bream mango	610
+Maki	卷寿司	Maki	#F1C40F	B13	Maki Thon cuit spicy	卷寿司 辣熟金枪鱼	Maki Spicy cooked tuna	560
+Maki	卷寿司	Maki	#F1C40F	B14	Maki Tartare thon ciboulette	卷寿司 金枪鱼香葱他他	Maki Tuna and chives tartare	630
+Maki	卷寿司	Maki	#F1C40F	B15	Maki Mangue	卷寿司 芒果	Maki Mango	500
+Maki	卷寿司	Maki	#F1C40F	B17	Maki Foie gras	卷寿司 鹅肝	Maki Foie gras	750
+Maki	卷寿司	Maki	#F1C40F	B19	Maki Saumon roll cheese	卷寿司 三文鱼芝士卷	Maki Salmon roll cheese	650
+Gunkan	军舰寿司	Gunkan	#2ECC71	C1	Gunkan Oeufs de saumon	军舰寿司 三文鱼子	Gunkan Salmon eggs	310
+Gunkan	军舰寿司	Gunkan	#2ECC71	C2	Gunkan Oeufs de poisson	军舰寿司 鱼子	Gunkan Fish eggs	260
+Gunkan	军舰寿司	Gunkan	#2ECC71	C4	Gunkan Dorade mangue	军舰寿司 芒果鲷鱼	Gunkan Mango bream	280
+Gunkan	军舰寿司	Gunkan	#2ECC71	C6	Gunkan Saumon avocat	军舰寿司 三文鱼牛油果	Gunkan Salmon avocado	260
+Gunkan	军舰寿司	Gunkan	#2ECC71	C7	Gunkan Thon avocat	军舰寿司 金枪鱼牛油果	Gunkan Tuna avocado	280
+Gunkan	军舰寿司	Gunkan	#2ECC71	C8	Gunkan Avocat cheese	军舰寿司 芝士牛油果	Gunkan Cheese avocado	220
+Spring roll	春卷	Spring roll	#27AE60	D1	Spring roll Saumon avocat	春卷 三文鱼牛油果	Spring roll Salmon avocado	650
+Spring roll	春卷	Spring roll	#27AE60	D2	Spring roll Thon avocat	春卷 金枪鱼牛油果	Spring roll Tuna avocado	700
+Spring roll	春卷	Spring roll	#27AE60	D3	Spring roll Poulet cheese	春卷 鸡肉芝士	Spring roll Chicken cheese	760
+Spring roll	春卷	Spring roll	#27AE60	D4	Spring roll Poulet pané mayonnaise	春卷 炸鸡蛋黄酱	Spring roll Breaded chicken mayonnaise	720
+Spring roll	春卷	Spring roll	#27AE60	D5	Spring roll Saumon mangue	春卷 三文鱼芒果	Spring roll Salmon mango	660
+Spring roll	春卷	Spring roll	#27AE60	D6	Spring roll Tempura crevette oignons frits	春卷 天妇罗虾炸洋葱	Spring roll Tempura shrimp fried onions	750
+Spring roll	春卷	Spring roll	#27AE60	D7	Spring roll Poulet mangue menthe	春卷 鸡肉芒果薄荷	Spring roll Chicken mango mint	790
+Spring roll	春卷	Spring roll	#27AE60	D8	Spring roll Tofu avocat	春卷 豆腐牛油果	Spring roll Tofu avocado	900
+Spring roll	春卷	Spring roll	#27AE60	D9	Spring roll Saumon cheese	春卷 三文鱼芝士	Spring roll Salmon cheese	650
+California roll	加州卷	California roll	#1ABC9C	E1	California roll Saumon avocat	加州卷 三文鱼牛油果	California roll Salmon avocado	630
+California roll	加州卷	California roll	#1ABC9C	E2	California roll Thon avocat	加州卷 金枪鱼牛油果	California roll Tuna avocado	700
+California roll	加州卷	California roll	#1ABC9C	E3	California roll Surimi avocat	加州卷 蟹肉棒牛油果	California roll Surimi avocado	620
+California roll	加州卷	California roll	#1ABC9C	E4	California roll Tempura crevette avocat	加州卷 天妇罗虾牛油果	California roll Tempura shrimp avocado	680
+California roll	加州卷	California roll	#1ABC9C	E5	California roll Tempura crevette cheese	加州卷 天妇罗虾芝士	California roll Tempura shrimp cheese	680
+California roll	加州卷	California roll	#1ABC9C	E6	California roll Saumon mangue	加州卷 三文鱼芒果	California roll Salmon mango	650
+California roll	加州卷	California roll	#1ABC9C	E7	California roll Crevette avocat cheese	加州卷 虾牛油果芝士	California roll Shrimp avocado cheese	690
+California roll	加州卷	California roll	#1ABC9C	E8	California roll Oignons frits poulet	加州卷 炸洋葱鸡肉	California roll Fried onions chicken	750
+California roll	加州卷	California roll	#1ABC9C	E9	California roll Thon cuit pomme spicy	加州卷 辣熟金枪鱼苹果	California roll Cooked tuna spicy apple	650
+California roll	加州卷	California roll	#1ABC9C	E10	California roll Patate douce sauce maison	加州卷 红薯配店制酱	California roll Sweet potato house sauce	700
+California roll	加州卷	California roll	#1ABC9C	E16	California roll Saumon cheese	加州卷 三文鱼芝士	California roll Salmon cheese	650
+California roll	加州卷	California roll	#1ABC9C	E17	California roll Poulet frit roquette miel	加州卷 炸鸡芝麻菜蜂蜜	California roll Fried chicken arugula honey	760
+California roll	加州卷	California roll	#1ABC9C	E18	California roll Oignons frits foie gras miel	加州卷 炸洋葱鹅肝蜂蜜	California roll Fried onions foie gras honey	890
+California roll	加州卷	California roll	#1ABC9C	E19	California roll Tempura crevette coriandre piquant	加州卷 辣天妇罗虾香菜	California roll Tempura shrimp coriander spicy	820
+California roll	加州卷	California roll	#1ABC9C	E20	California roll Tempura crevette avocat cheese fraise	加州卷 天妇罗虾牛油果芝士草莓	California roll Tempura shrimp avocado cheese strawberry	830
+California roll	加州卷	California roll	#1ABC9C	E21	California roll Poulet piquant	加州卷 辣鸡肉	California roll Spicy chicken	820
+Temaki	手卷	Temaki	#16A085	F1	Temaki Saumon avocat concombre	手卷 三文鱼牛油果黄瓜	Temaki Salmon avocado cucumber	550
+Temaki	手卷	Temaki	#16A085	F2	Temaki Thon avocat concombre	手卷 金枪鱼牛油果黄瓜	Temaki Tuna avocado cucumber	600
+Temaki	手卷	Temaki	#16A085	F3	Temaki Tempura crevette avocat concombre	手卷 天妇罗虾牛油果黄瓜	Temaki Shrimp tempura avocado cucumber	550
+Temaki	手卷	Temaki	#16A085	F4	Temaki Oeufs de saumon avocat concombre	手卷 三文鱼子牛油果黄瓜	Temaki Salmon eggs avocado cucumber	750
+Masago roll	鱼子卷	Masago roll	#3498DB	E11	Masago roll Saumon avocat	鱼子卷 三文鱼牛油果	Masago roll Salmon avocado	660
+Masago roll	鱼子卷	Masago roll	#3498DB	E12	Masago roll Thon mangue	鱼子卷 金枪鱼芒果	Masago roll Tuna mango	720
+Masago roll	鱼子卷	Masago roll	#3498DB	E13	Masago roll Tempura crevette	鱼子卷 天妇罗虾	Masago roll Shrimp tempura	700
+Spécial roll	特色卷	Special roll	#2980B9	G1	Spécial roll Saumon royal	特色卷 皇家三文鱼	Special roll Royal salmon	1100
+Spécial roll	特色卷	Special roll	#2980B9	G2	Spécial roll Mangue rolls	特色卷 芒果卷	Special roll Mango rolls	1100
+Spécial roll	特色卷	Special roll	#2980B9	G3	Spécial roll Avocat rolls	特色卷 牛油果卷	Special roll Avocado rolls	1280
+Spécial roll	特色卷	Special roll	#2980B9	G4	Spécial roll Anguille rolls	特色卷 鳗鱼卷	Special roll Eel rolls	1280
+Spécial roll	特色卷	Special roll	#2980B9	G5	Spécial roll Oignon rolls	特色卷 洋葱卷	Special roll Onion rolls	950
+Spécial roll	特色卷	Special roll	#2980B9	G6	Spécial roll Miel rolls	特色卷 蜂蜜卷	Special roll Honey rolls	1080
+Spécial roll	特色卷	Special roll	#2980B9	G7	Spécial roll Assortiment rolls	特色卷 什锦卷	Special roll Mixed rolls	1280
+Spécial roll	特色卷	Special roll	#2980B9	G8	Spécial roll Spicy saumon	特色卷 辣三文鱼	Special roll Spicy salmon	1280
+Spécial roll	特色卷	Special roll	#2980B9	G9	Spécial roll Crispy saumon	特色卷 脆三文鱼	Special roll Crispy salmon	1280
+Spécial roll	特色卷	Special roll	#2980B9	G10	Spécial roll Chips rolls	特色卷 薯片卷	Special roll Chips rolls	1080
+Spécial roll	特色卷	Special roll	#2980B9	G11	Spécial roll Osaka rolls	特色卷 大阪卷	Special roll Osaka rolls	1380
+Spécial roll	特色卷	Special roll	#2980B9	G12	Spécial roll Foie gras fraise rolls	特色卷 鹅肝草莓卷	Special roll Foie gras strawberry rolls	1480
+Spécial roll	特色卷	Special roll	#2980B9	G13	Spécial roll Poulet croustillant rolls	特色卷 脆鸡卷	Special roll Crispy chicken rolls	1180
+Spécial roll	特色卷	Special roll	#2980B9	G14	Spécial roll Dragon Rolls saumon	特色卷 龙卷三文鱼	Special roll Dragon salmon rolls	1200
+Spécial roll	特色卷	Special roll	#2980B9	G15	Spécial roll Délice mangue	特色卷 芒果乐	Special roll Mango delight	1150
+Spécial roll	特色卷	Special roll	#2980B9	G16	Spécial roll Dragon Rolls scampis	特色卷 龙卷虾	Special roll Dragon scampi rolls	1200
+Spécial roll	特色卷	Special roll	#2980B9	G17	Spécial roll California Tofu avocat frits	特色卷 炸豆腐牛油果加州卷	Special roll Fried tofu avocado California	1080
+Spécial roll	特色卷	Special roll	#2980B9	G18	Spécial roll Spicy poulet	特色卷 辣鸡肉	Special roll Spicy chicken	1080
+Chirashi	散寿司	Chirashi	#9B59B6	H1	Chirashi Tranches (ou tartare) de saumon avocat	散寿司 三文鱼牛油果切片（或鞑靼）	Chirashi Slices (or tartare) of salmon and avocado	1530
+Chirashi	散寿司	Chirashi	#9B59B6	H2	Chirashi Tranches (ou tartare) de thon avocat	散寿司 金枪鱼牛油果切片（或他他）	Chirashi Slices (or tartare) of tuna and avocado	1680
+Chirashi	散寿司	Chirashi	#9B59B6	H4	Chirashi Assortiment	散寿司 什锦	Chirashi Mix	1980
+Sashimi	刺身	Sashimi	#8E44AD	I1	Sashimi Saumon	刺身 三文鱼	Sashimi Salmon	980
+Sashimi	刺身	Sashimi	#8E44AD	I2	Sashimi Thon	刺身 金枪鱼	Sashimi Tuna	1180
+Sashimi	刺身	Sashimi	#8E44AD	I3	Sashimi Saumon thon	刺身 三文鱼金枪鱼	Sashimi Salmon tuna	2080
+Sashimi	刺身	Sashimi	#8E44AD	I4	Sashimi Assortiment	刺身 什锦	Sashimi Mix	2480
+Poke bowl	夏威夷鱼生饭	Poke bowl	#E91E63	R5	Poke bowl Saumon	夏威夷鱼生饭 三文鱼	Poke bowl Salmon	1580
+Poke bowl	夏威夷鱼生饭	Poke bowl	#E91E63	R6	Poke bowl Thon	夏威夷鱼生饭 金枪鱼	Poke bowl Tuna	1780
+Poke bowl	夏威夷鱼生饭	Poke bowl	#E91E63	R7	Poke bowl Poulet	夏威夷鱼生饭 鸡肉	Poke bowl Chicken	1530
+Poke bowl	夏威夷鱼生饭	Poke bowl	#E91E63	R8	Poke bowl Gyoza poulet frit	夏威夷鱼生饭 煎饺炸鸡	Poke bowl Gyoza fried chicken	1530
+Poke bowl	夏威夷鱼生饭	Poke bowl	#E91E63	R9	Poke bowl Végétarien tofu	夏威夷鱼生饭 素食豆腐	Poke bowl Vegetarian tofu	1380
+Ramen	拉面	Ramen	#A04000	R1	Ramen poulet	鸡肉拉面	Chicken ramen	1880
+Ramen	拉面	Ramen	#A04000	R2	Ramen boeuf	牛肉拉面	Beef ramen	1980
+Ramen	拉面	Ramen	#A04000	R3	Ramen tofu	豆腐拉面	Tofu ramen	1680
+Ramen	拉面	Ramen	#A04000	R4	Ramen canard	鸭肉拉面	Duck ramen	2080
+Tokyo hot	东京热食	Tokyo hot	#D35400	K1	Tokyo hot Soupe miso	东京热食 味噌汤	Tokyo hot Miso soup	400
+Tokyo hot	东京热食	Tokyo hot	#D35400	K2	Tokyo hot Soupe piquante	东京热食 辣汤	Tokyo hot Spicy soup	550
+Tokyo hot	东京热食	Tokyo hot	#D35400	K3	Tokyo hot Soupe de nouilles au poulet	东京热食 鸡肉面汤	Tokyo hot Chicken Noodle Soup	450
+Tokyo hot	东京热食	Tokyo hot	#D35400	K7	Tokyo hot Brochette de poulet	东京热食 鸡肉串	Tokyo hot Chicken skewer	550
+Tokyo hot	东京热食	Tokyo hot	#D35400	K8	Tokyo hot Brochette de boeuf au fromage	东京热食 芝士牛肉串	Tokyo hot Beef skewer with cheese	750
+Tokyo hot	东京热食	Tokyo hot	#D35400	K9	Tokyo hot Boulettes de poulpe à la japonaise	东京热食 章鱼小丸子	Tokyo hot Japanese Octopus Balls	660
+Tokyo hot	东京热食	Tokyo hot	#D35400	K10	Tokyo hot Raviolis aux scampis à la vapeur	东京热食 蒸虾饺	Tokyo hot Steamed scampi ravioli	750
+Tokyo hot	东京热食	Tokyo hot	#D35400	K11	Tokyo hot Katsu de poulet avec sauce mayonnaise piquante	东京热食 香辣蛋黄酱炸鸡排	Tokyo hot Chicken Katsu with Spicy Mayonnaise Sauce	980
+Tokyo hot	东京热食	Tokyo hot	#D35400	K12	Tokyo hot Tempura scampis	东京热食 天妇罗虾	Tokyo hot Tempura scampi	690
+Tokyo hot	东京热食	Tokyo hot	#D35400	K13	Tokyo hot Raviolis japonais à la crevette	东京热食 日式虾饺	Tokyo hot Japanese Shrimp Dumplings	850
+Tokyo hot	东京热食	Tokyo hot	#D35400	K14	Tokyo hot Brochette de saumon	东京热食 三文鱼串	Tokyo hot Salmon skewers	880
+Tokyo hot	东京热食	Tokyo hot	#D35400	K15	Tokyo hot Raviolis japonais au poulet	东京热食 日式鸡肉饺子	Tokyo hot Japanese Chicken Dumplings	680
+Tokyo hot	东京热食	Tokyo hot	#D35400	K16	Tokyo hot Brochette de tofu	东京热食 豆腐串	Tokyo hot Tofu skewers	600
+Tokyo hot	东京热食	Tokyo hot	#D35400	K18	Tokyo hot Tataki de saumon	东京热食 炙烤三文鱼	Tokyo hot Salmon tataki	1050
+Tokyo hot	东京热食	Tokyo hot	#D35400	K19	Tokyo hot Nouilles sautées aux légumes	东京热食 蔬菜炒面	Tokyo hot Stir-fried noodles with vegetables	1150
+Tokyo hot	东京热食	Tokyo hot	#D35400	K20	Tokyo hot Nouilles Udon sautées au poulet croustillant	东京热食 脆鸡炒乌冬面	Tokyo hot Stir-fried Udon Noodles with Crispy Chicken	1380
+Tokyo hot	东京热食	Tokyo hot	#D35400	K22	Tokyo hot Nouilles sautées aux scampis	东京热食 虾炒面	Tokyo hot Stir-fried noodles with scampi	1580
+Tokyo hot	东京热食	Tokyo hot	#D35400	K23	Tokyo hot Katsu de poulet au curry japonais	东京热食 日式炸鸡咖喱	Tokyo hot Japanese Chicken Katsu Curry	1680
+Accompagnement	配菜	Side dish	#95A5A6	K35	Accompagnement Riz blanc chaud	配菜 热白饭	Side dish Hot white rice	300
+Accompagnement	配菜	Side dish	#95A5A6	K36	Accompagnement Riz vinaigré	配菜 醋饭	Side dish Vinegar rice	400
+Accompagnement	配菜	Side dish	#95A5A6	K37	Accompagnement Edamame	配菜 毛豆	Side dish Edamame	350
+Accompagnement	配菜	Side dish	#95A5A6	K38	Accompagnement Wakame	配菜 裙带菜	Side dish Wakame	400
+Accompagnement	配菜	Side dish	#95A5A6	K39	Accompagnement Chou vinaigré	配菜 腌卷心菜	Side dish Pickled cabbage	350
+Accompagnement	配菜	Side dish	#95A5A6	K40	Accompagnement Gingembre	配菜 姜片	Side dish Ginger	350
+Accompagnement	配菜	Side dish	#95A5A6	K42	Accompagnement Sauce soja salée (30ml)	配菜 咸酱油 (30ml)	Side dish Salty soy sauce (30ml)	100
+Accompagnement	配菜	Side dish	#95A5A6	K43	Accompagnement Sauce soja sucrée (30ml)	配菜 甜酱油 (30ml)	Side dish Sweet soy sauce (30ml)	100
+Accompagnement	配菜	Side dish	#95A5A6	K45	Accompagnement Wasabi (28cc)	配菜 芥末 (28cc)	Side dish Wasabi (28cc)	80
+Accompagnement	配菜	Side dish	#95A5A6	K46	Accompagnement Mayo spicy	配菜 辣蛋黄酱	Side dish Spicy mayo	100
+Accompagnement	配菜	Side dish	#95A5A6	K47	Accompagnement Sauce chili piquante	配菜 辣椒酱	Side dish Hot chili sauce	80
+Accompagnement	配菜	Side dish	#95A5A6	K49	Accompagnement Cheese (28cc)	配菜 芝士 (28cc)	Side dish Cheese (28cc)	100
+Boisson	饮品	Drink	#34495E	DR1	Boisson Bière Asahi	饮品 朝日啤酒	Drink Asahi Beer	390
+Boisson	饮品	Drink	#34495E	DR3	Boisson Bière Kirin	饮品 麒麟啤酒	Drink Kirin Beer	380
+Boisson	饮品	Drink	#34495E	DR4	Boisson Bière Sapporo	饮品 札幌啤酒	Drink Sapporo Beer	380
+Boisson	饮品	Drink	#34495E	DR6	Boisson Coca-Cola	饮品 可口可乐	Drink Coca-Cola	250
+Boisson	饮品	Drink	#34495E	DR7	Boisson Coca-Cola zéro	饮品 零度可乐	Drink Coca-Cola Zero	250
+Dessert	甜点	Dessert	#C0392B	DE4	Dessert Mochi glacé	甜点 冰淇淋麻糬	Dessert Mochi ice cream	750

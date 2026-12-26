@@ -2384,7 +2384,7 @@ shared and the Linux shell keeps the full command list (`change_line_modifiers` 
   in four rows of three on the columns of the digits, 4 or 5 columns past that. The
   letter keys are a shade lighter than the digits and a wider gap parts the two blocks. It opens as each user left it.
   "Chercher par nom" searches the whole menu without accents.
-  A category name that is too long for its tab takes two lines (the tabs are narrower while the pad is open).
+  With the pad open there are no category tabs any more (SD-D6).
 - **UX-D5 A digit after an add.** It sets the quantity of that add, unless a menu code starts with a digit: then it
   starts the next code.
 - **UX-D6 Favourites keep their places.** The list is computed once per business day (hourly until it is full); a product
@@ -2544,3 +2544,33 @@ M182 to M184 stay to be checked on a device.
   alert for it). An S event is dated of the moment it is signed (POS description v2.2, `posDateTime`), so the hour somebody
   really left at is a local note for the payroll (`shift_departures`), given by that person at their next login or by a manager.
   To confirm with the SPF: a departure signed the next day.
+- **SD-D6 While the code pad is open, its letters replace the category tabs** (owner's choice, 2026-12-26). A letter key carries
+  the name and colour of the category with the most products under that letter (`letterCategories`), computed from the menu,
+  never configured. Past 12 letters, or when the keys would be under 76 dp, they stay plain. The middle shows the favourites, the
+  whole menu as category tiles, or the products of the typed letter under one title per category (`PadCentre`). The list of the
+  sold-out products is reached from the "Épuisé" mode. With the pad closed nothing changes. Display only: no command, no signed
+  data. The minimum sizes are held by `PadLettersScreenTest`, on a real-size menu (`demo_menu.tsv`).
+
+## Devices that change their address (2026-12-26, owner's request)
+
+- **ND-D1 The till finds its devices again by itself** (`commands/network_devices.rs`, `lan/`): the FDM, the printers, the OPI
+  card terminal and the scale. A status check without an answer starts the search: the FDM's own announcement first (mDNS,
+  `_pili-fdm._tcp.local`), else a connection to the device's port on each host of the till's /24. One sweep every 30 s at most,
+  every 2 minutes after ten of them. Nothing runs while every device answers.
+- **ND-D2 Followed when proven, else offered.** A printer is known by its serial number (`GS I 68`) or its certificate, the
+  terminal by its `TerminalID`, the FDM by its certificate and `fdmId`. Everything else waits for "Utiliser" on the device's
+  sheet: a scale (Dialog 06 carries no identity), a device never identified, another device, and an FDM over plain HTTP, where
+  whoever answers can claim any `fdmId`. Any logged-in operator may confirm: the till may be unable to sell until then. The
+  change is logged with who made it.
+- **ND-D3 The token goes only to the right FDM.** The `fdmId` is public. Over HTTPS the certificate is checked first, and when
+  its common name reads as an `fdmId` it must be the expected one; over HTTP the search sends no token. An FDM known over HTTPS
+  is never followed to HTTP.
+- **ND-D4 `pos.json` stays the installer's.** The address found is an owner setting (`network_devices`) that stands in for the
+  `pos.json` value it was found for; another value in `pos.json` wins. Host names and public addresses are never followed.
+- **ND-D5 `https://auto/graphql`** as `fdm_url` lists the FDMs that announce themselves, for the installer to choose one. The
+  first one found is never taken by itself.
+- **ND-D6 Looking never prints, charges or signs.** A printer is asked for its status before its serial number, so an office
+  printer on port 9100 gets nothing it could print; a terminal repeats its last message; the FDM answers a status query.
+
+Tests: `crates/pos-engine/tests/network_devices.rs`, on simulated devices. What a real one must still show is in
+`REAL_DEVICE_CHECKS.md`.

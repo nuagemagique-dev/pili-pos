@@ -397,6 +397,15 @@ impl Engine {
             }));
         }
 
+        // The devices whose address changed: idle while they all answer.
+        {
+            let state = Arc::clone(&state);
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "network_devices", token, move || {
+                commands::network_devices::run(Arc::clone(&state))
+            }));
+        }
+
         // Remote support time limit: ends a session past its 2 h even
         // when nobody opens a screen that asks for its status.
         {

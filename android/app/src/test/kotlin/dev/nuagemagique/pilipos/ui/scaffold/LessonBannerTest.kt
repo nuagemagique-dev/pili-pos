@@ -17,6 +17,7 @@ import dev.nuagemagique.pilipos.ui.state.ServiceAct
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +70,23 @@ class LessonBannerTest {
         compose.onRoot().captureRoboImage("src/test/screenshots/components/lesson_step.png")
     }
 
+    /** Once everything is in the kitchen the cart shows "Autre", not "PAYER": the hint names both, as written there. */
+    @Test
+    fun theSeparatePaymentNamesTheButtonsOfTheCart() {
+        for (language in AppLanguage.entries) {
+            val hint = catalog.text(R.string.ui_lesson_split_hint, language)
+            for (button in listOf("other", "pay")) {
+                val label = catalog.text(button, language)
+                assertTrue("$language: $label", QUOTES.any { (open, close) -> "$open$label$close" in hint })
+            }
+        }
+
+        show(Lesson(done = ServiceAct.entries.toSet() - ServiceAct.PAID_SEPARATELY))
+
+        compose.onNodeWithTag("lesson_hint").assertTextEquals(text(R.string.ui_lesson_split_hint))
+        compose.onRoot().captureRoboImage("src/test/screenshots/components/lesson_split.png")
+    }
+
     @Test
     fun theEndOffersAManagerToLeaveTraining() {
         show(Lesson(done = ServiceAct.entries.toSet()))
@@ -90,5 +108,9 @@ class LessonBannerTest {
         compose.onNodeWithTag("lesson_hint").assertTextEquals(text(R.string.ui_lesson_over_staff))
         compose.onNodeWithTag("lesson_leave_training").assertDoesNotExist()
         compose.onNodeWithTag("lesson_stay").assertIsDisplayed()
+    }
+
+    private companion object {
+        val QUOTES = listOf("\u00AB\u00A0" to "\u00A0\u00BB", "\u00AB " to " \u00BB", "\u201C" to "\u201D")
     }
 }

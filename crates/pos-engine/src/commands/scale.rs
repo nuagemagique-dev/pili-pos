@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::access::{self, Access};
 use crate::commands::errors;
+use crate::commands::network_devices::{self, Role};
 use crate::events::EngineEvent;
 use crate::state::AppState;
 
@@ -357,6 +358,19 @@ pub fn do_scale_cancel_weighing(state: &AppState) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a scale answers at `address`, with the settings of the configured
+/// one. Its software check, if it asks for it, is logged like any other.
+pub(crate) async fn answers_at(state: &AppState, address: &str) -> bool {
+    let Some(section) = state.config.lock().ok().and_then(|c| c.scale.clone()) else {
+        return false;
+    };
+    let probe = ScaleDriver::new(driver_config(&section), address.to_string())
+        .probe()
+        .await;
+    log_checks(state, &probe.checks);
+    !matches!(probe.result, Err(Failure::Unreachable | Failure::TimedOut))
+}
+
 /// Whether the scale answers. Runs its software check if it asks for it.
 /// Never talks to it during a weighing.
 pub async fn do_get_scale_status(state: &AppState) -> Result<ScaleStatus, String> {
@@ -376,7 +390,9 @@ pub async fn do_get_scale_status(state: &AppState) -> Result<ScaleStatus, String
     } else {
         let probe = driver.probe().await;
         log_checks(state, &probe.checks);
-        !matches!(probe.result, Err(Failure::Unreachable))
+        let connected = !matches!(probe.result, Err(Failure::Unreachable));
+        network_devices::note(state, Role::Scale, &section.tcp_address, connected);
+        connected
     };
     let check = {
         let db = state.db.lock().map_err(errors::internal)?;

@@ -221,6 +221,7 @@
     <string name="err_scale_cancelled">称重已取消。</string>
     <string name="err_scale_timed_out">未能及时获得稳定重量：未添加任何商品。</string>
     <string name="err_scale_tare_invalid">皮重范围为 0 至 9999 克。</string>
+    <string name="err_network_device_gone">该设备已不在列表中，请重新搜索。</string>
     <string name="err_gift_voucher_expired">此礼品券已过期。</string>
     <string name="err_gift_voucher_insufficient">金额超过礼品券余额。</string>
     <string name="err_gift_voucher_payment_invalid">礼品券支付被拒绝：礼品券或餐券不能用于购买礼品券，且每笔销售只能使用一次同一张礼品券。</string>

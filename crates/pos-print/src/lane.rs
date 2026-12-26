@@ -145,6 +145,20 @@ pub(crate) async fn open_lane(
     }
 }
 
+/// TLS to `port` of the printer, for its certificate.
+pub(crate) async fn open_tls(
+    host: &str,
+    port: u16,
+) -> Result<TlsStream<TcpStream>, TransportError> {
+    handshake(host, connect(host, port, CONNECT_TIMEOUT).await?).await
+}
+
+/// The certificate the printer showed.
+pub(crate) fn certificate(stream: &TlsStream<TcpStream>) -> Option<Vec<u8>> {
+    let shown = stream.get_ref().1.peer_certificates()?.first()?;
+    Some(shown.to_vec())
+}
+
 async fn discover(host: &str, ports: Ports) -> Result<Opened, TransportError> {
     let (tls, epos) = tokio::join!(
         connect(host, ports.tls, PROBE_TIMEOUT),

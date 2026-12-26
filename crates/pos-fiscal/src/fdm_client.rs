@@ -704,7 +704,7 @@ impl FdmClient {
                 .fdm_client_cert_file
                 .as_deref()
                 .zip(config.fdm_client_key_file.as_deref());
-            if let Err(e) = crate::fdm_tls::client_config(ca, client) {
+            if let Err(e) = crate::fdm_tls::client_config(ca, client, pinned_id(config)) {
                 problems.push(pos_core::config::Problem::new(
                     "fdm_files",
                     format!("FDM HTTPS: {e}"),
@@ -729,7 +729,7 @@ impl FdmClient {
             .as_deref()
             .zip(config.fdm_client_key_file.as_deref());
         Some(
-            crate::fdm_tls::client_config(ca, client).unwrap_or_else(|e| {
+            crate::fdm_tls::client_config(ca, client, pinned_id(config)).unwrap_or_else(|e| {
                 tracing::error!(error = %e, "FDM TLS setup failed: every FDM certificate is refused");
                 crate::fdm_tls::refuse_all(&e.to_string())
             }),
@@ -1207,6 +1207,15 @@ impl FdmClientCache {
     pub fn builds(&self) -> u64 {
         self.builds.load(std::sync::atomic::Ordering::Relaxed)
     }
+}
+
+/// The `fdm_id` of the configuration, when it pins one.
+fn pinned_id(config: &pos_core::config::PosConfig) -> Option<&str> {
+    config
+        .fdm_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
 }
 
 /// What a failed `send()` says. Only a failure to connect (TCP, or the

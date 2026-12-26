@@ -177,6 +177,8 @@ pub(crate) struct Inner {
     pub merchant_v1_only: bool,
     /// The OPI payment `RepeatLastMessage` repeats.
     pub opi_last: Option<String>,
+    /// The `TerminalID` of the OPI terminal.
+    pub opi_terminal_id: String,
     seq: u64,
 }
 
@@ -193,6 +195,7 @@ pub(crate) fn new_shared(api_key: Option<String>, device_port: u16) -> Shared {
         terminals_online: true,
         merchant_v1_only: false,
         opi_last: None,
+        opi_terminal_id: "00000001".into(),
         seq: 0,
     }))
 }

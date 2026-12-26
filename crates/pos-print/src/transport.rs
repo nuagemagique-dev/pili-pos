@@ -124,6 +124,25 @@ pub const PAPER_END: u8 = 0x60;
 /// The bits every status byte carries (bits 1 and 4 fixed to 1).
 pub const STATUS_FIXED: u8 = 0x12;
 
+/// DLE EOT 1 answer: the bits that are fixed, and what they must be. Another
+/// kind of printer (a laser on the same port 9100) answers nothing or
+/// something else.
+const PRINTER_STATUS_MASK: u8 = 0x93;
+/// GS I 68: transmit the serial number, answered `_`, the number, NUL.
+pub const SERIAL_QUERY: [u8; 3] = [0x1D, 0x49, 68];
+/// The longest serial number read.
+const MAX_SERIAL: usize = 64;
+
+/// What tells one printer from another, wherever it is on the network.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PrinterIdentity {
+    /// Its serial number, when it says it.
+    pub serial: Option<String>,
+    /// The certificate (DER) of its encrypted port, when it has one. The
+    /// printer makes it itself: it names the printer, it proves nothing.
+    pub certificate: Option<Vec<u8>>,
+}
+
 /// `address` as `host:port`: a missing port is the default 9100, a bare IPv6 address gets its
 /// brackets (`::1` is `[::1]:9100`), `host:port`, `[v6]:port` and `v4:port` stay as written.
 fn normalize_address(address: &str) -> String {
@@ -288,9 +307,86 @@ impl TcpPrinter {
         reached
     }
 
+    /// Who the printer is. Prints nothing: the serial number is asked only
+    /// of a machine that answered a status query (three control characters)
+    /// as an ESC/POS printer does.
+    ///
+    /// # Errors
+    ///
+    /// When nothing accepts a connection.
+    pub async fn identify(&self) -> Result<PrinterIdentity, TransportError> {
+        let (host, ports, only) = self.route();
+        let opened = match only {
+            Some(lane) => Box::pin(lane::open_lane(host, ports, lane)).await?,
+            None => Box::pin(lane::open(host, ports)).await?,
+        };
+        Ok(match opened {
+            Opened::Raw(mut stream) => PrinterIdentity {
+                serial: read_serial(&mut stream, self.status_timeout).await,
+                certificate: None,
+            },
+            Opened::Tls(mut stream) => PrinterIdentity {
+                serial: read_serial(&mut stream, self.status_timeout).await,
+                certificate: lane::certificate(&stream),
+            },
+            // ePOS-Print has no question for the serial number.
+            Opened::Epos(_) => PrinterIdentity {
+                serial: None,
+                certificate: lane::certificate(&Box::pin(lane::open_tls(host, ports.epos)).await?),
+            },
+        })
+    }
+
+    /// Look for the way in again at the next job: another printer may have
+    /// this address now.
+    pub fn forget_lane(&self) {
+        let (host, ports, _) = self.route();
+        lane::forget(host, ports);
+    }
+
     pub fn address(&self) -> &str {
         &self.address
     }
+}
+
+/// The serial number (GS I 68), `None` when the machine does not answer as
+/// an ESC/POS printer or does not say it.
+async fn read_serial(
+    stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    wait: Duration,
+) -> Option<String> {
+    stream.write_all(&[DLE_EOT[0], DLE_EOT[1], 1]).await.ok()?;
+    stream.flush().await.ok()?;
+    let status = tokio::time::timeout(wait, stream.read_u8())
+        .await
+        .ok()?
+        .ok()?;
+    if status & PRINTER_STATUS_MASK != STATUS_FIXED {
+        return None;
+    }
+    stream.write_all(&SERIAL_QUERY).await.ok()?;
+    stream.flush().await.ok()?;
+    let answer = async {
+        if stream.read_u8().await.ok()? != b'_' {
+            return None;
+        }
+        let mut serial = String::new();
+        loop {
+            match stream.read_u8().await.ok()? {
+                0 => return Some(serial),
+                byte if byte.is_ascii_graphic() && serial.len() < MAX_SERIAL => {
+                    serial.push(char::from(byte));
+                }
+                b' ' => {}
+                _ => return None,
+            }
+        }
+    };
+    tokio::time::timeout(wait, answer)
+        .await
+        .ok()
+        .flatten()
+        .filter(|serial| !serial.is_empty())
 }
 
 /// Send ESC/POS data to a printer at the given address.

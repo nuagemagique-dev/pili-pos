@@ -120,12 +120,15 @@ private class MenuCodePadHost(
     private val data: MutableStateFlow<Data>,
     private val canPay: () -> Boolean,
     private val isCurrent: () -> Boolean,
+    private val onOpenChanged: (Boolean) -> Unit,
     private val addItem: (MenuItem, Int) -> Unit,
     private val addUnits: suspend (Long, Int) -> Boolean,
 ) : CodePadHost {
     override val pad: CodePadState get() = data.value.codePad
 
     override fun updatePad(change: (CodePadState) -> CodePadState) = data.update { it.copy(codePad = change(it.codePad)) }
+
+    override fun openChanged(open: Boolean) = onOpenChanged(open)
 
     override fun orderIsCurrent() = isCurrent()
 
@@ -246,7 +249,14 @@ internal class MenuViewModel(
         CodePadFlow(
             entry,
             viewModelScope,
-            MenuCodePadHost(data, { look.value.canPay }, ::isRouteOrderCurrent, ::addItem, { id, delta -> order.addUnits(id, delta) }),
+            MenuCodePadHost(
+                data,
+                { look.value.canPay },
+                ::isRouteOrderCurrent,
+                ::padSwitched,
+                ::addItem,
+                { id, delta -> order.addUnits(id, delta) },
+            ),
             clock,
         )
     private val lineEdits =
@@ -510,10 +520,11 @@ internal class MenuViewModel(
             attempt {
                 val categories = gateway.call { engine -> engine.getCategories(language.code) }
                 val favourites = readFavourites(language)
-                val selected = keepTab(keep, categories, favourites.size)
+                val selected = keepTab(keep, categories, favourites.size, data.value.codePad.open)
                 val items =
                     when {
                         selected == FAVOURITES_TAB -> favourites
+                        selected == WHOLE_MENU_TAB -> emptyList()
                         selected != null -> gateway.call { engine -> engine.getMenuItems(selected, language.code) }
                         else -> emptyList()
                     }
@@ -558,8 +569,34 @@ internal class MenuViewModel(
     /** A tap on a category tab: it becomes the selected one and its products are read (`selectCategory`). */
     fun selectCategory(categoryId: Long) {
         codePad.leaveResults()
-        data.update { it.copy(selectedCategoryId = categoryId) }
-        refreshItems(categoryId)
+        show(categoryId)
+    }
+
+    /**
+     * The code pad was opened: it starts on the favourites, else on the whole menu, as no tab is drawn beside it. Closed
+     * on the whole menu, the default tab comes back. Before the menu was read, the read itself picks the view.
+     */
+    private fun padSwitched(open: Boolean) {
+        val d = data.value
+        when {
+            !d.loaded -> reload.update { it + 1 }
+            open || d.selectedCategoryId == WHOLE_MENU_TAB -> defaultTab(d.categories, d.favourites.size, open)?.let(::show)
+        }
+    }
+
+    /** Shows a tab, a category or the whole menu: at once with what the pad already read of it, then read again. */
+    private fun show(view: Long) {
+        data.update { d ->
+            val known =
+                when {
+                    view == FAVOURITES_TAB -> d.favourites
+                    view == WHOLE_MENU_TAB -> emptyList()
+                    d.codePad.open && d.codePad.items.isNotEmpty() -> d.codePad.items.filter { it.categoryId == view }
+                    else -> d.items
+                }
+            d.copy(selectedCategoryId = view, items = known)
+        }
+        refreshItems(view)
     }
 
     // ── Products ──────────────────────────────────────────────────
@@ -642,10 +679,12 @@ internal class MenuViewModel(
 
     /**
      * Reads the products of [categoryId] again (the sold-out flags changed). The "Favoris" tab reads its own list; when
-     * it came back empty the screen goes to the first category.
+     * it came back empty the screen goes to the first category, or to the whole menu beside the open code pad. The whole
+     * menu shows categories, not products: nothing to read.
      */
     private fun refreshItems(categoryId: Long) {
         itemsJob?.cancel()
+        if (categoryId == WHOLE_MENU_TAB) return
         itemsJob =
             viewModelScope.launch {
                 menuLock.withLock {
@@ -666,9 +705,12 @@ internal class MenuViewModel(
 
     private suspend fun refreshFavouritesTab(language: AppLanguage) {
         val favourites = readFavourites(language)
-        val fallback = if (favourites.isEmpty()) data.value.categories.firstOrNull()?.id else null
+        val open = data.value.codePad.open
+        val fallback = if (favourites.isEmpty()) defaultTab(data.value.categories, 0, open) else null
         val items =
-            if (fallback != null) {
+            if (fallback == WHOLE_MENU_TAB) {
+                emptyList()
+            } else if (fallback != null) {
                 attempt { gateway.call { engine -> engine.getMenuItems(fallback, language.code) } }.getOrDefault(emptyList())
             } else {
                 favourites
@@ -722,6 +764,8 @@ internal class MenuViewModel(
                     data.update {
                         it.copy(soldOut = list, dialog = if (it.dialog is OrderDialog.SoldOut) OrderDialog.None else it.dialog)
                     }
+                    // The products a typed letter finds carry the mark too.
+                    if (data.value.codePad.open) viewModelScope.launch { codePad.load(language) }
                     // The most sold skip a sold-out product: the tab is read again too.
                     viewModelScope.launch { data.update { it.copy(favourites = readFavourites(language)) } }
                     selectedCategoryId()?.let { refreshItems(it) }

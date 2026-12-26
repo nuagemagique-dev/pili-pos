@@ -2352,6 +2352,12 @@
       "zh": "需要姓名",
       "area": "errors"
     },
+    "err_network_device_gone": {
+      "fr": "Cet appareil n'est plus proposé. Relancez la recherche.",
+      "en": "This device is no longer offered. Search again.",
+      "zh": "该设备已不在列表中，请重新搜索。",
+      "area": "errors"
+    },
     "err_not_logged_in": {
       "fr": "Session fermée : reconnectez-vous.",
       "en": "Session closed: log in again.",
@@ -8173,6 +8179,7 @@
     "presence_not_in",
     "shift_left_at_invalid",
     "end_shift_other_session",
+    "network_device_gone",
     "badge_reader_off",
     "badge_token_invalid",
     "badge_key_unavailable",

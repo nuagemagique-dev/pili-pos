@@ -206,7 +206,7 @@ async fn fdm_answers_with_an_error(app: &TestApp) {
 /// Share the state of `app`, give it the recorder and the short idle
 /// lock, restart the idle clock and start the loop.
 async fn start(app: TestApp, recorder: Arc<Recorder>) -> Idle {
-    let (mut state, fdm, data_dir) = app.into_parts().await;
+    let (mut state, fdm, data_dir) = Box::pin(app.into_parts()).await;
     let events: Arc<dyn pos_engine::EventSink> = Arc::<Recorder>::clone(&recorder);
     state.events = events;
     state.timers.idle_lock = TIMEOUT;

@@ -640,6 +640,7 @@ internal object VueStringIds {
         this["err_scale_cancelled"] = R.string.err_scale_cancelled
         this["err_scale_timed_out"] = R.string.err_scale_timed_out
         this["err_scale_tare_invalid"] = R.string.err_scale_tare_invalid
+        this["err_network_device_gone"] = R.string.err_network_device_gone
         this["err_gift_voucher_expired"] = R.string.err_gift_voucher_expired
         this["err_gift_voucher_insufficient"] = R.string.err_gift_voucher_insufficient
         this["err_gift_voucher_payment_invalid"] = R.string.err_gift_voucher_payment_invalid

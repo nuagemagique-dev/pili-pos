@@ -203,6 +203,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | get_item_modifiers | modifiers::do_get_item_modifiers_localized | blocking | posEngine.getItemModifiers() |
 | get_kitchen_printing | kitchen_printing::do_get_kitchen_printing | blocking | posEngine.getKitchenPrinting() |
 | get_menu_items | menu::do_get_menu_items | blocking | posEngine.getMenuItems() |
+| get_network_devices | network_devices::do_get_network_devices | blocking | posEngine.getNetworkDevices() |
 | get_open_day | open_day::do_get_open_day | blocking | posEngine.getOpenDay() |
 | get_order | order::do_get_order | blocking | posEngine.getOrder() |
 | get_order_covers | covers::do_get_order_covers | blocking | posEngine.getOrderCovers() |
@@ -286,6 +287,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | scale_cancel_weighing | scale::do_scale_cancel_weighing | blocking | posEngine.scaleCancelWeighing() |
 | scale_start_weighing | scale::do_scale_start_weighing | spawn | posEngine.scaleStartWeighing() |
 | search_b2b_customers | invoice::do_search_b2b_customers | blocking | posEngine.searchB2bCustomers() |
+| search_network_devices | network_devices::do_search_network_devices | blocking | posEngine.searchNetworkDevices() |
 | send_test_alert | alerts::do_send_test_alert | spawn | posEngine.sendTestAlert() |
 | set_active_order | session::do_set_active_order | blocking | posEngine.setActiveOrder() |
 | set_allergens | allergens::do_set_allergens | blocking | posEngine.setAllergens() |
@@ -319,6 +321,7 @@ The parity script (`scripts/android/check_command_parity.py`) checks that each o
 | sync_catalog_now | menu_sync::do_sync_catalog_now | spawn | posEngine.syncCatalogNow() |
 | transfer_table | table_transfer::do_transfer_table | spawn | posEngine.transferTable() |
 | update_order_line_quantity | order::do_update_order_line_quantity | blocking | posEngine.updateOrderLineQuantity() |
+| use_network_device | network_devices::do_use_network_device | spawn | posEngine.useNetworkDevice() |
 | user_activity | session::do_user_activity | blocking | posEngine.userActivity() |
 | webshop_accept_order | webshop::do_accept_webshop_order | spawn | posEngine.webshopAcceptOrder() |
 | webshop_close_cancelled_order | webshop::do_close_cancelled_webshop_order | spawn | posEngine.webshopCloseCancelledOrder() |

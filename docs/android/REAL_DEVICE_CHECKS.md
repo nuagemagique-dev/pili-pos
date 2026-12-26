@@ -69,3 +69,19 @@ To check on the scale: the connection (serial or network), the software check va
 - **A refund and new items on one ticket** (M112A): the till makes two tickets, M112B.
 - **Half a bottle on each of two bills** (UC4103bis): a unit stays whole on one bill; two people can share one ticket with
   two payments.
+
+## Devices that change their address
+
+Proven by tests: each device moves, two printers swap their addresses, a stranger is never taken by itself, and a wrong FDM
+never sees the token (`crates/pos-engine/tests/network_devices.rs`), on simulated devices.
+
+To check, by giving each device another address on the router:
+
+- [ ] Epson TM-m30III: answers its serial number (`GS I 68`), « Secure Printing » on and off, and prints nothing while looked for.
+- [ ] Two Epson printers have different serial numbers and certificates.
+- [ ] Sunmi NT311: says who it is, or else is offered.
+- [ ] CCV terminal: answers `RepeatLastMessage` with its `TerminalID`, also after a restart, and charges nothing.
+- [ ] Scale behind a serial-to-Ethernet adapter: found and offered. Many adapters ship with a fixed address: note it.
+- [ ] Pili FDM: found by its announcement, by cable and by Wi-Fi, from the D3 PRO on Wi-Fi and by cable.
+- [ ] An office printer and a television on the same network do nothing visible during a search.
+- [ ] Router switched off and on during service: every light is green again without touching anything; note how long it takes.

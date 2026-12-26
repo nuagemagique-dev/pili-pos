@@ -36,6 +36,7 @@ pub(crate) mod menu_remote;
 pub mod menu_sync;
 #[cfg(feature = "hubrise")]
 pub mod modifiers;
+pub mod network_devices;
 pub mod open_day;
 pub mod order;
 pub mod owner_settings;

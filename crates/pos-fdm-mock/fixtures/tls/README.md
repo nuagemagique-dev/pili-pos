@@ -9,3 +9,6 @@ These keys are public test material: never use them anywhere real.
 
 `MOCK_FDM_TLS_DIR` points the mock at this directory (see the crate
 README); the POS then uses `ca.crt`, `client.crt` and `client.key`.
+
+`mck00000001/` and `mck00000002/`: server certificates of the same CA that
+name their FDM (`CN=MCK00000001`), as Pili's do.

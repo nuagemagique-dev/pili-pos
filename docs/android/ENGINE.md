@@ -28,7 +28,7 @@ The fiscal behaviour is the certified one: P1a is a pure move, guarded by the te
 | `list_forgotten_shifts` | `forgotten_shifts` | `commands::forgotten_shifts::do_list_forgotten_shifts` | sync |
 | `set_shift_left_at` | `forgotten_shifts` | `commands::forgotten_shifts::do_set_shift_left_at` | sync |
 | `start_bill_split` | `bill_split` | `commands::bill_split::do_start_bill_split` | async |
-| `timers` | `EngineTimers` (`auto_z`, `mail_outbox`, `printer_status_read`, `idle_lock`, `fdm_poll`) | `EngineTimers::default()`: automatic Z checked every 60 s, mail outbox every 30 s (`delivery::OUTBOX_INTERVAL`), printer status read 500 ms (`DEFAULT_STATUS_READ_TIMEOUT`), idle lock 300 s (an unattended terminal must not be used under the previous operator's INSZ; PD35), FDM status poll 30 s (PD36) | `auto_z`, `mail_outbox`, `idle_lock` and `fdm_poll` default; `printer_status_read` about 2 s (PD37): on the Android network path the DLE EOT answer often arrives after 500 ms (spike S4) |
+| `timers` | `EngineTimers` (`auto_z`, `mail_outbox`, `printer_status_read`, `idle_lock`, `fdm_poll`, `network_search`) | `EngineTimers::default()`: automatic Z checked every 60 s, mail outbox every 30 s (`delivery::OUTBOX_INTERVAL`), printer status read 500 ms (`DEFAULT_STATUS_READ_TIMEOUT`), idle lock 300 s (an unattended terminal must not be used under the previous operator's INSZ; PD35), FDM status poll 30 s (PD36), search for a lost device 30 s | `auto_z`, `mail_outbox`, `idle_lock`, `fdm_poll` and `network_search` default; `printer_status_read` about 2 s (PD37): on the Android network path the DLE EOT answer often arrives after 500 ms (spike S4) |
 | `identity` | `SoftwareIdentity` (the `posSwVersion` of every event and ticket) | `SoftwareIdentity::new(concat!("pili-pos/", env!("CARGO_PKG_VERSION")))`, so `pili-pos/1.0.0` (the version of the first Linux filing; P1b-T10 had set 1.1.0, set back by the user on 2026-10-10) | `pili-pos-android/X.Y.Z` (the Android app version). Required: there is no default; never read from `pos.json` |
 | `http_tls` | `HttpTls` (`Platform` or `RootsOnly(Vec<DER>)`) | `HttpTls::Platform` (system trust store) | `HttpTls::RootsOnly(<bundled webpki roots, DER>)`. The engine never infers the mode from the OS; an empty `RootsOnly` is refused by `Engine::open`. The FDM mTLS client (`pos-fiscal::fdm_tls`, module2 X.509 v1 certificates) is configured separately by `pos.json` |
 | `device_id_override` | `Option<String>` | `None` (the `device_id` of `pos.json` is kept) | `Some(<Sunmi serial>)`; replaces `device_id` after the configuration is loaded; trimmed, 1 to 600 characters, else `Engine::open` fails |
@@ -192,6 +192,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `get_item_modifiers` | `modifiers` | `commands::modifiers::do_get_item_modifiers_localized` | sync |
 | `get_kitchen_printing` | `kitchen_printing` | `commands::kitchen_printing::do_get_kitchen_printing` | sync |
 | `get_menu_items` | `menu` | `commands::menu::do_get_menu_items` | sync |
+| `get_network_devices` | `network_devices` | `commands::network_devices::do_get_network_devices` | sync |
 | `get_open_day` | `open_day` | `commands::open_day::do_get_open_day` | sync |
 | `get_order` | `order` | `commands::order::do_get_order` | sync |
 | `get_order_covers` | `covers` | `commands::covers::do_get_order_covers` | sync |
@@ -275,6 +276,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `scale_cancel_weighing` | `scale` | `commands::scale::do_scale_cancel_weighing` | sync |
 | `scale_start_weighing` | `scale` | `commands::scale::do_scale_start_weighing` | async |
 | `search_b2b_customers` | `invoice` | `commands::invoice::do_search_b2b_customers` | sync |
+| `search_network_devices` | `network_devices` | `commands::network_devices::do_search_network_devices` | sync |
 | `send_test_alert` | `alerts` | `commands::alerts::do_send_test_alert` | async |
 | `set_active_order` | `session` | `commands::session::do_set_active_order` | sync |
 | `set_allergens` | `allergens` | `commands::allergens::do_set_allergens` | sync |
@@ -308,6 +310,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `sync_catalog_now` | `menu_sync` | `commands::menu_sync::do_sync_catalog_now` | async |
 | `transfer_table` | `table_transfer` | `commands::table_transfer::do_transfer_table` | async |
 | `update_order_line_quantity` | `order` | `commands::order::do_update_order_line_quantity` | sync |
+| `use_network_device` | `network_devices` | `commands::network_devices::do_use_network_device` | async |
 | `user_activity` | `session` | `commands::session::do_user_activity` | sync |
 | `webshop_accept_order` | `webshop` | `commands::webshop::do_accept_webshop_order` | async |
 | `webshop_close_cancelled_order` | `webshop` | `commands::webshop::do_close_cancelled_webshop_order` | async |

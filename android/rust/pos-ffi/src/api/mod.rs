@@ -16,6 +16,7 @@ pub mod hubrise;
 pub mod invoice;
 pub mod kitchen_printing;
 pub mod menu_admin;
+pub mod network_devices;
 pub mod open_day;
 pub mod orders;
 pub mod quick_notes;

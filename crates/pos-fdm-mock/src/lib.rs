@@ -80,6 +80,8 @@ pub struct Control {
     /// Skip the real FDM's field rules (`strict.rs`): header modulo 97,
     /// texts, totals. Off by default (`MOCK_FDM_LENIENT=1` turns it on).
     pub lenient: bool,
+    /// The `fdmId` Status answers. Absent: the mock's own.
+    pub fdm_id: Option<String>,
 }
 
 impl Control {
@@ -102,6 +104,7 @@ impl Control {
                 .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
             lenient: std::env::var("MOCK_FDM_LENIENT")
                 .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
+            fdm_id: std::env::var("MOCK_FDM_ID").ok(),
         }
     }
 
@@ -1009,7 +1012,7 @@ fn status_response(query: &str, control: &Control) -> serde_json::Value {
             key,
             serde_json::json!({
                 "device": {
-                    "fdmId": FDM_ID,
+                    "fdmId": control.fdm_id.as_deref().unwrap_or(FDM_ID),
                     "fdmSwVersion": FDM_SW_VERSION,
                     "fdmDateTime": fdm_date_time(),
                     // Coherent with the codes, so §V evidence is

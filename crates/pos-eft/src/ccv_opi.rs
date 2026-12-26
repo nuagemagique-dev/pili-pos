@@ -78,6 +78,8 @@ pub struct CcvOpi {
     timeout: Duration,
     /// Till references the till asked to stop.
     aborted: Mutex<HashSet<String>>,
+    /// The `TerminalID` of the last answer that carried one.
+    terminal: Mutex<Option<String>>,
 }
 
 /// Whether `peer` is one of the terminal's resolved addresses.
@@ -301,6 +303,7 @@ impl CcvOpi {
             device_port: config.device_port.unwrap_or(DEFAULT_DEVICE_PORT),
             timeout: crate::timeout(config),
             aborted: Mutex::new(HashSet::new()),
+            terminal: Mutex::new(None),
         })
     }
 
@@ -454,6 +457,7 @@ impl CcvOpi {
                     });
                 }
             };
+            self.note_terminal(&root);
             let by_till = Stopped::from(lock(&self.aborted).contains(&request.reference));
             // The samples' first answer may lack the RequestID; once the
             // terminal numbered any message of this payment, an answer
@@ -565,6 +569,47 @@ impl CcvOpi {
         };
         let _ = stream.shutdown().await;
         held
+    }
+
+    /// The `TerminalID` this terminal answered a payment with, if it did.
+    pub fn seen_terminal(&self) -> Option<String> {
+        lock(&self.terminal).clone()
+    }
+
+    fn note_terminal(&self, root: &Elem) {
+        if let Some(id) = root
+            .find("Terminal")
+            .and_then(|t| first_attr(t, &["TerminalID"]))
+            .or_else(|| first_attr(root, &["TerminalID"]))
+        {
+            *lock(&self.terminal) = Some(truncate(id, 40));
+        }
+    }
+
+    /// Ask the terminal who it is, to know it again at another address:
+    /// its last message, sent again (`RepeatLastMessage`), carries its
+    /// `TerminalID`. Charges nothing. `Ok(None)` when it answers without
+    /// one (no payment since it started).
+    pub async fn identify(&self) -> Result<Option<String>, EftError> {
+        let mut stream = match timeout(CHECK_TIMEOUT, self.connect()).await {
+            Ok(connected) => connected?,
+            Err(_) => return Err(EftError::Unreachable("no answer".into())),
+        };
+        let id = request_id(&format!("{}#identify", self.address));
+        let xml = self.card_request("RepeatLastMessage", &id, None);
+        write_frame(&mut stream, &xml)
+            .await
+            .map_err(|e| EftError::Unreachable(e.to_string()))?;
+        match timeout(CHECK_TIMEOUT, read_frame(&mut stream)).await {
+            Ok(Ok(xml)) => {
+                if let Ok(root) = parse(&xml) {
+                    self.note_terminal(&root);
+                }
+                Ok(self.seen_terminal())
+            }
+            Ok(Err(e)) => Err(EftError::Unreachable(e.to_string())),
+            Err(_) => Ok(None),
+        }
     }
 
     pub async fn abort(&self, reference: &str) -> Result<(), EftError> {

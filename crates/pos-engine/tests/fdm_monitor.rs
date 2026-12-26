@@ -116,7 +116,7 @@ async fn app_without_session(
         .mount(&app.fdm)
         .await;
     let recorder = Arc::new(Recorder::default());
-    let (mut state, fdm, data_dir) = app.into_parts().await;
+    let (mut state, fdm, data_dir) = Box::pin(app.into_parts()).await;
     let events: Arc<dyn pos_engine::EventSink> = Arc::<Recorder>::clone(&recorder);
     state.events = events;
     state.timers.fdm_poll = fdm_poll;
