@@ -384,7 +384,7 @@ const INTEGRITY_HUBRISE_MIGRATIONS: &[Migration] = &[Migration {
     sql: crate::schema_integrity::MIGRATION_102_PRICE_CHANGE_LINE_INDEX,
 }];
 
-/// The signing recovery additions (every build, 105, 106 and 110).
+/// The signing recovery additions (every build, 105, 106, 110 and 111).
 const SIGNING_MIGRATIONS: &[Migration] = &[
     Migration {
         version: 105,
@@ -400,6 +400,11 @@ const SIGNING_MIGRATIONS: &[Migration] = &[
         version: 110,
         name: "unshown-sign-answers",
         sql: crate::schema_signing::MIGRATION_110_UNSHOWN_SIGN_ANSWERS,
+    },
+    Migration {
+        version: 111,
+        name: "request-of-event",
+        sql: crate::schema_signing::MIGRATION_111_REQUEST_OF_EVENT,
     },
 ];
 
@@ -690,6 +695,24 @@ mod tests {
         registry().iter().map(|m| m.version).collect()
     }
 
+    /// A migration that ran on a till never runs again there: changing its
+    /// SQL would leave two tills of one version with two schemas. A new
+    /// migration adds its line to `migrations.sha256`; a line never changes.
+    #[test]
+    fn a_shipped_migration_never_changes() {
+        use sha2::{Digest, Sha256};
+        use std::fmt::Write as _;
+        let known: Vec<&str> = include_str!("migrations.sha256").lines().collect();
+        for m in registry() {
+            let mut line = format!("{} ", m.version);
+            for byte in Sha256::digest(m.sql.as_bytes()) {
+                write!(line, "{byte:02x}").unwrap();
+            }
+            write!(line, " {}", m.name).unwrap();
+            assert!(known.contains(&line.as_str()), "{line}");
+        }
+    }
+
     #[test]
     fn a_refused_commit_is_rolled_back_and_leaves_no_open_transaction() {
         let conn = Connection::open_in_memory().unwrap();
@@ -824,7 +847,7 @@ mod tests {
     /// The till discounts are migration 30 and the kitchen notes 31, in
     /// every build, after 28 (presence registration) and before the
     /// invoicing block (40 to 42), the owner block (60 to 63) and 70 (staff
-    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes), 98 (catalog export id), 99 (catalog sent exports) and 100 (catalog holds and publish), then 101 (hot path indexes), 103 (archive look-up indexes), 104 (integrity triggers), 105 (sign request closures), 106 (late sign answers), 107 (manual card payment resolutions), 108 (takeaway paid on collection), 109 (split bills), 110 (unshown sign answers) and, with the online orders schema, 102 (price change index); 29 stays free.
+    /// badges), 80 and 81 (scale), then 90 (takeaway tags), 91 (table zones and covers) and 92 (favourites cache) and 93 (PIN reuse flag of the till discounts), then 94 (pili-api link), 95 (catalog changes), 96 (catalog pull), 97 (catalog error codes), 98 (catalog export id), 99 (catalog sent exports) and 100 (catalog holds and publish), then 101 (hot path indexes), 103 (archive look-up indexes), 104 (integrity triggers), 105 (sign request closures), 106 (late sign answers), 107 (manual card payment resolutions), 108 (takeaway paid on collection), 109 (split bills), 110 (unshown sign answers), 111 (request of an event) and, with the online orders schema, 102 (price change index); 29 stays free.
     #[test]
     fn the_till_migrations_are_30_and_31_in_every_build() {
         let till: Vec<(i64, &str)> = TILL_MIGRATIONS
@@ -846,7 +869,7 @@ mod tests {
             from_28,
             vec![
                 28, 30, 31, 40, 41, 42, 60, 61, 62, 63, 70, 80, 81, 90, 91, 92, 93, 95, 96, 97, 98,
-                99, 100, 101, 103, 104, 105, 106, 107, 108, 109, 110
+                99, 100, 101, 103, 104, 105, 106, 107, 108, 109, 110, 111
             ]
         );
     }

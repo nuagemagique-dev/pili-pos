@@ -383,6 +383,7 @@ async fn assert_input_ticket(t: usize, allowed: &[(&str, &str)]) {
         ours["employeeId"], fixture["employeeId"],
         "T{t}: the scenario's operator"
     );
+    check_own_names(&format!("T{t}"), &ours);
     let mut found = Vec::new();
     diff(
         "",

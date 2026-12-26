@@ -1848,6 +1848,12 @@
       "zh": "每张小票上打印的餐厅名称或地址不能为空。 详情：{detail}",
       "area": "errors"
     },
+    "err_copy_nothing_to_print": {
+      "fr": "Cet événement n'a ni ticket ni rapport à réimprimer.",
+      "en": "This event has no ticket or report to print again.",
+      "zh": "该事件没有可重印的票据或报表。",
+      "area": "errors"
+    },
     "err_covers_invalid": {
       "fr": "Nombre de couverts impossible : un nombre de 1 à {max}.",
       "en": "Covers not accepted: a number from 1 to {max}.",
@@ -5268,6 +5274,24 @@
       "zh": "其他人 (INSZ)",
       "area": "core"
     },
+    "paper_not_printed": {
+      "fr": "Pas imprimé. Vérifiez l'imprimante, puis réimprimez.",
+      "en": "Not printed. Check the printer, then reprint.",
+      "zh": "未打印。请检查打印机后重印。",
+      "area": "core"
+    },
+    "paper_printer_error": {
+      "fr": "erreur",
+      "en": "error",
+      "zh": "故障",
+      "area": "core"
+    },
+    "paper_printer_stopped": {
+      "fr": "Vérifiez l'imprimante ({why}) : l'impression n'est peut-être pas complète.",
+      "en": "Check the printer ({why}): the print may be incomplete.",
+      "zh": "请检查打印机（{why}）：打印可能不完整。",
+      "area": "core"
+    },
     "part_cash_detail": {
       "fr": "reçu {given} €, rendu {change} €",
       "en": "received {given} €, change {change} €",
@@ -5734,6 +5758,12 @@
       "fr": "Copie envoyée",
       "en": "Copy sent",
       "zh": "已发送副本",
+      "area": "core"
+    },
+    "report_reprint_users": {
+      "fr": "Réimprimer (utilisateurs)",
+      "en": "Reprint (users)",
+      "zh": "重印（用户）",
       "area": "core"
     },
     "report_user_x": {
@@ -8172,6 +8202,7 @@
     "refund_exceeds_sold",
     "refund_line_ambiguous",
     "print_original_unsupported",
+    "copy_nothing_to_print",
     "refund_in_training",
     "refund_of_refund",
     "refund_unpaid_sale",

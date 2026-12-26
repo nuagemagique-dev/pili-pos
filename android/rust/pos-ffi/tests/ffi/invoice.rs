@@ -179,6 +179,7 @@ fn a_preview_a_sale_and_a_result_convert() {
             fiscal_event_id: with.then_some(5),
             invoice_no: with.then(|| "20260001".to_string()),
             printed: with,
+            printer_warning: with.then(|| "cover_open".to_string()),
             delivery_status: with.then(|| "queued".to_string()),
             error: (!with).then(|| "fdm_not_connected".to_string()),
         };

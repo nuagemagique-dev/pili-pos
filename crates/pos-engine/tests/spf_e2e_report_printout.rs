@@ -206,8 +206,8 @@ async fn a_training_z_prints_no_z_number() {
     assert!(!turnover.contains("Rapport nr."), "{turnover}");
     let users = receipts
         .iter()
-        .find(|r| r.contains("RAPPORT UTIL."))
+        .find(|r| r.contains("UTILISATEURS"))
         .expect("the user report");
-    assert!(one_line(users).contains("RAPPORT UTIL. Z"), "{users}");
-    assert!(!one_line(users).contains("Z #"), "{users}");
+    assert!(one_line(users).contains("Z UTILISATEURS"), "{users}");
+    assert!(!users.contains("Rapport nr."), "{users}");
 }

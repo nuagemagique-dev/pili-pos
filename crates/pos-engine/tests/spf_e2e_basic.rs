@@ -57,7 +57,7 @@ use pos_fiscal::types::EventLabel;
 
 // ── Seeding helpers ────────────────────────────────────────────────
 
-const TEST_INSZ: &str = "12345678901";
+const TEST_INSZ: &str = "12345678859";
 
 /// Seed a test user, a single category + `menu_item`, and return the
 /// created order id. The `menu_item` id is always 1 so callers can

@@ -550,10 +550,11 @@ test.describe('Copy flow - ticket delivery', () => {
       sequenceNumber: 1,
       createdAt: '2026-04-11T22:15:00Z',
       fiscalEventId: 77,
+      userFiscalEventId: 78,
     },
   ]
 
-  test('offers the picker before signing', async ({ page }) => {
+  test('a Z is reprinted on paper at once, e-mail tickets or not', async ({ page }) => {
     await mockTauriIPC(page, {
       login: () => DEFAULT_USER,
       list_users: () => [DEFAULT_USER],
@@ -561,30 +562,38 @@ test.describe('Copy flow - ticket delivery', () => {
       check_mail_status: () => ({ configured: true, reachable: true, allowDigitalOnly: false }),
     })
     await loginAndGoto(page, '/reports')
-    await page.locator('.z-history-btn').click()
-    await page.locator('.reprint-btn').click()
-    await expect(page.locator('.medium-picker')).toBeVisible()
-    await expect(page.locator('.medium-btn.active')).toContainText('Papier')
+    for (const [name, event] of [
+      ['Réimprimer', 77],
+      ['Réimprimer (utilisateurs)', 78],
+    ] as const) {
+      await page.locator('.z-history-btn').click()
+      await page.getByRole('button', { name, exact: true }).click()
+      await page.getByRole('button', { name: 'Terminer' }).click()
+      const calls = await ipcCalls(page, 'copy_ticket')
+      expect(calls.at(-1)?.fiscalEventId).toBe(event)
+      expect(calls.at(-1)?.delivery).toBeUndefined()
+    }
+    expect(await ipcCalls(page, 'copy_ticket')).toHaveLength(2)
   })
 
-  test('sends the chosen delivery with copy_ticket', async ({ page }) => {
+  test('says that the copy of a Z did not come out', async ({ page }) => {
     await mockTauriIPC(page, {
       login: () => DEFAULT_USER,
       list_users: () => [DEFAULT_USER],
       list_z_reports: () => SAMPLE_Z,
-      check_mail_status: () => ({ configured: true, reachable: true, allowDigitalOnly: false }),
+      copy_ticket: () => ({
+        success: true,
+        error: null,
+        ticket: null,
+        fiscalEventId: 79,
+        delivery: null,
+        paper: { printed: false },
+      }),
     })
     await loginAndGoto(page, '/reports')
     await page.locator('.z-history-btn').click()
-    await page.locator('.reprint-btn').click()
-    await page.locator('.medium-btn', { hasText: 'Les deux' }).click()
-    await typeAndConfirmEmail(page, 'a', '@gmail.com')
-    await page.getByRole('button', { name: 'Valider' }).click()
-
-    const calls = await ipcCalls(page, 'copy_ticket')
-    expect(calls).toHaveLength(1)
-    expect(calls[0].fiscalEventId).toBe(77)
-    expect(calls[0].delivery).toEqual({ medium: 'paper_digital', email: 'a@gmail.com' })
+    await page.getByRole('button', { name: 'Réimprimer', exact: true }).click()
+    await expect(page.locator('.refund-modal').getByRole('alert')).toContainText('Pas imprimé')
   })
 
   test('shows the delivery outcome from CopyResult.delivery', async ({ page }) => {
@@ -611,7 +620,7 @@ test.describe('Copy flow - ticket delivery', () => {
     await loginAndGoto(page, '/reports')
     await page.locator('.z-history-btn').click()
     // No e-mail configured: the reprint is signed at once, no medium step.
-    await page.locator('.reprint-btn').click()
+    await page.getByRole('button', { name: 'Réimprimer', exact: true }).click()
     await expect(page.locator('.delivery-msg')).toContainText('a***@b***.be')
   })
 })
@@ -720,9 +729,14 @@ test.describe('Ticket copy (event C) and refund - one list of tickets', () => {
     await page.locator('.copy-ticket-btn').nth(3).click()
     await expect(page.locator('.refund-modal h3')).toHaveText('Copie de ticket')
     await expect(page.locator('.medium-picker')).toBeVisible()
+    await expect(page.locator('.medium-btn.active')).toContainText('Papier')
     expect(await ipcCalls(page, 'copy_ticket')).toHaveLength(0)
+    await page.locator('.medium-btn', { hasText: 'Les deux' }).click()
+    await typeAndConfirmEmail(page, 'a', '@gmail.com')
     await page.getByRole('button', { name: 'Valider' }).click()
     await expect.poll(() => ipcCalls(page, 'copy_ticket')).toHaveLength(1)
+    const [call] = await ipcCalls(page, 'copy_ticket')
+    expect(call.delivery).toEqual({ medium: 'paper_digital', email: 'a@gmail.com' })
   })
 
   test('back from the copy picker signs nothing', async ({ page }) => {

@@ -471,6 +471,63 @@ pub async fn print_original_once(
     }
 }
 
+/// What became of a slip that is no customer ticket: a report, an invoice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaperOutcome {
+    /// The printer took it; `false` also when no printer is configured.
+    pub printed: bool,
+    /// It took it, then said it stopped: see
+    /// [`DeliveryOutcome::printer_warning`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub printer_warning: Option<String>,
+}
+
+impl PaperOutcome {
+    /// Both slips of a pair: printed when both are.
+    #[must_use]
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self {
+            printed: self.printed && other.printed,
+            printer_warning: self.printer_warning.or(other.printer_warning),
+        }
+    }
+}
+
+/// Print the slip `bytes` lays out for the paper of the receipt printer.
+pub(crate) async fn print_slip(
+    state: &AppState,
+    config: &PosConfig,
+    what: &str,
+    bytes: impl FnOnce(PaperWidth) -> Vec<u8>,
+) -> PaperOutcome {
+    let missed = PaperOutcome {
+        printed: false,
+        printer_warning: None,
+    };
+    let Some(addr) = config.printer_address.as_deref() else {
+        return missed;
+    };
+    let data = bytes(config.paper_for(addr));
+    match pos_print::transport::send_to_printer_with(addr, &data, state.timers.printer_status_read)
+        .await
+    {
+        Ok(status) => {
+            if !status.warnings.is_empty() {
+                tracing::warn!(?status.warnings, what, "printer warning after a slip");
+            }
+            PaperOutcome {
+                printed: true,
+                printer_warning: (!status.ready()).then(|| stopped_causes(&status)),
+            }
+        }
+        Err(e) => {
+            tracing::warn!(%e, what, "slip not printed (non-fatal)");
+            missed
+        }
+    }
+}
+
 /// The causes a stopped printer reported, comma separated: its warnings
 /// that stop it (paper near its end does not).
 fn stopped_causes(status: &pos_print::transport::PrinterStatus) -> String {

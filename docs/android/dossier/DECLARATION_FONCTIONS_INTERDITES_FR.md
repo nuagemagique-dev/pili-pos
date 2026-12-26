@@ -206,6 +206,10 @@ sans marquage "COPIE".
   (`crates/pos-engine/src/commands/copy.rs::do_copy_ticket`) émet
   obligatoirement un événement C (`signCopy`) auprès du FDM, qui
   appose son propre `eventLabel = "C"` sur la réponse signée.
+- Le contenu de la copie est celui qui a été conservé avec la requête
+  signée (`original_ticket`) : un changement de carte, de prix,
+  d'établissement ou de version du logiciel n'y change rien. Un rapport
+  X ou Z se copie de la même façon.
 - Le ticket de copie porte en en-tête la dénomination "**COPIE**"
   (NL/DE "KOPIE", `crates/pos-fiscal/src/ticket.rs::ticket_type_label`),
   en pied la mention "CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE"

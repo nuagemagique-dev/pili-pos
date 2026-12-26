@@ -370,6 +370,14 @@ export interface DeliveryOutcome {
   printerWarning?: string
 }
 
+/** What the printer made of a report, an invoice or their copy. */
+export interface PaperOutcome {
+  /** The printer took it; false also when no printer is configured. */
+  printed: boolean
+  /** It took it, then said it stopped: see {@link DeliveryOutcome.printerWarning}. */
+  printerWarning?: string
+}
+
 /** Email availability for the ticket picker. */
 export interface MailStatus {
   configured: boolean

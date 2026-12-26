@@ -232,16 +232,21 @@ impl Engine {
         {
             let state = Arc::clone(&state);
             let ticks = Arc::clone(&self.ticks);
-            spawned.push(rt.spawn(async move {
-                let mut tick = tokio::time::interval(state.timers.auto_z);
-                loop {
-                    tokio::select! {
-                        () = state.shutdown_token.cancelled() => return,
-                        _ = tick.tick() => {
-                            if let Err(e) = commands::report::close_overdue_day(&state).await {
-                                tracing::warn!(%e, "automatic Z not made yet");
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "auto_z", token, move || {
+                let state = Arc::clone(&state);
+                let ticks = Arc::clone(&ticks);
+                async move {
+                    let mut tick = tokio::time::interval(state.timers.auto_z);
+                    loop {
+                        tokio::select! {
+                            () = state.shutdown_token.cancelled() => return,
+                            _ = tick.tick() => {
+                                if let Err(e) = commands::report::close_overdue_day(&state).await {
+                                    tracing::warn!(%e, "automatic Z not made yet");
+                                }
+                                ticks.auto_z.fetch_add(1, Ordering::SeqCst);
                             }
-                            ticks.auto_z.fetch_add(1, Ordering::SeqCst);
                         }
                     }
                 }
@@ -355,19 +360,29 @@ impl Engine {
         // (`commands::session`), one after another in arrival order, so
         // a login never waits for the FDM. The receiver is taken once:
         // a second start spawns nothing.
-        if let Some(mut jobs) = state.session_rules.take_presence_jobs() {
+        if let Some(jobs) = state.session_rules.take_presence_jobs() {
+            let jobs = Arc::new(tokio::sync::Mutex::new(jobs));
             let state = Arc::clone(&state);
-            spawned.push(rt.spawn(async move {
-                loop {
-                    tokio::select! {
-                        () = state.shutdown_token.cancelled() => return,
-                        job = jobs.recv() => match job {
-                            Some(PresenceJob::ClockIn(insz)) => {
-                                commands::social::clock_in_after_login(Arc::clone(&state), insz)
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "presence", token, move || {
+                let state = Arc::clone(&state);
+                let jobs = Arc::clone(&jobs);
+                async move {
+                    let mut jobs = jobs.lock().await;
+                    loop {
+                        tokio::select! {
+                            () = state.shutdown_token.cancelled() => return,
+                            job = jobs.recv() => match job {
+                                Some(PresenceJob::ClockIn(insz)) => {
+                                    commands::social::clock_in_after_login(
+                                        Arc::clone(&state),
+                                        insz,
+                                    )
                                     .await;
-                            }
-                            None => return,
-                        },
+                                }
+                                None => return,
+                            },
+                        }
                     }
                 }
             }));
@@ -377,13 +392,17 @@ impl Engine {
         // when nobody opens a screen that asks for its status.
         {
             let state = Arc::clone(&state);
-            spawned.push(rt.spawn(async move {
-                let period = state.timers.support_reap;
-                let mut tick = tokio::time::interval_at(Instant::now() + period, period);
-                loop {
-                    tokio::select! {
-                        () = state.shutdown_token.cancelled() => return,
-                        _ = tick.tick() => commands::support::reap_expired(&state),
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "support_reap", token, move || {
+                let state = Arc::clone(&state);
+                async move {
+                    let period = state.timers.support_reap;
+                    let mut tick = tokio::time::interval_at(Instant::now() + period, period);
+                    loop {
+                        tokio::select! {
+                            () = state.shutdown_token.cancelled() => return,
+                            _ = tick.tick() => commands::support::reap_expired(&state),
+                        }
                     }
                 }
             }));
@@ -391,16 +410,34 @@ impl Engine {
 
         // The idle lock: waits for the activity clock, locks an
         // unattended session (`commands::session::lock`, reason idle).
-        spawned.push(rt.spawn(run_idle_lock(Arc::clone(&state))));
+        {
+            let state = Arc::clone(&state);
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "idle_lock", token, move || {
+                run_idle_lock(Arc::clone(&state))
+            }));
+        }
 
         // The FDM status monitor: polls while a session is open.
-        spawned.push(rt.spawn(run_fdm_monitor(Arc::clone(&state))));
+        {
+            let state = Arc::clone(&state);
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "fdm_monitor", token, move || {
+                run_fdm_monitor(Arc::clone(&state))
+            }));
+        }
 
         // The owner alerts: one cheap read of the settings per
         // tick while they are off (the default), no probe and no HTTP
         // request. It is spawned in every start so that switching the
         // alerts on in Settings works without a restart.
-        spawned.push(rt.spawn(crate::alerts::run_owner_alerts(Arc::clone(&state))));
+        {
+            let state = Arc::clone(&state);
+            let token = state.shutdown_token.clone();
+            spawned.push(supervise(rt, "owner_alerts", token, move || {
+                crate::alerts::run_owner_alerts(Arc::clone(&state))
+            }));
+        }
 
         // The pili-api order pull and status push; a build without the
         // `hubrise` feature has no background HTTP workers at all. Each

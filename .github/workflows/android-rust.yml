@@ -1,20 +1,25 @@
 name: Android Rust
 
-# The Rust half of the Android app on every push that touches it: the UniFFI
-# facade (android/rust, its own workspace and lock file) over the shared
-# engine, plus the command check and the lock parity checks of android/rust and
-# android/uccheck. It runs on a GitHub-hosted
-# Linux ARM64 runner in a fresh Ubuntu container (see test.yml). The Gradle build, the Kotlin tests and
-# the APK checks need the x86_64 Android SDK: they stay in android.yml
-# (GitHub-hosted, by hand or on an android-v* tag) and in the local gates.
-# No pull_request trigger: ci-watch.yml squash-merges a green Dependabot PR, and a run here
-# would let it merge a bump of android/rust/Cargo.lock, an input of the frozen APK.
+# What the Android app shares with the engine, on every push that touches it
+# (a pull request shows the checks of its branch):
+#
+#   ffi      the UniFFI facade (android/rust, its own workspace and lock file)
+#            over the shared engine, the command check and the lock parity checks
+#            of android/rust and android/uccheck; a Linux ARM64 runner in a fresh
+#            Ubuntu container (see test.yml).
+#   kotlin   ktlint, detekt, the API check and the JVM tests of :pos-core and :app;
+#            an x86_64 runner, the Android SDK has no other.
+#
+# The release builds and the APK checks stay in android.yml (by hand or on an
+# android-v* tag) and in the local gates.
+# No pull_request trigger and no Dependabot branch: ci-watch.yml squash-merges a
+# green Dependabot PR, and a run here, even a skipped one, would let it merge a bump of
+# android/rust/Cargo.lock, an input of the APK.
 on:
   push:
-    branches: [main, feat/*]
+    branches: ['**', '!dependabot/**']
     paths:
-      - 'android/rust/**'
-      - 'android/uccheck/**'
+      - 'android/**'
       - 'crates/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -86,3 +91,76 @@ jobs:
 
       - name: Lock parity of android/uccheck
         run: bash scripts/android/uc_lock_parity.sh
+
+  kotlin:
+    name: Kotlin checks and JVM tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The runner's own toolchain, not the one of the ffi container.
+      RUSTUP_HOME: /home/runner/.rustup
+      CARGO_HOME: /home/runner/.cargo
+      NDK_VERSION: '27.1.12297006'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/swift /usr/local/lib/android/sdk/ndk
+          df -h /
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 build-tools;35.0.0 ndk;27.1.12297006'
+
+      - name: Android NDK path
+        run: echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      # The same versions as android.yml.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --target aarch64-linux-android
+          rustup default 1.99.0
+          cargo install --locked cargo-ndk --version 4.1.2
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          # v6 defaults to the proprietary "enhanced" cache (Gradle Terms of Use).
+          cache-provider: basic
+
+      - name: Kotlin checks and JVM tests
+        working-directory: android
+        run: >-
+          ./gradlew --no-daemon --console=plain
+          ktlintCheck detekt :pos-core:apiCheck
+          :pos-core:testDebugUnitTest :app:testDebugUnitTest
+          --continue
+
+      # What `apiDump` would commit, for a branch written without the Android SDK.
+      - name: API changes not recorded
+        if: failure()
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --console=plain :pos-core:apiDump
+          git diff -- pos-core/api
+
+      - name: Upload reports
+        if: failure()
+        # A full artifact storage quota must not hide the failure itself.
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlin-reports
+          path: |
+            android/**/build/reports/
+            android/**/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

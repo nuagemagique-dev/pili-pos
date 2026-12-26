@@ -253,6 +253,7 @@ fn check_identification(uc: &str, d: &Value) {
 /// Compare one request with its fixture and record the evidence.
 fn assert_matches_fixture(uc: &str, ours: &Value, fixture: &Value, allowed: &[Deviation]) {
     check_identification(uc, ours);
+    check_own_names(uc, ours);
     let mut found = Vec::new();
     diff(
         "",
@@ -308,6 +309,11 @@ fn write_check_report(uc: &str, found: &[(String, Value, Value)], allowed: &[Dev
 }
 
 // ── Sales (N) ──────────────────────────────────────────────────────
+
+const TYPING_ERROR: Deviation = Deviation {
+    path: "transaction.transactionLines[1].productName",
+    reason: "a typing error of the fixture, 'Burger of teh CHEF'",
+};
 
 /// pili-pos sells dine-in orders through a table (Tables → order →
 /// checkout), so a settled dine-in sale carries its table; the
@@ -959,15 +965,18 @@ async fn uc4119_split_payment_on_one_ticket() {
     assert!(result.success, "{:?}", result.error);
 
     let r = requests(&app);
-    assert_matches_fixture("UC4119_1", &r[0], &order_vars, &[]);
+    assert_matches_fixture("UC4119_1", &r[0], &order_vars, &[TYPING_ERROR]);
     assert_matches_fixture(
         "UC4119_2",
         &r[1],
         &sale_vars,
-        &[Deviation {
-            path: "financials[0].type",
-            reason: "the operator does not tell debit from credit cards: CARD_DEBIT",
-        }],
+        &[
+            TYPING_ERROR,
+            Deviation {
+                path: "financials[0].type",
+                reason: "the operator does not tell debit from credit cards: CARD_DEBIT",
+            },
+        ],
     );
     app.dump_evidence("UC4119");
 }

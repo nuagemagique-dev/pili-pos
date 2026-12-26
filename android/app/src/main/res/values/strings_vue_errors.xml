@@ -116,6 +116,7 @@
     <string name="err_refund_product_not_sold">Le produit {product} n\'est pas sur le ticket d\'origine.</string>
     <string name="err_refund_exceeds_sold">Produit {product} : {requested} demandé(s), {sold} vendu(s), {refunded} déjà remboursé(s).</string>
     <string name="err_print_original_unsupported">Seul le ticket d\'une vente ou d\'une copie peut être imprimé ici.</string>
+    <string name="err_copy_nothing_to_print">Cet événement n\'a ni ticket ni rapport à réimprimer.</string>
     <string name="err_refund_line_ambiguous">Le produit {product} a été vendu à plusieurs prix : choisissez la ligne à rembourser.</string>
     <string name="err_refund_in_training">Une vente réelle ne se rembourse pas en mode formation.</string>
     <string name="err_refund_of_refund">Un remboursement ne se rembourse pas.</string>

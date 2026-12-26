@@ -79,7 +79,7 @@ struct Monitor {
 
 fn operator() -> User {
     User {
-        insz: "12345678901".to_string(),
+        insz: "12345678859".to_string(),
         name: "Test".to_string(),
         role: UserRole::Cashier,
         active: true,

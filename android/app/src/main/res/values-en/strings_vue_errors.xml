@@ -116,6 +116,7 @@
     <string name="err_refund_product_not_sold">Product {product} is not on the original ticket.</string>
     <string name="err_refund_exceeds_sold">Product {product}: {requested} requested, {sold} sold, {refunded} already refunded.</string>
     <string name="err_print_original_unsupported">Only a sale\'s or a copy\'s ticket can be printed here.</string>
+    <string name="err_copy_nothing_to_print">This event has no ticket or report to print again.</string>
     <string name="err_refund_line_ambiguous">Product {product} was sold at several prices: pick the line to refund.</string>
     <string name="err_refund_in_training">A real sale cannot be refunded in training mode.</string>
     <string name="err_refund_of_refund">A refund cannot be refunded.</string>

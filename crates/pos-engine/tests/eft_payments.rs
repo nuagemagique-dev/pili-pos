@@ -296,6 +296,27 @@ async fn a_cancelled_payment_is_final_and_nothing_is_forgotten() {
 }
 
 #[tokio::test]
+async fn the_card_of_one_order_never_pays_another() {
+    let (app, script) = app().await;
+    let order = app.order_of(1000);
+    let other = app.order_of(1000);
+    let theirs = approved(&app, &script, other, 1000, "Bancontact", CardType::Debit).await;
+    let part = [PaymentPart::terminal(1000, theirs.id)];
+    let refused = do_checkout_split(&app.state, order, &part, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        refused.error.as_deref(),
+        Some(errors::EFT_PAYMENT_NOT_USABLE)
+    );
+    assert!(app.fiscal_events().is_empty());
+    let theirs = do_checkout_split(&app.state, other, &part, None)
+        .await
+        .unwrap();
+    assert!(theirs.success, "{:?}", theirs.error);
+}
+
+#[tokio::test]
 async fn nothing_is_charged_when_the_fdm_is_down() {
     // The default FDM of a TestApp answers nothing: no sale can be signed.
     let mut app = TestApp::new().await;

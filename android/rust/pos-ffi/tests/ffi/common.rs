@@ -403,6 +403,10 @@ fn ticket(full: bool) -> EngineFiscalTicket {
             fdm_ref: fdm_ref(EngineEventLabel::N),
             short_signature: Some("abc123".into()),
         }),
+        original_of_original: full.then(|| EngineOriginalControlData {
+            fdm_ref: fdm_ref(EngineEventLabel::N),
+            short_signature: None,
+        }),
         copy_made_at: full.then(|| "2026-10-08T11:00:00+02:00".into()),
         unpaid: full,
     }

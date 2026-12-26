@@ -20,6 +20,7 @@ use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 use pos_core::user::UserRole;
+use pos_engine::commands::delivery::PaperOutcome;
 use pos_engine::commands::financial::{
     DrawerAfter, FinancialResult as EngineFinancialResult, MoneyDirection as EngineMoneyDirection,
     do_money_in_out, do_open_drawer_fiscal,
@@ -132,6 +133,10 @@ fn report_results_with_every_option_set_or_empty_convert() {
             report_type: "Z".into(),
             report_no,
             error,
+            paper: report_no.map(|_| PaperOutcome {
+                printed: false,
+                printer_warning: None,
+            }),
         };
         let record: ffi::ReportResult = out_equal(&engine);
         assert_eq!(record.report_no, report_no);
@@ -237,6 +242,7 @@ fn a_z_report_summary_with_and_without_a_fiscal_event_converts() {
         let engine = serde_json::json!({
             "id": 3, "reportDate": "2026-10-07", "sequenceNumber": 9,
             "createdAt": "2026-10-08 05:00:01", "fiscalEventId": fiscal_event_id,
+            "userFiscalEventId": fiscal_event_id.map(|id| id + 1),
         });
         let record: ffi::ZReportSummary = out_equal(&engine);
         assert_eq!(record.fiscal_event_id, fiscal_event_id);

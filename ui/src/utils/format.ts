@@ -20,8 +20,12 @@ export function formatWeight(grams: number): string {
   return `${kilos} kg`
 }
 
-/** UX Guide §7.5: Belgian 5-cent rounding, on cash only. */
+/**
+ * UX Guide §7.5: Belgian 5-cent rounding, on cash only. An amount below
+ * 5 cents is never rounded (POS description v2.2 ch. 7).
+ */
 export function round5(cents: number): number {
+  if (Math.abs(cents) < 5) return cents
   return Math.round(cents / 5) * 5
 }
 

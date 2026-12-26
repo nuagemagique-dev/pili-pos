@@ -29,8 +29,8 @@ internal object UcJson {
             "CopyResult", "CopyableTicket", "CreateUserInput", "DataItem", "DeliveryOutcome", "DeliveryView",
             "ExportStatus", "ExtensionItem", "FdmDevice", "FdmHealth", "FdmReference", "FdmStatusReport",
             "FinancialResult", "FiscalEventSummary", "LocationItem", "LockOutcome", "MailStatus", "MessageItem",
-            "OpenShift", "PosSettings", "PresenceFailed", "RefundItem", "RefundableEvent", "ReportResult",
-            "SessionLocked", "SignMessages", "SocialResult", "SupportRunning", "SupportStatus", "TableInfo",
+            "OpenShift", "PaperOutcome", "PosSettings", "PresenceFailed", "RefundItem", "RefundableEvent",
+            "ReportResult", "SessionLocked", "SignMessages", "SocialResult", "SupportRunning", "SupportStatus", "TableInfo",
             "TakeawayInfo", "TicketDeliveryRequest", "VatCalcItem", "ZReportSummary",
         )
 

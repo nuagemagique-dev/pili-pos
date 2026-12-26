@@ -15,6 +15,7 @@ import dev.nuagemagique.pilipos.ui.components.TicketMediumPicker
 import dev.nuagemagique.pilipos.ui.components.defaultDeliveryOutcomeTexts
 import dev.nuagemagique.pilipos.ui.components.defaultEmailKeypadTexts
 import dev.nuagemagique.pilipos.ui.components.defaultTicketMediumPickerTexts
+import dev.nuagemagique.pilipos.ui.components.paperProblemText
 import dev.nuagemagique.pilipos.ui.components.rememberTicketMediumPickerState
 import dev.nuagemagique.pilipos.ui.text.vueText
 
@@ -22,7 +23,7 @@ import dev.nuagemagique.pilipos.ui.text.vueText
  * The copy dialog (event C): the medium picker first, nothing signed yet; then the signature in progress; then
  * what happened to the copy, with the one print action when the customer still lacks a paper original. A tap on
  * the scrim leaves the picker and the result, never the signature. Test tags: `copy_dialog`, `copy_confirm`,
- * `copy_back`, `copy_processing`, `copy_error`, `copy_done`, plus those of the picker and the outcome panel.
+ * `copy_back`, `copy_processing`, `copy_error`, `copy_paper`, `copy_done`, plus those of the picker and the outcome panel.
  */
 @Composable
 internal fun CopyDialog(
@@ -95,6 +96,7 @@ private fun CopyResultDialog(
             onPrintMissing = callbacks.delivery.onPrintMissing,
             fiscalEventId = result?.fiscalEventId,
         )
+        paperProblemText(result?.paper)?.let { ErrorLine(it, "copy_paper") }
         if (result != null && !result.success) ErrorLine(callbacks.tickets.describeError(result.error), "copy_error")
     }
 }

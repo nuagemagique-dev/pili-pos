@@ -137,6 +137,7 @@
     <string name="report_generated">报表已生成</string>
     <string name="report_history_title">Z报表记录</string>
     <string name="report_reprint">重印</string>
+    <string name="report_reprint_users">重印（用户）</string>
     <string name="report_reprint_ok">已发送副本</string>
     <string name="report_no_history">暂无Z报表</string>
     <string name="z_report_warning">今日未生成Z报表</string>
@@ -224,6 +225,9 @@
     <string name="delivery_confirm_btn">确认地址</string>
     <string name="delivery_edit">修改</string>
     <string name="delivery_cancel">取消</string>
+    <string name="paper_not_printed">未打印。请检查打印机后重印。</string>
+    <string name="paper_printer_stopped">请检查打印机（{why}）：打印可能不完整。</string>
+    <string name="paper_printer_error">故障</string>
     <string name="delivery_outcome_printed">票据已打印</string>
     <string name="delivery_outcome_sent">票据已发送至{hint}</string>
     <string name="delivery_outcome_queued">邮件待发送，将自动重试</string>

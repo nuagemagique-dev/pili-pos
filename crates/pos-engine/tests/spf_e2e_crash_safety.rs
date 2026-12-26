@@ -35,7 +35,7 @@ use pos_engine::commands::checkout::{CheckoutPaymentMethod, do_checkout};
 use pos_engine::commands::report::do_generate_z_report;
 use pos_fiscal::types::EventLabel;
 
-const TEST_INSZ: &str = "12345678901";
+const TEST_INSZ: &str = "12345678859";
 
 fn seed_minimal_open_order(app: &TestApp) -> i64 {
     let conn = app.state.db.lock().unwrap();

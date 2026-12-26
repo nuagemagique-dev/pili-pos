@@ -44,7 +44,7 @@ use pos_engine::commands::social::do_work_in;
 use pos_engine::commands::tables::{do_sign_pre_bill, do_sign_table_order};
 use pos_fiscal::types::EventLabel;
 
-const TEST_INSZ: &str = "12345678901";
+const TEST_INSZ: &str = "12345678859";
 const CODE: &str = "FDM_RESPONSE_MISMATCH";
 
 // ── Seeding ────────────────────────────────────────────────────────

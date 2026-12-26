@@ -176,9 +176,10 @@ class ReportsCallbacksTest {
         }
 
     @Test
-    fun reprintingAZOpensTheCopyFlowOfThatZOnPaper() =
+    fun reprintingAZIsOnPaperEvenWithEmailTickets() =
         runTest {
-            val r = startReports(fixture(), context)
+            val f = fixture()
+            val r = startReports(f, context)
             val callbacks = reportsCallbacks(r.model, r.delivery, backgroundScope)
             callbacks.day.onOpenZList()
             r.delivery.setEmail(RequestedMedium.DIGITAL, "old@b.be")
@@ -186,10 +187,9 @@ class ReportsCallbacksTest {
             callbacks.day.onReprintZ(9L)
             runCurrent()
 
+            coVerify(exactly = 1) { f.engine.copyTicket(9L, OPERATOR_INSZ, null) }
             assertEquals(CopyTargetKind.Z, r.state.copyFlow?.kind)
-            assertEquals(9L, r.state.copyFlow?.fiscalEventId)
             assertFalse(r.state.day.zListOpen)
-            assertEquals(RequestedMedium.PAPER, r.delivery.request.value.medium)
         }
 
     @Test

@@ -21,15 +21,16 @@ use pos_fiscal::archive::{self, ArchiveParams};
 use pos_fiscal::counter::FiscalCounter;
 use pos_fiscal::fdm_client::{FdmError, SignOutcome, SignRequest};
 use pos_fiscal::response::SignResult;
-use pos_fiscal::ticket::{FiscalTicket, TicketDraft};
+use pos_fiscal::ticket::{FiscalTicket, OriginalControlData, TicketDraft};
 use pos_fiscal::types::{EventLabel, TicketMedium};
 use pos_print::report::{ReportPrintData, UserReportPrintData};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::bar_slip::{self, SlipOutcome};
-use crate::commands::delivery::{self, DeliveryOutcome, ResolvedDelivery};
+use crate::commands::delivery::{self, DeliveryOutcome, PaperOutcome, ResolvedDelivery};
 use crate::commands::errors;
 use crate::commands::gift_vouchers::{self, GiftVoucherPrint, IssuedVoucher, Redemption};
+use crate::commands::report;
 use crate::state::AppState;
 
 /// How long a command waits for another event to be signed.
@@ -260,6 +261,9 @@ pub(crate) enum CopyTicket {
     /// The copy of an invoice: the invoice print, the copy's own control data added when the
     /// copy is signed.
     Invoice(Box<pos_print::invoice::InvoicePrint>),
+    /// The copy of a report: what the report printed.
+    Report(Box<ReportPrintData>),
+    UserReport(Box<UserReportPrintData>),
 }
 
 /// What an event does besides its archive, stored with its request so
@@ -1056,8 +1060,9 @@ fn apply(
 pub(crate) struct FollowUp {
     pub delivery: Option<DeliveryOutcome>,
     pub slip: Option<SlipOutcome>,
-    /// An invoice reached the printer (`None` for other events).
-    pub invoice_printed: Option<bool>,
+    /// What the printer made of an invoice, a report or a copy of one
+    /// (`None` for other events).
+    pub paper: Option<PaperOutcome>,
     /// The voucher and balance slips of a sale that sold or redeemed
     /// gift vouchers.
     pub vouchers: Vec<GiftVoucherPrint>,
@@ -1153,8 +1158,23 @@ pub(crate) async fn follow_up(
                 made_at: control.pos_date_time.clone(),
                 control,
             });
-            done.invoice_printed =
-                Some(crate::commands::invoice::print_invoice(state, config, &print).await);
+            done.paper = Some(crate::commands::invoice::print_invoice(state, config, &print).await);
+        }
+        PendingContext::Copy {
+            ticket: Some(CopyTicket::Report(print)),
+            ..
+        } => {
+            let mut print = (**print).clone();
+            print.copy = Some(report_copy(committed.result()));
+            done.paper = Some(report::print_report(state, config, &print).await);
+        }
+        PendingContext::Copy {
+            ticket: Some(CopyTicket::UserReport(print)),
+            ..
+        } => {
+            let mut print = (**print).clone();
+            print.copy = Some(report_copy(committed.result()));
+            done.paper = Some(report::print_user_report(state, config, &print).await);
         }
         PendingContext::Copy { delivery, .. } => {
             done.delivery = Some(
@@ -1216,22 +1236,12 @@ pub(crate) async fn follow_up(
             }
         }
         PendingContext::ReportX { print } => {
-            crate::commands::report::print_report(
-                config,
-                (**print).clone(),
-                Some(committed.result()),
-                state.timers.printer_status_read,
-            )
-            .await;
+            let print = report::signed_report((**print).clone(), committed.result());
+            done.paper = Some(report::print_report(state, config, &print).await);
         }
         PendingContext::ReportUserX { print } => {
-            crate::commands::report::print_user_report(
-                config,
-                (**print).clone(),
-                Some(committed.result()),
-                state.timers.printer_status_read,
-            )
-            .await;
+            let print = report::signed_user_report((**print).clone(), committed.result());
+            done.paper = Some(report::print_user_report(state, config, &print).await);
         }
         PendingContext::ReportZ {
             print,
@@ -1241,23 +1251,16 @@ pub(crate) async fn follow_up(
         } => {
             // Best effort: a failed backup never undoes the Z. The copy
             // does not hold `state.db` (P17).
-            if let Err(e) = crate::commands::report::backup_after_z(state, config).await {
+            if let Err(e) = report::backup_after_z(state, config).await {
                 tracing::warn!(%e, "post-Z backup failed (non-fatal)");
             }
-            crate::commands::report::print_report(
-                config,
-                (**print).clone(),
-                Some(committed.result()),
-                state.timers.printer_status_read,
-            )
-            .await;
-            crate::commands::report::print_user_report(
-                config,
-                (**user_print).clone(),
-                committed.results.get(1),
-                state.timers.printer_status_read,
-            )
-            .await;
+            let turnover = report::signed_report((**print).clone(), &committed.results[0]);
+            let users = report::signed_user_report((**user_print).clone(), &committed.results[1]);
+            done.paper = Some(
+                report::print_report(state, config, &turnover)
+                    .await
+                    .and(report::print_user_report(state, config, &users).await),
+            );
             // A real Z feeds the nightly export; a training Z takes no
             // number and exports nothing.
             if !training {
@@ -1275,8 +1278,7 @@ pub(crate) async fn follow_up(
         PendingContext::Invoice { print, peppol, .. } => {
             let mut print = (**print).clone();
             print.control = Some(crate::commands::invoice::control_of(committed.result()));
-            done.invoice_printed =
-                Some(crate::commands::invoice::print_invoice(state, config, &print).await);
+            done.paper = Some(crate::commands::invoice::print_invoice(state, config, &print).await);
             if peppol.is_some() {
                 state.peppol_wake.notify_one();
             }
@@ -1286,6 +1288,17 @@ pub(crate) async fn follow_up(
         followed_up(state, unshown);
     }
     done
+}
+
+/// What the copy signed as `result` adds to the report it copies.
+fn report_copy(result: &SignResult) -> pos_print::report::ReportCopy {
+    pos_print::report::ReportCopy {
+        made_at: result.pos_date_time.clone(),
+        control: OriginalControlData {
+            fdm_ref: result.fdm_ref.clone(),
+            short_signature: result.short_signature.clone(),
+        },
+    }
 }
 
 /// The event's follow-up is over: its operator, if there, sees it now. When
@@ -1507,11 +1520,30 @@ fn ticket_of(
         PendingContext::Copy { ticket, .. } => match ticket.as_ref()? {
             CopyTicket::Original(original) => Some((**original).clone().into_copy(result)),
             CopyTicket::Draft(draft) => Some(FiscalTicket::from_draft(draft, result, identity)),
-            // Printed as an invoice copy; no digital ticket.
-            CopyTicket::Invoice(_) => None,
+            // Printed as they are; no digital ticket.
+            CopyTicket::Invoice(_) | CopyTicket::Report(_) | CopyTicket::UserReport(_) => None,
         },
         _ => None,
     }
+}
+
+/// The signed request that archived event `event_id`, with what it printed.
+/// `None` for an event archived before requests were stored (migration 10),
+/// or stored in a form this version no longer reads.
+pub(crate) fn context_of_event(
+    db: &rusqlite::Connection,
+    event_id: i64,
+) -> Result<Option<(PendingSign, PendingContext)>, String> {
+    let Some(row) = pending_signs::of_event(db, event_id).map_err(errors::internal)? else {
+        return Ok(None);
+    };
+    Ok(match serde_json::from_str(&row.context_json) {
+        Ok(context) => Some((row, context)),
+        Err(e) => {
+            tracing::warn!(%e, event_id, "stored context of an event not readable");
+            None
+        }
+    })
 }
 
 /// Whether the late event is still what its operation asks for. An

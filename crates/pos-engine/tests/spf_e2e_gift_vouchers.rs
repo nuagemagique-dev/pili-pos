@@ -115,6 +115,7 @@ struct Deviation {
 
 /// Compare the business fields of `ours` with the fixture's.
 fn assert_matches_fixture(uc: &str, ours: &Value, fixture: &Value, allowed: &[Deviation]) {
+    check_own_names(uc, ours);
     let mut found = Vec::new();
     diff(
         "",
@@ -187,6 +188,14 @@ const VOUCHER_DEPARTMENT: Deviation = Deviation {
     path: "transaction.transactionLines[0].departmentId",
     reason: "the voucher line is in department GV (Bons cadeaux), not the test setup's 400",
 };
+const VOUCHER_PRODUCT_NAME: Deviation = Deviation {
+    path: "transaction.transactionLines[0].productName",
+    reason: "the system product is named 'Bon cadeau'",
+};
+const VOUCHER_DEPARTMENT_NAME: Deviation = Deviation {
+    path: "transaction.transactionLines[0].departmentName",
+    reason: "the department of the vouchers is named 'Bons cadeaux'",
+};
 /// Sell a voucher of 50 EUR (the UC260 sale, paid by card) and return the
 /// voucher's id.
 async fn sell_fifty(app: &TestApp, uc260: &UcFixture) -> i64 {
@@ -229,7 +238,17 @@ async fn uc260_mpv_sale() {
     let id = sell_fifty(&app, &fixture).await;
 
     let ours = &requests(&app)[0];
-    assert_matches_fixture("UC260", ours, &vars, &[VOUCHER_PRODUCT, VOUCHER_DEPARTMENT]);
+    assert_matches_fixture(
+        "UC260",
+        ours,
+        &vars,
+        &[
+            VOUCHER_PRODUCT,
+            VOUCHER_DEPARTMENT,
+            VOUCHER_PRODUCT_NAME,
+            VOUCHER_DEPARTMENT_NAME,
+        ],
+    );
     // VAT X, the whole 50,00 EUR, quantity 1.
     let line = &ours["transaction"]["transactionLines"][0]["mainProduct"];
     assert_eq!(line["vats"], json!([{ "label": "X", "price": 50.0 }]));

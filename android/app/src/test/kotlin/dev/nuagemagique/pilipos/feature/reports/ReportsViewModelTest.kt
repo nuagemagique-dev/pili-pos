@@ -1202,8 +1202,8 @@ class ReportsViewModelTest {
             r.model.reprintZ(r.state.day.zHistory.first().fiscalEventId)
             assertFalse(r.state.day.zListOpen)
             assertEquals(CopyTargetKind.Z, r.state.copyFlow?.kind)
-            r.model.confirmCopy(delivery(RequestedMedium.PAPER))
             runCurrent()
+            assertEquals(CopyStep.RESULT, r.state.copyFlow?.step)
             r.model.closeCopy()
             runCurrent()
 

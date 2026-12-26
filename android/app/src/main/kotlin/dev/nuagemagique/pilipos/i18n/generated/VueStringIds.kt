@@ -228,6 +228,7 @@ internal object VueStringIds {
         this["err_refund_product_not_sold"] = R.string.err_refund_product_not_sold
         this["err_refund_exceeds_sold"] = R.string.err_refund_exceeds_sold
         this["err_print_original_unsupported"] = R.string.err_print_original_unsupported
+        this["err_copy_nothing_to_print"] = R.string.err_copy_nothing_to_print
         this["err_refund_line_ambiguous"] = R.string.err_refund_line_ambiguous
         this["err_refund_in_training"] = R.string.err_refund_in_training
         this["err_refund_of_refund"] = R.string.err_refund_of_refund
@@ -265,10 +266,10 @@ internal object VueStringIds {
         this["err_config_fdm_url"] = R.string.err_config_fdm_url
         this["err_config_fdm_files"] = R.string.err_config_fdm_files
         this["err_config_language"] = R.string.err_config_language
-        this["err_config_day_end_hour"] = R.string.err_config_day_end_hour
     }
 
     private fun MutableMap<String, Int>.part1() {
+        this["err_config_day_end_hour"] = R.string.err_config_day_end_hour
         this["err_config_missing"] = R.string.err_config_missing
         this["err_config_pili_api"] = R.string.err_config_pili_api
         this["err_config_digital_ticket"] = R.string.err_config_digital_ticket
@@ -339,6 +340,7 @@ internal object VueStringIds {
         this["report_generated"] = R.string.report_generated
         this["report_history_title"] = R.string.report_history_title
         this["report_reprint"] = R.string.report_reprint
+        this["report_reprint_users"] = R.string.report_reprint_users
         this["report_reprint_ok"] = R.string.report_reprint_ok
         this["report_no_history"] = R.string.report_no_history
         this["z_report_warning"] = R.string.z_report_warning
@@ -426,6 +428,9 @@ internal object VueStringIds {
         this["delivery_confirm_btn"] = R.string.delivery_confirm_btn
         this["delivery_edit"] = R.string.delivery_edit
         this["delivery_cancel"] = R.string.delivery_cancel
+        this["paper_not_printed"] = R.string.paper_not_printed
+        this["paper_printer_stopped"] = R.string.paper_printer_stopped
+        this["paper_printer_error"] = R.string.paper_printer_error
         this["delivery_outcome_printed"] = R.string.delivery_outcome_printed
         this["delivery_outcome_sent"] = R.string.delivery_outcome_sent
         this["delivery_outcome_queued"] = R.string.delivery_outcome_queued
@@ -514,14 +519,14 @@ internal object VueStringIds {
         this["discount_tab_free"] = R.string.discount_tab_free
         this["discount_custom_percent"] = R.string.discount_custom_percent
         this["discount_custom_amount"] = R.string.discount_custom_amount
+    }
+
+    private fun MutableMap<String, Int>.part2() {
         this["discount_free_note"] = R.string.discount_free_note
         this["discount_reason"] = R.string.discount_reason
         this["discount_reason_commercial_gesture"] = R.string.discount_reason_commercial_gesture
         this["discount_reason_staff_meal"] = R.string.discount_reason_staff_meal
         this["discount_reason_service_issue"] = R.string.discount_reason_service_issue
-    }
-
-    private fun MutableMap<String, Int>.part2() {
         this["discount_reason_other"] = R.string.discount_reason_other
         this["discount_reason_text_add"] = R.string.discount_reason_text_add
         this["discount_reason_text_title"] = R.string.discount_reason_text_title
@@ -767,14 +772,14 @@ internal object VueStringIds {
         this["reports_save_in"] = R.string.reports_save_in
         this["reports_save_out"] = R.string.reports_save_out
         this["reports_tickets_title"] = R.string.reports_tickets_title
+    }
+
+    private fun MutableMap<String, Int>.part3() {
         this["reports_tickets_hint"] = R.string.reports_tickets_hint
         this["reports_copy"] = R.string.reports_copy
         this["tickets_find_label"] = R.string.tickets_find_label
         this["tickets_find_result"] = R.string.tickets_find_result
         this["tickets_find_none"] = R.string.tickets_find_none
-    }
-
-    private fun MutableMap<String, Int>.part3() {
         this["tickets_find_clear"] = R.string.tickets_find_clear
         this["tickets_older"] = R.string.tickets_older
         this["reports_pc_action"] = R.string.reports_pc_action
@@ -1020,14 +1025,14 @@ internal object VueStringIds {
         this["menu_ed_saved"] = R.string.menu_ed_saved
         this["menu_ed_cancel"] = R.string.menu_ed_cancel
         this["menu_ed_groups"] = R.string.menu_ed_groups
+    }
+
+    private fun MutableMap<String, Int>.part4() {
         this["menu_ed_add_group"] = R.string.menu_ed_add_group
         this["menu_ed_new_group"] = R.string.menu_ed_new_group
         this["menu_ed_group"] = R.string.menu_ed_group
         this["menu_ed_group_min"] = R.string.menu_ed_group_min
         this["menu_ed_group_max"] = R.string.menu_ed_group_max
-    }
-
-    private fun MutableMap<String, Int>.part4() {
         this["menu_ed_options"] = R.string.menu_ed_options
         this["menu_ed_add_option"] = R.string.menu_ed_add_option
         this["menu_ed_new_option"] = R.string.menu_ed_new_option
@@ -1273,14 +1278,14 @@ internal object VueStringIds {
         this["online_orders_last_pull"] = R.string.online_orders_last_pull
         this["online_orders_never"] = R.string.online_orders_never
         this["online_orders_auth"] = R.string.online_orders_auth
+    }
+
+    private fun MutableMap<String, Int>.part5() {
         this["online_orders_pull_failed"] = R.string.online_orders_pull_failed
         this["online_orders_failed"] = R.string.online_orders_failed
         this["online_orders_pull"] = R.string.online_orders_pull
         this["online_orders_pulled"] = R.string.online_orders_pulled
         this["err_hubrise_not_connected"] = R.string.err_hubrise_not_connected
-    }
-
-    private fun MutableMap<String, Int>.part5() {
         this["err_hubrise_order_unknown"] = R.string.err_hubrise_order_unknown
         this["err_hubrise_status_not_allowed"] = R.string.err_hubrise_status_not_allowed
         this["err_hubrise_time_invalid"] = R.string.err_hubrise_time_invalid

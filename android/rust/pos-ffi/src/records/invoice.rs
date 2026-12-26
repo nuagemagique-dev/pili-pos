@@ -106,6 +106,10 @@ pub struct InvoiceResult {
     pub fiscal_event_id: Option<i64>,
     pub invoice_no: Option<String>,
     pub printed: bool,
+    /// Printed, but the printer then said it stopped: see `DeliveryOutcome::printer_warning`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub printer_warning: Option<String>,
     /// `queued` when a Peppol delivery was queued.
     pub delivery_status: Option<String>,
     pub error: Option<String>,

@@ -2482,3 +2482,35 @@ retry was signed as a second movement.
   is printed then, except an original already printed. While the till runs, an event still printing never answers for a new
   operation. The kitchen slip of a table order is not printed again this way: its next P is an event of its own.
   Tests: `tests/fdm_failures.rs`.
+
+## Independent review of the tests (2026-12-26)
+
+An independent review broke the engine on purpose, one change at a time, and listed the changes no test noticed.
+
+- **RV-D1 A copy prints what its original printed.** `copy.rs::original_ticket` reads the ticket, invoice or report kept with the
+  signed request (`pending_signs.context_json`, found by `fiscal_event_id`, indexed by migration 111) and the FDM's answer, not today's order,
+  shop, user or version. An event without a stored ticket is rebuilt from the archive as before. A report (event R) is copied
+  too: it used to sign a C that printed nothing. An event with nothing to print is refused before signing
+  (`copy_nothing_to_print`). The copy of a refund names the refund and the sale it refunds. Test: `tests/copies_as_printed.rs`.
+- **RV-D2 The operator is told when a paper did not come out.** `PaperOutcome { printed, printer_warning }` on a report and a
+  copy, `printer_warning` on an invoice, shown by both UIs. The event is signed all the same and is not to be made again.
+- **RV-D3 The Z history signs its copy at once, on paper**, with a second button for the user Z: a report has no digital form.
+- **RV-D4 The user report has the content of AM art. 30** (title, establishment, POS and FDM ids, first and last event, users,
+  the "not a VAT ticket" mention), and a report names every FDM of its period, not only the last one.
+- **RV-D5 A cash amount under 5 cents is not rounded** (`round_to_5_cents` gives 0): rounding it down would leave a payment of
+  0,00 EUR.
+- **RV-D6 A stored request survives an update.** `SignRequest::from_stored` checks the operation, not the exact query text: a till
+  updated while a request waited refused its own request and blocked. Tests: `tests/update_while_waiting.rs`, `tests/upgrade.rs`
+  (a day recorded with the build of f47f16d).
+- **RV-D7 The business day turns on the wall clock**, so also at 05:00 on the nights of 23 and 25 hours.
+- **RV-D8 Every background loop is supervised**: a panic in one pass is logged and the loop goes on.
+- **RV-D9 The SQL of a shipped migration is pinned** by its SHA-256 (`crates/pos-db/src/migrations.sha256`): a new migration
+  adds a line, a line never changes.
+- **RV-D10 The Kotlin checks and JVM tests, and the real binary, run before a merge** (`android-rust.yml`, job `kotlin`, on the
+  push of any branch but Dependabot's; `test.yml`, job `integration`). This replaces PD84 for those checks: the repository is
+  public, its minutes are free. The APK builds stay in `android.yml`.
+
+Some guards the review could break unnoticed cannot be reached through the commands and have no test of their own: a line
+never carries two till discounts at once, and a discount first settles the request that waits. The clock is not injected into
+the engine: its tests move the booking period instead. The answers of the kitchen printers and the instrumented UC runs of
+M182 to M184 stay to be checked on a device.

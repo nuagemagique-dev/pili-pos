@@ -137,6 +137,7 @@
     <string name="report_generated">Report generated</string>
     <string name="report_history_title">Z History</string>
     <string name="report_reprint">Reprint</string>
+    <string name="report_reprint_users">Reprint (users)</string>
     <string name="report_reprint_ok">Copy sent</string>
     <string name="report_no_history">No Z reports</string>
     <string name="z_report_warning">Z-report not done today</string>
@@ -224,6 +225,9 @@
     <string name="delivery_confirm_btn">Confirm the address</string>
     <string name="delivery_edit">Edit</string>
     <string name="delivery_cancel">Cancel</string>
+    <string name="paper_not_printed">Not printed. Check the printer, then reprint.</string>
+    <string name="paper_printer_stopped">Check the printer ({why}): the print may be incomplete.</string>
+    <string name="paper_printer_error">error</string>
     <string name="delivery_outcome_printed">Ticket printed</string>
     <string name="delivery_outcome_sent">Ticket sent to {hint}</string>
     <string name="delivery_outcome_queued">Email pending, automatic retry</string>

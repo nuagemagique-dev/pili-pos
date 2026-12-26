@@ -65,7 +65,7 @@ internal val waiter = User(insz = "85010100456", name = "Bob", role = UserRole.W
 private fun roundDelta(cents: Long): Long {
     val remainder = cents % 5
     return when {
-        remainder == 0L -> 0L
+        cents < 5 || remainder == 0L -> 0L
         remainder <= 2L -> -remainder
         else -> 5 - remainder
     }

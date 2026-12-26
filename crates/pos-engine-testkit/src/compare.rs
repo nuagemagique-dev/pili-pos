@@ -1,7 +1,9 @@
 //! Field-by-field comparison of a request pili-pos built with an
-//! official fixture's request: the business content only (products,
-//! quantities, prices, VAT, totals, payments, cost-center type,
-//! referenced ticket, ticket medium), not the installation's identity.
+//! official fixture's request: the business content only (products and
+//! their names, quantities, prices, VAT, totals, payments, cost-center
+//! type, referenced ticket, ticket medium), not the installation's
+//! identity. What each POS names itself (payment ids and names, cost
+//! center ids) is checked against our own table by [`check_own_names`].
 
 use serde_json::{Value, json};
 
@@ -39,7 +41,13 @@ pub fn business_view(d: &Value) -> Value {
         // sale may list cash first or last): compare them sorted.
         let mut lines: Vec<Value> = f
             .iter()
-            .map(|p| json!({ "type": p["type"], "amount": p["amount"], "amountType": p["amountType"] }))
+            .map(|p| {
+                json!({
+                    "type": p["type"],
+                    "amount": p["amount"],
+                    "amountType": p["amountType"],
+                })
+            })
             .collect();
         lines.sort_by_key(|l| (l["type"].to_string(), l["amountType"].to_string()));
         view.insert("financials".into(), Value::Array(lines));
@@ -76,6 +84,8 @@ fn transaction_view(t: &Value) -> Value {
             json!({
                 "lineType": l["lineType"],
                 "productId": p["productId"],
+                "productName": name_view(&p["productName"]),
+                "departmentName": name_view(&p["departmentName"]),
                 "departmentId": p["departmentId"],
                 "quantity": p["quantity"],
                 "quantityType": p["quantityType"],
@@ -93,6 +103,50 @@ fn transaction_view(t: &Value) -> Value {
         })
         .collect();
     json!({ "transactionLines": lines, "transactionTotal": t["transactionTotal"] })
+}
+
+/// A name without its case: the fixtures write "Burger of the CHEF", "Chef"
+/// and "chef" for one product.
+fn name_view(name: &Value) -> Value {
+    name.as_str()
+        .map_or(Value::Null, |n| n.to_lowercase().into())
+}
+
+/// The payment methods and the cost center of a till sale carry this POS's
+/// own identifiers: a payment `(type, id, name)` of the table, by hand, and
+/// a cost center with its id and the order as its reference.
+pub fn check_own_names(uc: &str, d: &Value) {
+    let financials = d["financials"].as_array().map_or(&[][..], Vec::as_slice);
+    for p in financials.iter().filter(|p| p["amountType"] == "PAYMENT") {
+        let (id, name) = match p["type"].as_str().unwrap() {
+            "CASH" => ("1", "Cash"),
+            "CARD_DEBIT" => ("2", "Card"),
+            "CHEQUE_MEAL" => ("3", "Meal voucher"),
+            "VOUCHER_STORE" => ("8", "Gift voucher"),
+            other => panic!("{uc}: a payment of type {other}"),
+        };
+        assert_eq!(
+            (&p["id"], &p["name"], &p["inputMethod"]),
+            (&json!(id), &json!(name), &json!("MANUAL")),
+            "{uc}: the payment {p}"
+        );
+    }
+    let center = &d["costCenter"];
+    if center["type"] == "TABLE" {
+        let id = center["id"].as_str().unwrap();
+        assert!(
+            id.strip_prefix('T')
+                .is_some_and(|n| n.parse::<u16>().is_ok()),
+            "{uc}: the table {id}"
+        );
+        let reference = center["reference"].as_str().unwrap();
+        assert!(
+            reference
+                .strip_prefix('O')
+                .is_some_and(|n| n.parse::<i64>().is_ok()),
+            "{uc}: the reference {reference}"
+        );
+    }
 }
 
 /// The price changes of a VAT entry as `[{scope, type, amount}]`; the

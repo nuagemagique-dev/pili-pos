@@ -296,10 +296,15 @@ internal class ReportsViewModel(
         own.update { it.copy(day = it.day.copy(zListOpen = false)) }
     }
 
-    /** The reprint button of a Z in the history: closes the list and opens the copy flow of that Z. */
+    /**
+     * A reprint button of a Z in the history: closes the list and signs the copy of that report at once. A report is
+     * for the till's own paper, so there is no medium to choose.
+     */
     fun reprintZ(fiscalEventId: Long?) {
         closeZList()
+        if (fiscalEventId == null) return
         openCopy(fiscalEventId, CopyTargetKind.Z)
+        copy(fiscalEventId, TicketDeliveryRequest(RequestedMedium.PAPER, null))
     }
 
     // ── Cash ──────────────────────────────────────────────────────

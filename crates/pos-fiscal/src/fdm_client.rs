@@ -361,6 +361,18 @@ impl SignMutation {
         }
     }
 
+    /// Whether `query` calls this mutation's fields, and no other one.
+    fn is_of(self, query: &str) -> bool {
+        let calls = |name: &str| query.contains(&format!(" {name}(data: "));
+        query.starts_with("mutation(")
+            && Self::ALL
+                .iter()
+                .flat_map(|m| m.fields())
+                .all(|(name, _, _)| {
+                    calls(name) == self.fields().iter().any(|(own, _, _)| own == name)
+                })
+    }
+
     fn query(self) -> String {
         let sel = FdmClient::SIGN_RESULT_SELECTION;
         let vars: Vec<String> = self
@@ -443,7 +455,11 @@ impl SignRequest {
         })
     }
 
-    /// A request stored before it was sent, checked to be one.
+    /// A request stored before it was sent, checked to be one: it signs
+    /// `mutation`, in `mode`, with its inputs. Its GraphQL text may be that
+    /// of an earlier version of the POS (another selection of the answer):
+    /// the bytes sent first are the ones to send again, an update never
+    /// leaves the till with a request it refuses to repeat.
     pub fn from_stored(mutation: &str, mode: Mode, body: String) -> Result<Self, FdmError> {
         let mutation = SignMutation::from_name(mutation)
             .ok_or_else(|| FdmError::Serialization(format!("unknown mutation {mutation}")))?;
@@ -454,7 +470,7 @@ impl SignRequest {
         };
         let parsed: serde_json::Value = serde_json::from_str(&request.body)
             .map_err(|e| FdmError::Serialization(format!("stored request: {e}")))?;
-        if parsed["query"].as_str() != Some(mutation.query().as_str())
+        if !parsed["query"].as_str().is_some_and(|q| mutation.is_of(q))
             || parsed["variables"]["isTraining"].as_bool() != Some(mode.is_training())
         {
             return Err(FdmError::Serialization(

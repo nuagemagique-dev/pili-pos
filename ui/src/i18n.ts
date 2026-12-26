@@ -802,6 +802,11 @@ const coreMessages: Messages = {
     en: "Only a sale's or a copy's ticket can be printed here.",
     zh: '此处只能打印销售或副本的票据。',
   },
+  err_copy_nothing_to_print: {
+    fr: "Cet événement n'a ni ticket ni rapport à réimprimer.",
+    en: 'This event has no ticket or report to print again.',
+    zh: '该事件没有可重印的票据或报表。',
+  },
   err_refund_line_ambiguous: {
     fr: 'Le produit {product} a été vendu à plusieurs prix : choisissez la ligne à rembourser.',
     en: 'Product {product} was sold at several prices: pick the line to refund.',
@@ -1228,6 +1233,11 @@ const coreMessages: Messages = {
   report_generated: { fr: 'Rapport généré', en: 'Report generated', zh: '报表已生成' },
   report_history_title: { fr: 'Historique Z', en: 'Z History', zh: 'Z报表记录' },
   report_reprint: { fr: 'Réimprimer', en: 'Reprint', zh: '重印' },
+  report_reprint_users: {
+    fr: 'Réimprimer (utilisateurs)',
+    en: 'Reprint (users)',
+    zh: '重印（用户）',
+  },
   report_reprint_ok: { fr: 'Copie envoyée', en: 'Copy sent', zh: '已发送副本' },
   report_no_history: { fr: 'Aucun rapport Z', en: 'No Z reports', zh: '暂无Z报表' },
   z_report_warning: {
@@ -1426,6 +1436,18 @@ const coreMessages: Messages = {
   delivery_cancel: { fr: 'Annuler', en: 'Cancel', zh: '取消' },
 
   // Ticket delivery - outcome (done screen, copy/refund results)
+  // The printer did not take the paper, or took it and then stopped.
+  paper_not_printed: {
+    fr: "Pas imprimé. Vérifiez l'imprimante, puis réimprimez.",
+    en: 'Not printed. Check the printer, then reprint.',
+    zh: '未打印。请检查打印机后重印。',
+  },
+  paper_printer_stopped: {
+    fr: "Vérifiez l'imprimante ({why}) : l'impression n'est peut-être pas complète.",
+    en: 'Check the printer ({why}): the print may be incomplete.',
+    zh: '请检查打印机（{why}）：打印可能不完整。',
+  },
+  paper_printer_error: { fr: 'erreur', en: 'error', zh: '故障' },
   delivery_outcome_printed: { fr: 'Ticket imprimé', en: 'Ticket printed', zh: '票据已打印' },
   delivery_outcome_sent: {
     fr: 'Ticket envoyé à {hint}',

@@ -31,6 +31,7 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import kotlinx.coroutines.launch
 import uniffi.pos_ffi.DeliveryOutcome
 import uniffi.pos_ffi.EmailStatus
+import uniffi.pos_ffi.PaperOutcome
 
 private val PrintButtonHeight = 64.dp
 private const val PRINTING_ALPHA = 0.5f
@@ -51,11 +52,13 @@ fun deliveryOutcomeKind(outcome: DeliveryOutcome?): DeliveryOutcomeKind? =
         else -> null
     }
 
-/** The captions of a [DeliveryOutcomePanel]: the message line (null for none) and the print action. */
+/** The captions of a [DeliveryOutcomePanel]: the message line (null for none), the print action and the warning. */
 @Immutable
 data class DeliveryOutcomeTexts(
     val message: String?,
     val printMissing: String,
+    /** The printer said it stopped on the ticket: null when it did not. */
+    val warning: String? = null,
 )
 
 /** The Vue captions for [outcome] (`delivery_outcome_*`, `delivery_print_missing`). Needs `ProvideUiText` above. */
@@ -70,6 +73,7 @@ fun defaultDeliveryOutcomeTexts(outcome: DeliveryOutcome?): DeliveryOutcomeTexts
                 null -> null
             },
         printMissing = vueText("delivery_print_missing"),
+        warning = outcome?.printerWarning?.let { paperProblemText(PaperOutcome(printed = true, printerWarning = it)) },
     )
 
 /**
@@ -83,7 +87,7 @@ fun defaultDeliveryOutcomeTexts(outcome: DeliveryOutcome?): DeliveryOutcomeTexts
  * `DeliveryStore.printMissingOriginal` and says through [canPrintMissing] whether the user may take payments
  * (cashier or admin), as the Vue panel hides the button from a waiter.
  *
- * Test tags: `delivery_outcome` (root), `delivery_message`, `delivery_print_missing`.
+ * Test tags: `delivery_outcome` (root), `delivery_message`, `delivery_warning`, `delivery_print_missing`.
  */
 @Composable
 fun DeliveryOutcomePanel(
@@ -110,6 +114,15 @@ fun DeliveryOutcomePanel(
                 color = PiliTheme.colors.textSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("delivery_message"),
+            )
+        }
+        texts.warning?.let { warning ->
+            Text(
+                text = warning,
+                style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
+                color = PiliTheme.colors.accentWarning,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("delivery_warning"),
             )
         }
         if (outcome.needsPaper && !printed && canPrintMissing) {

@@ -52,6 +52,7 @@ fn assert_invoice_matches(uc: &str, app: &TestApp, fixture: &Value, sales: &[i64
             .unwrap(),
     )
     .unwrap();
+    check_own_names(uc, &ours);
     let mut found = Vec::new();
     diff(
         "",

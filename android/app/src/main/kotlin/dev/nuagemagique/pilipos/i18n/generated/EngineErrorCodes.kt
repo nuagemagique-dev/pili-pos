@@ -187,6 +187,7 @@ object EngineErrorCodes {
             "refund_exceeds_sold",
             "refund_line_ambiguous",
             "print_original_unsupported",
+            "copy_nothing_to_print",
             "refund_in_training",
             "refund_of_refund",
             "refund_unpaid_sale",

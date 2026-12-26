@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { describeError } from '../utils/errorMessages'
+import { paperProblem } from '../utils/paperOutcome'
 import { formatDate as formatDay, formatTime, formatTimestamp } from '../utils/datetime'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -9,7 +10,7 @@ import { useTablePlanStore } from '../stores/tablePlan'
 import { useDeliveryStore } from '../stores/delivery'
 import { useInvoiceStore } from '../stores/invoice'
 import { formatPrice, formatWeight } from '../utils/format'
-import type { CheckoutResult, OrderLine, UnsettledCardPayment } from '../types'
+import type { CheckoutResult, OrderLine, PaperOutcome, UnsettledCardPayment } from '../types'
 import type { CopyResult, RefundableEvent, RefundPreview } from '../api/ipc'
 import * as ipc from '../api/ipc'
 import { useI18n } from '../i18n'
@@ -117,6 +118,12 @@ onMounted(() => {
 
 const lastZ = computed(() => zHistory.value[0] ?? null)
 
+/** The report is signed, but its paper did not come out as it should. */
+function warnPaper(paper: PaperOutcome | null) {
+  const problem = paperProblem(t, paper)
+  if (problem) toast.show(problem, 'error', 8000)
+}
+
 async function generateX() {
   if (!auth.currentUser || loading.value) return
   loading.value = true
@@ -125,6 +132,7 @@ async function generateX() {
     const result = await ipc.generateXReport(auth.currentUser.insz)
     if (result.success) {
       toast.show(`${t('report_generated')} (X)`, 'success', 4000)
+      warnPaper(result.paper)
     } else {
       toast.show(describeError(result.error), 'error', 5000)
     }
@@ -144,6 +152,7 @@ async function generateUserX() {
     const result = await ipc.generateUserXReport(auth.currentUser.insz)
     if (result.success) {
       toast.show(`${t('report_generated')} (X util.)`, 'success', 4000)
+      warnPaper(result.paper)
     } else {
       toast.show(describeError(result.error), 'error', 5000)
     }
@@ -188,6 +197,7 @@ async function generateZ() {
         ? `${t('report_generated')} (Z #${result.reportNo})`
         : `${t('report_generated')} (Z)`
       toast.show(label, 'success', 4000)
+      warnPaper(result.paper)
       await loadHistory()
       await loadZPending()
       await loadUnsettled()
@@ -210,9 +220,10 @@ async function openZList() {
   await loadHistory()
 }
 
-function reprintZ(report: ipc.ZReportSummary) {
+/** `fiscalEventId`: the turnover report of a Z, or its user report. */
+function reprintZ(fiscalEventId: number) {
   zListOpen.value = false
-  openCopy(report, 'z')
+  openCopy({ fiscalEventId }, 'z')
 }
 
 // ── Copy flow (event C) - picker shown before signing ──────────────
@@ -221,14 +232,16 @@ const copyStep = ref<'picker' | 'processing' | 'result'>('picker')
 const copyTarget = ref<{ fiscalEventId: number | null } | null>(null)
 const copyKindOf = ref<'z' | 'ticket'>('ticket')
 const copyResult = ref<CopyResult | null>(null)
+const copyPaperProblem = computed(() => paperProblem(t, copyResult.value?.paper))
 
 // A tap while the mail status is being read must not open the flow twice.
 let copyOpening = false
 
 /**
  * Copy of a Z report (from the history) or of a customer ticket. The medium
- * step is only there when e-mail tickets are configured: otherwise it would
- * just repeat the confirm button, so the copy is signed at once on paper.
+ * step is only there for a ticket, when e-mail tickets are configured:
+ * otherwise it would just repeat the confirm button, so the copy is signed at
+ * once on paper.
  */
 async function openCopy(report: { fiscalEventId: number | null }, kind: 'z' | 'ticket') {
   if (!report.fiscalEventId || copyOpening || copyOpen.value) return
@@ -239,12 +252,12 @@ async function openCopy(report: { fiscalEventId: number | null }, kind: 'z' | 't
     copyResult.value = null
     delivery.reset()
     await delivery.refreshMailStatus()
-    copyStep.value = 'picker'
+    copyStep.value = kind === 'z' ? 'processing' : 'picker'
     copyOpen.value = true
   } finally {
     copyOpening = false
   }
-  if (!delivery.mailStatus?.configured) await confirmCopy()
+  if (kind === 'z' || !delivery.mailStatus?.configured) await confirmCopy()
 }
 
 function copyKind(ticket: ipc.CopyableTicket): string {
@@ -1067,8 +1080,15 @@ function formatRefundTime(iso: string): string {
               <span class="history-label"
                 >Z #{{ z.sequenceNumber }} · {{ formatDate(z.createdAt) }}</span
               >
-              <button v-if="z.fiscalEventId" class="reprint-btn" @click="reprintZ(z)">
+              <button v-if="z.fiscalEventId" class="reprint-btn" @click="reprintZ(z.fiscalEventId)">
                 {{ t('report_reprint') }}
+              </button>
+              <button
+                v-if="z.userFiscalEventId"
+                class="reprint-btn reprint-users-btn"
+                @click="reprintZ(z.userFiscalEventId)"
+              >
+                {{ t('report_reprint_users') }}
               </button>
             </li>
           </ul>
@@ -1197,8 +1217,8 @@ function formatRefundTime(iso: string): string {
     <Teleport to="body">
       <div v-if="copyOpen" class="refund-overlay" @click.self="closeCopy">
         <div class="refund-modal">
+          <h3>{{ copyKindOf === 'ticket' ? t('copy_ticket') : t('report_reprint') }}</h3>
           <template v-if="copyStep === 'picker'">
-            <h3>{{ copyKindOf === 'ticket' ? t('copy_ticket') : t('report_reprint') }}</h3>
             <TicketMediumPicker />
             <button class="refund-confirm-btn copy-confirm-btn" @click="confirmCopy">
               {{ t('validate') }}
@@ -1218,6 +1238,7 @@ function formatRefundTime(iso: string): string {
               :outcome="copyResult?.delivery ?? null"
               :fiscal-event-id="copyResult?.fiscalEventId ?? null"
             />
+            <p v-if="copyPaperProblem" class="refund-error" role="alert">{{ copyPaperProblem }}</p>
             <p v-if="copyResult && !copyResult.success" class="refund-error">
               {{ describeError(copyResult.error) }}
             </p>
@@ -1882,6 +1903,7 @@ function formatRefundTime(iso: string): string {
   border-radius: var(--radius-md);
 }
 .history-label {
+  flex: 1;
   font-family: var(--font-mono);
   font-size: 18px;
   font-weight: var(--font-weight-bold);

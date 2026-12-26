@@ -1,4 +1,5 @@
-//! Schema of the signing recovery additions (pos-engine lane, 105-106).
+//! Schema of the signing recovery additions (pos-engine lane, 105, 106, 110
+//! and 111).
 
 /// v105 - an open sign request the FDM keeps refusing.
 ///
@@ -117,6 +118,16 @@ BEGIN
 END;
 CREATE INDEX idx_late_sign_answers_unclaimed
     ON late_sign_answers(pending_sign_id) WHERE claimed_at IS NULL;
+";
+
+/// v111 - the request of an archived event.
+///
+/// A copy (event C) prints what its original printed: the ticket or the
+/// report stored with the original's request
+/// (`queries::pending_signs::of_event`).
+pub(crate) const MIGRATION_111_REQUEST_OF_EVENT: &str = r"
+CREATE INDEX idx_pending_signs_event ON pending_signs(fiscal_event_id)
+    WHERE fiscal_event_id IS NOT NULL;
 ";
 
 #[cfg(test)]

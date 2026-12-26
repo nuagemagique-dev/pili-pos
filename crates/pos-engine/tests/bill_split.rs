@@ -355,6 +355,69 @@ async fn a_table_discount_is_shared_and_the_cents_left_go_on_the_last_bill() {
     }
 }
 
+/// Three units of one discounted line, on two bills and the table: each
+/// ticket has its own share to the cent, and the journal of the table is
+/// left with what was not sold.
+#[tokio::test]
+async fn the_units_of_one_discounted_line_take_their_share_of_it() {
+    for sent_before in [false, true] {
+        let fdm = LossyFdm::start().await;
+        let app = app_with(&fdm).await;
+        let o = table(&app, 4);
+        let carpaccio = add(&app, o, 1, 4);
+        if sent_before {
+            do_sign_table_order(&app.state, o).await.unwrap();
+        }
+        let ten_euros = DiscountInput {
+            target: DiscountTarget::Order,
+            kind: DiscountKind::Amount,
+            value: Some(1000),
+            reason_code: DiscountReason::Other,
+            reason_text: None,
+        };
+        do_apply_discount(&app.state, o, ten_euros, OPERATOR.into(), Some(PIN.into()))
+            .await
+            .unwrap();
+
+        // 80,00 - 10,00 for four: 17,50 each, 35,00 for two.
+        for (units, due, left) in [(2, 3500, 3500), (1, 1750, 1750)] {
+            let bill = split(&app, o, &[(carpaccio, units)]).await.unwrap();
+            assert_eq!(
+                (bill.order.total_cents, bill.remaining_cents),
+                (due, left),
+                "{units} units, sent before: {sent_before}"
+            );
+            pay(&app, bill.order.id, CheckoutPaymentMethod::Card).await;
+            let line = &do_list_order_lines(&app.state, o).unwrap()[0];
+            let journal: i32 = app
+                .state
+                .db
+                .lock()
+                .unwrap()
+                .query_row(
+                    "SELECT SUM(e.quantity - COALESCE((SELECT SUM(s.quantity)
+                         FROM bill_split_entries s WHERE s.parent_entry_id = e.id), 0))
+                     FROM order_entries e WHERE e.line_id = ?1",
+                    [carpaccio],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(journal, line.quantity, "sent before: {sent_before}");
+        }
+        pay(&app, o, CheckoutPaymentMethod::Card).await;
+        let sales = sales(&app);
+        assert_eq!(
+            sales.iter().map(total).collect::<Vec<_>>(),
+            [3500, 1750, 1750]
+        );
+        let quantities: Vec<f64> = sales
+            .iter()
+            .map(|s| sold(s).iter().map(|(_, quantity, _)| quantity).sum())
+            .collect();
+        assert_eq!(quantities, [2.0, 1.0, 1.0], "sent before: {sent_before}");
+    }
+}
+
 #[tokio::test]
 async fn an_offered_line_stays_offered_on_the_bill_that_takes_it() {
     let fdm = LossyFdm::start().await;
@@ -455,6 +518,20 @@ async fn while_a_bill_waits_the_table_is_fixed_and_giving_it_up_changes_nothing(
         );
     }
     assert_eq!(do_remove_order_line(&app.state, burger).unwrap_err(), open);
+    assert_eq!(
+        do_update_order_line_quantity(&app.state, burger, 3).unwrap_err(),
+        open
+    );
+    let percent = DiscountInput {
+        target: DiscountTarget::Order,
+        kind: DiscountKind::Percent,
+        value: Some(10),
+        reason_code: DiscountReason::Other,
+        reason_text: None,
+    };
+    let discounted =
+        do_apply_discount(&app.state, o, percent, OPERATOR.into(), Some(PIN.into())).await;
+    assert_eq!(discounted.unwrap_err(), open);
     let table_sale = do_checkout(&app.state, o, CheckoutPaymentMethod::Card)
         .await
         .unwrap();

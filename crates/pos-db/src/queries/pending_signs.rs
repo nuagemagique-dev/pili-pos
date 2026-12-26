@@ -339,6 +339,21 @@ pub fn events_of(conn: &Connection, row: &PendingSign) -> rusqlite::Result<Vec<(
     .collect()
 }
 
+/// The signed request that archived event `event_id`: a Z is one request for
+/// two events, archived one after the other (`ticket_count`).
+pub fn of_event(conn: &Connection, event_id: i64) -> rusqlite::Result<Option<PendingSign>> {
+    conn.query_row(
+        &format!(
+            "SELECT {COLUMNS} FROM pending_signs
+             WHERE fiscal_event_id IN (?1, ?1 - 1) AND status = 'signed'
+                AND fiscal_event_id + ticket_count > ?1"
+        ),
+        [event_id],
+        from_row,
+    )
+    .optional()
+}
+
 /// Whether the order has a request waiting for its answer.
 pub fn order_has_open(conn: &Connection, order_id: i64) -> rusqlite::Result<bool> {
     conn.query_row(
@@ -398,6 +413,28 @@ mod tests {
         assert!(open(&conn).unwrap().is_none());
         assert!(!order_has_open(&conn, 3).unwrap());
         insert_open(&conn, &new("4")).unwrap();
+    }
+
+    #[test]
+    fn an_event_finds_its_request_also_as_the_second_of_a_pair() {
+        let conn = conn();
+        let first = archived_event(&conn);
+        conn.execute(
+            "INSERT INTO fiscal_events (event_type, sequence_number, pos_id, terminal_id,
+                user_insz, event_data_json, fdm_response_json)
+             VALUES ('N', 8, 'P', 'T', 'U', '{}', '{}'), ('N', 9, 'P', 'T', 'U', '{}', '{}')",
+            [],
+        )
+        .unwrap();
+        let mut pair = new("z");
+        pair.ticket_count = 2;
+        let id = insert_open(&conn, &pair).unwrap();
+        assert_eq!(of_event(&conn, first).unwrap(), None, "still open");
+        mark_signed(&conn, id, first, "{}").unwrap();
+        let found = |event: i64| of_event(&conn, event).unwrap().map(|r| r.id);
+        assert_eq!(found(first), Some(id));
+        assert_eq!(found(first + 1), Some(id));
+        assert_eq!(found(first + 2), None, "an event of its own");
     }
 
     /// A late answer is given back once, to its own operation, and not for

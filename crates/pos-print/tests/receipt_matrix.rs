@@ -93,28 +93,25 @@ fn ticket(kind: Kind, lang: ReceiptLanguage) -> FiscalTicket {
         lines,
         subtotal: 52.00 * sign,
         total: 52.00 * sign,
-        vat_breakdown: if kind == Kind::ProForma {
-            vec![]
-        } else {
-            vec![
-                VatCalcItem {
-                    label: VatLabel::A,
-                    rate: 21.0,
-                    taxable_amount: 19.83 * sign,
-                    vat_amount: 4.17 * sign,
-                    total_amount: 24.00 * sign,
-                    out_of_scope: false,
-                },
-                VatCalcItem {
-                    label: VatLabel::B,
-                    rate: 12.0,
-                    taxable_amount: 25.00 * sign,
-                    vat_amount: 3.00 * sign,
-                    total_amount: 28.00 * sign,
-                    out_of_scope: false,
-                },
-            ]
-        },
+        // An FDM may answer a pre-bill with the VAT too: it is not printed.
+        vat_breakdown: vec![
+            VatCalcItem {
+                label: VatLabel::A,
+                rate: 21.0,
+                taxable_amount: 19.83 * sign,
+                vat_amount: 4.17 * sign,
+                total_amount: 24.00 * sign,
+                out_of_scope: false,
+            },
+            VatCalcItem {
+                label: VatLabel::B,
+                rate: 12.0,
+                taxable_amount: 25.00 * sign,
+                vat_amount: 3.00 * sign,
+                total_amount: 28.00 * sign,
+                out_of_scope: false,
+            },
+        ],
         payments: if kind == Kind::ProForma {
             vec![]
         } else {
@@ -143,6 +140,7 @@ fn ticket(kind: Kind, lang: ReceiptLanguage) -> FiscalTicket {
         is_refund: kind == Kind::Refund,
         lang,
         original: None,
+        original_of_original: None,
         copy_made_at: None,
         unpaid: false,
     }

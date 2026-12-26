@@ -26,7 +26,7 @@ use pos_engine::commands::errors;
 use pos_engine::commands::order::{
     AddOrderLineInput, CreateOrderInput, do_add_order_line, do_create_order,
 };
-use pos_engine::commands::report::close_overdue_day;
+use pos_engine::commands::report::{close_overdue_day, do_generate_z_report};
 
 const OPERATOR: &str = "12345678958";
 
@@ -184,4 +184,32 @@ async fn faq_q501_an_fdm_failure_leaves_the_day_open() {
     assert!(close_overdue_day(&app.state).await.is_err());
     assert_eq!(z_reports(&app).len(), 0);
     assert_eq!(open_period_date(&app), Some(day));
+}
+
+/// The clock was a day ahead when the period opened, then was put right:
+/// the till goes on selling, the Z takes everything, and the next day is
+/// dated today again.
+#[tokio::test]
+async fn a_period_dated_tomorrow_closes_like_any_other() {
+    let app = app().await;
+    assert!(sell(&app).await.unwrap());
+    let today = open_period_date(&app).unwrap();
+    let tomorrow = age_open_period(&app, -1);
+    assert!(tomorrow > today);
+
+    assert!(!close_overdue_day(&app.state).await.unwrap(), "not over");
+    assert!(sell(&app).await.unwrap());
+    assert_eq!(open_period_date(&app), Some(tomorrow.clone()));
+    let z = do_generate_z_report(&app.state, OPERATOR.into())
+        .await
+        .unwrap();
+    assert!(z.success, "{:?}", z.error);
+    assert_eq!(z_reports(&app), [(tomorrow, 1)]);
+    let turnover = app.fiscal_events().into_iter().nth(2).unwrap();
+    let turnover: serde_json::Value =
+        serde_json::from_str(&turnover.event_data_json.unwrap()).unwrap();
+    assert_eq!(turnover["turnover"]["transactions"][0]["ticketCount"], 2);
+
+    assert!(sell(&app).await.unwrap());
+    assert_eq!(open_period_date(&app), Some(today));
 }

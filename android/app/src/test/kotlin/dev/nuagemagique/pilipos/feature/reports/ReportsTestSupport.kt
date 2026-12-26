@@ -30,6 +30,7 @@ import uniffi.pos_ffi.CopyableTicket
 import uniffi.pos_ffi.CorrectionDone
 import uniffi.pos_ffi.FinancialResult
 import uniffi.pos_ffi.OrderLine
+import uniffi.pos_ffi.PaperOutcome
 import uniffi.pos_ffi.RefundableEvent
 import uniffi.pos_ffi.ReportResult
 import uniffi.pos_ffi.RequestedMedium
@@ -55,6 +56,7 @@ internal val operatorUser = User(insz = OPERATOR_INSZ, name = "Alice", role = Us
 internal fun zSummary(
     id: Long,
     fiscalEventId: Long? = id,
+    userFiscalEventId: Long? = null,
 ): ZReportSummary =
     ZReportSummary(
         id = id,
@@ -62,6 +64,7 @@ internal fun zSummary(
         sequenceNumber = id,
         createdAt = "2026-10-09T22:00:00",
         fiscalEventId = fiscalEventId,
+        userFiscalEventId = userFiscalEventId,
     )
 
 internal fun reportResult(
@@ -69,7 +72,8 @@ internal fun reportResult(
     error: String? = null,
     reportNo: Long? = null,
     type: String = "X",
-): ReportResult = ReportResult(success = success, error = error, reportNo = reportNo, reportType = type)
+    paper: PaperOutcome? = PaperOutcome(printed = true),
+): ReportResult = ReportResult(success = success, error = error, reportNo = reportNo, reportType = type, paper = paper)
 
 internal fun financial(
     success: Boolean = true,
@@ -188,7 +192,8 @@ internal fun orderLine(
 internal fun copyResult(
     success: Boolean = true,
     error: String? = null,
-): CopyResult = CopyResult(success = success, error = error, ticket = null, fiscalEventId = 7L, delivery = null)
+    paper: PaperOutcome? = null,
+): CopyResult = CopyResult(success = success, error = error, ticket = null, fiscalEventId = 7L, delivery = null, paper = paper)
 
 internal fun checkoutResult(
     success: Boolean = true,

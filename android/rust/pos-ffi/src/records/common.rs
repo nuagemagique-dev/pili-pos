@@ -151,6 +151,18 @@ pub struct DeliveryOutcome {
     pub printer_warning: Option<String>,
 }
 
+/// `pos_engine::commands::delivery::PaperOutcome`: what the printer made of a report or an invoice.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PaperOutcome {
+    /// The printer took it; false also when no printer is configured.
+    pub printed: bool,
+    /// It took it, then said it stopped: see [`DeliveryOutcome::printer_warning`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub printer_warning: Option<String>,
+}
+
 /// `pos_engine::commands::bar_slip::SlipOutcome`: what happened to the bar or kitchen slip.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, uniffi::Enum,
@@ -324,6 +336,11 @@ pub struct FiscalTicket {
     pub lang: ReceiptLanguage,
     #[serde(default)]
     pub original: Option<OriginalControlData>,
+    /// Copies only: the control data the copied ticket itself referred to (the sale, on the copy
+    /// of a refund).
+    #[serde(default)]
+    #[uniffi(default = None)]
+    pub original_of_original: Option<OriginalControlData>,
     #[serde(default)]
     pub copy_made_at: Option<String>,
     #[serde(default)]

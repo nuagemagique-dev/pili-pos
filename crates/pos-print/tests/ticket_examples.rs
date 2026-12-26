@@ -107,6 +107,7 @@ fn base_ticket(label: EventLabel) -> FiscalTicket {
         is_refund: false,
         lang: ReceiptLanguage::Fr,
         original: None,
+        original_of_original: None,
         copy_made_at: None,
         unpaid: false,
     }
@@ -592,8 +593,13 @@ fn base_report(
             restaurant_est_no: "2123456791".to_string(),
             booking_period_id: "3f6c2a4e-8b1d-4c7a-9e25-7d0b6a1f4c83".to_string(),
             created_at: "03/07/26 23:05:41".to_string(),
-            fdm_first_event: Some((41, "2026-07-03T11:02:13+02:00".to_string())),
-            fdm_last_event: Some((63, "2026-07-03T22:48:09+02:00".to_string())),
+            fdms: vec![ReportFdm {
+                fdm_id: "FDM02000425".to_string(),
+                first_event: (41, "2026-07-03T11:02:13+02:00".to_string()),
+                last_event: (63, "2026-07-03T22:48:09+02:00".to_string()),
+            }],
+            fdm_first_event: None,
+            fdm_last_event: None,
             departments: vec![
                 ("Boissons".to_string(), 38450),
                 ("Plats".to_string(), 113_900),
@@ -607,6 +613,7 @@ fn base_report(
             rounding_cents: 2,
             payment_corrections: (0, 0),
         },
+        copy: None,
     }
 }
 

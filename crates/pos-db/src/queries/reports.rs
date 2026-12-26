@@ -25,12 +25,16 @@ pub struct ZReportSummary {
     pub sequence_number: i64,
     pub created_at: String,
     pub fiscal_event_id: Option<i64>,
+    /// The user report signed with it (M184): its own R event, archived next.
+    pub user_fiscal_event_id: Option<i64>,
 }
 
 /// List all Z-reports (newest first, capped at 365) for the history view.
 pub fn list_z_reports(conn: &Connection) -> Result<Vec<ZReportSummary>, rusqlite::Error> {
     let mut stmt = conn.prepare(
-        "SELECT id, report_date, sequence_number, created_at, fiscal_event_id
+        "SELECT id, report_date, sequence_number, created_at, fiscal_event_id,
+                (SELECT fe.id FROM fiscal_events fe
+                 WHERE fe.id = z_reports.fiscal_event_id + 1 AND fe.event_type = 'R')
          FROM z_reports
          ORDER BY sequence_number DESC
          LIMIT 365",
@@ -42,6 +46,7 @@ pub fn list_z_reports(conn: &Connection) -> Result<Vec<ZReportSummary>, rusqlite
             sequence_number: row.get(2)?,
             created_at: row.get(3)?,
             fiscal_event_id: row.get(4)?,
+            user_fiscal_event_id: row.get(5)?,
         })
     })?;
     rows.collect()

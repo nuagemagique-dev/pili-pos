@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.feature.reports
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.nuagemagique.pilipos.i18n.AppLanguage
+import dev.nuagemagique.pilipos.ui.components.paperProblem
 import dev.nuagemagique.pilipos.ui.feedback.DEFAULT_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ERROR_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
@@ -282,10 +283,12 @@ internal class InvoiceViewModel(
         viewModelScope.launch {
             attempt { entry.gateway().call { engine -> engine.copyTicket(fiscalEventId, insz, null) } }.fold(
                 onSuccess = { result ->
-                    if (result.success) {
-                        toast(ToastVariant.Success, text("report_reprint_ok"), SUCCESS_TOAST_MS)
-                    } else {
-                        toast(ToastVariant.Error, entry.errors().textRaw(result.error, language()), ERROR_TOAST_TTL_MS)
+                    val problem = paperProblem(result.paper) { key, vars -> entry.catalog().text(key, language(), vars) }
+                    when {
+                        !result.success ->
+                            toast(ToastVariant.Error, entry.errors().textRaw(result.error, language()), ERROR_TOAST_TTL_MS)
+                        problem != null -> toast(ToastVariant.Error, problem, ERROR_TOAST_TTL_MS)
+                        else -> toast(ToastVariant.Success, text("report_reprint_ok"), SUCCESS_TOAST_MS)
                     }
                 },
                 onFailure = { toast(ToastVariant.Error, describe(it), ERROR_TOAST_TTL_MS) },

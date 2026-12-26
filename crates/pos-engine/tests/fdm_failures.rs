@@ -102,12 +102,12 @@ async fn broken_then_retried(fate: Fate) {
 
 #[tokio::test]
 async fn an_answer_cut_in_the_middle_signs_nothing_twice() {
-    broken_then_retried(Fate::CutAnswer).await;
+    Box::pin(broken_then_retried(Fate::CutAnswer)).await;
 }
 
 #[tokio::test]
 async fn an_empty_502_signs_nothing_twice() {
-    broken_then_retried(Fate::BadGateway).await;
+    Box::pin(broken_then_retried(Fate::BadGateway)).await;
 }
 
 /// The FDM signs and answers after the till stopped waiting (10 s).
@@ -215,17 +215,17 @@ async fn retried_after(between: Between) {
 
 #[tokio::test]
 async fn another_sale_before_the_retry_signs_nothing_twice() {
-    retried_after(Between::Sale).await;
+    Box::pin(retried_after(Between::Sale)).await;
 }
 
 #[tokio::test]
 async fn a_colleague_before_the_retry_signs_nothing_twice() {
-    retried_after(Between::Colleague).await;
+    Box::pin(retried_after(Between::Colleague)).await;
 }
 
 #[tokio::test]
 async fn a_z_before_the_retry_signs_nothing_twice() {
-    retried_after(Between::Z).await;
+    Box::pin(retried_after(Between::Z)).await;
 }
 
 // ── The till dies between the archive and the screen ───────────────
@@ -267,7 +267,15 @@ async fn a_till_killed_once_the_event_is_archived_signs_nothing_twice() {
             signed_twice.push((name, again));
         }
     }
-    println!("killed: {killed:?}");
+    // The operations that wait for the printer or the drawer after the
+    // archive. The others answer as soon as they are archived: there is no
+    // moment to die in.
+    let waits: Vec<&str> = ACTS
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !["correction", "work in", "work out"].contains(name))
+        .collect();
+    assert_eq!(killed, waits);
     assert!(signed_twice.is_empty(), "{signed_twice:?}");
 }
 
