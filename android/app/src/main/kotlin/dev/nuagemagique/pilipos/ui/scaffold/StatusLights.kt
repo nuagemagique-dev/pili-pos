@@ -505,7 +505,7 @@ internal class DeviceLights(
 /**
  * The device lights of the header (`StatusLights.vue`, UX guide section 8.1): the FDM, then the devices configured on
  * this till: ticket printer, kitchen printer, linked card terminal, scale and, while HubRise is visible, HubRise. The printers and the
- * terminal are checked every 30 s and HubRise every 60 s, only while this is composed and the engine is ready. The
+ * terminal are checked every 30 s and HubRise every 60 s, only while this is shown and the engine is ready. The
  * terminal is also checked when [eftPhase] changes (a payment starts or ends). The FDM dot pulses once (180 ms) when
  * the FDM degrades. Test tags: `status_light_<fdm|ticket|kitchen|terminal|scale|hubrise>` on a light and
  * `status_dot_<name>_<ok|warn|err|none>` on its dot.
@@ -523,19 +523,19 @@ internal fun StatusLights(
     onOpenDevice: (String) -> Unit = {},
 ) {
     val ready by lights.ready.collectAsState()
-    LaunchedEffect(lights, ready) {
+    LaunchedWhileStarted(lights, ready) {
         if (ready) lights.pollPrinters() else lights.clearPrinters()
     }
-    LaunchedEffect(lights, ready) {
+    LaunchedWhileStarted(lights, ready) {
         if (ready) lights.pollKitchenSwitch()
     }
-    LaunchedEffect(lights, ready, eftPhase) {
+    LaunchedWhileStarted(lights, ready, eftPhase) {
         if (ready) lights.pollTerminal() else lights.clearTerminal()
     }
-    LaunchedEffect(lights, ready) {
+    LaunchedWhileStarted(lights, ready) {
         if (ready) lights.pollScale() else lights.clearScale()
     }
-    LaunchedEffect(lights, ready, hubriseVisible) {
+    LaunchedWhileStarted(lights, ready, hubriseVisible) {
         if (ready && hubriseVisible) lights.pollHubrise() else lights.clearHubrise()
     }
     val ticket by lights.ticket.collectAsState()

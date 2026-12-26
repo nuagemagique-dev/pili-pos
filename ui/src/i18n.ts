@@ -837,6 +837,11 @@ const coreMessages: Messages = {
     en: 'Pay or empty the open orders before switching mode',
     zh: '切换模式前请结清或清空未结订单',
   },
+  err_order_other_mode: {
+    fr: "Cette commande a été ouverte dans l'autre mode (formation ou réel). Changez de mode pour l'encaisser ou la vider.",
+    en: 'This order was opened in the other mode (training or real). Switch mode to pay or empty it.',
+    zh: '此订单是在另一模式（培训或正式）下开立的。请切换模式后再结账或清空。',
+  },
   err_eft_not_configured: {
     fr: "Aucun terminal de paiement n'est relié à cette caisse.",
     en: 'No payment terminal is linked to this till.',

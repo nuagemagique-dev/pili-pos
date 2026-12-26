@@ -20,6 +20,7 @@ import dev.nuagemagique.pilipos.ui.format.CartAmounts
 import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.DeliveryStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
+import dev.nuagemagique.pilipos.ui.state.MemoryKeptParts
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.ServiceAct
@@ -389,7 +390,7 @@ internal suspend fun TestScope.startCheckout(
     val errors = ErrorPresenter(toasts, errorTexts)
     val session = SessionStore(gateway, f.events, backgroundScope)
     val settings = PosSettingsStore(context, gateway, f.events, backgroundScope)
-    val order = OrderStore(gateway, f.events, backgroundScope)
+    val order = OrderStore(gateway, f.events, backgroundScope, MemoryKeptParts())
     val delivery = DeliveryStore(gateway, errors, settings)
     val eft = EftStore(gateway, errors, settings, backgroundScope)
     val helpers = EngineHelpers(natives, f.dispatcher)

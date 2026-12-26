@@ -14,6 +14,7 @@ import dev.nuagemagique.pilipos.i18n.FdmTexts
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.DeliveryStore
 import dev.nuagemagique.pilipos.ui.state.EventFeed
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
@@ -313,6 +314,7 @@ internal suspend fun TestScope.startReports(
     context: Context,
     open: Boolean = true,
     loggedIn: Boolean = true,
+    uptime: () -> Long = unhurried(),
 ): ReportsRig {
     val feed = EventFeed(f)
     val gateway = f.gateway(this)
@@ -330,8 +332,8 @@ internal suspend fun TestScope.startReports(
     if (loggedIn && open) session.login(OPERATOR_INSZ, "1234")
     val delivery = DeliveryStore(gateway, errors, settings)
     val entry = TestReportsEntryPoint(gateway, helpers, f.events, session, settings, errors, toasts, catalog, delivery)
-    val model = ReportsViewModel(entry)
-    val invoiceModel = InvoiceViewModel(entry)
+    val model = ReportsViewModel(entry, uptime)
+    val invoiceModel = InvoiceViewModel(entry, uptime)
     val salesModel = SalesViewModel(entry) { SALES_NOW }
     runCurrent()
     return ReportsRig(f, model, toasts, catalog, feed, errorTexts, delivery, helpers, invoiceModel, salesModel, entry)

@@ -123,6 +123,7 @@
     <string name="err_refund_in_training">A real sale cannot be refunded in training mode.</string>
     <string name="err_refund_of_refund">A refund cannot be refunded.</string>
     <string name="err_open_orders_training">Pay or empty the open orders before switching mode</string>
+    <string name="err_order_other_mode">This order was opened in the other mode (training or real). Switch mode to pay or empty it.</string>
     <string name="err_eft_not_configured">No payment terminal is linked to this till.</string>
     <string name="err_eft_training">Training mode: no real card is charged. Enter the card payment by hand.</string>
     <string name="err_eft_amount_invalid">Invalid amount: it must be positive and not more than what is left to pay.</string>

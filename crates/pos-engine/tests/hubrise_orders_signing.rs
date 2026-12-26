@@ -921,6 +921,12 @@ async fn the_kitchen_slip_never_reads_a_removed_option_as_ordered() {
         assert_eq!(slip.contains("不要"), chinese, "{language:?}: {slip}");
         assert_eq!(slip.contains("甜酱油"), chinese, "{language:?}: {slip}");
         assert!(!slip.contains("> Avocat"), "{language:?}: {slip}");
+        // The legal mention stays French, whatever the cook reads.
+        let paper = pos_print::render::one_line(&printer.rendered().remove(0));
+        assert!(
+            paper.contains("CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE"),
+            "{language:?}: {paper}"
+        );
     }
 }
 

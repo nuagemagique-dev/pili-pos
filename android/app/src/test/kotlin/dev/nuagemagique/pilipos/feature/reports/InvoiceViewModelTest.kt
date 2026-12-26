@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.feature.reports
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.engine.EngineFixture
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.Dispatchers
@@ -46,12 +47,16 @@ class InvoiceViewModelTest {
     private suspend fun TestScope.start(
         f: EngineFixture,
         open: Boolean = true,
-    ): ReportsRig = startReports(f, context, open)
+        uptime: () -> Long = unhurried(),
+    ): ReportsRig = startReports(f, context, open, uptime = uptime)
 
     /** A rig whose sales are loaded and 11 and 12 are ticked. */
-    private suspend fun TestScope.ticked(f: EngineFixture): ReportsRig {
+    private suspend fun TestScope.ticked(
+        f: EngineFixture,
+        uptime: () -> Long = unhurried(),
+    ): ReportsRig {
         coEvery { f.engine.listInvoiceableSales(any(), any()) } returns sales
-        val r = start(f)
+        val r = start(f, uptime = uptime)
         r.invoiceModel.load()
         runCurrent()
         r.invoiceModel.toggleSale(11L)
@@ -60,8 +65,11 @@ class InvoiceViewModelTest {
     }
 
     /** A rig with the dialog open and the form filled in. */
-    private suspend fun TestScope.filled(f: EngineFixture): ReportsRig {
-        val r = ticked(f)
+    private suspend fun TestScope.filled(
+        f: EngineFixture,
+        uptime: () -> Long = unhurried(),
+    ): ReportsRig {
+        val r = ticked(f, uptime)
         r.invoiceModel.openFlow()
         r.invoiceModel.setVatNumber("be0308357159")
         r.invoiceModel.setName("acme sprl")
@@ -465,15 +473,38 @@ class InvoiceViewModelTest {
 
     // ── Signing ───────────────────────────────────────────────────
 
-    private suspend fun TestScope.atPreview(f: EngineFixture): ReportsRig {
+    private suspend fun TestScope.atPreview(
+        f: EngineFixture,
+        uptime: () -> Long = unhurried(),
+    ): ReportsRig {
         coEvery { f.engine.lookupB2bCustomer(any()) } returns lookup()
         coEvery { f.engine.saveB2bCustomer(any()) } returns customer()
         coEvery { f.engine.invoicePreview(any()) } returns invoicePreview()
-        val r = filled(f)
+        val r = filled(f, uptime)
         r.invoiceModel.continueToPreview()
         runCurrent()
         return r
     }
+
+    @Test
+    fun aDoubleTapOnContinueDoesNotSignTheInvoice() =
+        runTest {
+            var now = 5_000L
+            val f = fixture()
+            coEvery { f.engine.signInvoiceFiscal(any(), any(), any()) } returns invoiceResult()
+            val r = atPreview(f) { now }
+
+            now += 300
+            r.invoiceModel.confirm()
+            runCurrent()
+            assertEquals(InvoiceStep.PREVIEW, r.invoices.flow?.step)
+            coVerify(exactly = 0) { f.engine.signInvoiceFiscal(any(), any(), any()) }
+
+            now += 700
+            r.invoiceModel.confirm()
+            runCurrent()
+            coVerify(exactly = 1) { f.engine.signInvoiceFiscal(any(), any(), any()) }
+        }
 
     @Test
     fun confirmSignsTheInvoiceOfTheSalesForTheSavedCustomer() =

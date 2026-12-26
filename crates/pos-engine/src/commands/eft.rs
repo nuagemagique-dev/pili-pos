@@ -29,7 +29,9 @@
 //! `eft-scripted`, never in a shipped build).
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use pos_core::config::PaymentTerminalConfig;
 use pos_core::order::OrderStatus;
@@ -322,6 +324,7 @@ pub async fn do_eft_pay(
         Ok(terminal) => {
             // The terminal serves one connection: no probe meanwhile.
             let _line = state.eft_line.lock().await;
+            let _paying = Paying::on(state);
             // An abort reaches this very instance while it waits.
             let terminal = Arc::new(terminal);
             let _in_flight = InFlight::set(state, &reference, Arc::clone(&terminal));
@@ -531,6 +534,7 @@ pub async fn do_eft_check(state: &AppState, id: i64) -> Result<EftPayment, Strin
     }
     let terminal_config = terminal_config(state)?;
     let terminal = build_terminal(state, &terminal_config).map_err(|e| eft_error(&e))?;
+    let _paying = Paying::on(state);
     let outcome = terminal
         .status(&row.reference)
         .await
@@ -665,12 +669,51 @@ pub struct PaymentTerminalStatus {
     pub kind: Option<String>,
     /// The terminal answered (or a payment is running on it).
     pub connected: bool,
-    /// A payment or a status question holds the terminal's line: it was
-    /// not probed.
+    /// A payment is on the terminal (this till's, whose line was not
+    /// probed, or another till's). Never another probe.
     pub busy: bool,
     /// Why it is not connected.
     pub detail: Option<String>,
 }
+
+/// Who holds the terminal's line (`AppState::eft_line`), and what the
+/// last probe said.
+#[derive(Debug, Default)]
+pub struct TerminalWatch {
+    /// A card payment, or the question where one stands, is on the line.
+    paying: AtomicBool,
+    /// The last answer of a probe, with the terminal it was about.
+    last: Mutex<Option<(PaymentTerminalConfig, PaymentTerminalStatus)>>,
+}
+
+impl TerminalWatch {
+    fn known(&self, config: &PaymentTerminalConfig) -> Option<PaymentTerminalStatus> {
+        let last = self.last.lock().ok()?;
+        last.as_ref()
+            .filter(|(about, _)| about == config)
+            .map(|(_, status)| status.clone())
+    }
+}
+
+/// A payment on the terminal's line. Taken after the line and dropped
+/// before it.
+struct Paying<'a>(&'a AtomicBool);
+
+impl<'a> Paying<'a> {
+    fn on(state: &'a AppState) -> Self {
+        state.eft_watch.paying.store(true, Ordering::Release);
+        Self(&state.eft_watch.paying)
+    }
+}
+
+impl Drop for Paying<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// How often a first probe looks whether the one ahead of it is done.
+const PROBE_AHEAD_POLL: Duration = Duration::from_millis(50);
 
 fn note_reached(state: &AppState, config: &PaymentTerminalConfig, heard: Heard) {
     if let Some(address) = config.address.as_deref() {
@@ -710,33 +753,56 @@ pub(crate) async fn who_is_at(
 /// Ask the linked terminal whether it is reachable. Charges nothing and
 /// never disturbs a payment: while one holds the terminal's line
 /// (`AppState::eft_line`) the answer is "busy, connected" without a
-/// probe. A training till probes too. No login needed: the start-up
-/// checks ask before anyone is in, like the printers'.
+/// probe. While only another probe holds it, the answer is the last known
+/// one: two screens that look at the same moment are not a payment (the
+/// very first probe has no such answer and waits for the one ahead). A
+/// training till probes too. No login needed: the start-up checks ask
+/// before anyone is in, like the printers'.
 pub async fn do_check_payment_terminal(state: &AppState) -> Result<PaymentTerminalStatus, String> {
-    let configured = state
-        .config
-        .lock()
-        .map_err(errors::internal)?
-        .payment_terminal
-        .clone();
-    let Some(config) = configured else {
-        return Ok(PaymentTerminalStatus {
+    loop {
+        if let Some(status) = probe_payment_terminal(state).await? {
+            return Ok(status);
+        }
+        let Some(config) = linked_terminal(state)? else {
+            continue;
+        };
+        if state.eft_watch.paying.load(Ordering::Acquire) {
+            return Ok(PaymentTerminalStatus {
+                configured: true,
+                kind: Some(config.kind.as_str().to_string()),
+                connected: true,
+                busy: true,
+                detail: None,
+            });
+        }
+        if let Some(known) = state.eft_watch.known(&config) {
+            return Ok(known);
+        }
+        tokio::time::sleep(PROBE_AHEAD_POLL).await;
+    }
+}
+
+fn linked_terminal(state: &AppState) -> Result<Option<PaymentTerminalConfig>, String> {
+    let config = state.config.lock().map_err(errors::internal)?;
+    Ok(config.payment_terminal.clone())
+}
+
+/// One probe of the linked terminal; `None`, at once, when its line is
+/// taken by a payment or by another probe.
+pub(crate) async fn probe_payment_terminal(
+    state: &AppState,
+) -> Result<Option<PaymentTerminalStatus>, String> {
+    let Some(config) = linked_terminal(state)? else {
+        return Ok(Some(PaymentTerminalStatus {
             configured: false,
             kind: None,
             connected: false,
             busy: false,
             detail: None,
-        });
+        }));
     };
-    let kind = Some(config.kind.as_str().to_string());
     let Ok(_line) = state.eft_line.try_lock() else {
-        return Ok(PaymentTerminalStatus {
-            configured: true,
-            kind,
-            connected: true,
-            busy: true,
-            detail: None,
-        });
+        return Ok(None);
     };
     let result = match build_terminal(state, &config) {
         Ok(terminal) => terminal.check().await,
@@ -750,13 +816,15 @@ pub async fn do_check_payment_terminal(state: &AppState) -> Result<PaymentTermin
         Err(EftError::Unreachable(d) | EftError::Rejected(d) | EftError::Config(d)) => Some(d),
         Ok(()) | Err(EftError::Busy) => None,
     };
-    Ok(PaymentTerminalStatus {
+    let status = PaymentTerminalStatus {
         configured: true,
-        kind,
+        kind: Some(config.kind.as_str().to_string()),
         connected: detail.is_none(),
         busy,
         detail,
-    })
+    };
+    *state.eft_watch.last.lock().map_err(errors::internal)? = Some((config, status.clone()));
+    Ok(Some(status))
 }
 
 /// The order's payments the checkout screen shows: those approved and

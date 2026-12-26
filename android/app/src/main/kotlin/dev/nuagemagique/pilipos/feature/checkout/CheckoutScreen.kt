@@ -325,7 +325,14 @@ private fun DoneStep(
             )
             if (!done.needsAttention) {
                 Text(
-                    text = if (done.holdsChange) uiText(R.string.ui_checkout_change_tap) else vueText("done_auto_return"),
+                    // The change to hand back, or where it goes by itself: the same three places as `CheckoutViewModel.finish`.
+                    text =
+                        when {
+                            done.holdsChange -> uiText(R.string.ui_checkout_change_tap)
+                            state.online -> vueText("done_auto_return_online")
+                            state.bill != null -> uiText(R.string.ui_checkout_bill_auto_next)
+                            else -> vueText("done_auto_return")
+                        },
                     style = t.body,
                     color = c.textSecondary,
                     textAlign = TextAlign.Center,

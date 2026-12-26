@@ -2,6 +2,7 @@ use serde::Serialize;
 
 use crate::commands::access::{self, Access};
 use crate::commands::auth::has_stored_pin;
+use crate::commands::training;
 use crate::state::AppState;
 
 #[derive(Debug, Serialize)]
@@ -67,8 +68,9 @@ pub fn do_get_settings(state: &AppState) -> Result<PosSettings, String> {
 pub const ERR_OPEN_ORDERS: &str = crate::commands::errors::OPEN_ORDERS_TRAINING;
 
 /// Switch training mode. Managers only, and never while an order with
-/// lines is open: a real table would otherwise be paid as a training
-/// sale (T, never counted), or a training order paid as a real one.
+/// lines of the mode it leaves is open: a real table would otherwise be
+/// paid as a training sale (T, never counted), or a training order paid as
+/// a real one. The mode is kept for the next start (`training::at_start`).
 ///
 /// Turning it ON is confirmed by the manager's own PIN (`operator_pin`,
 /// checked with the usual wrong-PIN throttle), or by their identification
@@ -105,22 +107,15 @@ pub fn do_set_training_mode(
     }
     {
         let db = state.db.lock().map_err(|e| e.to_string())?;
-        let busy: i64 = db
-            .query_row(
-                "SELECT COUNT(*) FROM orders o
-                 WHERE o.status = 'open'
-                   AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id)",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
+        let busy = training::blocks_switch(&db, enabled).map_err(|e| e.to_string())?;
         let mut config = state.config.lock().map_err(|e| e.to_string())?;
         if config.training_mode == enabled {
             return Ok(enabled);
         }
-        if busy > 0 {
+        if busy {
             return Err(ERR_OPEN_ORDERS.to_string());
         }
+        training::store(&db, enabled, Some(&operator.insz))?;
         config.training_mode = enabled;
     }
     Ok(enabled)

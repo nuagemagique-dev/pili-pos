@@ -117,9 +117,9 @@ internal class CheckoutViewModel(
     private val work = Mutex()
     private val loading = AtomicBoolean(false)
 
-    // "Encaisser" lies where the board has "Carte" and "Espèces": the second half of a double tap made there must not
-    // take the payment (seen on the till, 2026-12-25).
-    private val opened = TapGuard(uptime).apply { if (online) hold() }
+    // "Encaisser" lies where the order screen has "PAYER" and the board "Carte" and "Espèces", and where it was for the
+    // part before: the second half of a double tap must not take a payment (seen on the till, 2026-12-25).
+    private val guard = TapGuard(uptime).apply { hold() }
 
     // One terminal payment at a time: a second tap while the overlay is up does nothing.
     private val eftBusy = AtomicBoolean(false)
@@ -539,6 +539,7 @@ internal class CheckoutViewModel(
         }
         // The method selected stays (a voucher is not a method of its own).
         own.update { it.withTaken(snapshot.taken + part) }
+        guard.hold()
         launchRecompute(prefill = true)
     }
 
@@ -588,9 +589,11 @@ internal class CheckoutViewModel(
 
     /**
      * The back button of the pay step: the order screen of the order being paid. From a separate bill it gives the bill
-     * up and returns to the checkout of its table (refused once a card was charged for it).
+     * up and returns to the checkout of its table (refused once a card was charged for it). It stands where "Carte" is in
+     * the cart, so the second half of a double tap there does not leave while the terminal is asked.
      */
     fun back() {
+        if (!guard.open()) return
         val bill = own.value.bill
         if (bill != null) {
             billAction {
@@ -667,11 +670,14 @@ internal class CheckoutViewModel(
 
     /**
      * Takes the current part: the sale is signed once nothing is left to pay, otherwise on to the next part
-     * (Vue `validate`). Only for a role that may take a payment.
+     * (Vue `validate`). Only for a role that may take a payment. The second half of a double tap does nothing.
      */
-    @Suppress("ReturnCount")
     fun validate() {
-        if (!opened.open()) return
+        if (guard.open()) takePart()
+    }
+
+    @Suppress("ReturnCount")
+    private fun takePart() {
         val snapshot = snapshot()
         if (!snapshot.canValidate) return
         if (snapshot.amounts.allPaid) {
@@ -701,6 +707,7 @@ internal class CheckoutViewModel(
         }
         // The method stays selected for the next part (UX audit P3); the "Reste" row offers the others.
         own.update { it.withTaken(snapshot.taken + part) }
+        guard.hold()
         launchRecompute(prefill = true)
     }
 
@@ -713,9 +720,11 @@ internal class CheckoutViewModel(
     }
 
     /**
-     * The one-tap card payment of the cart: [validate] for the operator, once, and only for the plain case, the whole
+     * The one-tap card payment of the cart: [takePart] for the operator, once, and only for the plain case, the whole
      * total they saw, by card, with nothing taken or waiting before it. Anything else (the total changed, a part was
      * kept, a separate bill waits, the FDM does not answer) leaves the checkout open on the card for them to decide.
+     * It is the tap in the cart that pays, so [guard], which holds the buttons of a checkout just opened, does not stop
+     * it; the second half of a double tap is stopped by [CheckoutSaleStore.armCard] and by [guard].
      */
     private fun payArmed() {
         val asked = armedCents ?: return
@@ -729,7 +738,7 @@ internal class CheckoutViewModel(
         val amounts = now.amounts
         val whole = asked > 0L && listOf(now.totalCents, amounts.restCents, amounts.dueCents, now.entryCents).all { it == asked }
         val plain = now.method == PaymentMethod.CARD && now.taken.isEmpty() && now.bill == null && !now.dishMode
-        if (whole && plain) validate()
+        if (whole && plain) takePart()
     }
 
     /**
@@ -801,11 +810,8 @@ internal class CheckoutViewModel(
      */
     private suspend fun restoreHeld() {
         if (restored) return
-        val total = order.current.value?.takeIf { it.id == routeOrderId }?.totalCents
-        if (total == null) {
-            restored = true
-            return
-        }
+        // Not loaded (yet): the parts stay kept, and nothing is written over them before they came back.
+        val total = order.current.value?.takeIf { it.id == routeOrderId }?.totalCents ?: return
         eft.payments.value.filter { it.isUsable() }.forEach { adopt(it) }
         val locked = CashDisplay.sumCents(own.value.taken.map { it.cents })
         val reconciled = reconcileHeld(order.heldPartsFor(routeOrderId), total, locked)
@@ -853,19 +859,17 @@ internal class CheckoutViewModel(
             val run = sales.await(orderId)
             val outcome = run?.outcome
             when {
-                run == null || outcome == null -> {
-                    own.update { it.copy(step = CheckoutStep.PAY) }
-                    // Another screen took the answer first: this one opened on PROCESSING without loading the order.
-                    ensureOrder()
-                }
+                run == null || outcome == null -> own.update { it.copy(step = CheckoutStep.PAY) }
                 else ->
                     outcome
                         .onSuccess { result -> onResult(result, run.request) }
-                        .onFailure { failure ->
-                            failCheckout(entry.errors().text(failure, settings.language.value))
-                            // A screen that took a refusal it did not start may not hold the order yet.
-                            ensureOrder()
-                        }
+                        .onFailure { failure -> failCheckout(entry.errors().text(failure, settings.language.value)) }
+            }
+            if (own.value.step == CheckoutStep.PAY) {
+                // Not sold, or another screen took the answer: a screen that opened on PROCESSING did not load the
+                // order yet, nor the parts already paid.
+                ensureOrder()
+                restoreHeld()
             }
         }
     }

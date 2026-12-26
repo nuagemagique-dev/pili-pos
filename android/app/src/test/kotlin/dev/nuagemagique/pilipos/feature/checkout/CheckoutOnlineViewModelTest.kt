@@ -17,7 +17,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -171,7 +170,7 @@ class CheckoutOnlineViewModelTest {
             r.model.selectMethod(PaymentMethod.CARD)
             r.model.validate()
             runCurrent()
-            val again = CheckoutViewModel(r.entry, ORDER_ID)
+            val again = CheckoutViewModel(r.entry, ORDER_ID, uptime = unhurried())
             runCurrent()
 
             assertEquals(1, again.state.value.taken.size)
@@ -193,7 +192,7 @@ class CheckoutOnlineViewModelTest {
             runCurrent()
 
             assertTrue(r.state.taken.isEmpty())
-            assertNull(r.order.heldParts.value)
+            assertTrue(r.order.heldParts.value.isEmpty())
         }
 
     @Test
@@ -207,7 +206,7 @@ class CheckoutOnlineViewModelTest {
             // The order shrinks meanwhile: the kept 30,00 no longer fits in the new total.
             coEvery { r.f.engine.getOrder(ORDER_ID) } returns checkoutOrder(2_000L)
             r.order.loadOrder(ORDER_ID)
-            val again = CheckoutViewModel(r.entry, ORDER_ID)
+            val again = CheckoutViewModel(r.entry, ORDER_ID, uptime = unhurried())
             runCurrent()
 
             assertTrue(again.state.value.taken.isEmpty())

@@ -1404,6 +1404,12 @@
       "zh": "即将返回桌位 · 点击继续",
       "area": "checkout"
     },
+    "done_auto_return_online": {
+      "fr": "Retour aux commandes en ligne · touchez pour continuer",
+      "en": "Back to the online orders · tap to continue",
+      "zh": "即将返回线上订单 · 点击继续",
+      "area": "checkout"
+    },
     "eft_approved": {
       "fr": "Accepté",
       "en": "Approved",
@@ -2422,6 +2428,12 @@
       "fr": "Cette commande est déjà clôturée.",
       "en": "This order is already closed.",
       "zh": "该订单已结束。",
+      "area": "errors"
+    },
+    "err_order_other_mode": {
+      "fr": "Cette commande a été ouverte dans l'autre mode (formation ou réel). Changez de mode pour l'encaisser ou la vider.",
+      "en": "This order was opened in the other mode (training or real). Switch mode to pay or empty it.",
+      "zh": "此订单是在另一模式（培训或正式）下开立的。请切换模式后再结账或清空。",
       "area": "errors"
     },
     "err_order_sign_pending": {
@@ -8310,6 +8322,7 @@
     "eft_edit_pending",
     "eft_resolution_invalid",
     "open_orders_training",
+    "order_other_mode",
     "digital_unavailable",
     "email_invalid",
     "already_printed",

@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.feature.order
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.Dispatchers
@@ -46,11 +47,14 @@ class OrderStaffSwitchTest {
         Dispatchers.resetMain()
     }
 
-    private suspend fun TestScope.start(enabled: Boolean = true): OrderRig {
+    private suspend fun TestScope.start(
+        enabled: Boolean = true,
+        uptime: () -> Long = unhurried(),
+    ): OrderRig {
         val world = OrderWorld(cart = listOf(cartLine(1, 10, "Maki saumon", quantity = 2)))
         val f = orderFixture(tmp.root, world)
         coEvery { f.engine.getStaffSwitch() } returns StaffSwitch(enabled, if (enabled) listOf(ADMIN_INSZ) else emptyList())
-        val r = startOrder(f, world, context)
+        val r = startOrder(f, world, context, uptime = uptime)
         r.login()
         runCurrent()
         return r
@@ -92,6 +96,22 @@ class OrderStaffSwitchTest {
             r.model.askCloseUnpaid()
 
             assertEquals(OrderDialog.CloseUnpaid("Alice", askPin = true), r.state.dialog)
+        }
+
+    @Test
+    fun aDoubleTapOnTheMenuRowDoesNotConfirmTheUnpaidSale() =
+        runTest {
+            var now = 5_000L
+            val r = start(uptime = { now })
+            coEvery { r.f.engine.closeUnpaid(ORDER_ID, ADMIN_INSZ, null) } returns checkout(true)
+            r.model.askCloseUnpaid()
+
+            now += 300
+            assertFalse(r.model.confirmUnpaid())
+            coVerify(exactly = 0) { r.f.engine.closeUnpaid(any(), any(), any()) }
+
+            now += 700
+            assertTrue(r.model.confirmUnpaid())
         }
 
     @Test

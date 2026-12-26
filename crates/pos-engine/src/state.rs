@@ -101,6 +101,9 @@ pub struct AppState {
     /// (`commands::eft`). An abort never takes it: it reaches the
     /// payment's own instance, or opens its own connection.
     pub eft_line: tokio::sync::Mutex<()>,
+    /// What the reachability probe reads when the line is taken: held by
+    /// a card payment, or by another probe (`commands::eft`).
+    pub eft_watch: crate::commands::eft::TerminalWatch,
     /// The devices looked for on the local network
     /// (`commands::network_devices`).
     pub network: crate::commands::network_devices::NetworkState,

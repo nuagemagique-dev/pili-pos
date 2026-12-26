@@ -401,6 +401,8 @@ impl Engine {
         if let Some(device_id) = device_id_override {
             config.device_id = device_id;
         }
+        config.training_mode = crate::commands::training::at_start(&conn, config.training_mode)
+            .map_err(anyhow::Error::msg)?;
         // Before the FDM settings are checked: they are checked as used.
         crate::commands::network_devices::apply(&mut config, &conn);
         crate::commands::fdm_token::apply(&mut config, &paths.data_dir, &conn);
@@ -470,6 +472,7 @@ impl Engine {
                 peppol_wake: tokio::sync::Notify::new(),
                 eft_in_flight: Mutex::new(None),
                 eft_line: tokio::sync::Mutex::new(()),
+                eft_watch: crate::commands::eft::TerminalWatch::default(),
                 network: crate::commands::network_devices::NetworkState::default(),
                 scale: crate::commands::scale::ScaleSlot::default(),
                 badge_repeats: Mutex::default(),

@@ -6,6 +6,7 @@ import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.fdm.health
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -65,6 +66,7 @@ class SettingsViewModelTest {
         who: User? = admin,
         open: Boolean = true,
         hubrise: Boolean = false,
+        uptime: () -> Long = unhurried(),
         arrange: (SettingsEnv) -> Unit = {},
     ): Rig {
         val f = settingsFixture(tmp.root, hubrise)
@@ -72,7 +74,7 @@ class SettingsViewModelTest {
         arrange(env)
         if (open) openEngine(env)
         if (who != null) with(env) { loginAs(who) }
-        val model = SettingsViewModel(env.entry)
+        val model = SettingsViewModel(env.entry, uptime)
         runCurrent()
         return Rig(env, model)
     }
@@ -917,7 +919,7 @@ class SettingsViewModelTest {
             val env = settingsEnv(f, context)
             openEngine(env)
             with(env) { loginAs(admin) }
-            val model = SettingsViewModel(env.entry)
+            val model = SettingsViewModel(env.entry, unhurried())
             runCurrent()
 
             assertEquals(mapOf(CASHIER_INSZ to "2026-10-17T10:02:00Z"), model.state.value.openShifts)
@@ -931,7 +933,7 @@ class SettingsViewModelTest {
             val env = settingsEnv(f, context)
             openEngine(env)
             with(env) { loginAs(admin) }
-            val model = SettingsViewModel(env.entry)
+            val model = SettingsViewModel(env.entry, unhurried())
             runCurrent()
             assertEquals(3, model.state.value.users.size)
 
@@ -953,7 +955,7 @@ class SettingsViewModelTest {
             val env = settingsEnv(f, context)
             openEngine(env)
             with(env) { loginAs(admin) }
-            val model = SettingsViewModel(env.entry)
+            val model = SettingsViewModel(env.entry, unhurried())
             runCurrent()
 
             // The shifts moved on, the users cannot be read: nothing changes.
@@ -963,6 +965,29 @@ class SettingsViewModelTest {
 
             assertEquals(3, model.state.value.users.size)
             assertEquals(mapOf(CASHIER_INSZ to "2026-10-17T10:02:00Z"), model.state.value.openShifts)
+        }
+
+    @Test
+    fun aDoubleTapClocksAnEmployeeInAndNotOutAgain() =
+        runTest {
+            var now = 5_000L
+            val r = start(uptime = { now })
+            coEvery { r.engine.clockInEmployee(WAITER_INSZ) } returns SocialResult(true, null)
+            coEvery { r.engine.clockOutEmployee(WAITER_INSZ) } returns SocialResult(true, null)
+            coEvery { r.engine.listOpenShifts() } returns listOf(OpenShift(WAITER_INSZ, "2026-10-17T10:02:00Z"))
+
+            r.model.togglePresence(waiter)
+            runCurrent()
+            now += 300
+            r.model.togglePresence(waiter)
+            runCurrent()
+            coVerify(exactly = 1) { r.engine.clockInEmployee(WAITER_INSZ) }
+            coVerify(exactly = 0) { r.engine.clockOutEmployee(any()) }
+
+            now += 700
+            r.model.togglePresence(waiter)
+            runCurrent()
+            coVerify(exactly = 1) { r.engine.clockOutEmployee(WAITER_INSZ) }
         }
 
     @Test

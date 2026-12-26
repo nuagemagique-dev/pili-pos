@@ -237,11 +237,11 @@ pub fn format_balance_slip(slip: &BalanceSlip, paper: PaperWidth) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::render::{one_line, render_plain_text};
 
-    fn voucher(lang: &str) -> VoucherSlip {
+    pub(crate) fn voucher(lang: &str) -> VoucherSlip {
         VoucherSlip {
             establishment: "Restaurant Demo".into(),
             address: vec!["Rue Exemple 1".into(), "4000 Liege".into()],

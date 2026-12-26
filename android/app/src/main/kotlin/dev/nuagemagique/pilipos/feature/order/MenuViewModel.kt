@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.feature.order
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.nuagemagique.pilipos.engine.refetches
@@ -8,12 +9,14 @@ import dev.nuagemagique.pilipos.ui.components.GIFT_VOUCHER_DEPARTMENT
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
 import dev.nuagemagique.pilipos.ui.format.LineAmount
 import dev.nuagemagique.pilipos.ui.format.ProductLabelMode
+import dev.nuagemagique.pilipos.ui.input.TapGuard
 import dev.nuagemagique.pilipos.ui.state.HeldParts
 import dev.nuagemagique.pilipos.ui.state.KeptPin
 import dev.nuagemagique.pilipos.ui.state.LineAdd
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.ProductLabel
 import dev.nuagemagique.pilipos.ui.state.TableMoves
+import dev.nuagemagique.pilipos.ui.state.countOf
 import dev.nuagemagique.pilipos.ui.state.tableLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -184,7 +187,7 @@ private data class Data(
     /** The last add to the cart: its line flashes for 200 ms (null until this screen saw one). */
     val lastAdd: LineAdd? = null,
     /** The payment parts kept for an order when the operator came back from the checkout (UX audit P4). */
-    val heldParts: HeldParts? = null,
+    val heldParts: Map<Long, HeldParts> = emptyMap(),
     /** The covers of the order on screen (UX audit T5) and the zones of the plan (UX audit T1). */
     val covers: Int? = null,
     val zones: Map<Int, String> = emptyMap(),
@@ -238,7 +241,10 @@ internal class MenuViewModel(
     private val routeOrderId: Long,
     /** The clock of the digit window after an add, in milliseconds (a fake one in the tests). */
     clock: () -> Long = System::currentTimeMillis,
+    uptime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
+    // The confirm button of an unpaid sale may lie under the row that opened its dialog: a double tap does not reach it.
+    private val unpaidGuard = TapGuard(uptime)
     private val order = entry.order()
     private val session = entry.session()
     private val gateway = entry.gateway()
@@ -406,7 +412,7 @@ internal class MenuViewModel(
                     canDiscount = canDiscount,
                     orderDiscounted = orderDiscounted,
                     lastAdd = d.lastAdd,
-                    heldPartCount = keptPartCount(d.heldParts, current?.id),
+                    heldPartCount = d.heldParts.countOf(current),
                     tableLabel = tableView.label,
                     covers = tableView.covers,
                     canSetCovers = tableView.canSetCovers,
@@ -448,12 +454,6 @@ internal class MenuViewModel(
             closing = d.closingPickup,
         )
     }
-
-    /** The parts kept for the order of this screen (UX audit P4); the parts of another order are not its own. */
-    private fun keptPartCount(
-        held: HeldParts?,
-        orderId: Long?,
-    ): Int = if (held != null && held.orderId == orderId) held.parts.size else 0
 
     // ── Opening ───────────────────────────────────────────────────
 
@@ -1140,6 +1140,7 @@ internal class MenuViewModel(
     fun askCloseUnpaid() {
         if (!state.value.cart.canCloseUnpaid) return
         val name = session.currentUser.value?.name.orEmpty()
+        unpaidGuard.hold()
         data.update { it.copy(dialog = OrderDialog.CloseUnpaid(name, askPin = !session.staffSwitch.value.enabled)) }
     }
 
@@ -1157,7 +1158,7 @@ internal class MenuViewModel(
      * PIN the pad opens, any other refusal is shown as an error toast.
      */
     suspend fun confirmUnpaid(): Boolean {
-        val user = session.currentUser.value ?: return false
+        val user = session.currentUser.value?.takeIf { unpaidGuard.open() } ?: return false
         val failure = attempt { order.closeUnpaid(user.insz, null) }.exceptionOrNull()
         when {
             failure == null -> Unit

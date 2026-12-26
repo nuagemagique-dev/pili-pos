@@ -32,6 +32,7 @@
     <string name="collect_part">收取第{n}份 · {amount} €</string>
     <string name="rest_methods">剩余 {amount} €：</string>
     <string name="done_auto_return">即将返回桌位 · 点击继续</string>
+    <string name="done_auto_return_online">即将返回线上订单 · 点击继续</string>
     <string name="received_amount">收到 {amount} €</string>
     <string name="eft_overlay_title">终端支付</string>
     <string name="eft_present_card">请顾客在终端上刷卡</string>

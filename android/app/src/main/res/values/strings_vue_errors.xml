@@ -123,6 +123,7 @@
     <string name="err_refund_in_training">Une vente réelle ne se rembourse pas en mode formation.</string>
     <string name="err_refund_of_refund">Un remboursement ne se rembourse pas.</string>
     <string name="err_open_orders_training">Encaissez ou videz les commandes ouvertes avant de changer de mode</string>
+    <string name="err_order_other_mode">Cette commande a été ouverte dans l\'autre mode (formation ou réel). Changez de mode pour l\'encaisser ou la vider.</string>
     <string name="err_eft_not_configured">Aucun terminal de paiement n\'est relié à cette caisse.</string>
     <string name="err_eft_training">Mode formation : aucune carte réelle n\'est débitée. Encodez le paiement par carte à la main.</string>
     <string name="err_eft_amount_invalid">Montant invalide : il doit être positif et ne pas dépasser ce qu\'il reste à payer.</string>

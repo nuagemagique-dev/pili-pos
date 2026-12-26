@@ -26,6 +26,9 @@ import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.ZReportSummary
 
 private val ListMaxHeight = 560.dp
+
+/** Wide enough for "Z #1096 · 10/10/2026" on one line beside the two buttons of a row. */
+private val ZListWidth = 840.dp
 private val RowActionWidth = 200.dp
 private val UsersActionWidth = 300.dp
 
@@ -43,6 +46,7 @@ internal fun ZListDialog(
         title = vueText("report_history_title"),
         onDismissRequest = callbacks.onCloseZList,
         modifier = Modifier.testTag("z_list"),
+        maxWidth = ZListWidth,
         actions = {
             PiliButton(
                 text = vueText("back"),

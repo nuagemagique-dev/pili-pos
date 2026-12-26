@@ -42,6 +42,7 @@ import dev.nuagemagique.pilipos.ui.components.PinPadTexts
 import dev.nuagemagique.pilipos.ui.components.defaultAmountDialogTexts
 import dev.nuagemagique.pilipos.ui.di.rememberEntryPoint
 import dev.nuagemagique.pilipos.ui.scaffold.HeaderArea
+import dev.nuagemagique.pilipos.ui.scaffold.LaunchedWhileStarted
 import dev.nuagemagique.pilipos.ui.scaffold.PosScaffold
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
@@ -125,10 +126,8 @@ internal fun OrderRoute(
     val model = viewModel { MenuViewModel(entry, orderId) }
     val state by model.state.collectAsState()
     // The order of the route and the refusals are the shown screen's job only, not that of one left on the back stack.
-    LaunchedEffect(model) {
-        launch { model.runClock() }
-        model.run()
-    }
+    LaunchedEffect(model) { model.run() }
+    LaunchedWhileStarted(model) { model.runClock() }
     val callbacks =
         OrderCallbacks(
             onCategory = model::selectCategory,

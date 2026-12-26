@@ -26,6 +26,7 @@ import dev.nuagemagique.pilipos.ui.components.PinMode
 import dev.nuagemagique.pilipos.ui.components.PinPadTexts
 import dev.nuagemagique.pilipos.ui.components.TrainingBanner
 import dev.nuagemagique.pilipos.ui.di.rememberEntryPoint
+import dev.nuagemagique.pilipos.ui.scaffold.LaunchedWhileStarted
 import dev.nuagemagique.pilipos.ui.text.PosUiRoot
 import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
@@ -101,7 +102,7 @@ internal fun LoginRoute(navigator: AppNavigator) {
     val model = viewModel { LoginViewModel(entry) }
     val state by model.state.collectAsState()
     LaunchedEffect(model) { model.effects.collect { it.perform(navigator) } }
-    LaunchedEffect(model) { model.pollChecks() }
+    LaunchedWhileStarted(model) { model.pollChecks() }
     val callbacks =
         LoginCallbacks(
             onTile = model::onTile,

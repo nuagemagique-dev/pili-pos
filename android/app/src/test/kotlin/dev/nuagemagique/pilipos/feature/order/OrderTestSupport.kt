@@ -14,7 +14,9 @@ import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.format.CartAmounts
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
+import dev.nuagemagique.pilipos.ui.state.MemoryKeptParts
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
@@ -337,6 +339,7 @@ internal suspend fun TestScope.startOrder(
     routeOrderId: Long = ORDER_ID,
     shown: Boolean = true,
     clock: () -> Long = System::currentTimeMillis,
+    uptime: () -> Long = unhurried(),
 ): OrderRig {
     val gateway = f.gateway(this)
     val toasts = ToastStore(backgroundScope)
@@ -344,7 +347,7 @@ internal suspend fun TestScope.startOrder(
     val errors = ErrorPresenter(toasts, ErrorTexts(catalog, FdmTexts(catalog)))
     val session = SessionStore(gateway, f.events, backgroundScope)
     val settings = PosSettingsStore(context, gateway, f.events, backgroundScope)
-    val order = OrderStore(gateway, f.events, backgroundScope)
+    val order = OrderStore(gateway, f.events, backgroundScope, MemoryKeptParts())
     val integrations = IntegrationsStore(gateway, f.events, backgroundScope)
     val amounts = CartAmounts(EngineHelpers(f.natives, f.dispatcher))
     if (open) {
@@ -352,7 +355,7 @@ internal suspend fun TestScope.startOrder(
         runCurrent()
     }
     val entry = TestOrderEntry(session, order, gateway, f.events, errors, settings, integrations, amounts, toasts, catalog)
-    val model = MenuViewModel(entry, routeOrderId, clock)
+    val model = MenuViewModel(entry, routeOrderId, clock, uptime)
     // The screen runs its model while it is composed; a model of a screen left on the back stack is not run.
     if (shown) backgroundScope.launch { model.run() }
     runCurrent()

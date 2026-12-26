@@ -389,7 +389,7 @@ pub(crate) fn date_and_time(rfc3339: &str) -> (String, String) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #[test]
     fn dates_with_non_ascii_text_do_not_panic() {
         let (d, t) = super::date_and_time("2026-10-17T11:35:00+02:00");
@@ -403,7 +403,7 @@ mod tests {
     use pos_fiscal::ticket::{ReceiptLanguage, TicketLine, TicketPayment};
     use pos_fiscal::types::EventLabel;
 
-    fn sample_ticket() -> FiscalTicket {
+    pub(crate) fn sample_ticket() -> FiscalTicket {
         FiscalTicket {
             restaurant_name: "Tokyo Sushi Bar".to_string(),
             restaurant_address: "Rue Test 1, 1000 Bruxelles".to_string(),

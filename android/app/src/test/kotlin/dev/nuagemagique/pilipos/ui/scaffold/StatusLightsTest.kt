@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.ui.scaffold
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -10,6 +11,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
@@ -88,6 +93,14 @@ internal class FakeProbe(
     }
 }
 
+/** The window of the lights, shown until a test stops it. */
+private class TestLifecycleOwner : LifecycleOwner {
+    private val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+    override val lifecycle: Lifecycle get() = registry
+
+    fun handleLifecycleEvent(event: Lifecycle.Event) = registry.handleLifecycleEvent(event)
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
 class StatusLightsTest {
@@ -99,6 +112,7 @@ class StatusLightsTest {
     private val lights = DeviceLights(probe)
 
     private val eftPhase = MutableStateFlow(EftPhase.IDLE)
+    private val window = TestLifecycleOwner()
 
     private fun show(
         fdm: FdmUiState = FdmUiState(connected = true),
@@ -108,7 +122,9 @@ class StatusLightsTest {
             PiliTheme {
                 ProvideUiText(AppLanguage.FR, catalog) {
                     val phase by eftPhase.collectAsState()
-                    StatusLights(fdm, lights, hubriseVisible, eftPhase = phase)
+                    CompositionLocalProvider(LocalLifecycleOwner provides window) {
+                        StatusLights(fdm, lights, hubriseVisible, eftPhase = phase)
+                    }
                 }
             }
         }
@@ -396,6 +412,24 @@ class StatusLightsTest {
         eftPhase.value = EftPhase.IDLE
         compose.mainClock.advanceTimeBy(100)
         assertEquals(4, probe.terminalCalls)
+        dot("terminal", "ok").assertIsDisplayed()
+    }
+
+    @Test
+    fun nothingIsCheckedWhileTheWindowIsNotShownAndEverythingAtOnceWhenItIsBack() {
+        compose.mainClock.autoAdvance = false
+        probe.terminalAnswer = { terminal() }
+        show(hubriseVisible = true)
+        assertEquals(listOf(1, 1, 1), listOf(probe.terminalCalls, probe.ticketCalls, probe.hubriseCalls))
+
+        // The screen goes dark, or another window of the app is in front.
+        compose.runOnUiThread { window.handleLifecycleEvent(Lifecycle.Event.ON_STOP) }
+        compose.mainClock.advanceTimeBy(PRINTER_POLL_MS * 10)
+        assertEquals(listOf(1, 1, 1), listOf(probe.terminalCalls, probe.ticketCalls, probe.hubriseCalls))
+
+        compose.runOnUiThread { window.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(listOf(2, 2, 2), listOf(probe.terminalCalls, probe.ticketCalls, probe.hubriseCalls))
         dot("terminal", "ok").assertIsDisplayed()
     }
 

@@ -211,6 +211,7 @@ object EngineErrorCodes {
             "eft_edit_pending",
             "eft_resolution_invalid",
             "open_orders_training",
+            "order_other_mode",
             "digital_unavailable",
             "email_invalid",
             "already_printed",

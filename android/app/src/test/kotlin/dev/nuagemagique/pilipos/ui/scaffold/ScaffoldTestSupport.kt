@@ -20,6 +20,7 @@ import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.ForgottenShiftStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
 import dev.nuagemagique.pilipos.ui.state.LessonStore
+import dev.nuagemagique.pilipos.ui.state.MemoryKeptParts
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
@@ -296,7 +297,7 @@ internal suspend fun TestScope.startScaffold(
     val session = SessionStore(gateway, f.events, backgroundScope)
     val settings = PosSettingsStore(context, gateway, f.events, backgroundScope)
     val integrations = IntegrationsStore(gateway, f.events, backgroundScope)
-    val order = OrderStore(gateway, f.events, backgroundScope)
+    val order = OrderStore(gateway, f.events, backgroundScope, MemoryKeptParts())
     val fdm = FdmStore(gateway, f.events, errors, toasts, FdmTexts(catalog), settings, backgroundScope)
     val eft = EftStore(gateway, errors, settings, backgroundScope)
     val webshop =

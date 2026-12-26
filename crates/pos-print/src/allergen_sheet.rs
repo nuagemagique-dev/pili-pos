@@ -210,7 +210,7 @@ pub fn format_allergen_sheet(sheet: &AllergenSheet, paper: PaperWidth) -> Vec<u8
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::render::render_plain_text;
 
@@ -218,7 +218,7 @@ mod tests {
         v.iter().map(|s| (*s).to_owned()).collect()
     }
 
-    fn sheet(lang: &str) -> AllergenSheet {
+    pub(crate) fn sheet(lang: &str) -> AllergenSheet {
         AllergenSheet {
             establishment: "Restaurant Demo".into(),
             date: "17/10/2026".into(),

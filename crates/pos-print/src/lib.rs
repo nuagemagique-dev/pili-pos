@@ -12,6 +12,8 @@ pub mod invoice;
 pub mod kitchen_ticket;
 mod labels;
 pub mod lane;
+#[cfg(test)]
+mod papers;
 pub mod receipt;
 pub mod render;
 pub mod report;

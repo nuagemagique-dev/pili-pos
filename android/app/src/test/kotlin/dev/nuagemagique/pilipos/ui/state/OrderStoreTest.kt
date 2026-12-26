@@ -161,7 +161,7 @@ class OrderStoreTest {
         val f = EngineFixture(this, tmp.root)
         val events = Channel<PosEvent?>(Channel.UNLIMITED)
         coEvery { f.stream.next() } coAnswers { events.receive() }
-        val store = OrderStore(f.gateway(this), f.events, backgroundScope)
+        val store = OrderStore(f.gateway(this), f.events, backgroundScope, MemoryKeptParts())
         f.holder.open()
         // Subscribed stores and the pump are running; let both reach their first suspension.
         runCurrent()
@@ -1470,7 +1470,7 @@ class OrderStoreTest {
         }
 
     @Test
-    fun leavingAnOnlineCheckoutRegistersNothingAndForgetsTheOrder() =
+    fun leavingAnOnlineCheckoutRegistersNothingAndKeepsWhatWasPaid() =
         runTest {
             val r = rig()
             r.stubReads(order(id = 9), listOf(line(1, 10, unsent = 1)))
@@ -1483,7 +1483,7 @@ class OrderStoreTest {
             coVerify(exactly = 0) { r.f.engine.leaveOrder(any(), any()) }
             assertNull(r.store.current.value)
             assertNull(r.store.onlineCollect.value)
-            assertNull(r.store.heldParts.value)
+            assertEquals(500L, r.store.heldPartsFor(9L).single().cents)
         }
 
     @Test
@@ -1497,7 +1497,7 @@ class OrderStoreTest {
             assertEquals(listOf(part), r.store.heldPartsFor(4L))
             assertTrue(r.store.heldPartsFor(5L).isEmpty())
             r.store.holdParts(4L, emptyList())
-            assertNull(r.store.heldParts.value)
+            assertTrue(r.store.heldParts.value.isEmpty())
         }
 
     @Test
@@ -1511,11 +1511,11 @@ class OrderStoreTest {
             assertTrue(r.store.heldEftUnitsFor(5L).isEmpty())
             assertTrue(r.store.heldPartsFor(4L).isEmpty())
             r.store.holdParts(4L, emptyList())
-            assertNull(r.store.heldParts.value)
+            assertTrue(r.store.heldParts.value.isEmpty())
         }
 
     @Test
-    fun anOrdinaryLeaveKeepsThePartsAndResettingForgetsThem() =
+    fun leavingAndLockingKeepTheParts() =
         runTest {
             val r = rig()
             r.store.seed(r, order(id = 1), listOf(line(1, 10)))
@@ -1526,7 +1526,55 @@ class OrderStoreTest {
             assertEquals(1, r.store.heldPartsFor(1L).size)
 
             r.store.resetLocal()
+            assertEquals(1, r.store.heldPartsFor(1L).size)
+        }
+
+    @Test
+    fun aRestartOfTheAppKeepsThePartsOfEachOrder() =
+        runTest {
+            val f = EngineFixture(this, tmp.root)
+            coEvery { f.stream.next() } coAnswers { Channel<PosEvent?>().receive() }
+            val disk = MemoryKeptParts()
+            val before = OrderStore(f.gateway(this), f.events, backgroundScope, disk)
+            before.holdParts(1L, listOf(HeldPart(PaymentMethod.CASH, 100L, 0L)))
+            before.holdParts(2L, listOf(HeldPart(PaymentMethod.CARD, 200L, 0L)))
+
+            val after = OrderStore(f.gateway(this), f.events, backgroundScope, disk)
+
+            assertEquals(100L, after.heldPartsFor(1L).single().cents)
+            assertEquals(200L, after.heldPartsFor(2L).single().cents)
+        }
+
+    @Test
+    fun thePartsOfAnOrderClosedMeanwhileOrOfAnotherDatabaseAreNotShown() =
+        runTest {
+            val r = rig()
+            r.store.seed(r, order(id = 1), listOf(line(1, 10)))
+            r.store.holdParts(1L, listOf(HeldPart(PaymentMethod.CASH, 100L, 0L)))
+            assertEquals(1, r.store.heldPartsFor(1L).size)
+
+            r.stubReads(order(id = 1).copy(createdAt = "2026-11-01T10:00:00"), listOf(line(1, 10)))
+            r.store.loadOrder(1L)
             assertTrue(r.store.heldPartsFor(1L).isEmpty())
+
+            r.stubReads(order(id = 1).copy(status = OrderStatus.CLOSED), listOf(line(1, 10)))
+            r.store.loadOrder(1L)
+            assertTrue(r.store.heldPartsFor(1L).isEmpty())
+        }
+
+    @Test
+    fun listingTheOpenOrdersForgetsThePartsOfClosedOnesOnly() =
+        runTest {
+            val r = rig()
+            for (id in 1L..4L) r.store.holdParts(id, listOf(HeldPart(PaymentMethod.CASH, 100L, 0L)))
+            coEvery { r.f.engine.listOpenOrders() } returns listOf(order(id = 1))
+            coEvery { r.f.engine.getOrder(2L) } returns order(id = 2).copy(status = OrderStatus.CLOSED)
+            coEvery { r.f.engine.getOrder(3L) } returns order(id = 3)
+            coEvery { r.f.engine.getOrder(4L) } throws PosException.Coded("internal", emptyMap())
+
+            r.store.loadOpenOrders()
+
+            assertEquals(setOf(1L, 3L, 4L), r.store.heldParts.value.keys)
         }
 
     // ── Covers and zones (UX audit T5, T1) ────────────────────────
@@ -1632,7 +1680,7 @@ class OrderStoreTest {
             val f = EngineFixture(this, tmp.root)
             coEvery { f.stream.next() } coAnswers { Channel<PosEvent?>().receive() }
             coEvery { f.engine.getTablePlan() } returns zonedPlan()
-            val store = OrderStore(f.gateway(this), f.events, backgroundScope)
+            val store = OrderStore(f.gateway(this), f.events, backgroundScope, MemoryKeptParts())
             f.holder.open()
             runCurrent()
 

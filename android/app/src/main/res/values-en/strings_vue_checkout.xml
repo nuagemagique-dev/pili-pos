@@ -32,6 +32,7 @@
     <string name="collect_part">Collect part {n} · {amount} €</string>
     <string name="rest_methods">{amount} € left:</string>
     <string name="done_auto_return">Back to the tables · tap to continue</string>
+    <string name="done_auto_return_online">Back to the online orders · tap to continue</string>
     <string name="received_amount">received {amount} €</string>
     <string name="eft_overlay_title">Payment on the terminal</string>
     <string name="eft_present_card">The customer presents the card on the terminal</string>

@@ -157,6 +157,9 @@ test.describe('O2: collecting an unpaid online order at the checkout', () => {
     await page.locator('.validate-btn').click()
 
     await expect(page.getByTestId('done-change')).toContainText('1,50')
+    await expect(page.getByTestId('done-auto-return')).toHaveText(
+      'Retour aux commandes en ligne · touchez pour continuer',
+    )
     const [call] = await ipcCalls(page, 'webshop_handover_order')
     expect(call.req).toEqual({ order_id: 4, payments: [{ method: 'cash' }] })
     // The handover is the sale: no plain checkout, and the order was never the engine's active one.

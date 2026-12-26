@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.ui.components.NumPadKey
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.unhurried
 import dev.nuagemagique.pilipos.ui.state.EFT_APPROVED
 import dev.nuagemagique.pilipos.ui.state.ServiceAct
 import dev.nuagemagique.pilipos.ui.state.eftPayment
@@ -679,7 +680,7 @@ class CheckoutViewModelTest {
             // The signed sale left the stores even without a screen, and its answer waits for one.
             assertNull(r.order.current.value)
             assertNotNull(r.sales.runs.value[ORDER_ID]?.outcome)
-            val next = CheckoutViewModel(r.entry, ORDER_ID)
+            val next = CheckoutViewModel(r.entry, ORDER_ID, uptime = unhurried())
             runCurrent()
             assertEquals(CheckoutStep.DONE, next.state.value.step)
             assertEquals(123L, next.state.value.done?.fiscalEventId)
@@ -817,7 +818,7 @@ class CheckoutViewModelTest {
             runCurrent()
 
             assertEquals(ORDER_ID, r.order.current.value?.id)
-            val next = CheckoutViewModel(r.entry, ORDER_ID)
+            val next = CheckoutViewModel(r.entry, ORDER_ID, uptime = unhurried())
             runCurrent()
             assertEquals(CheckoutStep.PAY, next.state.value.step)
             assertNotNull(next.state.value.error)
@@ -837,7 +838,7 @@ class CheckoutViewModelTest {
             r.model.validate()
             runCurrent()
             // A second checkout of the same order opens while the first one waits: it starts on PROCESSING.
-            val second = CheckoutViewModel(r.entry, ORDER_ID)
+            val second = CheckoutViewModel(r.entry, ORDER_ID, uptime = unhurried())
             runCurrent()
             assertEquals(CheckoutStep.PROCESSING, second.state.value.step)
             assertFalse(second.state.value.loadTried)

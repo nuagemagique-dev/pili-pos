@@ -123,6 +123,7 @@
     <string name="err_refund_in_training">培训模式下不能退款真实销售。</string>
     <string name="err_refund_of_refund">退款不能再退款。</string>
     <string name="err_open_orders_training">切换模式前请结清或清空未结订单</string>
+    <string name="err_order_other_mode">此订单是在另一模式（培训或正式）下开立的。请切换模式后再结账或清空。</string>
     <string name="err_eft_not_configured">此收银机未连接支付终端。</string>
     <string name="err_eft_training">培训模式：不会从真实银行卡扣款。请手动登记刷卡付款。</string>
     <string name="err_eft_amount_invalid">金额无效：必须为正数，且不得超过剩余应付金额。</string>

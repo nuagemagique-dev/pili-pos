@@ -1,5 +1,6 @@
 package dev.nuagemagique.pilipos.feature.reports
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.nuagemagique.pilipos.i18n.AppLanguage
@@ -7,6 +8,7 @@ import dev.nuagemagique.pilipos.ui.components.paperProblem
 import dev.nuagemagique.pilipos.ui.feedback.DEFAULT_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ERROR_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.input.TapGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,9 +39,13 @@ private const val INVOICES_LIMIT: Long = 30L
 @Suppress("TooManyFunctions") // One entry per action of the dialog, as the store of invoice.ts.
 internal class InvoiceViewModel(
     private val entry: ReportsEntryPoint,
+    uptime: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     private val own = MutableStateFlow(InvoicesState())
     private var searching: Job? = null
+
+    // The confirm button lies where the continue button was: a double tap does not reach it.
+    private val guard = TapGuard(uptime)
 
     /** What the screen draws. */
     val state: StateFlow<InvoicesState> =
@@ -231,6 +237,7 @@ internal class InvoiceViewModel(
             onSuccess = { (saved, preview) ->
                 val missing = if (flow.peppolMissing) listOf("invoice_peppol_required") else emptyList()
                 val problems = (missing + preview.problems).map { entry.errors().textRaw(it, language()) }
+                guard.hold()
                 updateFlow {
                     it.copy(
                         busy = false,
@@ -257,7 +264,7 @@ internal class InvoiceViewModel(
         val flow = own.value.flow ?: return
         val customer = flow.customer
         val insz = entry.session().currentUser.value?.insz
-        val ready = flow.canConfirm && flow.step == InvoiceStep.PREVIEW
+        val ready = flow.canConfirm && flow.step == InvoiceStep.PREVIEW && guard.open()
         if (customer == null || insz == null || !ready) return
         updateFlow { it.copy(busy = true, step = InvoiceStep.PROCESSING) }
         viewModelScope.launch {

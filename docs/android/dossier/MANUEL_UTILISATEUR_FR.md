@@ -1751,7 +1751,10 @@ Pour revenir au mode normal : même bouton, qui repasse à "Inactif"
 
 Le réglage du bouton vaut jusqu'au redémarrage de la caisse : au
 démarrage, le mode est celui du fichier de configuration (`false` en
-production, `MANUEL_INSTALLATION_FR.md` §4.2).
+production, `MANUEL_INSTALLATION_FR.md` §4.2). S'il reste une commande
+ouverte avec des lignes, la caisse redémarre dans le mode où elle a été
+prise : une commande de formation ne devient jamais une vraie vente, ni
+l'inverse.
 
 ## 14. Que faire en cas de problème
 

@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 #[cfg(feature = "hubrise")]
 use pos_core::config::SlipLanguage;
 #[cfg(feature = "hubrise")]
+use pos_fiscal::ticket::ReceiptLanguage;
+#[cfg(feature = "hubrise")]
 use pos_hubrise_types::{Order, ServiceType};
 #[cfg(feature = "hubrise")]
 use pos_print::customer_slip::{CustomerInfo, CustomerLine, CustomerSlip, format_customer_slip};
@@ -254,6 +256,7 @@ pub(crate) async fn print_webshop_kitchen_ticket(
                     .and_then(hhmm_from_rfc3339),
                 items,
                 order_notes: order.customer_notes.clone(),
+                lang: ReceiptLanguage::from_code(&config.language),
                 language: target.language,
             };
             Slip {
@@ -321,9 +324,13 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
 
     // Restaurant header pulled from AppState.config (configured in
     // `state.rs` at POS boot).
-    let (restaurant_name, restaurant_address) = {
+    let (restaurant_name, restaurant_address, lang) = {
         let cfg = state.config.lock().map_err(|e| e.to_string())?;
-        (cfg.restaurant_name.clone(), cfg.restaurant_address.clone())
+        (
+            cfg.restaurant_name.clone(),
+            cfg.restaurant_address.clone(),
+            ReceiptLanguage::from_code(&cfg.language),
+        )
     };
 
     let (lines, total_cents) = signed_slip_lines(state, order_id)?;
@@ -368,6 +375,7 @@ pub async fn do_print_webshop_customer(state: &AppState, order_id: i64) -> Resul
         total_cents,
         customer,
         driver_pickup_url: order.driver_pickup_url.clone(),
+        lang,
     };
 
     let bytes = format_customer_slip(&slip, paper);
