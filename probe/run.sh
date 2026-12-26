@@ -22,7 +22,7 @@ s dpm set-device-owner p.probe/.Admin
 cmd lock; s am start -n p.probe/.Main; sleep 3
 MODE=$1
 UIDF=""; [ "$2" = uid ] && UIDF="--uid"
-s appops set $UIDF $P PROJECT_MEDIA allow; s appops set $UIDF $P SYSTEM_ALERT_WINDOW allow; s dumpsys deviceidle whitelist +$P
+s appops set $UIDF $P PROJECT_MEDIA allow; s appops set $UIDF $P SYSTEM_ALERT_WINDOW allow; s dumpsys deviceidle whitelist +$P; s appops write-settings
 echo "=== MODE $MODE ops $2"
 cmd grant; facts "before"
 start "first start"
@@ -31,10 +31,10 @@ open() { if [ $MODE = hide ]; then cmd unhide; else cmd unsuspend; fi; cmd grant
 close 1; open 2; close 2
 if [ $MODE = suspend ]; then
   adb logcat -c; adb reboot; adb wait-for-device; while [ "$(s getprop sys.boot_completed | tr -d '\r')" != 1 ]; do sleep 2; done
-  for t in 1 2 3 4 5 6; do echo "after boot: pid=[$(s pidof $P)]"; sleep 5; done; facts "after boot, suspended"
-  adb logcat -d | grep -iE "tagBootReceiver|LOG_SERVICE|flutter_hbb" | head -40
+  for t in $(seq 40); do echo "after boot $(date +%T): pid=[$(s pidof $P)]"; sleep 1; done; facts "after boot, suspended"
+  adb logcat -d | grep -E "PROBE +:|tagBootReceiver|LOG_SERVICE|permissionRequest|ActivityManager: (Start proc|Killing).*hbb|LockTask" | cut -c1-220 | head -60
   adb root; sleep 5; adb wait-for-device; s am start -n p.probe/.Main; sleep 3
-  cmd deny; facts "deny again"; open 3; close 3
+  facts "before 3"; open 3; close 3
 fi
-adb logcat -d | grep -iE "PROBE|tagBootReceiver|LOG_SERVICE|permissionRequest|LockTask|Killing .*hbb|FATAL" | tail -60
+adb logcat -d | grep -E "PROBE +:|tagBootReceiver|LOG_SERVICE|permissionRequest|ActivityManager: (Start proc|Killing).*hbb|LockTask" | cut -c1-220 | tail -60
 true

@@ -5,7 +5,7 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { mode: hide, ops: uid }, { mode: suspend, ops: uid } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { mode: suspend, ops: uid } ] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: |
