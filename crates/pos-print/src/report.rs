@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::escpos::{Alignment, EscPosBuilder, PaperWidth, TextStyle};
 use crate::labels::{Labels, ReportLabels, event_label_name, labels, payment_label, report_labels};
-use crate::receipt::{control_data, date_and_time};
+use crate::receipt::{control_data, date_and_time, training_banner};
 
 /// What the copy (event C) of a report adds to it (POS description v2.2
 /// §1.8): nothing else changes.
@@ -150,19 +150,6 @@ fn section(p: &mut EscPosBuilder, title: &str) {
 /// A row: label, optional count, amount on the right.
 fn count_row(p: &mut EscPosBuilder, label: &str, count: i64, amount_cents: i64) {
     p.text_columns(&format!("{label} {count}"), &fmt_price(amount_cents));
-}
-
-fn training_banner(p: &mut EscPosBuilder) {
-    p.align(Alignment::Center);
-    p.style(TextStyle {
-        bold: true,
-        double_height: true,
-        double_width: true,
-        ..Default::default()
-    });
-    p.textln("TRAINING");
-    p.style_reset();
-    p.separator('=');
 }
 
 /// The title ("Z CHIFFRE D'AFFAIRES") and, on a copy, the word COPIE.

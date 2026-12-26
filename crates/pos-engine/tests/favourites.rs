@@ -18,6 +18,8 @@
 
 use std::fmt::Write as _;
 
+use chrono::Timelike;
+
 use pos_engine_testkit as common;
 
 use common::*;
@@ -49,6 +51,11 @@ async fn app() -> (TestApp, LossyFdm) {
     let app = TestApp::new().await;
     app.use_lossy_fdm(&fdm);
     app.login_as(MANAGER, UserRole::Admin);
+    // A ranking an hour old must be of the same business day: just after
+    // 05:00 the tests run with days that end at midnight.
+    if (5..7).contains(&pos_fiscal::event::now_in_belgium().hour()) {
+        app.state.config.lock().unwrap().day_end_hour = 0;
+    }
     let mut sql =
         String::from("INSERT INTO categories (id, sort_order, active) VALUES (1, 0, 1);\n");
     for id in 1..=23 {

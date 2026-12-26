@@ -212,9 +212,12 @@ sans marquage "COPIE".
   X ou Z se copie de la même façon.
 - Le ticket de copie porte en en-tête la dénomination "**COPIE**"
   (NL/DE "KOPIE", `crates/pos-fiscal/src/ticket.rs::ticket_type_label`),
-  en pied la mention "CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE"
-  (`invalid_disclaimer`), et son bloc control-data porte
-  `eventLabel: C`.
+  et son bloc control-data porte `eventLabel: C`. La copie d'un ticket
+  de caisse T.V.A. est, le mot COPIE et ses données de contrôle mis à
+  part, identique à l'original (description POS v2.2, §1.8). La copie de
+  tout autre imprimé, et toute copie faite en mode formation (titre
+  "TRAINING", `eventLabel: T`), porte en pied la mention "CECI N'EST PAS
+  UN TICKET DE CAISSE T.V.A. VALABLE" (`invalid_disclaimer`).
 - Depuis l'ajout du ticket numérique (§III.H), cette garantie est
   également imposée au niveau base de données : la table
   `original_prints` (migration `006`) enregistre chaque impression

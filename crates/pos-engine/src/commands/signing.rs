@@ -1166,6 +1166,7 @@ pub(crate) async fn follow_up(
         } => {
             let mut print = (**print).clone();
             print.copy = Some(report_copy(committed.result()));
+            print.is_training |= committed.result().fdm_ref.event_label == EventLabel::T;
             done.paper = Some(report::print_report(state, config, &print).await);
         }
         PendingContext::Copy {
@@ -1174,6 +1175,7 @@ pub(crate) async fn follow_up(
         } => {
             let mut print = (**print).clone();
             print.copy = Some(report_copy(committed.result()));
+            print.is_training |= committed.result().fdm_ref.event_label == EventLabel::T;
             done.paper = Some(report::print_user_report(state, config, &print).await);
         }
         PendingContext::Copy { delivery, .. } => {

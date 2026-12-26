@@ -878,7 +878,7 @@ Tableau des 18 éléments obligatoires × 6 types de tickets. *Voir : TICKETS_EX
 
 **Mentions obligatoires spécifiques :**
 
-- Ticket C (Copy) : **"CECI N'EST PAS UN TICKET DE CAISSE DE TVA VALABLE"** - ☑ imprimé sur tous les tickets C.
+- Ticket C (Copy) : **"COPIE"** - ☑ imprimé sur toutes les copies. La copie d'un ticket de caisse T.V.A. est pour le reste identique à l'original (description POS v2.2, §1.8, et ticket d'exemple du SPF). La copie de tout autre imprimé, et toute copie faite en mode formation, porte **"CECI N'EST PAS UN TICKET DE CAISSE T.V.A. VALABLE"** - ☑.
 - Ticket T (Training) : même mention + bandeau "TRAINING" - ☑.
 - Tickets autres (cuisine/bar) : pas de prix, pas de données de contrôle, mention "CECI N'EST PAS UN TICKET DE CAISSE DE TVA VALABLE" - ☑.
 

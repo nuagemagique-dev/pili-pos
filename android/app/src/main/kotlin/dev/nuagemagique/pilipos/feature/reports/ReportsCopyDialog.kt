@@ -3,6 +3,7 @@ package dev.nuagemagique.pilipos.feature.reports
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,6 +19,7 @@ import dev.nuagemagique.pilipos.ui.components.defaultTicketMediumPickerTexts
 import dev.nuagemagique.pilipos.ui.components.paperProblemText
 import dev.nuagemagique.pilipos.ui.components.rememberTicketMediumPickerState
 import dev.nuagemagique.pilipos.ui.text.vueText
+import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 
 /**
  * The copy dialog (event C): the medium picker first, nothing signed yet; then the signature in progress; then
@@ -96,7 +98,13 @@ private fun CopyResultDialog(
             onPrintMissing = callbacks.delivery.onPrintMissing,
             fiscalEventId = result?.fiscalEventId,
         )
-        paperProblemText(result?.paper)?.let { ErrorLine(it, "copy_paper") }
+        val problem = paperProblemText(result?.paper)
+        if (problem != null) {
+            ErrorLine(problem, "copy_paper")
+        } else if (result?.success == true && result.delivery == null) {
+            // The copy of a report or an invoice has no ticket medium to tell about.
+            Text(vueText("report_reprint_ok"), style = PiliTheme.typography.body, modifier = Modifier.testTag("copy_printed"))
+        }
         if (result != null && !result.success) ErrorLine(callbacks.tickets.describeError(result.error), "copy_error")
     }
 }

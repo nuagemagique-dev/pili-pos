@@ -709,6 +709,15 @@ class ReportsContentTest {
 
         compose.onNodeWithText("Réimprimer").assertIsDisplayed()
         compose.onNodeWithTag("copy_paper").assertTextContains("Pas imprimé", substring = true)
+        compose.onNodeWithTag("copy_printed").assertDoesNotExist()
+    }
+
+    @Test
+    fun theCopyOfAZThatPrintedSaysSo() {
+        val result = copyResult(paper = PaperOutcome(printed = true))
+        show(copying(CopyStep.RESULT, CopyTargetKind.Z, result), ReportsDelivery(mail))
+
+        compose.onNodeWithTag("copy_printed").assertTextEquals("Copie envoyée")
     }
 
     @Test

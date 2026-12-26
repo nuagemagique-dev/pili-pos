@@ -41,14 +41,15 @@ enum class DeliveryOutcomeKind { Sent, Queued, Printed }
 
 /**
  * The message of [outcome], or null when there is none: the e-mail was sent, or is queued for a new try, or the
- * paper ticket was printed (in that order, as in `DeliveryOutcomePanel.vue`).
+ * paper ticket was printed (in that order, as in `DeliveryOutcomePanel.vue`). A ticket the printer stopped on is not
+ * said to be printed: the warning speaks for it.
  */
 fun deliveryOutcomeKind(outcome: DeliveryOutcome?): DeliveryOutcomeKind? =
     when {
         outcome == null -> null
         outcome.email == EmailStatus.SENT -> DeliveryOutcomeKind.Sent
         outcome.email == EmailStatus.QUEUED -> DeliveryOutcomeKind.Queued
-        outcome.paperPrinted -> DeliveryOutcomeKind.Printed
+        outcome.paperPrinted && outcome.printerWarning == null -> DeliveryOutcomeKind.Printed
         else -> null
     }
 
@@ -59,6 +60,8 @@ data class DeliveryOutcomeTexts(
     val printMissing: String,
     /** The printer said it stopped on the ticket: null when it did not. */
     val warning: String? = null,
+    /** Said while the paper the customer needs has not come out. */
+    val notPrinted: String? = null,
 )
 
 /** The Vue captions for [outcome] (`delivery_outcome_*`, `delivery_print_missing`). Needs `ProvideUiText` above. */
@@ -74,6 +77,7 @@ fun defaultDeliveryOutcomeTexts(outcome: DeliveryOutcome?): DeliveryOutcomeTexts
             },
         printMissing = vueText("delivery_print_missing"),
         warning = outcome?.printerWarning?.let { paperProblemText(PaperOutcome(printed = true, printerWarning = it)) },
+        notPrinted = vueText("paper_not_printed"),
     )
 
 /**
@@ -87,7 +91,8 @@ fun defaultDeliveryOutcomeTexts(outcome: DeliveryOutcome?): DeliveryOutcomeTexts
  * `DeliveryStore.printMissingOriginal` and says through [canPrintMissing] whether the user may take payments
  * (cashier or admin), as the Vue panel hides the button from a waiter.
  *
- * Test tags: `delivery_outcome` (root), `delivery_message`, `delivery_warning`, `delivery_print_missing`.
+ * Test tags: `delivery_outcome` (root), `delivery_message`, `delivery_warning`, `delivery_not_printed`,
+ * `delivery_print_missing`.
  */
 @Composable
 fun DeliveryOutcomePanel(
@@ -116,16 +121,10 @@ fun DeliveryOutcomePanel(
                 modifier = Modifier.testTag("delivery_message"),
             )
         }
-        texts.warning?.let { warning ->
-            Text(
-                text = warning,
-                style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
-                color = PiliTheme.colors.accentWarning,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.testTag("delivery_warning"),
-            )
-        }
-        if (outcome.needsPaper && !printed && canPrintMissing) {
+        texts.warning?.let { WarningLine(it, "delivery_warning") }
+        val missing = outcome.needsPaper && !printed
+        if (missing) texts.notPrinted?.let { WarningLine(it, "delivery_not_printed") }
+        if (missing && canPrintMissing) {
             PrintMissingButton(texts.printMissing, printing) {
                 val id = fiscalEventId
                 if (id != null && !printing) {
@@ -141,6 +140,20 @@ fun DeliveryOutcomePanel(
             }
         }
     }
+}
+
+@Composable
+private fun WarningLine(
+    text: String,
+    tag: String,
+) {
+    Text(
+        text = text,
+        style = PiliTheme.typography.body.copy(fontWeight = PiliTheme.typography.weightBold),
+        color = PiliTheme.colors.accentWarning,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.testTag(tag),
+    )
 }
 
 /** The warning-coloured action (Vue `delivery-print-btn`); a tap while [printing] does nothing. */

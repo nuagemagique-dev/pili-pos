@@ -30,7 +30,8 @@ const message = computed(() => {
   if (!o) return null
   if (o.email === 'sent') return t('delivery_outcome_sent', { hint: o.recipientHint ?? '' })
   if (o.email === 'queued') return t('delivery_outcome_queued')
-  if (o.paperPrinted) return t('delivery_outcome_printed')
+  // Not said of a ticket the printer stopped on: the warning speaks for it.
+  if (o.paperPrinted && o.printerWarning === undefined) return t('delivery_outcome_printed')
   return null
 })
 
@@ -43,9 +44,8 @@ const warning = computed(() => {
 // print_missing_original is cashier/admin only on the backend (same
 // gate as canTakePayment); hide the button for a waiter rather than
 // let them hit a "Forbidden" toast.
-const showNeedsPaper = computed(
-  () => Boolean(outcome?.needsPaper) && !printed.value && auth.canTakePayment,
-)
+const paperMissing = computed(() => Boolean(outcome?.needsPaper) && !printed.value)
+const showNeedsPaper = computed(() => paperMissing.value && auth.canTakePayment)
 
 async function printMissing() {
   if (!fiscalEventId || printing.value) return
@@ -65,6 +65,7 @@ async function printMissing() {
   <div v-if="outcome" class="delivery-outcome">
     <p v-if="message" class="delivery-msg">{{ message }}</p>
     <p v-if="warning" class="delivery-warning" role="alert">{{ warning }}</p>
+    <p v-if="paperMissing" class="delivery-warning" role="alert">{{ t('paper_not_printed') }}</p>
     <button
       v-if="showNeedsPaper"
       class="delivery-print-btn"

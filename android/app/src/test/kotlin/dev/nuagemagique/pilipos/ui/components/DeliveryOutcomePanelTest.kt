@@ -81,6 +81,17 @@ class DeliveryOutcomePanelTest {
         show(deliveryOutcome(paperPrinted = true, printerWarning = "cover_open"))
 
         compose.onNodeWithTag("delivery_warning").assertTextContains("capot ouvert", substring = true)
+        compose.onNodeWithTag("delivery_message").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTicketThatDidNotComeOutIsSaidUntilItIsPrinted() {
+        show(deliveryOutcome(needsPaper = true))
+
+        compose.onNodeWithTag("delivery_not_printed").assertTextContains("Pas imprimé", substring = true)
+        compose.onNodeWithTag("delivery_print_missing").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("delivery_not_printed").assertDoesNotExist()
     }
 
     @Test

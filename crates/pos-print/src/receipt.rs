@@ -67,6 +67,19 @@ fn section_title(p: &mut EscPosBuilder, title: &str) {
     p.separator('-');
 }
 
+pub(crate) fn training_banner(p: &mut EscPosBuilder) {
+    p.align(Alignment::Center);
+    p.style(TextStyle {
+        bold: true,
+        double_height: true,
+        double_width: true,
+        ..Default::default()
+    });
+    p.textln("TRAINING");
+    p.style_reset();
+    p.separator('=');
+}
+
 /// The mentions printed under the title: REMBOURSEMENT, Addition
 /// Provisoire (pre-bill), COPIE.
 fn subtitles(ticket: &FiscalTicket, l: &Labels) -> Vec<&'static str> {
@@ -99,16 +112,7 @@ pub fn format_receipt(ticket: &FiscalTicket, paper: PaperWidth) -> Vec<u8> {
 
     // ── Training mode banner ───────────────────────────────────
     if ticket.is_training {
-        p.align(Alignment::Center);
-        p.style(TextStyle {
-            bold: true,
-            double_height: true,
-            double_width: true,
-            ..Default::default()
-        });
-        p.textln("TRAINING");
-        p.style_reset();
-        p.separator('=');
+        training_banner(&mut p);
     }
 
     // ── Title and its mentions ─────────────────────────────────

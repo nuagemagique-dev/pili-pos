@@ -356,6 +356,9 @@ impl FiscalTicket {
             self.footer.clone_from(&copy.footer);
         }
         self.copy_made_at = Some(copy.pos_date_time.clone());
+        // Made in training mode, it is a training event (label T), whatever
+        // it copies (§1.5).
+        self.is_training |= copy.fdm_ref.event_label == EventLabel::T;
         self
     }
 
@@ -373,9 +376,10 @@ impl FiscalTicket {
     }
 
     /// Check whether this ticket needs the "not a valid VAT receipt"
-    /// disclaimer mandated by the POS detailed description §1.3–1.8.
+    /// disclaimer mandated by the POS detailed description §1.3–1.8: every
+    /// event but N, and a sale copied in training mode.
     pub fn needs_invalid_disclaimer(&self) -> bool {
-        !matches!(self.event_label, EventLabel::N)
+        self.is_training || !matches!(self.event_label, EventLabel::N)
     }
 
     /// The spec-mandated bottom mention for non-N tickets, in the
