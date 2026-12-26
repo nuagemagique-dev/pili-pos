@@ -13,6 +13,10 @@ chrono = { workspace = true }
 chrono-tz = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+# The digests of the shipped migrations (src/migrate.rs).
+sha2 = "0.10"
+
 [features]
 # Schema of the HubRise integration (migrations from version 20), part
 # of the certified binary.

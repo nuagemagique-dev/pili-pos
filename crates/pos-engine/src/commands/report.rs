@@ -1285,6 +1285,24 @@ mod tests {
         );
     }
 
+    /// The nights of 23 and 25 hours: the business day still turns at
+    /// 05:00 on the wall clock.
+    #[test]
+    fn the_business_day_turns_at_the_same_hour_when_the_clocks_change() {
+        for (y, m, d, before) in [(2026, 3, 29, "2026-03-28"), (2026, 10, 25, "2026-10-24")] {
+            let night = |h, min| crate::commands::business_date(at(y, m, d, h, min), 5);
+            assert_eq!(night(0, 30), before);
+            assert_eq!(night(4, 59), before);
+            assert_eq!(night(5, 0), format!("{y}-{m:02}-{d}"));
+            assert_eq!(night(6, 30), format!("{y}-{m:02}-{d}"));
+        }
+        // Both 02:30 of the October night belong to the evening before.
+        let twice = chrono_tz::Europe::Brussels.with_ymd_and_hms(2026, 10, 25, 2, 30, 0);
+        for at in [twice.earliest(), twice.latest()] {
+            assert_eq!(crate::commands::business_date(at.unwrap(), 5), "2026-10-24");
+        }
+    }
+
     fn backup_names(dir: &std::path::Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .unwrap()

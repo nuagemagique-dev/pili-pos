@@ -267,7 +267,15 @@ async fn a_till_killed_once_the_event_is_archived_signs_nothing_twice() {
             signed_twice.push((name, again));
         }
     }
-    println!("killed: {killed:?}");
+    // The operations that wait for the printer or the drawer after the
+    // archive. The others answer as soon as they are archived: there is no
+    // moment to die in.
+    let waits: Vec<&str> = ACTS
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !["correction", "work in", "work out"].contains(name))
+        .collect();
+    assert_eq!(killed, waits);
     assert!(signed_twice.is_empty(), "{signed_twice:?}");
 }
 

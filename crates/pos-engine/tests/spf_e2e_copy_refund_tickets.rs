@@ -153,7 +153,14 @@ async fn vi_copy_m160_a_copy_reproduces_the_original_sale() {
     assert_eq!(counters(&from.fdm_ref), counters(sold));
     assert_eq!(from.fdm_ref.fdm_id, sold.fdm_id);
     assert_eq!(from.short_signature, original.short_signature);
-    assert!(ticket.copy_made_at.is_some());
+    // The copy is dated when it was made, not when the sale was.
+    let archived = app.fiscal_events().pop().unwrap().event_data_json.unwrap();
+    let archived: serde_json::Value = serde_json::from_str(&archived).unwrap();
+    assert_eq!(
+        ticket.copy_made_at.as_deref(),
+        archived["posDateTime"].as_str()
+    );
+    assert_ne!(ticket.copy_made_at.as_ref(), Some(&original.pos_datetime));
 }
 
 #[tokio::test]

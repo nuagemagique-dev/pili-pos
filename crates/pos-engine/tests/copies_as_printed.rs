@@ -356,3 +356,32 @@ async fn a_printer_that_stopped_is_said_for_every_paper() {
         assert_eq!(copied.delivery.unwrap().printer_warning.as_deref(), code);
     }
 }
+
+/// The FDM was replaced during the day: the report names both, with their
+/// first and last event (AM of 29 April 2024, art. 24 and 29 f).
+#[tokio::test]
+async fn a_report_names_every_fdm_of_its_period() {
+    let (app, _fdm, printer) = app().await;
+    app.sell_cash(1_250).await;
+    app.state
+        .db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "DROP TRIGGER fiscal_events_no_rewrite;
+             UPDATE fiscal_events SET fdm_id = 'OLD00000009',
+                 fdm_response_json = replace(fdm_response_json, 'MCK00000001', 'OLD00000009');",
+        )
+        .unwrap();
+    app.sell_cash(700).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let before = printer.rendered().len();
+    let x = do_generate_x_report(&app.state, OPERATOR.into())
+        .await
+        .unwrap();
+    assert!(x.success, "{:?}", x.error);
+    let paper = &new_papers(&printer, before, 1).await[0];
+    for fdm in ["OLD00000009", "MCK00000001"] {
+        assert!(paper.contains(fdm), "{fdm}\n{paper}");
+    }
+}

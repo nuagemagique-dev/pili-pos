@@ -81,8 +81,10 @@ pub(crate) fn operator_name(state: &AppState, insz: &str) -> String {
 /// The business day `now` belongs to: a service that runs past
 /// midnight stays on its day until `day_end_hour` (Belgian time).
 pub(crate) fn business_date(now: chrono::DateTime<chrono_tz::Tz>, day_end_hour: u32) -> String {
-    (now - chrono::Duration::hours(i64::from(day_end_hour)))
-        .date_naive()
+    // On the clock of the wall: the day also ends at 05:00 on the nights
+    // that have 23 or 25 hours.
+    (now.naive_local() - chrono::Duration::hours(i64::from(day_end_hour)))
+        .date()
         .to_string()
 }
 

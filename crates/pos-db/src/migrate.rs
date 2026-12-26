@@ -695,6 +695,24 @@ mod tests {
         registry().iter().map(|m| m.version).collect()
     }
 
+    /// A migration that ran on a till never runs again there: changing its
+    /// SQL would leave two tills of one version with two schemas. A new
+    /// migration adds its line to `migrations.sha256`; a line never changes.
+    #[test]
+    fn a_shipped_migration_never_changes() {
+        use sha2::{Digest, Sha256};
+        use std::fmt::Write as _;
+        let known: Vec<&str> = include_str!("migrations.sha256").lines().collect();
+        for m in registry() {
+            let mut line = format!("{} ", m.version);
+            for byte in Sha256::digest(m.sql.as_bytes()) {
+                write!(line, "{byte:02x}").unwrap();
+            }
+            write!(line, " {}", m.name).unwrap();
+            assert!(known.contains(&line.as_str()), "{line}");
+        }
+    }
+
     #[test]
     fn a_refused_commit_is_rolled_back_and_leaves_no_open_transaction() {
         let conn = Connection::open_in_memory().unwrap();
