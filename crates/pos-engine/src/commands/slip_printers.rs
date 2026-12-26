@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::access::{self, Access};
 use crate::commands::bar_slip::{self, SlipOutcome};
 use crate::commands::errors;
+use crate::commands::network_devices;
 use crate::commands::owner_settings;
 use crate::state::AppState;
 
@@ -302,17 +303,21 @@ pub async fn do_check_slip_printers(state: &AppState) -> Result<Vec<SlipPrinterS
                 let connected = pos_print::transport::TcpPrinter::new(&p.address)
                     .ping()
                     .await;
-                SlipPrinterStatus {
+                let status = SlipPrinterStatus {
                     id: p.id,
                     name: p.name,
                     connected,
-                }
+                };
+                (p.address, status)
             })
         })
         .collect();
     let mut states = Vec::with_capacity(pings.len());
     for ping in pings {
-        states.push(ping.await.map_err(errors::internal)?);
+        let (address, answer) = ping.await.map_err(errors::internal)?;
+        let role = network_devices::Role::SlipPrinter(answer.id);
+        network_devices::note(state, role, &address, answer.connected);
+        states.push(answer);
     }
     Ok(states)
 }

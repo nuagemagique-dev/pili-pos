@@ -2009,6 +2009,11 @@ const coreMessages: Messages = {
     en: 'The tare goes from 0 to 9,999 g.',
     zh: '皮重范围为 0 至 9999 克。',
   },
+  err_network_device_gone: {
+    fr: "Cet appareil n'est plus proposé. Relancez la recherche.",
+    en: 'This device is no longer offered. Search again.',
+    zh: '该设备已不在列表中，请重新搜索。',
+  },
   err_gift_voucher_expired: {
     fr: 'Ce bon cadeau a expiré.',
     en: 'This gift voucher has expired.',

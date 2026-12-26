@@ -200,6 +200,12 @@ impl Mock {
         lock(&self.state).device_port = port;
     }
 
+    /// The `TerminalID` the OPI terminal gives in its payment answers
+    /// (`00000001` by default).
+    pub fn set_opi_terminal_id(&self, id: &str) {
+        lock(&self.state).opi_terminal_id = id.to_string();
+    }
+
     /// Make the Worldline terminals appear in the merchant's connected
     /// terminals (the default).
     pub fn bring_terminals_online(&self) {

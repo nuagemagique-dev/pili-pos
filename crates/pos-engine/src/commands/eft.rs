@@ -43,6 +43,7 @@ use serde::Serialize;
 use crate::commands::access::{self, Access};
 use crate::commands::checkout;
 use crate::commands::errors;
+use crate::commands::network_devices::{self, Heard, Role};
 use crate::state::AppState;
 
 /// What the FDM check refuses a payment with: it starts with "FDM", so
@@ -324,7 +325,9 @@ pub async fn do_eft_pay(
             // An abort reaches this very instance while it waits.
             let terminal = Arc::new(terminal);
             let _in_flight = InFlight::set(state, &reference, Arc::clone(&terminal));
-            terminal.pay(&request).await
+            let answer = terminal.pay(&request).await;
+            note_terminal(state, &terminal_config, &terminal, &answer);
+            answer
         }
         Err(e) => Err(e),
     };
@@ -669,6 +672,41 @@ pub struct PaymentTerminalStatus {
     pub detail: Option<String>,
 }
 
+fn note_reached(state: &AppState, config: &PaymentTerminalConfig, heard: Heard) {
+    if let Some(address) = config.address.as_deref() {
+        network_devices::note(state, Role::PaymentTerminal, address, heard);
+    }
+}
+
+/// What a payment says about where the terminal is: gone, or here and named.
+fn note_terminal(
+    state: &AppState,
+    config: &PaymentTerminalConfig,
+    terminal: &Terminal,
+    answer: &Result<Outcome, EftError>,
+) {
+    if matches!(answer, Err(EftError::Unreachable(_))) {
+        note_reached(state, config, Heard::No);
+    } else if let (Some(address), Some(id)) = (config.address.as_deref(), terminal.seen_terminal())
+    {
+        network_devices::note_terminal(state, address, &id);
+    }
+}
+
+/// Which terminal is at `address`: `None` when none answers, `Some(None)`
+/// when it does not say. `Err` while a payment holds the terminal's line:
+/// nothing is asked then. Charges nothing.
+pub(crate) async fn who_is_at(
+    state: &AppState,
+    address: &str,
+) -> Result<Option<Option<String>>, ()> {
+    let mut config = terminal_config(state).map_err(|_| ())?;
+    config.address = Some(address.to_string());
+    let _line = state.eft_line.try_lock().map_err(|_| ())?;
+    let terminal = build_terminal(state, &config).map_err(|_| ())?;
+    Ok(terminal.identify().await.ok())
+}
+
 /// Ask the linked terminal whether it is reachable. Charges nothing and
 /// never disturbs a payment: while one holds the terminal's line
 /// (`AppState::eft_line`) the answer is "busy, connected" without a
@@ -704,6 +742,8 @@ pub async fn do_check_payment_terminal(state: &AppState) -> Result<PaymentTermin
         Ok(terminal) => terminal.check().await,
         Err(e) => Err(e),
     };
+    let answered = !matches!(result, Err(EftError::Unreachable(_)));
+    note_reached(state, &config, answered.into());
     // A terminal busy with a payment of another till answers: it is there.
     let busy = matches!(result, Err(EftError::Busy));
     let detail = match result {

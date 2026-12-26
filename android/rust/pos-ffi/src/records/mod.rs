@@ -154,6 +154,10 @@
 //! | `OpenDay` | `pos_engine::commands::open_day::OpenDay` | open_day | get_open_day |
 //! | `ServiceSettings` | `pos_engine::commands::service_settings::ServiceSettings` | service_settings | get_service_settings, set_service_settings |
 //! | `QuickNotes` | `pos_engine::commands::quick_notes::QuickNotes` | quick_notes | get_quick_notes, set_quick_notes |
+//! | `CandidateMatch` | `pos_engine::commands::network_devices::CandidateMatch` | network_devices | get_network_devices, use_network_device |
+//! | `DeviceCandidate` | `pos_engine::commands::network_devices::DeviceCandidate` | network_devices | get_network_devices, use_network_device |
+//! | `NetworkDevice` | `pos_engine::commands::network_devices::NetworkDevice` | network_devices | get_network_devices, use_network_device |
+//! | `NetworkDeviceState` | `pos_engine::commands::network_devices::NetworkDeviceState` | network_devices | get_network_devices, use_network_device |
 //! | `FailedSlip` | `pos_engine::commands::slip_printers::FailedSlip` | slip_printers | list_failed_slips |
 //! | `SlipLanguage` | `pos_core::config::SlipLanguage` | slip_printers | get_slip_printers, set_slip_printers |
 //! | `SlipPrinter` | `pos_engine::commands::slip_printers::SlipPrinter` | slip_printers | get_slip_printers, set_slip_printers |
@@ -258,6 +262,7 @@ pub mod gift_vouchers;
 pub mod hubrise;
 pub mod invoice;
 pub mod menu_admin;
+pub mod network_devices;
 pub mod open_day;
 pub mod orders;
 pub mod quick_notes;

@@ -36,6 +36,7 @@ mod install;
 mod invoice;
 mod lifecycle;
 mod menu_admin;
+mod network_devices;
 mod orders;
 mod quick_notes;
 mod reports;

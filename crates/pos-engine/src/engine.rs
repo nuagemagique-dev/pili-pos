@@ -177,6 +177,10 @@ pub struct EngineTimers {
     /// queued by a login that the FDM did not register (doubled at each
     /// try, `commands::social::CLOCK_IN_TRIES` tries in all).
     pub presence_retry: Duration,
+    /// How often a device that stopped answering is looked for on the local
+    /// network (`commands::network_devices`): one TCP connection per host
+    /// and port each time. Four times this value after ten rounds.
+    pub network_search: Duration,
 }
 
 impl Default for EngineTimers {
@@ -194,6 +198,7 @@ impl Default for EngineTimers {
             support_reap: Duration::from_secs(60),
             manager_pin_grant: crate::commands::pin_grant::DEFAULT_LIFETIME,
             presence_retry: Duration::from_secs(10),
+            network_search: Duration::from_secs(30),
         }
     }
 }
@@ -396,6 +401,8 @@ impl Engine {
         if let Some(device_id) = device_id_override {
             config.device_id = device_id;
         }
+        // Before the FDM settings are checked: they are checked as used.
+        crate::commands::network_devices::apply(&mut config, &conn);
         crate::commands::fdm_token::apply(&mut config, &paths.data_dir, &conn);
         for problem in pos_fiscal::fdm_client::FdmClient::config_problems(&config) {
             tracing::error!(%problem, "pos.json: the FDM will refuse this setting");
@@ -463,6 +470,7 @@ impl Engine {
                 peppol_wake: tokio::sync::Notify::new(),
                 eft_in_flight: Mutex::new(None),
                 eft_line: tokio::sync::Mutex::new(()),
+                network: crate::commands::network_devices::NetworkState::default(),
                 scale: crate::commands::scale::ScaleSlot::default(),
                 badge_repeats: Mutex::default(),
                 originals_printing: Mutex::default(),

@@ -220,6 +220,7 @@
     <string name="err_scale_cancelled">Weighing cancelled.</string>
     <string name="err_scale_timed_out">No stable weight in time: nothing was added.</string>
     <string name="err_scale_tare_invalid">The tare goes from 0 to 9,999 g.</string>
+    <string name="err_network_device_gone">This device is no longer offered. Search again.</string>
     <string name="err_gift_voucher_expired">This gift voucher has expired.</string>
     <string name="err_gift_voucher_insufficient">The amount is more than the gift voucher balance.</string>
     <string name="err_gift_voucher_payment_invalid">Gift voucher payment refused: a voucher or meal voucher cannot pay for a gift voucher, and a voucher is used once per sale.</string>

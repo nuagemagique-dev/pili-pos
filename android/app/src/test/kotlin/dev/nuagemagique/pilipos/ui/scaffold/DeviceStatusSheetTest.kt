@@ -33,7 +33,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.CandidateMatch
+import uniffi.pos_ffi.DeviceCandidate
 import uniffi.pos_ffi.FdmSeverity
+import uniffi.pos_ffi.NetworkDevice
+import uniffi.pos_ffi.NetworkDeviceState
 import uniffi.pos_ffi.PaymentTerminalStatus
 import java.time.Clock
 import java.time.Instant
@@ -205,6 +209,72 @@ class DeviceStatusSheetTest {
             assertNotNull(lights.checkedAt.value["ticket"])
             assertEquals(setOf("ticket", "kitchen"), lights.checkedAt.value.keys)
         }
+
+    private fun networkPrinter(
+        state: NetworkDeviceState,
+        host: String = "192.168.1.20",
+        candidates: List<DeviceCandidate> = emptyList(),
+    ) = NetworkDevice("printer", null, host, "X9XB001", state, candidates)
+
+    @Test
+    fun aLostPrinterIsLookedForAndRetrySearchesAgain() {
+        probe.devices = listOf(networkPrinter(NetworkDeviceState.SEARCHING))
+        show()
+        compose.onNodeWithTag("status_light_ticket").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("network_printer_address").assertTextEquals("Adresse : 192.168.1.20 · Numéro : X9XB001")
+        compose.onNodeWithTag("network_printer_searching").assertIsDisplayed()
+
+        compose.onNodeWithTag("device_sheet_retry").performClick()
+        compose.waitForIdle()
+        assertEquals(1, probe.searches)
+    }
+
+    @Test
+    fun aDeviceFoundIsUsedOnlyWhenChosen() {
+        val found = DeviceCandidate("192.168.1.31:9100", "192.168.1.31", null, CandidateMatch.UNKNOWN)
+        val used = mutableListOf<Pair<String, String>>()
+        probe.devices = listOf(networkPrinter(NetworkDeviceState.CHOOSE, candidates = listOf(found)))
+        probe.useAnswer = { role, address ->
+            used += role to address
+            probe.ticketAnswer = { true }
+            listOf(networkPrinter(NetworkDeviceState.OK, host = "192.168.1.31"))
+        }
+        show()
+        compose.onNodeWithTag("status_light_ticket").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("network_printer_choose").assertIsDisplayed()
+        assertEquals(emptyList<Pair<String, String>>(), used)
+
+        compose.onNodeWithTag("network_use_192.168.1.31").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("printer" to "192.168.1.31:9100"), used)
+        compose.onNodeWithTag("network_printer_choose").assertDoesNotExist()
+        compose.onNodeWithTag("device_sheet_state").assertTextEquals("Fonctionne")
+    }
+
+    @Test
+    fun aDeviceThatIsGoneIsSaid() {
+        val found = DeviceCandidate("192.168.1.31:9100", "192.168.1.31", "OTHER", CandidateMatch.OTHER)
+        probe.devices = listOf(networkPrinter(NetworkDeviceState.CHOOSE, candidates = listOf(found)))
+        probe.useAnswer = { _, _ -> error("network_device_gone") }
+        show()
+        compose.onNodeWithTag("status_light_ticket").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("network_use_192.168.1.31").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("network_gone").assertIsDisplayed()
+    }
+
+    @Test
+    fun everyRoleHasItsSheet() {
+        assertEquals("fdm", sheetKeyOf("fdm"))
+        assertEquals("ticket", sheetKeyOf("printer"))
+        assertEquals("kitchen", sheetKeyOf("kitchen_printer"))
+        assertEquals("kitchen", sheetKeyOf("slip_printer:3"))
+        assertEquals("terminal", sheetKeyOf("payment_terminal"))
+        assertEquals("scale", sheetKeyOf("scale"))
+    }
 
     @Test
     fun theStateWordsFollowTheVueDictionary() {

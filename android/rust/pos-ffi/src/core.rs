@@ -154,6 +154,7 @@ fn timers_from(options: Option<&EngineTimersMs>) -> Result<EngineTimers, PosErro
         support_reap: EngineTimers::default().support_reap,
         manager_pin_grant: EngineTimers::default().manager_pin_grant,
         presence_retry: EngineTimers::default().presence_retry,
+        network_search: EngineTimers::default().network_search,
     })
 }
 
