@@ -305,8 +305,10 @@ mod tests {
     }
 
     fn driver(address: String) -> ScaleDriver {
+        // Well under the three unanswered sends (300 ms) after which the
+        // scale is unreachable: equal limits made the result a race.
         let mut config =
-            DriverConfig::new(PriceDigits::Five, Vec::new(), Duration::from_millis(300));
+            DriverConfig::new(PriceDigits::Five, Vec::new(), Duration::from_millis(150));
         config.answer_timeout = Duration::from_millis(100);
         config.poll_interval = Duration::from_millis(20);
         ScaleDriver::new(config, address)
