@@ -60,7 +60,13 @@ class KioskExitTest {
     @Test
     fun anExitThatStartedRunsToItsEndWhenTheScreenCloses() =
         runTest {
-            val screen = launch(UnconfinedTestDispatcher(testScheduler)) { exit().exit { coroutineContext.cancel() } }
+            val screen =
+                launch(UnconfinedTestDispatcher(testScheduler)) {
+                    exit().exit {
+                        calls += "stopLockTask"
+                        coroutineContext.cancel()
+                    }
+                }
             screen.join()
             assertEquals(listOf("support", "revert", "stopLockTask", "release", "clear"), calls)
             assertEquals(listOf("exit_started", "exited"), events())
