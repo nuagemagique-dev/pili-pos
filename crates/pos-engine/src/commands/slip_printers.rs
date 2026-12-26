@@ -452,6 +452,13 @@ pub(crate) fn online_slip_settled(state: &AppState, slip: &Slip) {
     {
         drop(failed);
         super::print::set_kitchen_slip(state, order_id, None);
+        // The board may be open beside the list of the failed slips.
+        state.events.emit(crate::events::event_for_pull(
+            pos_pili_api::poller::PollReport {
+                orders: 1,
+                ..Default::default()
+            },
+        ));
     }
     #[cfg(not(feature = "hubrise"))]
     let _ = (state, slip);

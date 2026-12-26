@@ -10,7 +10,7 @@
 
 use pos_engine_testkit as common;
 
-use common::pili_api::{PiliApiMock, connected_app, poller};
+use common::pili_api::{PiliApiMock, connected_app, poller, record_events};
 use common::{PrinterSink, TestApp};
 use pos_core::user::UserRole;
 use pos_engine::commands::checkout::PaymentPart;
@@ -74,15 +74,19 @@ impl World {
 
     /// The slip prints after the answer to the till: wait for the card to
     /// say what became of it.
-    async fn card_with_slip(&self, id: i64, missing: bool) -> WebshopOrderSummary {
+    async fn card_with_slip(
+        &self,
+        id: i64,
+        done: fn(&WebshopOrderSummary) -> bool,
+    ) -> WebshopOrderSummary {
         for _ in 0..100 {
             let card = self.card(id);
-            if card.kitchen_slip_missing == missing {
+            if done(&card) {
                 return card;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        panic!("the card never said kitchen_slip_missing = {missing}");
+        panic!("the card never said it");
     }
 }
 
@@ -227,7 +231,7 @@ async fn a_kitchen_slip_that_did_not_come_out_stays_on_the_card() {
     let order = w.order(deliveroo()).await;
     assert!(!order.kitchen_slip_missing, "nothing was to be printed yet");
     w.accept(order.id).await;
-    w.card_with_slip(order.id, true).await;
+    w.card_with_slip(order.id, |c| c.kitchen_slip_missing).await;
 
     // Printed again from the card, the printer still off, then back.
     do_print_webshop_kitchen(&w.app.state, order.id)
@@ -245,23 +249,30 @@ async fn a_kitchen_slip_that_did_not_come_out_stays_on_the_card() {
         .await
         .unwrap();
     assert!(!w.card(order.id).kitchen_slip_missing);
-    assert!(do_list_failed_slips(&w.app.state).unwrap().is_empty());
+    assert_eq!(do_list_failed_slips(&w.app.state).unwrap().len(), 0);
     assert_eq!(printer.settle(1).await.len(), 1);
 }
 
 #[tokio::test]
 async fn the_list_of_failed_slips_settles_the_card_too() {
-    let w = world().await;
+    let mut w = world().await;
+    let events = record_events(&mut w.app);
     w.app.set_printer(DEAD);
     let order = w.order(deliveroo()).await;
     w.accept(order.id).await;
-    w.card_with_slip(order.id, true).await;
+    w.card_with_slip(order.id, |c| c.kitchen_slip_missing).await;
     let slip = do_list_failed_slips(&w.app.state).unwrap().remove(0);
     do_reprint_failed_slip(&w.app.state, slip.id).await.unwrap();
     assert!(w.card(order.id).kitchen_slip_missing, "still not out");
     let slip = do_list_failed_slips(&w.app.state).unwrap().remove(0);
+    let before = events.topics().len();
     do_dismiss_failed_slip(&w.app.state, slip.id).unwrap();
     assert!(!w.card(order.id).kitchen_slip_missing);
+    assert_eq!(
+        events.topics()[before..],
+        ["webshop-order-updated"],
+        "an open board reads the list again"
+    );
 }
 
 /// A till that dies while the slip prints cannot say whether it is out:
@@ -274,7 +285,8 @@ async fn a_restart_while_the_slip_prints_asks_for_it() {
     let order = w.order(deliveroo()).await;
     w.accept(order.id).await;
     printer.settle(1).await;
-    w.card_with_slip(order.id, false).await;
+    w.card_with_slip(order.id, |c| !c.kitchen_slip_missing)
+        .await;
     let restart = |slip: &str| {
         let db = w.app.state.db.lock().unwrap();
         db.execute(

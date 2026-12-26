@@ -276,17 +276,16 @@ mod tests {
             accepted.delay_choices(at("2026-12-26T19:34:00+01:00")),
             [4, 6]
         );
-        assert!(
-            accepted
-                .delay_choices(at("2026-12-26T19:45:00+01:00"))
-                .is_empty()
+        assert_eq!(
+            accepted.delay_choices(at("2026-12-26T19:45:00+01:00")),
+            Vec::<i64>::new()
         );
         // The kitchen started: Deliveroo takes no more.
         let cooking = OnlineOrder {
             status: "in_preparation",
             ..accepted
         };
-        assert!(cooking.delay_choices(early).is_empty());
+        assert_eq!(cooking.delay_choices(early), Vec::<i64>::new());
     }
 
     #[test]
@@ -306,6 +305,6 @@ mod tests {
                 assert!(order.delay_choices(now).is_empty(), "{source}");
             }
         }
-        assert!(webshop("delivery").delay_choices(now).is_empty());
+        assert_eq!(webshop("delivery").delay_choices(now), Vec::<i64>::new());
     }
 }

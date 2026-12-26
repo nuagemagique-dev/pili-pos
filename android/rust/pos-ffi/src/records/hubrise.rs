@@ -70,14 +70,19 @@ pub struct WebshopOrderSummary {
     pub customer_notes: Option<String>,
     pub customer_name: Option<String>,
     /// The customer's number on a webshop order, the platform's support on a platform's.
+    #[uniffi(default = None)]
     pub customer_phone: Option<String>,
     /// The code to give when calling the platform's support.
+    #[uniffi(default = None)]
     pub phone_access_code: Option<String>,
     /// What the customer asked for with the order (chopsticks, sauce).
+    #[uniffi(default = [])]
     pub extras: Vec<ExtraLabel>,
     /// What the customer pays with, on an order still to be paid in cash.
+    #[uniffi(default = None)]
     pub cash_tendered_cents: Option<i64>,
     /// The change to prepare for it.
+    #[uniffi(default = None)]
     pub cash_change_cents: Option<i64>,
     /// `HubRise` `confirmed_time` (RFC 3339).
     pub confirmed_time: Option<String>,
@@ -88,14 +93,19 @@ pub struct WebshopOrderSummary {
     pub customer_postal_code: Option<String>,
     pub customer_city: Option<String>,
     /// When the platform gives up on the order if nobody answers (RFC 3339).
+    #[uniffi(default = None)]
     pub answer_by: Option<String>,
     /// The times to choose from before accepting; `None` when the source takes no other.
+    #[uniffi(default = None)]
     pub accept_choices: Option<AcceptChoices>,
     /// The minutes "Retarder" may add; empty when it is not possible.
+    #[uniffi(default = [])]
     pub delay_choices: Vec<i64>,
     /// Whether a manager may cancel the accepted order.
+    #[uniffi(default = false)]
     pub can_cancel: bool,
     /// The kitchen slip of an order in hand did not come out.
+    #[uniffi(default = false)]
     pub kitchen_slip_missing: bool,
     /// How the order resolved against the menu and where it stands fiscally; `None` for rows
     /// stored before migration 22.

@@ -98,23 +98,7 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
     });
     p.text_columns("TOTAL", &format_eur(slip.total_cents));
     p.style_reset();
-    if let Some((tendered, change)) = slip.cash {
-        p.style(TextStyle {
-            bold: true,
-            ..Default::default()
-        });
-        p.text_columns("Le client paie avec", &format_eur(tendered));
-        p.text_columns("A rendre", &format_eur(change));
-        p.style_reset();
-    }
-    p.separator('-');
-    if !slip.extras.is_empty() {
-        p.textln("Extras");
-        for extra in &slip.extras {
-            p.textln_wrapped(&format!("  + {extra}"));
-        }
-        p.separator('-');
-    }
+    cash_and_extras(&mut p, slip);
 
     // ── Customer block ───────────────────────────────────────────
     let c = &slip.customer;
@@ -189,6 +173,27 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
     p.feed(4);
     p.cut();
     p.build()
+}
+
+/// The change to take along, then what goes in the bag with the food.
+fn cash_and_extras(p: &mut EscPosBuilder, slip: &CustomerSlip) {
+    if let Some((tendered, change)) = slip.cash {
+        p.style(TextStyle {
+            bold: true,
+            ..Default::default()
+        });
+        p.text_columns("Le client paie avec", &format_eur(tendered));
+        p.text_columns("A rendre", &format_eur(change));
+        p.style_reset();
+    }
+    p.separator('-');
+    if !slip.extras.is_empty() {
+        p.textln("Extras");
+        for extra in &slip.extras {
+            p.textln_wrapped(&format!("  + {extra}"));
+        }
+        p.separator('-');
+    }
 }
 
 /// The customer's number, or the platform's support and the code to give
