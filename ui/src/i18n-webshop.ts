@@ -146,6 +146,35 @@ export const webshopMessages: Messages = {
   },
   webshop_items_less: { fr: 'Réduire la liste', en: 'Show fewer items', zh: '收起列表' },
 
+  // What came with the order besides the food, and whom to call about it.
+  webshop_extras: { fr: 'Extras : {list}', en: 'Extras: {list}', zh: '附加物品：{list}' },
+  webshop_cash_change: {
+    fr: 'Rendre {change} € sur {given} €',
+    en: 'Give {change} € back on {given} €',
+    zh: '收 {given} €，找零 {change} €',
+  },
+  webshop_phone_customer: {
+    fr: 'Client : {phone}',
+    en: 'Customer: {phone}',
+    zh: '顾客电话：{phone}',
+  },
+  // A platform gives the number of its own support, never the customer's.
+  webshop_phone_support: {
+    fr: 'Support {source} : {phone}',
+    en: '{source} support: {phone}',
+    zh: '{source} 客服：{phone}',
+  },
+  webshop_phone_code: {
+    fr: 'code à donner : {code}',
+    en: 'code to give: {code}',
+    zh: '需提供的代码：{code}',
+  },
+  webshop_kitchen_missing: {
+    fr: 'Ticket cuisine non imprimé',
+    en: 'Kitchen ticket not printed',
+    zh: '厨房单未打印',
+  },
+
   // WebshopOrdersView - state messages
   webshop_loading: { fr: 'Chargement…', en: 'Loading…', zh: '加载中…' },
   webshop_empty: {
@@ -262,6 +291,11 @@ export const webshopMessages: Messages = {
     fr: 'Seule une commande signée puis annulée se rembourse ou se clôture.',
     en: 'Only a signed order that was then cancelled is refunded or closed.',
     zh: '只有已签署后被取消的订单才能退款或结清。',
+  },
+  err_webshop_cancel_not_possible: {
+    fr: "La plateforme n'accepte pas d'annulation d'ici : appelez son support.",
+    en: 'The platform takes no cancellation from here: call its support.',
+    zh: '平台不接受在此取消：请致电平台客服。',
   },
   err_webshop_payment_not_at_till: {
     fr: "Ce moyen de paiement n'est pas accepté en caisse.",

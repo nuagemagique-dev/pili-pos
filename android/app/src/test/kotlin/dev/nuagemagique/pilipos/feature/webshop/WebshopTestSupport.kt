@@ -15,6 +15,7 @@ import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.input.unhurried
+import dev.nuagemagique.pilipos.ui.scaffold.quietHubrise
 import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
@@ -285,6 +286,7 @@ internal fun TestScope.webshopFixture(
     coEvery { f.engine.getIntegrations() } returns integrations(hubrise)
     coEvery { f.engine.hubriseListWebshopOrders() } returns orders
     coEvery { f.engine.lockSession() } returns LockOutcome(orderError = null)
+    coEvery { f.engine.onlineOrdersStatus() } returns quietHubrise()
     return f
 }
 

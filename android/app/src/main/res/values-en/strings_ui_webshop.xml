@@ -5,4 +5,35 @@
     <string name="ui_webshop_hubrise_off">Online orders are switched off. Switch them on in the settings to receive online orders.</string>
     <string name="ui_webshop_refund_message">Refund {amount}? The refund is recorded in the name of {name}.</string>
     <string name="ui_webshop_delay_minutes">+{minutes} min</string>
+    <!-- The alert of a new online order (Android only). -->
+    <string name="ui_online_alert_title">New online order</string>
+    <string name="ui_online_alert_more">{count} more waiting</string>
+    <string name="ui_online_alert_answer">Answer before {time} · {left}</string>
+    <string name="ui_online_alert_expired">Answer was due at {time}</string>
+    <string name="ui_online_alert_later">Later</string>
+    <string name="ui_online_alert_see">See the order</string>
+    <string name="ui_online_times_from_now">In how many minutes?</string>
+    <string name="ui_online_times_from_promised">Push the time back (minutes)</string>
+    <string name="ui_online_strip_one">New online order to accept</string>
+    <string name="ui_online_strip_one_by">New online order to accept before {time}</string>
+    <string name="ui_online_strip_many">{count} new online orders to accept</string>
+    <string name="ui_online_strip_login">{waiting}. Log in to answer.</string>
+    <!-- The late marks of the kitchen and ready cards, the cancellation, the link to the online orders server. -->
+    <string name="ui_webshop_late_by">+{minutes} min</string>
+    <string name="ui_webshop_cancel">Cancel</string>
+    <string name="ui_webshop_cancel_title">Cancel the order?</string>
+    <string name="ui_webshop_cancel_paid">The customer is told and gets {amount} back. This cannot be undone.</string>
+    <string name="ui_webshop_cancel_unpaid">The customer is told. Nothing is paid yet. This cannot be undone.</string>
+    <string name="ui_webshop_cancel_reason">Reason</string>
+    <string name="ui_webshop_cancel_by_customer">Customer request</string>
+    <string name="ui_webshop_cancel_confirm">Cancel the order</string>
+    <string name="ui_webshop_cancel_pin">Your PIN confirms the cancellation.</string>
+    <string name="ui_webshop_cancel_manager">A manager must log in to cancel an accepted order.</string>
+    <string name="ui_webshop_cancel_done">Order cancelled</string>
+    <string name="ui_webshop_cancel_call_title">Cancellation by phone</string>
+    <string name="ui_webshop_cancel_call">{source} takes no cancellation from the POS. Call its support: they cancel the order, which then shows as cancelled here.</string>
+    <string name="ui_webshop_cancel_no_phone">The number is in the {source} app.</string>
+    <string name="ui_webshop_link_down">Link down since {time}: new orders no longer arrive. Check the internet connection.</string>
+    <string name="ui_webshop_link_never">No link with the online orders server: no order arrives. Check the internet connection.</string>
+    <string name="ui_webshop_link_refused">The online orders server refuses this POS: new orders no longer arrive. Call Pili support.</string>
 </resources>

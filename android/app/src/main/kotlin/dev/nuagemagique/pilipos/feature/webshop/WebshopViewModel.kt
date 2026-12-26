@@ -3,8 +3,12 @@ package dev.nuagemagique.pilipos.feature.webshop
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.ui.feedback.ERROR_TOAST_TTL_MS
 import dev.nuagemagique.pilipos.ui.feedback.ToastVariant
+import dev.nuagemagique.pilipos.ui.format.PosDateTime
 import dev.nuagemagique.pilipos.ui.input.TapGuard
+import dev.nuagemagique.pilipos.ui.state.SaleRefusedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -17,9 +21,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
+import uniffi.pos_ffi.OnlineOrdersStatus
+import uniffi.pos_ffi.PosException
 import uniffi.pos_ffi.WebshopOrderSummary
 import java.time.Clock
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /** How often the age of the new orders is refreshed, in milliseconds (15 s in `WebshopOrdersView.vue`). */
 internal const val WEBSHOP_CLOCK_TICK_MS: Long = 15_000L
@@ -44,6 +52,19 @@ internal sealed interface WebshopDialog {
         override val orderId: Long,
     ) : WebshopDialog
 
+    /** "Annuler" an accepted order: the reason, then the PIN of the logged-in manager. */
+    data class Cancel(
+        override val orderId: Long,
+        val reason: CancelReason? = null,
+        /** The reason is confirmed: the PIN pad shows. */
+        val askingPin: Boolean = false,
+    ) : WebshopDialog
+
+    /** The platform takes no cancellation from the POS: whom to call instead. */
+    data class CancelByPhone(
+        override val orderId: Long,
+    ) : WebshopDialog
+
     /** The minutes to push the promised time forward by. */
     data class Delay(
         override val orderId: Long,
@@ -62,6 +83,35 @@ internal sealed interface WebshopEffect {
         val orderId: Long,
         val card: Boolean,
     ) : WebshopEffect
+}
+
+/** Why no new order arrives (the banner over the board). */
+internal sealed interface LinkProblem {
+    /** pili-api does not answer since [since], or never did (null). */
+    data class Down(
+        val since: Instant?,
+    ) : LinkProblem
+
+    /** pili-api refuses the token of this POS. */
+    data object Refused : LinkProblem
+}
+
+/** One missed answer is no cut: the orders are asked for every 10 seconds. */
+internal const val LINK_DOWN_AFTER_SECONDS = 60L
+
+/** What [status] says of the link at [now]; null while the orders arrive. */
+internal fun linkProblem(
+    status: OnlineOrdersStatus,
+    now: Instant,
+): LinkProblem? {
+    val since = status.sync.lastOkAt?.let(PosDateTime::parseTimestamp)
+    val fresh = since != null && ChronoUnit.SECONDS.between(since, now) < LINK_DOWN_AFTER_SECONDS
+    return when {
+        !status.configured -> null
+        status.authError -> LinkProblem.Refused
+        status.sync.lastError == null || fresh -> null
+        else -> LinkProblem.Down(since)
+    }
 }
 
 /** What the webshop screen shows. */
@@ -90,6 +140,10 @@ internal data class WebshopUiState(
     val showDone: Boolean = false,
     /** The open dialog, if any. */
     val dialog: WebshopDialog? = null,
+    /** The minutes picked beside "Accepter", by order id; the proposed ones for the others. */
+    val minutes: Map<Long, Long> = emptyMap(),
+    /** Why no new order arrives, or null. */
+    val link: LinkProblem? = null,
 )
 
 /**
@@ -104,7 +158,7 @@ internal data class WebshopUiState(
  * the refusals as toasts. The list is read when the screen opens or comes back with a user and HubRise visible
  * ([refresh]). It never navigates.
  */
-@Suppress("TooManyFunctions") // One function per button of the board.
+@Suppress("LargeClass", "TooManyFunctions") // One function per button of the board.
 internal class WebshopViewModel(
     private val entry: WebshopEntryPoint,
     private val clock: Clock = Clock.systemUTC(),
@@ -119,6 +173,8 @@ internal class WebshopViewModel(
         val showDone: Boolean = false,
         val dialog: WebshopDialog? = null,
         val busyId: Long? = null,
+        val minutes: Map<Long, Long> = emptyMap(),
+        val link: LinkProblem? = null,
     )
 
     private data class Remote(
@@ -162,6 +218,8 @@ internal class WebshopViewModel(
                 now = o.now,
                 showDone = o.showDone,
                 dialog = o.dialog,
+                minutes = o.minutes,
+                link = o.link,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, WebshopUiState(now = own.value.now))
 
@@ -179,12 +237,28 @@ internal class WebshopViewModel(
 
     /**
      * Moves the clock of the ages every [WEBSHOP_CLOCK_TICK_MS] until cancelled. The screen runs it while it is
-     * composed (`onMounted` and `onUnmounted` of the Vue view), so nothing ticks on a screen that is gone.
+     * composed (`onMounted` and `onUnmounted` of the Vue view), so nothing ticks on a screen that is gone. The link to
+     * pili-api is looked at with it.
      */
     suspend fun runClock() {
         while (true) {
+            checkLink()
             delay(WEBSHOP_CLOCK_TICK_MS)
             own.update { it.copy(now = clock.instant()) }
+        }
+    }
+
+    /** Reads whether pili-api answers; an engine that does not say leaves the board as it is. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun checkLink() {
+        if (!integrations.hubriseVisible.value) return
+        try {
+            val status = store.linkStatus()
+            own.update { it.copy(link = linkProblem(status, clock.instant())) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.d(e, "Online orders link not read")
         }
     }
 
@@ -232,6 +306,36 @@ internal class WebshopViewModel(
     fun askReject(order: WebshopOrderSummary) {
         if (!WebshopRules.canReject(order) || !session.canTakePayment.value) return
         tapWhenIdle { own.update { it.copy(dialog = WebshopDialog.RejectConfirm(order.id)) } }
+    }
+
+    /** The operator picks [minutes] beside "Accepter" on [order]: the button then shows, and sends, that time. */
+    fun pickMinutes(
+        order: WebshopOrderSummary,
+        minutes: Long,
+    ) {
+        // It holds nothing: "Accepter" may be tapped at once.
+        if (!guard.open()) return
+        own.update { it.copy(minutes = it.minutes + (order.id to minutes)) }
+    }
+
+    /**
+     * "Annuler" on an accepted order: the reason and the PIN of a manager, or whom to call when the platform takes no
+     * cancellation from the POS. Somebody else than a manager is told that one is needed.
+     */
+    fun askCancel(order: WebshopOrderSummary) {
+        val dialog =
+            when (WebshopRules.cancelOffer(order)) {
+                CancelOffer.HERE -> WebshopDialog.Cancel(order.id)
+                CancelOffer.BY_PHONE -> WebshopDialog.CancelByPhone(order.id)
+                null -> return
+            }
+        tapWhenIdle {
+            if (dialog is WebshopDialog.Cancel && !session.isManager.value) {
+                warn(R.string.ui_webshop_cancel_manager)
+            } else {
+                own.update { it.copy(dialog = dialog) }
+            }
+        }
     }
 
     /** "Retarder": opens the choice of minutes while the kitchen works on [order]. */
@@ -294,6 +398,58 @@ internal class WebshopViewModel(
         }
     }
 
+    /** A reason chip of the cancellation is picked (a second tap picks another one). */
+    fun pickCancelReason(reason: CancelReason) {
+        if (!guard.open()) return
+        own.update { o -> (o.dialog as? WebshopDialog.Cancel)?.let { o.copy(dialog = it.copy(reason = reason)) } ?: o }
+    }
+
+    /** The reason is confirmed: the PIN pad takes the place of the reasons. Nothing happens before one is picked. */
+    fun confirmCancel() {
+        if ((own.value.dialog as? WebshopDialog.Cancel)?.reason == null) return
+        tap { own.update { o -> (o.dialog as? WebshopDialog.Cancel)?.let { o.copy(dialog = it.copy(askingPin = true)) } ?: o } }
+    }
+
+    /**
+     * Cancels the order of the open dialog with the manager's [pin]. A refusal is thrown for the pad to show, unless
+     * the order is cancelled all the same (the FDM did not answer, its refund waits on the board): then the dialog
+     * closes and the refusal is a toast.
+     */
+    suspend fun cancelWithPin(pin: String) {
+        val dialog = own.value.dialog as? WebshopDialog.Cancel
+        val order = store.orders.value.firstOrNull { it.id == dialog?.orderId }
+        val insz = session.currentUser.value?.insz
+        if (dialog == null || order == null || insz == null) return
+        try {
+            store.cancelOrder(order, insz, pin, dialog.reason?.code)
+        } catch (e: PosException) {
+            showOrThrow(e, order.id)
+        } catch (e: SaleRefusedException) {
+            showOrThrow(e, order.id)
+        }
+    }
+
+    private fun showOrThrow(
+        error: Exception,
+        orderId: Long,
+    ) {
+        val now = store.orders.value.firstOrNull { it.id == orderId }
+        if (now == null || WebshopRules.stageOf(now) != Stage.NEW) throw error
+        entry.toasts().show(store.describe(error), ToastVariant.Error, ERROR_TOAST_TTL_MS)
+    }
+
+    /** The text of a refusal of [cancelWithPin]. */
+    fun describe(error: Throwable): String = store.describe(error)
+
+    /** The pad took the PIN: the dialog closes. */
+    fun cancelDone() {
+        guard.hold()
+        own.update { it.copy(dialog = null) }
+    }
+
+    /** Prints the kitchen ticket of [order] from the red line of its card. */
+    fun printMissingKitchen(order: WebshopOrderSummary) = tapWhenIdle { guarded(order.id) { store.printKitchen(order.id) } }
+
     /**
      * The refund is confirmed by the logged-in manager, whose INSZ is sent to the engine. Without a manager nothing
      * is sent and a warning is shown (`webshop_manager_needed`).
@@ -309,8 +465,11 @@ internal class WebshopViewModel(
             }
         }
 
-    /** [minutes] more are promised to the customer, the time its button showed; the dialog closes. */
-    fun delay(minutes: Int) =
+    /**
+     * [minutes] more are promised to the customer, the time its button showed; the dialog closes. Not named `delay`: a member
+     * of that name and type would hide the `delay` of the coroutines in [runClock], which then never pauses.
+     */
+    fun delayOrder(minutes: Long) =
         tap {
             val hubriseId = takeDialogOrder<WebshopDialog.Delay>()?.hubriseOrderId ?: return@tap
             viewModelScope.launch { attempt { store.delayByMinutes(hubriseId, minutes, own.value.now) } }
@@ -348,7 +507,7 @@ internal class WebshopViewModel(
     ): Boolean {
         val hubriseId = order.hubriseOrderId ?: return false
         return when (action) {
-            PrimaryAction.ACCEPT -> store.acceptOrder(order, own.value.now)
+            PrimaryAction.ACCEPT -> store.acceptOrder(order, own.value.now, own.value.minutes[order.id])
             PrimaryAction.PREPARE -> store.startPreparation(hubriseId)
             PrimaryAction.READY -> store.markReady(hubriseId)
             PrimaryAction.OUT_FOR_DELIVERY -> store.markOutForDelivery(hubriseId)
@@ -393,6 +552,10 @@ internal class WebshopViewModel(
 
     private fun warn(key: String) {
         entry.toasts().show(entry.catalog().text(key, entry.settings().language.value), ToastVariant.Warning)
+    }
+
+    private fun warn(id: Int) {
+        entry.toasts().show(entry.catalog().text(id, entry.settings().language.value), ToastVariant.Warning)
     }
 
     /** Runs [block]; a failure the store did not already show is shown as an error toast (cancellation is rethrown). */

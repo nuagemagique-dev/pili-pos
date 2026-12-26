@@ -237,6 +237,7 @@
     <string name="err_webshop_needs_review">Commande à vérifier : elle ne correspond pas au menu.</string>
     <string name="err_webshop_not_awaiting_payment">Cette commande n\'attend pas de paiement.</string>
     <string name="err_webshop_not_cancelled">Seule une commande signée puis annulée se rembourse ou se clôture.</string>
+    <string name="err_webshop_cancel_not_possible">La plateforme n\'accepte pas d\'annulation d\'ici : appelez son support.</string>
     <string name="err_webshop_payment_not_at_till">Ce moyen de paiement n\'est pas accepté en caisse.</string>
     <string name="err_hubrise_channel_invalid">Réglage de canal non valable.</string>
     <string name="err_modifier_unknown">Option inconnue pour ce produit.</string>

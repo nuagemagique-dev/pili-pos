@@ -24,11 +24,15 @@ pub struct CustomerLine {
 pub struct CustomerInfo {
     pub name: Option<String>,
     pub phone: Option<String>,
+    /// The code to give when calling a platform's support.
+    pub phone_access_code: Option<String>,
+    /// The number is the platform's support, not the customer's.
+    pub phone_is_support: bool,
     pub address_1: Option<String>,
     pub address_2: Option<String>,
     pub postal_code: Option<String>,
     pub city: Option<String>,
-    /// Door code, access code, how to find the place.
+    /// Door code, how to find the place.
     pub delivery_notes: Option<String>,
 }
 
@@ -43,6 +47,10 @@ pub struct CustomerSlip {
     pub short_ref: String,
     pub lines: Vec<CustomerLine>,
     pub total_cents: i64,
+    /// What goes in the bag with the food: chopsticks, sauce.
+    pub extras: Vec<String>,
+    /// What a cash customer pays with, and the change to take along.
+    pub cash: Option<(i64, i64)>,
     pub customer: CustomerInfo,
     /// The page a platform gives the restaurant's own driver to track
     /// the delivery; printed as a QR code.
@@ -90,12 +98,13 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
     });
     p.text_columns("TOTAL", &format_eur(slip.total_cents));
     p.style_reset();
-    p.separator('-');
+    cash_and_extras(&mut p, slip);
 
     // ── Customer block ───────────────────────────────────────────
     let c = &slip.customer;
     let has_customer = c.name.is_some()
         || c.phone.is_some()
+        || c.phone_access_code.is_some()
         || c.address_1.is_some()
         || c.address_2.is_some()
         || c.postal_code.is_some()
@@ -111,9 +120,7 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
             p.textln(name);
             p.style_reset();
         }
-        if let Some(phone) = &c.phone {
-            p.textln(phone);
-        }
+        phone_lines(&mut p, c, &slip.source);
         if let Some(addr) = &c.address_1 {
             p.textln(addr);
         }
@@ -168,6 +175,42 @@ pub fn format_customer_slip(slip: &CustomerSlip, paper: PaperWidth) -> Vec<u8> {
     p.build()
 }
 
+/// The change to take along, then what goes in the bag with the food.
+fn cash_and_extras(p: &mut EscPosBuilder, slip: &CustomerSlip) {
+    if let Some((tendered, change)) = slip.cash {
+        p.style(TextStyle {
+            bold: true,
+            ..Default::default()
+        });
+        p.text_columns("Le client paie avec", &format_eur(tendered));
+        p.text_columns("A rendre", &format_eur(change));
+        p.style_reset();
+    }
+    p.separator('-');
+    if !slip.extras.is_empty() {
+        p.textln("Extras");
+        for extra in &slip.extras {
+            p.textln_wrapped(&format!("  + {extra}"));
+        }
+        p.separator('-');
+    }
+}
+
+/// The customer's number, or the platform's support and the code to give
+/// when calling it.
+fn phone_lines(p: &mut EscPosBuilder, c: &CustomerInfo, source: &str) {
+    if let Some(phone) = &c.phone {
+        if c.phone_is_support {
+            p.textln_wrapped(&format!("Support {source}: {phone}"));
+        } else {
+            p.textln(phone);
+        }
+    }
+    if let Some(code) = &c.phone_access_code {
+        p.textln_wrapped(&format!("Code a donner au support: {code}"));
+    }
+}
+
 /// Format an integer cents amount as `"12.50"` (no currency symbol;
 /// the slip layout already implies EUR).
 fn format_eur(cents: i64) -> String {
@@ -201,11 +244,15 @@ pub(crate) mod tests {
                 },
             ],
             total_cents: 2700,
+            extras: vec!["Baguettes (2)".to_string()],
+            cash: Some((5000, 2300)),
             driver_pickup_url: None,
             lang: ReceiptLanguage::Fr,
             customer: CustomerInfo {
                 name: Some("Alice Martin".to_string()),
                 phone: Some("+32475111111".to_string()),
+                phone_access_code: None,
+                phone_is_support: false,
                 address_1: Some("Rue Leopold 12".to_string()),
                 address_2: None,
                 postal_code: Some("4000".to_string()),
@@ -230,10 +277,43 @@ pub(crate) mod tests {
     fn a_delivery_carries_the_door_instructions() {
         let mut slip = sample();
         slip.customer.address_2 = Some("Boite 3".to_string());
-        slip.customer.delivery_notes = Some("Code: 1234. Sonner fort".to_string());
+        slip.customer.delivery_notes = Some("Digicode 1234. Sonner fort".to_string());
         let bytes = format_customer_slip(&slip, PaperWidth::Mm80);
         assert!(contains(&bytes, b"Boite 3"));
-        assert!(contains(&bytes, b"Code: 1234. Sonner fort"));
+        assert!(contains(&bytes, b"Digicode 1234. Sonner fort"));
+    }
+
+    fn text_of(slip: &CustomerSlip) -> String {
+        crate::render::render_plain_text(&format_customer_slip(slip, PaperWidth::Mm80))
+    }
+
+    #[test]
+    fn the_support_of_a_platform_is_not_taken_for_the_customer() {
+        let mut slip = sample();
+        assert!(text_of(&slip).lines().any(|l| l.trim() == "+32475111111"));
+        slip.customer.phone_is_support = true;
+        slip.customer.phone_access_code = Some("123 45".to_string());
+        let text = text_of(&slip);
+        assert!(text.contains("Support Deliveroo: +32475111111"), "{text}");
+        assert!(text.contains("Code a donner au support: 123 45"), "{text}");
+    }
+
+    #[test]
+    fn the_extras_and_the_change_have_their_own_lines() {
+        let mut slip = sample();
+        let text = text_of(&slip);
+        let row = |name: &str| {
+            text.lines()
+                .find(|l| l.starts_with(name))
+                .unwrap_or_else(|| panic!("{name}: {text}"))
+        };
+        assert!(row("Le client paie avec").ends_with("50.00"));
+        assert!(row("A rendre").ends_with("23.00"));
+        assert!(text.contains("+ Baguettes (2)"));
+        slip.cash = None;
+        slip.extras.clear();
+        let text = text_of(&slip);
+        assert!(!text.contains("A rendre") && !text.contains("Extras"));
     }
 
     #[test]

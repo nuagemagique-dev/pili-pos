@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.pos_ffi.FdmSeverity
+import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
@@ -47,6 +48,7 @@ class PosScaffoldTest {
             onTables = { calls += "tables" },
             onNewTakeaway = { calls += "takeaway" },
             onOnlineOrders = { calls += "online" },
+            onOnlineAlert = { calls += "alert" },
             onReports = { calls += "reports" },
             onSettings = { calls += "settings" },
             onLock = { calls += "lock" },
@@ -138,7 +140,7 @@ class PosScaffoldTest {
     )
 
     @Test
-    fun theLateBannerSitsUnderTheHeaderWithItsCountAndOpensTheBoard() {
+    fun theLateBannerSitsUnderTheHeaderWithItsCountAndOpensTheAlert() {
         late(HeaderArea.TABLES, 3)
 
         compose.onNodeWithTag("late_online_banner").assertIsDisplayed()
@@ -149,7 +151,7 @@ class PosScaffoldTest {
         val view = compose.onNodeWithTag("late_online_view").getUnclippedBoundsInRoot()
         assertTrue("the button is at least 48 dp high", (view.bottom - view.top).value >= 48f)
         compose.onNodeWithTag("late_online_view").performClick()
-        assertEquals(listOf("online"), calls)
+        assertEquals(listOf("alert"), calls)
     }
 
     @Test
@@ -157,6 +159,28 @@ class PosScaffoldTest {
         late(HeaderArea.ORDER, 1)
 
         compose.onNodeWithTag("late_online_text").assertTextEquals("1 commande en ligne attend une réponse depuis trop longtemps")
+    }
+
+    @Test
+    fun aNewOrderShowsInTheStripWithTheTimeToAnswerBy() {
+        val header = HeaderUiState(area = HeaderArea.CHECKOUT, userName = "Alice", hubriseVisible = true, waitingOrders = 1)
+        show(HeaderArea.CHECKOUT, FdmUiState(), header.copy(answerBy = Instant.parse("2026-10-09T10:33:00Z")))
+
+        compose.onNodeWithTag("late_online_text").assertTextEquals("Nouvelle commande en ligne à accepter avant 12:33")
+        compose.onNodeWithTag("late_online_view").performClick()
+        assertEquals(listOf("alert"), calls)
+    }
+
+    @Test
+    fun theStripCountsSeveralNewOrders() {
+        show(HeaderArea.ORDER, FdmUiState(), HeaderUiState(area = HeaderArea.ORDER, userName = "Alice", waitingOrders = 3))
+
+        compose.onNodeWithTag("late_online_text").assertTextEquals("3 nouvelles commandes en ligne à accepter")
+    }
+
+    @Test
+    fun theAlertComesUpEverywhereButDuringAPaymentAndOnTheBoard() {
+        assertEquals(setOf(HeaderArea.CHECKOUT, HeaderArea.WEBSHOP), HeaderArea.entries.filterNot { it.showsOnlineAlert }.toSet())
     }
 
     @Test

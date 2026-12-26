@@ -1,4 +1,4 @@
-//! The order pull: every 30 s (and on demand), the orders that changed
+//! The order pull: every 10 s (and on demand), the orders that changed
 //! since the stored cursor, oldest first, page by page.
 //!
 //! Each order is stored by the online order rules
@@ -21,7 +21,7 @@ use crate::types::{ExternalOrder, OrdersPage};
 use crate::{convert, sync_state};
 
 /// How often the POS asks for changed orders.
-pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
+pub const POLL_INTERVAL: Duration = Duration::from_secs(10);
 /// Shortest gap between two passes, even when woken on purpose.
 pub const MIN_POLL_GAP: Duration = Duration::from_secs(5);
 /// Orders per page.

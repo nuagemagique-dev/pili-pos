@@ -615,6 +615,7 @@ async fn the_customer_of_a_settled_online_order_is_cleared_after_72_hours() {
         }))
         .build();
     body["customer_notes"] = serde_json::json!("Code porte 1234");
+    body["customer_comment"] = serde_json::json!("Sonner chez Martin");
     let (id, _) = w.order_of(body).await;
     let raw = |app: &TestApp| -> (String, String) {
         app.state
@@ -628,7 +629,13 @@ async fn the_customer_of_a_settled_online_order_is_cleared_after_72_hours() {
             )
             .unwrap()
     };
-    let personal_data = ["Dupont", "+32470000000", "Rue 1", "Code porte 1234"];
+    let personal_data = [
+        "Dupont",
+        "+32470000000",
+        "Rue 1",
+        "Code porte 1234",
+        "Sonner chez Martin",
+    ];
     for personal in personal_data {
         assert!(raw(&w.app).1.contains(personal), "{personal}");
     }
@@ -658,6 +665,8 @@ async fn the_customer_of_a_settled_online_order_is_cleared_after_72_hours() {
         "anna@example.com",
         "+32470000000",
         "Rue 1",
+        "Code porte 1234",
+        "Sonner chez Martin",
     ] {
         assert!(!json.contains(personal), "{personal} left in {json}");
     }
@@ -778,7 +787,7 @@ async fn a_claimed_order_is_not_resolved_again_by_a_re_ingest() {
 }
 
 #[tokio::test]
-async fn the_driver_reads_the_time_and_the_door_instructions() {
+async fn the_driver_reads_the_time_the_notes_and_the_support_number() {
     let w = world().await;
     let (id, _) = w
         .order_of(
@@ -793,6 +802,7 @@ async fn the_driver_reads_the_time_and_the_door_instructions() {
                     "address_1": "Rue de Test 1",
                     "address_2": "Boite 3",
                     "delivery_notes": "Sonner fort",
+                    "phone": "+3220000000",
                     "phone_access_code": "4321",
                 }))
                 .build(),
@@ -810,7 +820,15 @@ async fn the_driver_reads_the_time_and_the_door_instructions() {
     assert!(!printed.contains("MAKI-SAUMON-12"), "{printed}");
     assert!(printed.contains("19:05"), "{printed}");
     assert!(printed.contains("Boite 3"), "{printed}");
-    assert!(printed.contains("Code: 4321. Sonner fort"), "{printed}");
+    assert!(printed.contains("Sonner fort"), "{printed}");
+    assert!(
+        printed.contains("Support Deliveroo: +3220000000"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("Code a donner au support: 4321"),
+        "{printed}"
+    );
     assert!(printed.contains("Livreur"), "{printed}");
 }
 

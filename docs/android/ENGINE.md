@@ -76,7 +76,7 @@ Background loops at a glance (all stop at `shutdown()`):
 |---|---|---|---|
 | automatic Z | start, then every `auto_z` | closes a business day left open | none |
 | mail outbox | every `mail_outbox` | retries queued digital ticket mails, clears addresses after 72 h | none |
-| pili-api poller | every 30 s (`hubrise` feature) | pulls the online orders from pili-api (`pos-pili-api`) | `webshop-order-*` |
+| pili-api poller | every 10 s (`hubrise` feature) | pulls the online orders from pili-api (`pos-pili-api`) | `webshop-order-*` |
 | pili-api outbox | every 30 s, or woken by a status change or a menu save (`hubrise` feature) | sends the queued status changes and sold-out products (switch on), then one menu sync pass: baseline, push of the menu changes, pull of the dashboard's (switch on or off) | `menu-changed` |
 | presence worker | a login queues a clock-in | signs the S clock-in unless the employee is on shift | `presence-failed`, `presence-registered` |
 | idle lock | `idle_lock` after the last activity | locks an unattended session (reason `idle`) | `session-locked` |
@@ -313,6 +313,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `use_network_device` | `network_devices` | `commands::network_devices::do_use_network_device` | async |
 | `user_activity` | `session` | `commands::session::do_user_activity` | sync |
 | `webshop_accept_order` | `webshop` | `commands::webshop::do_accept_webshop_order` | async |
+| `webshop_cancel_order` | `webshop` | `commands::webshop::do_cancel_webshop_order` | async |
 | `webshop_close_cancelled_order` | `webshop` | `commands::webshop::do_close_cancelled_webshop_order` | async |
 | `webshop_complete_order` | `webshop` | `commands::webshop::do_complete_webshop_order` | sync |
 | `webshop_handover_order` | `webshop` | `commands::webshop::do_handover_webshop_order` | async |

@@ -1,4 +1,4 @@
-//! The online orders facade (engine modules hubrise, webshop): 13 cert commands as async
+//! The online orders facade (engine modules hubrise, webshop): 14 cert commands as async
 //! methods of [`PosEngine`].
 //!
 //! Each method mirrors its Tauri wrapper (`src-tauri/src/ipc/{hubrise,webshop}.rs`): the same
@@ -23,9 +23,9 @@ use crate::core::PosEngine;
 use crate::error::PosError;
 use crate::records::common::CheckoutResult;
 use crate::records::hubrise::{
-    AcceptRequest, AcceptResult, CatalogExportOutcome, CatalogSyncOutcome, CatalogSyncStatus,
-    Channel, HandoverRequest, OnlineOrdersStatus, PatchStatusRequest, RefundRequest,
-    SetConfirmedTimeRequest, WebshopOrderSummary, count,
+    AcceptRequest, AcceptResult, CancelRequest, CatalogExportOutcome, CatalogSyncOutcome,
+    CatalogSyncStatus, Channel, HandoverRequest, OnlineOrdersStatus, PatchStatusRequest,
+    RefundRequest, SetConfirmedTimeRequest, WebshopOrderSummary, count,
 };
 
 // The closures name the engine function at the call, which `check_command_parity.py` looks for.
@@ -199,6 +199,20 @@ impl PosEngine {
             pos_engine::commands::webshop::do_complete_webshop_order(state, order_id)
         })
         .await
+    }
+
+    /// Cancel an accepted online order at the POS (a manager confirms), then refund or close it.
+    pub async fn webshop_cancel_order(
+        &self,
+        req: CancelRequest,
+    ) -> Result<CheckoutResult, PosError> {
+        let req: pos_engine::commands::webshop::CancelRequest = convert::inp(&req)?;
+        let result = self
+            .spawn(move |engine| async move {
+                pos_engine::commands::webshop::do_cancel_webshop_order(&engine, &req).await
+            })
+            .await?;
+        Ok(checkout_out(&result))
     }
 
     /// Refund a signed online order `HubRise` cancelled (a manager confirms).

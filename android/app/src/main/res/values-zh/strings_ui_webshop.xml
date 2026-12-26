@@ -5,4 +5,35 @@
     <string name="ui_webshop_hubrise_off">线上订单已关闭。请在设置中开启以接收线上订单。</string>
     <string name="ui_webshop_refund_message">退款 {amount}？退款将以 {name} 的名义登记。</string>
     <string name="ui_webshop_delay_minutes">+{minutes} 分钟</string>
+    <!-- The alert of a new online order (Android only). -->
+    <string name="ui_online_alert_title">新的线上订单</string>
+    <string name="ui_online_alert_more">还有 {count} 单等待</string>
+    <string name="ui_online_alert_answer">请在 {time} 前回复 · {left}</string>
+    <string name="ui_online_alert_expired">已超过回复时限 {time}</string>
+    <string name="ui_online_alert_later">稍后</string>
+    <string name="ui_online_alert_see">查看订单</string>
+    <string name="ui_online_times_from_now">几分钟后？</string>
+    <string name="ui_online_times_from_promised">推迟时间（分钟）</string>
+    <string name="ui_online_strip_one">有新的线上订单待接受</string>
+    <string name="ui_online_strip_one_by">有新的线上订单，请在 {time} 前接受</string>
+    <string name="ui_online_strip_many">有 {count} 个新的线上订单待接受</string>
+    <string name="ui_online_strip_login">{waiting}。请登录后回复。</string>
+    <!-- The late marks of the kitchen and ready cards, the cancellation, the link to the online orders server. -->
+    <string name="ui_webshop_late_by">+{minutes} 分钟</string>
+    <string name="ui_webshop_cancel">取消</string>
+    <string name="ui_webshop_cancel_title">取消订单？</string>
+    <string name="ui_webshop_cancel_paid">顾客将收到通知并获退款 {amount}。此操作无法撤销。</string>
+    <string name="ui_webshop_cancel_unpaid">顾客将收到通知。订单尚未付款。此操作无法撤销。</string>
+    <string name="ui_webshop_cancel_reason">取消原因</string>
+    <string name="ui_webshop_cancel_by_customer">顾客要求</string>
+    <string name="ui_webshop_cancel_confirm">取消订单</string>
+    <string name="ui_webshop_cancel_pin">请输入PIN 码确认取消。</string>
+    <string name="ui_webshop_cancel_manager">需经理登录才能取消已接受的订单。</string>
+    <string name="ui_webshop_cancel_done">订单已取消</string>
+    <string name="ui_webshop_cancel_call_title">电话取消</string>
+    <string name="ui_webshop_cancel_call">{source} 不支持在 POS 上取消。请致电其客服取消订单，之后这里会显示为已取消。</string>
+    <string name="ui_webshop_cancel_no_phone">电话号码请查看 {source} 应用。</string>
+    <string name="ui_webshop_link_down">自 {time} 起连接中断：无法收到新订单。请检查网络。</string>
+    <string name="ui_webshop_link_never">无法连接线上订单服务器：收不到订单。请检查网络。</string>
+    <string name="ui_webshop_link_refused">线上订单服务器拒绝此 POS：无法收到新订单。请致电 Pili 客服。</string>
 </resources>

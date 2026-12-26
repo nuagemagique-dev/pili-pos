@@ -87,6 +87,7 @@ private fun ColumnCards(
                         isManager = state.isManager,
                         busy = order.id in state.busy,
                         canTakePayment = state.canTakePayment,
+                        minutes = state.minutes[order.id],
                     )
                 WebshopCard(order, context, callbacks)
             }

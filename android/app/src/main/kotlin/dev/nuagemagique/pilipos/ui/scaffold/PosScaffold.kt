@@ -20,13 +20,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.feature.order.TablePickerDialog
+import dev.nuagemagique.pilipos.feature.webshop.OnlineAlertHost
+import dev.nuagemagique.pilipos.feature.webshop.OnlineAlertModel
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.components.IdleLockBanner
 import dev.nuagemagique.pilipos.ui.components.LateOnlineBanner
+import dev.nuagemagique.pilipos.ui.components.OnlineBanner
 import dev.nuagemagique.pilipos.ui.components.PinDialog
 import dev.nuagemagique.pilipos.ui.components.PinMode
 import dev.nuagemagique.pilipos.ui.components.PinPadTexts
 import dev.nuagemagique.pilipos.ui.components.TrainingBanner
+import dev.nuagemagique.pilipos.ui.components.waitingOnlineText
 import dev.nuagemagique.pilipos.ui.di.rememberEntryPoint
 import dev.nuagemagique.pilipos.ui.fdm.FdmBlockingVeil
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
@@ -52,6 +56,9 @@ private const val CLOCK_TICK_MS = 10_000L
  * It takes its dependencies from [ScaffoldEntryPoint], builds [HeaderViewModel] with `viewModel { }` and performs the
  * moves the header asks for through [navigator]. It renders with the engine closed (no user, grey lights) and never
  * navigates when it starts. The theme and the texts come from [PosUiRoot], so a screen needs no wrapper of its own.
+ *
+ * A new online order raises its alert over the screen ([OnlineAlertModel]); during a payment it only shows in the strip
+ * under the header.
  *
  * It also owns the system Back key of the screen (review P10): by default Back is the Tables button of the header
  * ([HeaderViewModel.back]: the leave guard of the order and checkout screens, nothing on Tables itself), never a pop
@@ -79,6 +86,10 @@ fun PosScaffold(
     val lights = remember(entry) { DeviceLights(GatewayLightProbe(entry.gateway())) }
     val sheet = remember { DeviceSheetState() }
     val fdmCheckedAt by entry.fdm().checkedAt.collectAsState()
+    val alert =
+        viewModel(key = "online_alert_" + area.name) {
+            OnlineAlertModel(entry.webshop(), entry.session(), entry.settings(), popsUp = area.showsOnlineAlert)
+        }
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) {
         model.effects.collect {
@@ -92,7 +103,8 @@ fun PosScaffold(
     BackHandler {
         if (canLeave) (onBack ?: model::back).invoke()
     }
-    val actions = headerActions(model)
+    // Nothing is accepted in training mode: the strip then leads to the board.
+    val actions = headerActions(model).copy(onOnlineAlert = if (training) model::goOnlineOrders else alert::open)
     PosUiRoot {
         PosScaffoldContent(
             header = header,
@@ -119,6 +131,7 @@ fun PosScaffold(
             overlay = {
                 overlay()
                 ForgottenShiftHost(entry, header.language)
+                OnlineAlertHost(alert, onSeeBoard = model::goOnlineOrders)
             },
             content = content,
         )
@@ -187,9 +200,7 @@ internal fun PosScaffoldContent(
             lesson()
             header.idleWarning?.let { IdleLockBanner(it) }
             // The board has its own alarm (O3).
-            if (header.lateOrders > 0 && header.area != HeaderArea.WEBSHOP) {
-                LateOnlineBanner(header.lateOrders, onView = actions.onOnlineOrders)
-            }
+            if (header.area != HeaderArea.WEBSHOP) OnlineStrip(header, onView = actions.onOnlineAlert)
             Box(Modifier.weight(1f).fillMaxSize().testTag("scaffold_content")) {
                 // The zones of the plan reach the screens that only know a table number (reports lists, UX audit T1).
                 val labeler = remember(header.tableZones) { TableLabeler(header.tableZones) }
@@ -218,6 +229,18 @@ internal fun PosScaffoldContent(
         }
         deviceSheet()
         overlay()
+    }
+}
+
+/** The unanswered online orders under the header: late ones first, else the ones that just arrived; nothing without any. */
+@Composable
+private fun OnlineStrip(
+    header: HeaderUiState,
+    onView: () -> Unit,
+) {
+    when {
+        header.lateOrders > 0 -> LateOnlineBanner(header.lateOrders, onView = onView)
+        header.waitingOrders > 0 -> OnlineBanner(waitingOnlineText(header.waitingOrders, header.answerBy), onView = onView)
     }
 }
 

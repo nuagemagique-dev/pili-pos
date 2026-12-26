@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import uniffi.pos_ffi.User
+import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
@@ -89,13 +90,37 @@ class LoginContentTest {
             version = "1.2.3",
         )
 
-    private fun show(state: LoginUiState) {
+    private fun show(
+        state: LoginUiState,
+        waitingOrders: Int = 0,
+        answerBy: Instant? = null,
+    ) {
         compose.setContent {
             PiliTheme(training = state.training) {
-                ProvideUiText(AppLanguage.FR, catalog) { LoginContent(state, callbacks) }
+                ProvideUiText(AppLanguage.FR, catalog) {
+                    LoginContent(state, callbacks, waitingOrders = waitingOrders, answerBy = answerBy)
+                }
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun aWaitingOnlineOrderAsksSomebodyToLogIn() {
+        show(base, waitingOrders = 1, answerBy = Instant.parse("2026-10-09T10:33:00Z"))
+
+        compose
+            .onNodeWithTag("late_online_text")
+            .assertTextEquals("Nouvelle commande en ligne à accepter avant 12:33. Connectez-vous pour répondre.")
+        compose.onNodeWithTag("late_online_view").assertDoesNotExist()
+        compose.onNodeWithTag("login_user_$CASHIER_INSZ").assertIsDisplayed()
+    }
+
+    @Test
+    fun withoutAWaitingOrderTheLoginScreenHasNoStrip() {
+        show(base)
+
+        compose.onNodeWithTag("late_online_banner").assertDoesNotExist()
     }
 
     @Test

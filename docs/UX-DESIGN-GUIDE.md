@@ -63,7 +63,7 @@ Accepter, refuser, remettre et encaisser demandent les droits d'encaissement. Po
 
 « Encaisser espèces » et « Encaisser carte » d'une commande en ligne non payée ouvrent le même écran de paiement que la salle (montant exact déjà saisi, rendu, partage, « Carte » déjà choisie pour le bouton carte) ; la vente est la remise de la commande, la puce de l'en-tête dit « En ligne » et la fin de la vente revient à la liste des commandes en ligne (audit O2). Une commande en ligne n'est jamais la commande active du moteur : un verrouillage ou une sortie d'écran n'enregistre rien dessus.
 
-Dès 5 minutes d'attente, un bandeau ambre sous l'en-tête de tous les écrans du personnel (sauf la liste elle-même, qui garde son alarme) dit « N commandes en ligne attendent depuis plus de 5 min » avec un bouton « Voir » ; la sonnerie se répète toutes les 2 minutes tant qu'une commande est en retard (audit O3). Ambre = en attente, donc le bouton « Voir » est en encre sur l'ambre.
+Dès 5 minutes d'attente, un bandeau ambre sous l'en-tête de tous les écrans du personnel (sauf la liste elle-même, qui garde son alarme) dit « N commandes en ligne attendent depuis plus de 5 min » avec un bouton « Voir » ; la sonnerie se répète toutes les 2 minutes tant qu'une commande est en retard (audit O3). Sur Android, une nouvelle commande s'affiche dès son arrivée par-dessus l'écran (en bandeau pendant un encaissement) et sonne toutes les 10 secondes jusqu'à la réponse (OT-D1). Ambre = en attente, donc le bouton « Voir » est en encre sur l'ambre.
 
 ### 2.5 - Copie et remboursement : pas d'étape vide (audit R1)
 

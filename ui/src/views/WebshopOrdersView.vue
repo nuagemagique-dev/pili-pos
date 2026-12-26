@@ -18,6 +18,7 @@ import { formatDate, formatDayTime, formatTime, parseTimestamp } from '../utils/
 import { useBilingualName } from '../utils/names'
 import AppHeader from '../components/AppHeader.vue'
 import WebshopRejectDialog from '../components/WebshopRejectDialog.vue'
+import { extraName } from '../utils/webshopExtras'
 import { cashierNoteNeeded, type RejectReason } from '../utils/webshopRights'
 import {
   isLateOrder,
@@ -265,6 +266,28 @@ function itemName(item: WebshopOrderItem) {
   })
 }
 
+function extrasLine(order: WebshopOrderSummary): string {
+  const list = (order.extras ?? []).map((extra) => extraName(extra, pos.language)).join(', ')
+  return list && t('webshop_extras', { list })
+}
+
+/** "Rendre 16,00 € sur 50,00 €": what the driver or the counter takes along. */
+function changeLine(order: WebshopOrderSummary): string {
+  const { cash_tendered_cents: given, cash_change_cents: change } = order
+  if (typeof given !== 'number' || typeof change !== 'number') return ''
+  return t('webshop_cash_change', { change: formatPrice(change), given: formatPrice(given) })
+}
+
+/** The customer's number, or the platform's support with the code it asks for. */
+function phoneLine(order: WebshopOrderSummary): string {
+  const phone = order.customer_phone
+  if (!phone) return ''
+  if (order.webshop?.channel_kind !== 'platform') return t('webshop_phone_customer', { phone })
+  const support = t('webshop_phone_support', { source: order.source, phone })
+  const code = order.phone_access_code
+  return code ? `${support} · ${t('webshop_phone_code', { code })}` : support
+}
+
 /** An option taken out by the customer always says so: read as an ordered one it can hurt someone. */
 function optionLabel(option: WebshopOption) {
   const name = (uiIsZh.value && option.name_zh) || option.name
@@ -420,26 +443,11 @@ function canReject(order: WebshopOrderSummary): boolean {
   return fiscalOf(order) === 'pending' && (s === 'new' || s === 'received')
 }
 
-/**
- * Delaying the ready time only makes sense while the kitchen works on
- * it and the customer can hear of it: a platform takes no new time once
- * the order is accepted, except Deliveroo until the kitchen starts.
- */
-function canDelay(order: WebshopOrderSummary): boolean {
-  const s = statusOf(order)
-  if (s !== 'accepted' && s !== 'in_preparation') return false
-  if (order.webshop?.channel_kind !== 'platform') return true
-  return s === 'accepted' && (order.source?.toLowerCase() ?? '').includes('deliveroo')
-}
-
 /** Reprints once the order is taken and not finished yet. */
 function canReprint(order: WebshopOrderSummary): boolean {
   const stage = stageOf(order)
   return stage === 'kitchen' || stage === 'ready'
 }
-
-// +60 is a double tap on +30 when needed (UX Guide §2.1).
-const delayChoices = [15, 30, 45]
 
 // "Réimprimer" groups the kitchen and customer tickets: a first tap
 // reveals both choices (2 taps, rare action - UX Guide §2.2).
@@ -623,6 +631,15 @@ onUnmounted(() => clearInterval(nowTimer))
               {{ t('webshop_changed_after_signing') }}
             </div>
 
+            <div
+              v-if="order.kitchen_slip_missing"
+              class="fiscal-banner slip-missing"
+              role="alert"
+              data-testid="kitchen-missing"
+            >
+              {{ t('webshop_kitchen_missing') }}
+            </div>
+
             <div v-if="needsReview(order)" class="review" data-testid="review">
               <span class="review-title">{{ t('webshop_review_title') }}</span>
               <ul class="review-reasons">
@@ -658,12 +675,22 @@ onUnmounted(() => clearInterval(nowTimer))
               </li>
             </ul>
 
+            <p v-if="extrasLine(order)" class="order-extra" data-testid="extras">
+              {{ extrasLine(order) }}
+            </p>
+            <p v-if="changeLine(order)" class="order-extra" data-testid="cash-change">
+              {{ changeLine(order) }}
+            </p>
+            <p v-if="phoneLine(order)" class="order-extra" data-testid="phone">
+              {{ phoneLine(order) }}
+            </p>
+
             <p v-if="order.customer_notes" class="order-notes">“{{ order.customer_notes }}”</p>
 
-            <div v-if="canDelay(order)" class="delay-row">
+            <div v-if="order.delay_choices?.length" class="delay-row">
               <span class="delay-label">{{ t('webshop_delay_label') }}</span>
               <button
-                v-for="m in delayChoices"
+                v-for="m in order.delay_choices"
                 :key="m"
                 class="chip-delay"
                 @click="handleDelay(order, m)"
@@ -784,6 +811,17 @@ onUnmounted(() => clearInterval(nowTimer))
   background: color-mix(in srgb, var(--accent-warning) 18%, transparent);
   color: var(--text-primary);
   font-size: 14px;
+}
+
+.slip-missing {
+  background: var(--accent-danger);
+  color: var(--text-on-accent);
+  font-weight: 700;
+}
+.order-extra {
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .review {

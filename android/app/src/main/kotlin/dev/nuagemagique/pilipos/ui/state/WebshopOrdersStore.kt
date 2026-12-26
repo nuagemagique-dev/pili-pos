@@ -23,9 +23,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
+import uniffi.pos_ffi.AcceptFrom
 import uniffi.pos_ffi.AcceptRequest
+import uniffi.pos_ffi.CancelRequest
 import uniffi.pos_ffi.CheckoutResult
 import uniffi.pos_ffi.HandoverRequest
+import uniffi.pos_ffi.OnlineOrdersStatus
 import uniffi.pos_ffi.PatchStatusRequest
 import uniffi.pos_ffi.PaymentMethod
 import uniffi.pos_ffi.PaymentPart
@@ -43,7 +46,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** The engine answered a sale-signing command with `success = false`; [raw] is the error text it sent. */
-private class SaleRefusedException(
+internal class SaleRefusedException(
     val raw: String,
 ) : Exception(raw)
 
@@ -81,6 +84,7 @@ class WebshopOrdersStore
         private val mutableInProgress = MutableStateFlow(0)
         private val mutableReady = MutableStateFlow(0)
         private val mutableLoaded = MutableStateFlow(false)
+        private val mutableAside = MutableStateFlow<Set<Long>>(emptySet())
         private val active = MutableStateFlow(false)
         private val fetchLock = Mutex()
 
@@ -117,6 +121,9 @@ class WebshopOrdersStore
          * is no longer visible.
          */
         val loaded: StateFlow<Boolean> = mutableLoaded.asStateFlow()
+
+        /** The unanswered orders whose alert was closed with "Plus tard". */
+        val aside: StateFlow<Set<Long>> = mutableAside.asStateFlow()
 
         init {
             // Undispatched: the collector is subscribed when the constructor returns (events have no replay).
@@ -155,15 +162,15 @@ class WebshopOrdersStore
 
         /**
          * Accepts [order]: the engine signs it (N if prepaid, P if unpaid) and tells HubRise `accepted` with the
-         * time promised to the customer, HubRise's own when it set one, else now plus the default preparation
-         * window ([promisedTime]). The board passes the [now] its button was drawn with, so the time sent is the
-         * time shown.
+         * time promised to the customer: the choice [minutes] of the operator, else the proposed one
+         * ([acceptedTime]). The board passes the [now] its button was drawn with, so the time sent is the time shown.
          */
         suspend fun acceptOrder(
             order: WebshopOrderSummary,
             now: Instant = clock.instant(),
+            minutes: Long? = null,
         ): Boolean {
-            val confirmed = promisedTime(order, now)
+            val confirmed = acceptedTime(order, minutes, now)
             return run(order.id) {
                 val result = gateway.call { engine -> engine.webshopAcceptOrder(AcceptRequest(order.id, confirmed)) }
                 if (!result.kitchenPrinted) warnPrinterMissing()
@@ -175,6 +182,46 @@ class WebshopOrdersStore
             order: WebshopOrderSummary,
             reason: String? = null,
         ): Boolean = run(order.id) { gateway.call { engine -> engine.webshopRejectOrder(order.id, reason) } }
+
+        /**
+         * Cancels the accepted [order] for [reason] (a code, or null), confirmed by the logged-in manager [insz] with
+         * their [pin]: the engine tells pili-api, then signs the refund or closes the unpaid order. A refusal is thrown
+         * for the PIN pad to show; the list is read again either way (an order cancelled while the FDM is down stays
+         * cancelled, its refund waits on the board).
+         */
+        suspend fun cancelOrder(
+            order: WebshopOrderSummary,
+            insz: String,
+            pin: String,
+            reason: String?,
+        ) {
+            if (!takeBusy(order.id)) return
+            try {
+                val request = CancelRequest(orderId = order.id, employeeInsz = insz, pin = pin, reason = reason, delivery = null)
+                val result = gateway.call { engine -> engine.webshopCancelOrder(request) }
+                if (!result.success) throw SaleRefusedException(result.error ?: "internal")
+                toasts.show(catalog.text(R.string.ui_webshop_cancel_done, settings.language.value), ToastVariant.Success)
+            } finally {
+                try {
+                    fetchOrders()
+                } finally {
+                    releaseBusy(order.id)
+                }
+            }
+        }
+
+        /** The text of a refusal of [cancelOrder]. */
+        fun describe(error: Throwable): String = textOf(error)
+
+        /** Closes the alert of the unanswered [orderIds] for now: the strip under the header still says they wait. */
+        fun putAside(orderIds: Collection<Long>) {
+            mutableAside.value += orderIds
+        }
+
+        /** Shows the alert of the orders put aside again. */
+        fun bringBack() {
+            mutableAside.value = emptySet()
+        }
 
         /** The kitchen starts on the order of HubRise id [hubriseOrderId]. */
         suspend fun startPreparation(hubriseOrderId: String): Boolean = patchStatus(hubriseOrderId, STATUS_IN_PREPARATION)
@@ -192,7 +239,7 @@ class WebshopOrdersStore
          */
         suspend fun delayByMinutes(
             hubriseOrderId: String,
-            minutes: Int,
+            minutes: Long,
             now: Instant = clock.instant(),
         ): Boolean {
             val known = mutableOrders.value.firstOrNull { it.hubriseOrderId == hubriseOrderId }
@@ -267,13 +314,22 @@ class WebshopOrdersStore
             runSale(order.id) { gateway.call { engine -> engine.webshopCloseCancelledOrder(order.id) } }
 
         /** Reprints the kitchen ticket of the order [orderId]. */
-        suspend fun printKitchen(orderId: Long): Boolean = print { gateway.call { engine -> engine.printWebshopKitchen(orderId) } }
+        suspend fun printKitchen(orderId: Long): Boolean =
+            try {
+                print { gateway.call { engine -> engine.printWebshopKitchen(orderId) } }
+            } finally {
+                // The card says whether its slip is out.
+                if (active.value) fetchOrders()
+            }
 
         /** Reprints the customer ticket of the order [orderId]. */
         suspend fun printCustomer(orderId: Long): Boolean = print { gateway.call { engine -> engine.printWebshopCustomer(orderId) } }
 
         /** Pulls the online orders from pili-api now; the orders waiting for review are resolved again. */
         suspend fun resync(): Boolean = run(null) { gateway.call { engine -> engine.pullOnlineOrders() } }
+
+        /** Whether pili-api answers and what waits to be sent to it. */
+        suspend fun linkStatus(): OnlineOrdersStatus = gateway.call { engine -> engine.onlineOrdersStatus() }
 
         private suspend fun onEvent(event: PosEvent) {
             val concerned = event is PosEvent.WebshopOrderReceived || event is PosEvent.WebshopOrderUpdated || event.refetches
@@ -350,17 +406,22 @@ class WebshopOrdersStore
 
         /** Shows [error] as an error toast, keeps its text in [lastError] and answers it. */
         private fun report(error: Throwable): String {
-            val lang = settings.language.value
-            val shown = if (error is SaleRefusedException) errors.textRaw(error.raw, lang) else errors.text(error, lang)
+            val shown = textOf(error)
             mutableError.value = shown
             toasts.show(shown, ToastVariant.Error, ERROR_TOAST_TTL_MS)
             return shown
+        }
+
+        private fun textOf(error: Throwable): String {
+            val lang = settings.language.value
+            return if (error is SaleRefusedException) errors.textRaw(error.raw, lang) else errors.text(error, lang)
         }
 
         private fun text(key: String): String = catalog.text(key, settings.language.value)
 
         private fun publish(list: List<WebshopOrderSummary>) {
             mutableOrders.value = list
+            mutableAside.value = mutableAside.value intersect list.map { it.id }.toSet()
             mutablePending.value = list.count(::isPending)
             mutableInProgress.value = list.count { it.hubriseStatus == STATUS_ACCEPTED || it.hubriseStatus == STATUS_IN_PREPARATION }
             mutableReady.value = list.count { it.hubriseStatus == STATUS_AWAITING_COLLECTION }
@@ -373,6 +434,7 @@ class WebshopOrdersStore
             mutableInProgress.value = 0
             mutableReady.value = 0
             mutableLoaded.value = false
+            mutableAside.value = emptySet()
             mutableError.value = null
         }
 
@@ -416,8 +478,26 @@ private const val OWN_DELIVERY_PREP_MINUTES = 40L
 private const val DEFAULT_PREP_MINUTES = 30L
 
 /**
+ * The time [order] is accepted with at [now]: the choice [minutes] among the ones the engine offers, else its proposed
+ * one, else [promisedTime]. The one source of the time on the "Accepter" button and of the `confirmed_time` sent.
+ */
+internal fun acceptedTime(
+    order: WebshopOrderSummary,
+    minutes: Long?,
+    now: Instant,
+): String {
+    val choices = order.acceptChoices ?: return promisedTime(order, now)
+    val chosen = minutes ?: choices.proposed
+    return when {
+        choices.from == AcceptFrom.NOW -> now.plus(Duration.ofMinutes(chosen)).toString()
+        chosen == 0L -> promisedTime(order, now)
+        else -> delayedTime(order.confirmedTime, chosen, now).toString()
+    }
+}
+
+/**
  * The time promised to the customer when [order] is accepted at [now]: HubRise's own when it set one, else [now] plus
- * the preparation window. The one source of the time on the "Accepter" button and of the `confirmed_time` sent.
+ * the preparation window.
  */
 internal fun promisedTime(
     order: WebshopOrderSummary,
@@ -434,12 +514,12 @@ internal fun promisedTime(
  */
 internal fun delayedTime(
     confirmed: String?,
-    minutes: Int,
+    minutes: Long,
     now: Instant,
 ): Instant {
     val current = confirmed?.let(::parseInstant)
     val base = if (current != null && current.isAfter(now)) current else now
-    return base.plus(Duration.ofMinutes(minutes.toLong()))
+    return base.plus(Duration.ofMinutes(minutes))
 }
 
 private fun parseInstant(text: String): Instant? =

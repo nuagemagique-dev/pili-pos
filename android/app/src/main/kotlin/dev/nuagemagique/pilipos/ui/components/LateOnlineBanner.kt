@@ -24,8 +24,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.ui.format.PosDateTime
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
+import java.time.Instant
 
 /** Height of the banner (56 px in `LateOnlineBanner.vue`). */
 private val BannerHeight = 56.dp
@@ -47,9 +51,33 @@ fun LateOnlineBanner(
     onView: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    OnlineBanner(if (count == 1) vueText("online_late_one") else vueText("online_late_many", "count" to count), onView, modifier)
+}
+
+/**
+ * What the strip says of [count] unanswered online orders: with the time to answer by when there is only one and its
+ * platform gives one ([answerBy]).
+ */
+@Composable
+internal fun waitingOnlineText(
+    count: Int,
+    answerBy: Instant?,
+): String =
+    when {
+        count != 1 -> uiText(R.string.ui_online_strip_many, "count" to count)
+        answerBy != null -> uiText(R.string.ui_online_strip_one_by, "time" to PosDateTime.formatTime(answerBy))
+        else -> uiText(R.string.ui_online_strip_one)
+    }
+
+/** The amber strip about the online orders, with "Voir" when [onView] leads somewhere (nowhere on the login screen). */
+@Composable
+internal fun OnlineBanner(
+    text: String,
+    onView: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val colors = PiliTheme.colors
     val typography = PiliTheme.typography
-    val text = if (count == 1) vueText("online_late_one") else vueText("online_late_many", "count" to count)
     Row(
         modifier =
             modifier
@@ -75,23 +103,30 @@ fun LateOnlineBanner(
             maxLines = 1,
             modifier = Modifier.weight(1f).testTag("late_online_text"),
         )
-        Box(
-            modifier =
-                Modifier
-                    .height(ViewButtonHeight)
-                    .defaultMinSize(minWidth = ViewButtonMinWidth)
-                    .background(colors.textOnAccent, RoundedCornerShape(PiliTheme.dimens.radiusMd))
-                    .clickable(role = Role.Button, onClick = onView)
-                    .padding(horizontal = PiliTheme.dimens.spaceLg)
-                    .testTag("late_online_view"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = vueText("online_late_view"),
-                style = typography.body.copy(fontSize = typography.sizeLg, fontWeight = typography.weightHeavy),
-                color = colors.textPrimary,
-                maxLines = 1,
-            )
-        }
+        onView?.let { ViewButton(it) }
+    }
+}
+
+@Composable
+private fun ViewButton(onView: () -> Unit) {
+    val colors = PiliTheme.colors
+    val typography = PiliTheme.typography
+    Box(
+        modifier =
+            Modifier
+                .height(ViewButtonHeight)
+                .defaultMinSize(minWidth = ViewButtonMinWidth)
+                .background(colors.textOnAccent, RoundedCornerShape(PiliTheme.dimens.radiusMd))
+                .clickable(role = Role.Button, onClick = onView)
+                .padding(horizontal = PiliTheme.dimens.spaceLg)
+                .testTag("late_online_view"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = vueText("online_late_view"),
+            style = typography.body.copy(fontSize = typography.sizeLg, fontWeight = typography.weightHeavy),
+            color = colors.textPrimary,
+            maxLines = 1,
+        )
     }
 }

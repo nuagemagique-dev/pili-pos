@@ -28,12 +28,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.AcceptChoices
+import uniffi.pos_ffi.AcceptFrom
 import uniffi.pos_ffi.Attention
+import uniffi.pos_ffi.ExtraLabel
 
 /**
  * Goldens of the online orders screen at 1920 x 1080 dp: the board, the four channels in French and Chinese,
  * a long order, the actions of the cards, the dialogs, the empty state.
  */
+@Suppress("TooManyFunctions")
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
 class WebshopScreenshotTest {
@@ -81,7 +85,7 @@ class WebshopScreenshotTest {
                 customer = "Pierre",
                 items = listOf(item("Sashimi saumon", "三文鱼刺身", 2)),
                 totalCents = 2_600,
-            ),
+            ).copy(delayChoices = listOf(4L, 6L, 10L)),
             webshopOrder(
                 4,
                 hubrise = "in_preparation",
@@ -93,7 +97,7 @@ class WebshopScreenshotTest {
                 items = listOf(item("Ramen", "拉面", 1)),
                 totalCents = 1_850,
                 state = webshopState(4, "signed_p", paymentMode = "unpaid"),
-            ),
+            ).copy(delayChoices = listOf(15L, 30L, 45L)),
             webshopOrder(
                 5,
                 hubrise = "awaiting_collection",
@@ -148,7 +152,7 @@ class WebshopScreenshotTest {
                 items = listOf(item("Soupe miso", "味噌汤", 2, notes = "très chaude")),
                 totalCents = 4_280,
                 state = webshopState(12, "pending", paymentMode = "unpaid"),
-            ),
+            ).copy(acceptChoices = AcceptChoices(AcceptFrom.NOW, listOf(30L, 40L, 50L, 60L, 70L, 80L, 90L), proposed = 40L)),
             webshopOrder(
                 13,
                 hubrise = "accepted",
@@ -171,7 +175,7 @@ class WebshopScreenshotTest {
                 items = listOf(item("Ramen", "拉面", 1)),
                 totalCents = 1_850,
                 state = webshopState(14, "signed_p", paymentMode = "unpaid"),
-            ),
+            ).copy(delayChoices = listOf(15L, 30L, 45L)),
             webshopOrder(
                 15,
                 hubrise = "awaiting_collection",
@@ -222,7 +226,13 @@ class WebshopScreenshotTest {
                 customerPostalCode = "4000",
                 customerCity = "Liège",
             ),
-            realOrder(32, "deliveroo", "A1B2C", "accepted", "signed_n").copy(confirmedTime = "2026-10-09T11:00:00Z"),
+            realOrder(
+                32,
+                "deliveroo",
+                "A1B2C",
+                "accepted",
+                "signed_n",
+            ).copy(confirmedTime = "2026-10-09T11:00:00Z", delayChoices = listOf(4L, 6L, 10L)),
             realOrder(33, "ubereats", "7788", "rejected", "rejected"),
             realOrder(34, "Webshop", "4820", "completed", "signed_n"),
         )
@@ -318,6 +328,120 @@ class WebshopScreenshotTest {
     fun delay() {
         capture(state.copy(dialog = WebshopDialog.Delay(3L)), "webshop_delay")
     }
+
+    private val withFixes =
+        state.copy(
+            link = LinkProblem.Down(NOW.minusSeconds(300)),
+            orders =
+                listOf(
+                    webshopOrder(
+                        41,
+                        source = "deliveroo",
+                        number = "A1B2C",
+                        customer = "Jules",
+                        createdAt = "2026-10-09T10:29:00Z",
+                        confirmed = "2026-10-09T10:50:00Z",
+                        notes = "Sans oignon SVP",
+                        state = webshopState(41, "pending", paymentMode = "prepaid").copy(channelKind = "platform"),
+                    ).copy(
+                        customerPhone = "+32 2 555 12 34",
+                        phoneAccessCode = "7788",
+                        extras = listOf(ExtraLabel("Baguettes", "筷子", "Chopsticks")),
+                        acceptChoices = AcceptChoices(AcceptFrom.PROMISED, listOf(0L, 4L, 6L, 10L), proposed = 0L),
+                    ),
+                    webshopOrder(
+                        42,
+                        hubrise = "accepted",
+                        source = "ubereats",
+                        number = "7788",
+                        confirmed = "2026-10-09T10:10:00Z",
+                        state = webshopState(42, "signed_n", paymentMode = "prepaid").copy(channelKind = "platform"),
+                    ).copy(canCancel = true, kitchenSlipMissing = true),
+                    webshopOrder(43, hubrise = "in_preparation", fiscal = "signed_n", confirmed = "2026-10-09T10:33:00Z"),
+                    webshopOrder(
+                        44,
+                        hubrise = "awaiting_collection",
+                        source = "Webshop",
+                        number = "4822",
+                        confirmed = "2026-10-09T10:50:00Z",
+                        totalCents = 3_750,
+                        state = webshopState(44, "signed_p", paymentMode = "unpaid"),
+                    ).copy(
+                        customerPhone = "+32 470 12 34 56",
+                        cashTenderedCents = 5_000L,
+                        cashChangeCents = 1_250L,
+                        delayChoices = listOf(15L),
+                        canCancel = true,
+                    ),
+                ),
+        )
+
+    @Test
+    fun lateCardsPhonesAndFailures() {
+        capture(withFixes, "webshop_fixes_fr")
+    }
+
+    @Test
+    fun lateCardsPhonesAndFailuresInChinese() {
+        capture(withFixes, "webshop_fixes_zh", language = AppLanguage.ZH)
+    }
+
+    @Test
+    fun cancelReason() {
+        capture(withFixes.copy(dialog = WebshopDialog.Cancel(42L, CancelReason.CUSTOMER)), "webshop_cancel")
+    }
+
+    @Test
+    fun cancelPin() {
+        capture(withFixes.copy(dialog = WebshopDialog.Cancel(42L, CancelReason.CUSTOMER, askingPin = true)), "webshop_cancel_pin")
+    }
+
+    @Test
+    fun cancelByPhone() {
+        val new = withFixes.orders.first()
+        val accepted = new.copy(hubriseStatus = "accepted", webshop = new.webshop?.copy(fiscalState = "signed_n"))
+        capture(withFixes.copy(orders = listOf(accepted), dialog = WebshopDialog.CancelByPhone(41L)), "webshop_cancel_phone")
+    }
+
+    private fun captureAlert(
+        name: String,
+        language: AppLanguage = AppLanguage.FR,
+        change: (OnlineAlertState) -> OnlineAlertState = { it },
+    ) {
+        val order = withFixes.orders.first().copy(answerBy = "2026-10-09T10:32:10Z")
+        val alert = change(OnlineAlertState(order = order, more = 2, now = NOW))
+        rule.setContent {
+            PiliTheme {
+                ProvideUiText(language, catalog) {
+                    PosScaffoldContent(
+                        header = header.copy(area = HeaderArea.TABLES, waitingOrders = 3),
+                        actions = HeaderActions(),
+                        fdm = FdmUiState(connected = true),
+                        onCheckFdm = {},
+                        training = false,
+                        clock = "12:30",
+                        lights = { StatusLights(FdmUiState(connected = true), DeviceLights(FakeProbe()), hubriseVisible = true) },
+                        overlay = { OnlineAlert(alert, OnlineAlertCallbacks()) },
+                    ) {}
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("src/test/screenshots/webshop/$name.png")
+    }
+
+    @Test
+    fun alertFrench() = captureAlert("online_alert_fr")
+
+    @Test
+    fun alertChinese() = captureAlert("online_alert_zh", AppLanguage.ZH)
+
+    @Test
+    fun alertOfALongOrderKeepsItsButtons() =
+        captureAlert("online_alert_long") { it.copy(order = it.order?.copy(items = List(20) { i -> item("Article $i", quantity = 1) })) }
+
+    @Test
+    fun alertRefusal() = captureAlert("online_alert_reject") { it.copy(refusing = true, reason = RejectReason.TOO_BUSY) }
 
     @Test
     fun reprintFrench() {

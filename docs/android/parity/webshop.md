@@ -10,7 +10,7 @@ the store.
 
 | Vue | Compose | Commands |
 | --- | --- | --- |
-| ui/src/views/WebshopOrdersView.vue, components/WebshopRejectDialog.vue, utils/webshopRights.ts (board, cards, actions, reject reasons, rights, delays, prints, resync) | feature/webshop/WebshopScreen.kt (WebshopRoute, WebshopContent), WebshopCard.kt, WebshopItems.kt, WebshopChannel.kt, WebshopButton.kt, WebshopDialogs.kt, WebshopViewModel.kt, WebshopRules.kt, WebshopEntryPoint.kt | `pull_online_orders` |
+| ui/src/views/WebshopOrdersView.vue, components/WebshopRejectDialog.vue, utils/webshopRights.ts (board, cards, actions, reject reasons, rights, delays, prints, resync) | feature/webshop/WebshopScreen.kt (WebshopRoute, WebshopContent), WebshopCard.kt, WebshopItems.kt, WebshopChannel.kt, WebshopButton.kt, WebshopDialogs.kt, WebshopCancelDialogs.kt, WebshopViewModel.kt, WebshopRules.kt, WebshopEntryPoint.kt; OnlineAlert.kt and OnlineAlertModel.kt (Android only) | `pull_online_orders` |
 | stores/webshopOrders.ts (list, refetch on events) | ui/state/WebshopOrdersStore.kt (fetchOrders) | `hubrise_list_webshop_orders` |
 | stores/webshopOrders.ts (acceptOrder, rejectOrder) | ui/state/WebshopOrdersStore.kt (acceptOrder, rejectOrder) | `webshop_accept_order` `webshop_reject_order` |
 | stores/webshopOrders.ts (startPreparation, markReady, markOutForDelivery, delayByMinutes) | ui/state/WebshopOrdersStore.kt (patchStatus, delayByMinutes) | `hubrise_patch_order_status` `hubrise_set_confirmed_time` |
@@ -19,7 +19,7 @@ the store.
 | stores/webshopOrders.ts (printKitchen, printCustomer) | ui/state/WebshopOrdersStore.kt (printKitchen, printCustomer) | `print_webshop_kitchen` `print_webshop_customer` |
 | components/OnlineOrdersNavButton.vue | ui/scaffold/AppHeader.kt (online orders button, PendingBadge) over ui/state/WebshopOrdersStore.kt (pendingCount) | - |
 | composables/useOrderChime.ts | ui/feedback/OrderChime.kt (OrderChimeOverlay, OrderChimePlayer) | - |
-| composables/useOrderChime.ts (late repeat), utils/webshopLate.ts (`isLateOrder`, `lateCount`, `lateChimeDue`, `LATE_CHIME_EVERY_MS`), stores/webshopOrders.ts (`lateCount`, `now`): the chime repeats every 2 minutes while an online order waited 5 minutes or more (UX audit O3) | ui/feedback/LateOrders.kt (`lateOrderCount`, `lateChimeDue`, `lateSamples`, `playLateChime`) over feature/webshop/WebshopRules.kt (`isLate`, `ALARM_MINUTES`), OrderChime.kt (OrderChimeOverlay, for a logged-in operator only like the Vue chime) | - |
+| composables/useOrderChime.ts (late repeat), utils/webshopLate.ts (`isLateOrder`, `lateCount`, `lateChimeDue`, `LATE_CHIME_EVERY_MS`), stores/webshopOrders.ts (`lateCount`, `now`): the chime repeats every 2 minutes while an online order waited 5 minutes or more (UX audit O3) | ui/feedback/LateOrders.kt (`ringingOrderCount`, `chimeDue`, `lateSamples`, `playWaitingChime`), OrderChime.kt (OrderChimeOverlay): on Android every unanswered order rings, every 10 s (OT-D1) | - |
 | components/LateOnlineBanner.vue ("N commandes en ligne attendent une réponse depuis trop longtemps" + "Voir", under the header of every staff screen but the board, UX audit O3) | ui/components/LateOnlineBanner.kt (tags `late_online_banner`, `late_online_text`, `late_online_view`), drawn by ui/scaffold/PosScaffold.kt; count in ui/scaffold/HeaderViewModel.kt (`HeaderUiState.lateOrders`, `lateNow`) | - |
 | composables/useAddBeep.ts (beep on every add, C9) | ui/feedback/AddBeep.kt (AddBeepOverlay, AddBeepPlayer, `beepSamples`), AddBeepModule.kt | - |
 
@@ -28,7 +28,7 @@ the store.
 - **Late orders (O3).** Vue ticks a `now` ref every 5 s in the webshop store and derives `lateCount`. Compose keeps
   the store unchanged and derives the count where it is used (`ui/feedback/LateOrders.kt`: a 5 s clock that runs only
   while an unanswered order exists, so an idle board runs none). The banner count follows the logged-in operator
-  (HeaderViewModel), the repeating chime is in `OrderChimeOverlay`; both are silent with nobody logged in, as Vue.
+  (HeaderViewModel); the repeating chime is in `OrderChimeOverlay`.
 - **Collecting an unpaid order (O2).** The buttons "Espèces" and "Carte" (Vue "Encaisser espèces" and "Encaisser carte") no longer sign a sale
   from the board: they open the checkout of the order (Exact pre-filled, the change, split parts), whose sale is
   `webshop_handover_order`. `WebshopOrdersStore.collectOrder` and `collectOnTerminal` are kept, tested, and unused.
@@ -61,8 +61,14 @@ the store.
   delivery of the own webshop, and on a platform's when it carries an address (platforms only send one for the orders
   the restaurant delivers itself). A platform's rider keeps the short card, one finishing button and 30 minutes.
 - **Platform rules.** Both UIs raise the alarm of an unanswered order after 2 minutes on a platform (5 otherwise) and
-  only offer the delay when the customer can hear of it: on a platform, Deliveroo before the kitchen starts, never
-  Uber Eats or Takeaway.
+  only offer the delay when the customer can hear of it (the engine's rule by source).
+- **What the audit of 2026-12-26 added (OT-D1 to D7 in `DECISIONS.md`).** On both UIs: the phone number (customer, or
+  platform support with its code), the extras, the change to prepare and "Ticket cuisine non imprimé" on the card. On Android
+  only: the alert over any screen with its countdown (`OnlineAlert.kt`; tags `online_alert*`), the strip under the header
+  and on the login screen, the chime every 10 s (with nobody logged in for the first 10 minutes of an order only), the times beside
+  "Accepter" (`accept_choices`), "Annuler" with a reason and the PIN (`webshop_cancel_order`, which has no Vue caller),
+  the green, amber or red edge of a card against its promised time, and the banner of a cut link
+  (`online_orders_status`, tag `webshop_link`).
 - **Confirmations (added).** "Refuser" asks for a reason and a confirmation first on both UIs (the refusal goes to the
   platform and cannot be undone), and "Rembourser" asks the logged-in manager to confirm the engine's amount; the
   manager's INSZ is the one sent to `webshop_refund_order`. Without a manager nothing is sent and the warning
@@ -82,8 +88,8 @@ the store.
   stay enabled (engine `Access::Staff`). Vue reads `auth.canTakePayment` (`utils/webshopRights.ts`), Compose
   `SessionStore.canTakePayment` (`WebshopRules.cashierNoteNeeded`, `PrimaryAction.needsCashier`); the view model also
   ignores the taps. The engine still refuses a waiter.
-- **Delay in a dialog.** The +15, +30 and +45 chips of the kitchen cards are behind a "Retarder" button that opens a
-  dialog with the promised time and the three choices, each with the time it gives (one tap on a choice applies it and closes the dialog). The increments stack on the
+- **Delay in a dialog.** Both UIs offer the minutes the engine lists (`delay_choices`). The chips of the kitchen cards are behind a "Retarder" button that opens a
+  dialog with the promised time and the choices, each with the time it gives (one tap on a choice applies it and closes the dialog). The increments stack on the
   current promised time, as in the store (+60 is two taps on +30).
 - **One action at a time.** As the `busyId` guard of Vue, a second tap while an action talks to the engine is
   ignored; the buttons of the busy card are disabled. The store adds its own lock per order.

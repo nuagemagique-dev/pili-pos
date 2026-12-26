@@ -6,7 +6,7 @@
 //!   the engine's serde form and the record's must be equal. Hand-built values cover what a real
 //!   run leaves empty (every `Attention` variant, discounts, every status field). Input types are
 //!   checked field by field.
-//! - wiring tests: every one of the 16 methods called on an engine opened by
+//! - wiring tests: every one of the 17 methods called on an engine opened by
 //!   `support::open_seeded` (no operator is signed in, the FFI has no login yet in this card: a
 //!   method that needs one answers its coded refusal, never `Internal`).
 //!
@@ -14,6 +14,7 @@
 
 use pos_engine::commands::hubrise as engine_hubrise;
 use pos_engine::commands::online_options::WebshopOption;
+use pos_engine::commands::online_times::{AcceptChoices, AcceptFrom};
 use pos_engine::commands::webshop as engine_webshop;
 use pos_engine_testkit::pili_api::{PiliApiMock, connected_app, drain_outbox, poller};
 use pos_engine_testkit::{PrinterSink, TestApp};
@@ -409,12 +410,30 @@ fn a_webshop_order_item_and_summary_convert_with_every_option_set() {
         items: vec![item],
         customer_notes: Some("sonner".into()),
         customer_name: Some("Alex Test".into()),
+        customer_phone: Some("+32400000000".into()),
+        phone_access_code: Some("4321".into()),
+        extras: vec![pos_hubrise::pili_fields::ExtraLabel {
+            name: "Baguettes".into(),
+            name_zh: "筷子".into(),
+            name_en: "Chopsticks".into(),
+        }],
+        cash_tendered_cents: Some(5000),
+        cash_change_cents: Some(3900),
         confirmed_time: Some("2026-09-30T12:30:00Z".into()),
         requested_time: Some("2026-09-30T12:15:00Z".into()),
         customer_address_1: Some("Rue de Test 1".into()),
         customer_address_2: Some("2e".into()),
         customer_postal_code: Some("4000".into()),
         customer_city: Some("Liege".into()),
+        answer_by: Some("2026-09-30T11:03:00Z".into()),
+        accept_choices: Some(AcceptChoices {
+            from: AcceptFrom::Now,
+            minutes: vec![20, 30],
+            proposed: 30,
+        }),
+        delay_choices: vec![4, 6, 10],
+        can_cancel: true,
+        kitchen_slip_missing: true,
         webshop: None,
     };
     let record: rec::WebshopOrderSummary = out_equal(&summary);
@@ -425,6 +444,15 @@ fn a_webshop_order_item_and_summary_convert_with_every_option_set() {
     );
     assert_eq!(record.customer_address_2.as_deref(), Some("2e"));
     assert_eq!(record.webshop, None);
+    assert_eq!(record.extras[0].name_zh, "筷子");
+    let choices = record.accept_choices.clone().unwrap();
+    assert_eq!(choices.from, rec::AcceptFrom::Now);
+    let promised: rec::AcceptFrom = out_equal(&AcceptFrom::Promised);
+    assert_eq!(promised, rec::AcceptFrom::Promised);
+    assert!(refuses_unknown_key::<rec::AcceptChoices>(json_of(&choices)));
+    assert!(refuses_unknown_key::<rec::ExtraLabel>(json_of(
+        &record.extras[0]
+    )));
     assert!(refuses_unknown_key::<rec::WebshopOrderSummary>(json_of(
         &record
     )));
@@ -711,6 +739,25 @@ fn the_webshop_request_records_convert_to_the_engines() {
         serde_json::from_value(json!({"order_id": 8, "payments": []})).unwrap();
     assert_eq!(bare.delivery, None);
 
+    let cancel: engine_webshop::CancelRequest = inp(&rec::CancelRequest {
+        order_id: 6,
+        employee_insz: MANAGER.into(),
+        pin: Some("4321".into()),
+        reason: Some("customer_request".into()),
+        delivery: None,
+    });
+    assert_eq!(
+        (cancel.order_id, cancel.employee_insz.as_str()),
+        (6, MANAGER)
+    );
+    assert_eq!(cancel.pin.as_deref(), Some("4321"));
+    assert_eq!(cancel.reason.as_deref(), Some("customer_request"));
+    assert!(cancel.delivery.is_none());
+    let bare: rec::CancelRequest =
+        serde_json::from_value(json!({ "order_id": 6, "employee_insz": MANAGER })).unwrap();
+    assert_eq!((bare.pin.clone(), bare.reason.clone()), (None, None));
+    assert!(refuses_unknown_key::<rec::CancelRequest>(json_of(&bare)));
+
     let refund: engine_webshop::RefundRequest = inp(&rec::RefundRequest {
         order_id: 9,
         employee_insz: MANAGER.into(),
@@ -806,6 +853,17 @@ async fn all_sixteen_methods_answer_on_a_seeded_engine() {
         "hubrise_disabled",
     );
     assert_coded(e.webshop_complete_order(1).await, "not_logged_in");
+    let cancelled = e
+        .webshop_cancel_order(rec::CancelRequest {
+            order_id: 1,
+            employee_insz: MANAGER_INSZ.into(),
+            pin: Some("4321".into()),
+            reason: Some("too_busy".into()),
+            delivery: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(refusal(&cancelled), "hubrise_disabled");
     let refund = e
         .webshop_refund_order(rec::RefundRequest {
             order_id: 1,

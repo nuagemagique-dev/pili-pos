@@ -316,7 +316,7 @@ la section `pili_api` de `pos.json`). Détail : `COMMANDES_EN_LIGNE_FR.md`.
 
 - Réception des commandes Deliveroo, Uber Eats et du webshop par
   pili-api, le serveur Pili (qui se relie lui-même à HubRise ; la caisse
-  ne parle ni à HubRise ni aux plateformes), toutes les 30 secondes et
+  ne parle ni à HubRise ni aux plateformes), toutes les 10 secondes et
   sur « Actualiser les commandes » ; contrôle contre le menu de la
   caisse ; statuts renvoyés à pili-api.
 - Commande payée : N à l'acceptation, paiement `APP` ou `ONLINE`,
@@ -326,7 +326,10 @@ la section `pili_api` de `pos.json`). Détail : `COMMANDES_EN_LIGNE_FR.md`.
 - Commande refusée : jamais signée ; le motif (`out_of_stock`,
   `too_busy`, `closed` ou aucun) part à pili-api. Annulation après le N :
   remboursement confirmé par un Gérant, avec `fdmRef`. Annulation après
-  le P : corrections et N à 0,00 EUR.
+  le P : corrections et N à 0,00 EUR. Un Gérant peut aussi annuler
+  lui-même, avec son PIN et un motif, une commande acceptée du webshop
+  ou d'Uber Eats : le même remboursement ou la même clôture est signé
+  aussitôt, et l'annulation part à pili-api (`webshop_cancel_order`).
 - Remises en `priceChanges` ; frais marqués `kept_by_restaurant: false`
   (ceux de la plateforme) écartés par la caisse à la réception ; autres
   frais inclus sur les canaux connus, exclus sur un canal ajouté à la
