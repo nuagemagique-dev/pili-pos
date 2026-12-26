@@ -63,6 +63,12 @@ jobs:
       - name: Toolchain
         run: scripts/ci/setup.sh --rust libssl-dev
 
+      - name: Compiled dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: android/rust
+          cache-bin: false
+
       - name: Rust format
         working-directory: android/rust
         run: cargo fmt --all --check

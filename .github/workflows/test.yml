@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, feat/*]
+    branches: [main]
     paths-ignore: ['android/**', 'docs/android/**']
   pull_request:
     branches: [main]
@@ -38,7 +38,9 @@ env:
 # Every job runs on a Blacksmith Linux runner (the repository is private:
 # GitHub's included minutes are too few for it), ARM64 in a fresh Ubuntu
 # container except the release tooling (x86_64);
-# the runner VM is discarded after the job. No cache, no artifact upload.
+# the runner VM is discarded after the job. The Rust test jobs keep
+# their compiled dependencies in a cache; the certification binary of the
+# integration job is always built from nothing. No artifact upload.
 # Pull requests from forks run only after a maintainer approves them
 # (repository setting).
 
@@ -60,8 +62,6 @@ jobs:
             flags: ""
           - name: cert
             flags: "--no-default-features --features cert"
-    env:
-      CARGO_TARGET_DIR: /tmp/target
     steps:
       - name: Git for the checkout
         run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates
@@ -78,6 +78,12 @@ jobs:
       # The cert build embeds the UI bundle (tauri.conf.json frontendDist,
       # custom-protocol): build it as scripts/build_and_hash.sh does,
       # webshop left out.
+      - name: Compiled dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.features.name }}
+          cache-bin: false
+
       - name: UI bundle (cert)
         if: matrix.features.name == 'cert'
         working-directory: ui
