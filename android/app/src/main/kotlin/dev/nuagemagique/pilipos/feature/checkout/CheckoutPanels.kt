@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,10 +62,13 @@ import uniffi.pos_ffi.TicketDeliveryRequest
 
 private val MethodHeight = 80.dp
 private val SplitButtonWidth = 72.dp
-private val DishRowHeight = 64.dp
+private val DishRowHeight = 72.dp
 private val DishTouch = 48.dp
 private val DishBorder = 2.dp
 private val DishCountWidth = 72.dp
+
+/** Same width for every amount of the list, so the minus and plus of all the dishes line up. */
+private val DishAmountWidth = 84.dp
 private const val DONE_ALPHA = 0.4f
 private const val STEP_DISABLED_ALPHA = 0.35f
 private val SplitOtherWidth = 128.dp
@@ -552,8 +556,9 @@ private fun DishHint(state: CheckoutUiState) {
 }
 
 /**
- * A dish of the split by dishes: a checkbox, the dish, its net, and for several units a minus, "picked / left" and
- * a plus under it. A line with no unit left is greyed and cannot be checked (`dish-line` of the Vue view).
+ * A dish of the split by dishes: a checkbox, the dish, for several units a minus, "picked / left" and a plus beside
+ * it (never under the name, which wraps in its own column), and its net. A line with no unit left is greyed and cannot
+ * be checked (`dish-line` of the Vue view).
  */
 @Composable
 private fun DishLine(
@@ -584,8 +589,9 @@ private fun DishLine(
                     role = Role.Checkbox,
                     onValueChange = { callbacks.onDishToggle(line.id) },
                 ).heightIn(min = DishRowHeight)
+                .padding(d.spaceSm)
                 .testTag("checkout_dish_${line.id}"),
-        horizontalArrangement = Arrangement.spacedBy(d.spaceSm),
+        horizontalArrangement = Arrangement.spacedBy(d.spaceMd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -598,18 +604,19 @@ private fun DishLine(
         ) {
             if (on) Text(if (row.picked >= row.left) "✓" else "–", style = t.title, color = ink)
         }
-        DishLabel(row, name, on, ink, Modifier.weight(1f), callbacks)
+        DishLabel(row, name, on, ink, Modifier.weight(1f))
+        if (line.quantity > 1 && !done) DishStepper(row, ink, callbacks)
         Text(
             text = (amount as? LineAmount.Total)?.let { formatCents(it.cents) } ?: "",
             style = t.figure.copy(fontWeight = t.weightBold),
             color = ink,
             textAlign = TextAlign.End,
-            modifier = Modifier.alpha(doneAlpha),
+            modifier = Modifier.widthIn(min = DishAmountWidth).alpha(doneAlpha),
         )
     }
 }
 
-/** The name, the paid mention and the stepper of a dish. */
+/** The name of a dish and its paid mention. */
 @Composable
 private fun DishLabel(
     row: DishRow,
@@ -617,7 +624,6 @@ private fun DishLabel(
     on: Boolean,
     ink: Color,
     modifier: Modifier,
-    callbacks: CheckoutCallbacks,
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
@@ -629,7 +635,7 @@ private fun DishLabel(
             text = "${uiText(R.string.ui_checkout_line_qty, "quantity" to line.quantity)} ${name.primary}",
             style = t.body.copy(fontWeight = t.weightBold),
             color = ink,
-            modifier = Modifier.alpha(doneAlpha),
+            modifier = Modifier.alpha(doneAlpha).testTag("checkout_dish_name_${line.id}"),
         )
         name.secondary?.let { Text(it, style = t.label, color = if (on) ink else c.textSecondary, modifier = Modifier.alpha(doneAlpha)) }
         if (row.paid > 0) {
@@ -641,7 +647,6 @@ private fun DishLabel(
                 modifier = Modifier.testTag("checkout_dish_paid_${line.id}"),
             )
         }
-        if (line.quantity > 1 && !done) DishStepper(row, ink, callbacks)
     }
 }
 

@@ -153,7 +153,8 @@ private fun RowScope.MediumOption(
     PiliButton(
         text = text,
         onClick = onClick,
-        variant = if (active) PiliButtonVariant.Primary else PiliButtonVariant.Secondary,
+        // The chosen option of a group, not the action of the screen (one Volt button per screen).
+        variant = if (active) PiliButtonVariant.Selected else PiliButtonVariant.Secondary,
         modifier = Modifier.weight(1f).height(OptionHeight).testTag(tag),
     )
 }
