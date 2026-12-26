@@ -5,7 +5,7 @@ name: Dependabot Vite+ pin
 # (npm:@voidzero-dev/vite-plus-core@<version>), so `npm run check` fails until
 # the alias follows. This job moves it, refreshes the lockfile, pushes the
 # commit on the PR branch and starts Tests again (a GITHUB_TOKEN push starts
-# no workflow). CI watch then merges the PR as any green Dependabot PR.
+# no workflow). CI watch then sends one note: a human merges what builds the UI.
 
 on:
   pull_request:

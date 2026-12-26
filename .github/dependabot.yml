@@ -1,5 +1,5 @@
 version: 2
-# Daily checks; "CI watch" merges a green minor/patch PR (majors wait for a
+# Daily checks; "CI watch" merges a green minor/patch PR of the test tools (the rest waits for a
 # human). cooldown: version updates wait until a release is 3 days old;
 # security updates are immediate.
 # No version updates for Cargo or Gradle: the crates are locked to the
@@ -32,7 +32,7 @@ updates:
       # Vite+ ships its own oxc, Rolldown and vitest builds: the CLI and its
       # packages move together. Dependabot cannot move the `overrides.vite`
       # alias (vite-plus-core): .github/workflows/dependabot-vite-plus.yml
-      # pushes that commit on the PR, then CI watch merges it when green.
+      # pushes that commit on the PR, then CI watch asks a human to merge it.
       vite-plus:
         patterns:
           - 'vite-plus'

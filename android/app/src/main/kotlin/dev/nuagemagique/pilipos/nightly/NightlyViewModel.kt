@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.ErrorTexts
+import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -17,7 +18,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import uniffi.pos_ffi.ExportStatus
-import java.util.Locale
 import javax.inject.Inject
 
 /** What the nightly export screen shows. */
@@ -43,11 +43,13 @@ fun interface NightlyLanguage {
     fun current(): AppLanguage
 }
 
-/** The language of the device, as the string resources of the screen follow it. */
-internal class SystemNightlyLanguage
+/** The language of the till, as the texts of the screen follow it. */
+internal class TillNightlyLanguage
     @Inject
-    constructor() : NightlyLanguage {
-        override fun current(): AppLanguage = AppLanguage.fromCode(Locale.getDefault().language)
+    constructor(
+        private val settings: PosSettingsStore,
+    ) : NightlyLanguage {
+        override fun current(): AppLanguage = settings.language.value
     }
 
 /** Pause between two status reads while the screen is visible. */

@@ -5,12 +5,16 @@ import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.engine.LaunchResult
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
+import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -225,8 +229,12 @@ class NightlyViewModelTest {
         }
 
     @Test
-    fun theDeviceLanguageMapsToTheAppLanguages() {
-        val current = SystemNightlyLanguage().current()
-        assertTrue(current in AppLanguage.entries)
+    fun theErrorsAreDescribedInTheLanguageOfTheTill() {
+        val chosen = MutableStateFlow(AppLanguage.FR)
+        val settings = mockk<PosSettingsStore> { every { language } returns chosen }
+        val language = TillNightlyLanguage(settings)
+        assertEquals(AppLanguage.FR, language.current())
+        chosen.value = AppLanguage.ZH
+        assertEquals(AppLanguage.ZH, language.current())
     }
 }
