@@ -23,4 +23,17 @@
     <string name="ui_settings_fdm_token_replace">更换令牌</string>
     <string name="ui_settings_fdm_token_saved">令牌已保存</string>
     <string name="ui_settings_fdm_token_hint">请照抄 FDM 的令牌，包括连字符。</string>
+    <!-- Groups of the settings screen (left menu). -->
+    <string name="ui_settings_group_team">员工</string>
+    <string name="ui_settings_group_menu">菜单</string>
+    <string name="ui_settings_group_floor">餐厅</string>
+    <string name="ui_settings_group_devices">设备</string>
+    <string name="ui_settings_group_advanced">高级</string>
+    <!-- Service panel: after a round, waiting time of a table. -->
+    <string name="ui_settings_service_title">服务</string>
+    <string name="ui_settings_service_back">点“送厨房”之后</string>
+    <string name="ui_settings_service_back_on">返回桌台</string>
+    <string name="ui_settings_service_back_off">留在订单</string>
+    <string name="ui_settings_service_wait">标出等待超过以下时间的桌台（分钟）</string>
+    <string name="ui_settings_service_wait_never">从不</string>
 </resources>

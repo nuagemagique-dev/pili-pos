@@ -11,4 +11,32 @@
     <string name="ui_reports_open_table">桌台 {table} · {amount}</string>
     <string name="ui_reports_open_takeaway">外带 {label} · {amount}</string>
     <string name="ui_reports_open_note">仍可日结：这些订单计入付款当天。</string>
+    <string name="ui_reports_paid_other">其他</string>
+    <!-- Guided opening and closing of the day. -->
+    <string name="ui_reports_day_open">开始营业</string>
+    <string name="ui_reports_day_close">结束营业</string>
+    <string name="ui_reports_day_step_orders">订单</string>
+    <string name="ui_reports_day_step_drawer">钱箱</string>
+    <string name="ui_reports_day_step_staff">员工</string>
+    <string name="ui_reports_day_step_z">结账</string>
+    <string name="ui_reports_day_quit">退出</string>
+    <string name="ui_reports_day_skip">跳过此步</string>
+    <string name="ui_reports_day_next">继续</string>
+    <string name="ui_reports_day_finish">完成</string>
+    <string name="ui_reports_day_tables">查看桌台</string>
+    <string name="ui_reports_day_save_count">记录清点金额</string>
+    <string name="ui_reports_day_clear">没有未结订单，也没有待处理的付款。</string>
+    <string name="ui_reports_day_counted">钱箱实点</string>
+    <string name="ui_reports_day_not_counted">未清点</string>
+    <string name="ui_reports_day_empty_drawer">钱箱为空</string>
+    <string name="ui_reports_day_never_counted">钱箱从未清点过：没有应有金额可以比较。</string>
+    <string name="ui_reports_day_last_count">上次清点（{at}）</string>
+    <string name="ui_reports_day_cash_sales">现金销售</string>
+    <string name="ui_reports_day_expected">钱箱应有</string>
+    <string name="ui_reports_day_gap">差额</string>
+    <string name="ui_reports_day_gap_none">无</string>
+    <string name="ui_reports_day_staff_none">没有其他人在上班。</string>
+    <string name="ui_reports_day_staff_self">您的班次在结账后用“下班”结束。</string>
+    <string name="ui_reports_day_sales">当日销售</string>
+    <string name="ui_reports_day_rounding">现金取整</string>
 </resources>

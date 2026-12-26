@@ -10,6 +10,7 @@ import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.IntegrationsStore
+import dev.nuagemagique.pilipos.ui.state.LessonStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
 import dev.nuagemagique.pilipos.ui.state.SessionStore
@@ -34,6 +35,9 @@ internal interface ScaffoldEntryPoint {
 
     /** The order being taken: the table number, the leave guard, the new takeaway. */
     fun order(): OrderStore
+
+    /** The lesson in progress and its banner. */
+    fun lesson(): LessonStore
 
     /** The FDM health: the light and the blocking veil. */
     fun fdm(): FdmStore

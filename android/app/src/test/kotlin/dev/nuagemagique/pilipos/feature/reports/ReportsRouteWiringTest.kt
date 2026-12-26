@@ -135,6 +135,26 @@ class ReportsRouteWiringTest {
             assertEquals(listOf(11L), model.state.value.flow?.saleEventIds)
         }
 
+    @Test
+    fun theClosingOpensInPlaceOfTheTabsAndLeavesBackToThem() =
+        runTest {
+            val r = routeRig()
+            coEvery { r.engine.getCashPosition() } returns drawerPosition()
+
+            compose.onNodeWithTag("day_flow_start_close").performClick()
+            settle()
+            compose.onNodeWithTag("day_flow").assertIsDisplayed()
+            compose.onNodeWithTag("reports_tab_day").assertDoesNotExist()
+            compose.onNodeWithTag("day_flow_next").performClick()
+            settle()
+            compose.onNodeWithTag("day_flow_expected").assertIsDisplayed()
+
+            compose.onNodeWithTag("day_flow_quit").performClick()
+            settle()
+            compose.onNodeWithTag("day_flow").assertDoesNotExist()
+            compose.onNodeWithTag("reports_tab_day").assertIsDisplayed()
+        }
+
     private companion object {
         const val SETTLE_ROUNDS = 4
     }

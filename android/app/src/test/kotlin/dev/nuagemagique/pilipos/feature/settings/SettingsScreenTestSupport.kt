@@ -34,7 +34,7 @@ internal class RecordingNavigator : AppNavigator {
 }
 
 /** Real string ids for the rows of a render test (the rows of [testRegistry] carry placeholder ids). */
-internal val shownOpen = SettingsEntry("a.open", R.string.ui_tables_none, "settings-open", 10, managerOnly = false)
+internal val shownOpen = SettingsEntry("a.open", R.string.ui_settings_service_title, "settings-open", 10, managerOnly = false)
 internal val shownAbout = SettingsEntry("platform.about", R.string.ui_tables_signed_out, "settings-about", 900, managerOnly = true)
 internal val shownExport = SettingsEntry("platform.export", R.string.ui_settings_rows_title, "settings-export", 910, managerOnly = true)
 

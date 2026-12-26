@@ -68,6 +68,7 @@ class SettingsRouteTest {
     fun withTheEngineClosedTheScreenShowsTheHeaderAndTheRowsAndDoesNotNavigate() {
         compose.setContent { SettingsRoute(navigator, lazyRegistry) }
         compose.waitForIdle()
+        compose.onNodeWithTag("settings_group_advanced").performClick()
 
         compose.onNodeWithTag("placeholder_settings").assertIsDisplayed()
         compose.onNodeWithTag("app_header").assertIsDisplayed()
@@ -96,6 +97,7 @@ class SettingsRouteTest {
         val row = registry.settingsEntries.first { !it.managerOnly }
         compose.setContent { SettingsRoute(navigator, lazyRegistry) }
         compose.waitForIdle()
+        compose.onNodeWithTag("settings_group_advanced").performClick()
 
         compose.onNodeWithTag("settings_row_" + row.id).performClick()
 
@@ -133,7 +135,7 @@ class SettingsRouteTest {
 
                 // The panel header, then the reader choice: the "off" lambda, not another one.
                 compose.onNodeWithTag("badge_toggle").performScrollTo().performClick()
-                compose.onNodeWithTag("badge_reader_off").performClick()
+                compose.onNodeWithTag("badge_reader_off").performScrollTo().performClick()
                 runCurrent()
                 coVerify(exactly = 1) { f.engine.setBadgeSettings(BadgeSettingsInput("off", false, 50L, 6L, 32L)) }
             } finally {

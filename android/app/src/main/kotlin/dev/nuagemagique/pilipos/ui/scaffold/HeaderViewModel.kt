@@ -132,6 +132,9 @@ internal data class HeaderUiState(
 
     /** The New takeaway button is the active one (`takeawayActive`). */
     val takeawayActive: Boolean get() = takeawayOrder
+
+    /** The tables screen has its own, larger "À emporter" button: the header does not repeat it there. */
+    val takeawayInHeader: Boolean get() = area != HeaderArea.TABLES
 }
 
 /**

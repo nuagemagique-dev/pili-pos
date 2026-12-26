@@ -43,6 +43,7 @@ private val KindWidth = 200.dp
 private val TableWidth = 90.dp
 private val TimeWidth = 110.dp
 private val TotalWidth = 160.dp
+private val PaidWidth = 200.dp
 private val CopyWidth = 160.dp
 private val RefundWidth = 200.dp
 private val CorrectWidth = 220.dp
@@ -52,8 +53,8 @@ private val CorrectWidth = 220.dp
  * copy button (when it can be copied) and a refund button (when it can be refunded). The amounts are the engine's
  * own, only formatted. Test tags: `tickets_title`, `tickets_hint`, `tickets_empty`, `ticket_list`,
  * `ticket_row_<id>`, `ticket_number_<id>`, `ticket_kind_<id>`, `ticket_table_<id>`, `ticket_time_<id>`,
- * `ticket_total_<id>`, `ticket_copy_<id>`, `ticket_refund_<id>`, `ticket_correct_<id>` and `ticket_corrected_<id>`
- * (a manager only).
+ * `ticket_total_<id>`, `ticket_paid_<id>` (how it was paid), `ticket_copy_<id>`, `ticket_refund_<id>`,
+ * `ticket_correct_<id>` and `ticket_corrected_<id>` (a manager only).
  */
 @Composable
 internal fun TicketsTab(
@@ -320,6 +321,12 @@ private fun TicketFacts(
         color = if (row.totalCents < 0L) c.accentDanger else c.textPrimary,
         textAlign = TextAlign.End,
         modifier = Modifier.width(TotalWidth).testTag("ticket_total_$id"),
+    )
+    Text(
+        text = paymentText(row.paymentMethods),
+        style = t.body,
+        color = c.textSecondary,
+        modifier = Modifier.width(PaidWidth).testTag("ticket_paid_$id"),
     )
 }
 

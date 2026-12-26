@@ -97,7 +97,13 @@ internal class CheckoutViewModel(
     private val settings = entry.settings()
     private val eft = entry.eft()
     private val sales = entry.sales()
-    private val own = MutableStateFlow(Own(method = if (online && startOnCard) PaymentMethod.CARD else PaymentMethod.CASH))
+
+    /** The total "Carte" of the cart asked to take at once (one tap); null for a checkout opened to choose. */
+    private var armedCents: Long? = if (online) null else sales.takeArmed(routeOrderId)
+    private val own =
+        MutableStateFlow(
+            Own(method = if (online && startOnCard || armedCents != null) PaymentMethod.CARD else PaymentMethod.CASH),
+        )
 
     // The parts typed by hand are kept with the order once they were restored (UX audit P4).
     @Volatile
@@ -234,6 +240,10 @@ internal class CheckoutViewModel(
                         refreshEft()
                         restoreHeld()
                         if (startOnDishes && dishLinesOf(order.lines.value).sumOf { it.quantity } > 1) selectDishes()
+                        payArmed()
+                    } else {
+                        // Locked or not ready at once: a card is never charged later, when somebody logs in again.
+                        armedCents = null
                     }
                 }
         }
@@ -681,6 +691,26 @@ internal class CheckoutViewModel(
     }
 
     /**
+     * The one-tap card payment of the cart: [validate] for the operator, once, and only for the plain case, the whole
+     * total they saw, by card, with nothing taken or waiting before it. Anything else (the total changed, a part was
+     * kept, a separate bill waits, the FDM does not answer) leaves the checkout open on the card for them to decide.
+     */
+    private fun payArmed() {
+        val asked = armedCents ?: return
+        armedCents = null
+        if (!entry.fdm().state.value.connected) {
+            val text = entry.catalog().text("status_reason_fdm_offline", settings.language.value)
+            entry.toasts().show(text, ToastVariant.Error)
+            return
+        }
+        val now = snapshot()
+        val amounts = now.amounts
+        val whole = asked > 0L && listOf(now.totalCents, amounts.restCents, amounts.dueCents, now.entryCents).all { it == asked }
+        val plain = now.method == PaymentMethod.CARD && now.taken.isEmpty() && now.bill == null && !now.dishMode
+        if (whole && plain) validate()
+    }
+
+    /**
      * Charges the card part on the terminal (the overlay waits for the card). An approved payment becomes a locked
      * part, and the sale is signed when nothing is left; a refusal leaves the part to be typed again (or entered by
      * hand with "Saisie manuelle").
@@ -793,7 +823,8 @@ internal class CheckoutViewModel(
         // The engine call runs in the application scope (review P34): leaving the screen never loses a signed sale.
         // An online order is sold by its handover (its P is closed by the sale N); the parts are the same.
         val takeaway = !online && current.orderType == OrderType.TAKEAWAY
-        sales.start(SaleRequest(current.id, online, payload(parts), request, totalCents, lastChangeCents, takeaway))
+        val separately = parts.size > 1 || own.value.bill != null
+        sales.start(SaleRequest(current.id, online, payload(parts), request, totalCents, lastChangeCents, takeaway, separately))
         awaitSale(current.id)
     }
 

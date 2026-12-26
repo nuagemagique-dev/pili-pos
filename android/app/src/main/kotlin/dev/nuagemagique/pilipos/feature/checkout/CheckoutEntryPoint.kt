@@ -7,6 +7,7 @@ import dev.nuagemagique.pilipos.engine.EngineGateway
 import dev.nuagemagique.pilipos.engine.EngineHelpers
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.ui.badge.ScanClaims
+import dev.nuagemagique.pilipos.ui.fdm.FdmStore
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.format.CartAmounts
@@ -62,4 +63,7 @@ internal interface CheckoutEntryPoint {
 
     /** The sign call of the sale, run in the application scope (review P34). */
     fun sales(): CheckoutSaleStore
+
+    /** The state of the FDM: the one-tap card payment never starts while it does not answer. */
+    fun fdm(): FdmStore
 }

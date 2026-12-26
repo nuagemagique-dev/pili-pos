@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.nuagemagique.pilipos.feature.settings.service.ServiceSection
+import dev.nuagemagique.pilipos.feature.settings.service.ServiceUiState
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
@@ -21,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import uniffi.pos_ffi.ServiceSettings
 
 /**
  * Goldens of the settings screen at 1920 x 1080 dp: the main view, the employees with a confirmation and the online
@@ -65,7 +68,26 @@ class SettingsScreenshotTest {
 
     @Test
     fun main() {
-        capture("settings_main") { SettingsContent(managerState(), SettingsCallbacks()) }
+        capture("settings_main") {
+            val slots = SettingsSlots(lesson = { LessonPanel(running = false, onStart = {}) })
+            SettingsContent(managerState(), SettingsCallbacks(), slots = slots)
+        }
+    }
+
+    @Test
+    fun menuGroup() {
+        capture("settings_menu_group") {
+            SettingsContent(
+                managerState().let { it.copy(rows = listOf(it.rows.first().copy(id = SettingsModule.MENU_SETTINGS_ID))) },
+                SettingsCallbacks(),
+                initialGroup = SettingsGroup.MENU,
+            )
+        }
+    }
+
+    @Test
+    fun devicesGroup() {
+        capture("settings_devices") { SettingsContent(managerState(), SettingsCallbacks(), initialGroup = SettingsGroup.DEVICES) }
     }
 
     @Test
@@ -77,7 +99,17 @@ class SettingsScreenshotTest {
                 input = "A 1-20, B 21-40",
                 zoneNamesInput = "A \u00B7 Salle, B \u00B7 Terrasse",
             )
-        capture("settings_zones") { SettingsContent(managerState().copy(tablePlan = plan), SettingsCallbacks()) }
+        capture("settings_zones") {
+            SettingsContent(
+                managerState().copy(tablePlan = plan),
+                SettingsCallbacks(),
+                slots =
+                    SettingsSlots(
+                        service = { ServiceSection(ServiceUiState(ServiceSettings(true, 30)), {}, {}) },
+                    ),
+                initialGroup = SettingsGroup.FLOOR,
+            )
+        }
     }
 
     @Test
@@ -153,13 +185,19 @@ class SettingsScreenshotTest {
     fun hubrise() {
         val state = managerState(hubrise = hubriseOn(open = 1L, log = log)).copy(info = null, deliveries = emptyList())
         capture("settings_hubrise") {
-            SettingsContent(state, SettingsCallbacks(), hubriseSection = {
-                HubriseSection(
-                    connectedState(status = onlineStatus(catalogExportedAt = "2026-12-12T09:00:00Z")),
-                    2,
-                    HubriseCallbacks(),
-                )
-            })
+            SettingsContent(
+                state,
+                SettingsCallbacks(),
+                initialGroup = SettingsGroup.ADVANCED,
+                slots =
+                    SettingsSlots(hubrise = {
+                        HubriseSection(
+                            connectedState(status = onlineStatus(catalogExportedAt = "2026-12-12T09:00:00Z")),
+                            2,
+                            HubriseCallbacks(),
+                        )
+                    }),
+            )
         }
     }
 }

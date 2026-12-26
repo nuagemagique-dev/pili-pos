@@ -29,6 +29,7 @@ import uniffi.pos_ffi.CreateOrderInput
 import uniffi.pos_ffi.OrderType
 import uniffi.pos_ffi.PosEvent
 import uniffi.pos_ffi.PosException
+import uniffi.pos_ffi.ServiceSettings
 import uniffi.pos_ffi.SlipOutcome
 import java.time.Instant
 
@@ -84,6 +85,25 @@ class TablesViewModelTest {
             assertEquals(listOf(free, busy), r.state.tables)
             assertEquals(listOf(resumable), r.state.takeaways)
             assertTrue(r.state.loaded)
+        }
+
+    @Test
+    fun theWaitingTimeComesFromTheServiceSettingsAndSurvivesAFailedRead() =
+        runTest {
+            val f = fixture()
+            coEvery { f.engine.getServiceSettings() } returns ServiceSettings(returnToTables = true, tableWaitMinutes = 45)
+            val r = startTables(f, context)
+            r.login()
+            r.model.load()
+            runCurrent()
+            assertEquals(45L, r.state.tableWaitMinutes)
+
+            coEvery { f.engine.getServiceSettings() } throws refusal
+            r.model.load()
+            runCurrent()
+
+            assertEquals(45L, r.state.tableWaitMinutes)
+            assertEquals(listOf(free, busy), r.state.tables)
         }
 
     @Test

@@ -23,4 +23,17 @@
     <string name="ui_settings_fdm_token_replace">Replace the token</string>
     <string name="ui_settings_fdm_token_saved">Token saved</string>
     <string name="ui_settings_fdm_token_hint">Copy the token of the FDM, dashes included.</string>
+    <!-- Groups of the settings screen (left menu). -->
+    <string name="ui_settings_group_team">Team</string>
+    <string name="ui_settings_group_menu">Menu</string>
+    <string name="ui_settings_group_floor">Floor</string>
+    <string name="ui_settings_group_devices">Devices</string>
+    <string name="ui_settings_group_advanced">Advanced</string>
+    <!-- Service panel: after a round, waiting time of a table. -->
+    <string name="ui_settings_service_title">Service</string>
+    <string name="ui_settings_service_back">After “Send to kitchen”</string>
+    <string name="ui_settings_service_back_on">Back to the tables</string>
+    <string name="ui_settings_service_back_off">Stay on the order</string>
+    <string name="ui_settings_service_wait">Mark a table that has waited more than (minutes)</string>
+    <string name="ui_settings_service_wait_never">Never</string>
 </resources>

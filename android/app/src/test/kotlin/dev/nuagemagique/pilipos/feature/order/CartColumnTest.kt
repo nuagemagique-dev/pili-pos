@@ -1,6 +1,7 @@
 package dev.nuagemagique.pilipos.feature.order
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -37,6 +38,8 @@ class CartColumnTest {
     private val actions =
         OrderCartActions(
             onPay = { seen += "pay" },
+            onPayCard = { seen += "card" },
+            onPayCash = { seen += "cash" },
             onSend = { seen += "send" },
             onPreBill = { seen += "prebill" },
             onCloseUnpaid = { seen += "unpaid" },
@@ -259,12 +262,40 @@ class CartColumnTest {
 
     @Test
     fun thePayButtonShowsTheEngineTotalAndCallsBack() {
-        show(allSent)
+        show(allSent.copy(heldPartCount = 1))
+
+        compose.onNodeWithTag("cart_pay_card").assertDoesNotExist()
+        compose.onNodeWithTag("cart_pay_cash").assertDoesNotExist()
 
         compose.onNodeWithTag("cart_pay_amount", useUnmergedTree = true).assertTextEquals("27,40 €")
         compose.onNodeWithTag("cart_pay").performClick()
 
         assertEquals(listOf("pay"), seen)
+    }
+
+    @Test
+    fun anOrdinaryOrderIsPaidInOneTapByCardOrInCashAndTheRestIsUnderOther() {
+        show(allSent)
+
+        compose.onNodeWithTag("cart_pay_card").assertTextEquals("Carte").performClick()
+        compose.onNodeWithTag("cart_pay_cash").assertTextEquals("Espèces").performClick()
+        compose.onNodeWithTag("cart_pay").assertTextEquals("Autre").performClick()
+
+        assertEquals(listOf("card", "cash", "pay"), seen)
+    }
+
+    @Test
+    fun theOneTapMethodsWaitForALineAndForTheKitchen() {
+        val state = mutableStateOf(allSent.copy(rows = emptyList()))
+        compose.setContent {
+            PiliTheme { ProvideUiText(AppLanguage.FR, catalog) { Box { OrderCartColumn(state.value, actions) } } }
+        }
+        compose.onNodeWithTag("cart_pay_card").assertIsNotEnabled()
+        compose.onNodeWithTag("cart_pay_cash").assertIsNotEnabled()
+
+        state.value = dineIn
+        compose.onNodeWithTag("cart_pay_card").assertDoesNotExist()
+        compose.onNodeWithTag("cart_pay_cash").assertDoesNotExist()
     }
 
     // ── Close unpaid: a row of the Plus menu ─────────────────────

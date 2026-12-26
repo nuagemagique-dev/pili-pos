@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,13 +46,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -100,6 +104,11 @@ private val DashStroke = 2.dp
 private val CHOSEN_STROKE = 4.dp
 private val MoveToggleHeight = 56.dp
 private val ServerBadgeSize = 32.dp
+private val CardPadding = 14.dp
+private val RibbonHeight = 24.dp
+
+/** The longest amount that fits a card at the full size ("999,99 €"); a longer one is a little smaller, never cut. */
+private const val WIDE_AMOUNT_CHARS = 8
 
 /** Alpha of a table that cannot be picked in the move mode (`opacity: 0.3`). */
 private const val DIMMED_ALPHA = 0.3f
@@ -327,13 +336,15 @@ private fun TableCard(
                     onLongClick = if (occupied && !move.moving) onLongClick else null,
                 ).testTag("table_${table.tableNumber}"),
     ) {
-        if (occupied) Box(Modifier.fillMaxWidth().height(BandHeight).background(c.textPrimary))
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = d.spaceMd + d.spaceXs, vertical = 18.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            TableTop(table, state.cardCharged)
-            if (occupied) OccupiedInfo(table, state) else FreeLabel()
+        Column(Modifier.fillMaxSize()) {
+            if (occupied) TableRibbon(table, charged = table.orderId?.let { it in state.cardCharged } == true)
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = CardPadding, vertical = if (occupied) d.spaceXs else CardPadding),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TableTop(table)
+                if (occupied) OccupiedInfo(table, state) else FreeLabel()
+            }
         }
     }
 }
@@ -369,29 +380,48 @@ private fun DrawScope.dashedOutline(
     )
 }
 
+/**
+ * The top edge of an open table: a plain band, or an amber ribbon over the whole width when a card was charged and no
+ * sale records it yet, else when a provisional bill is on the table (`sign_pre_bill`, P). One line of text at most, so
+ * the number, the amount and the waiting time keep their place.
+ */
 @Composable
-private fun TableTop(
+private fun TableRibbon(
     table: TableInfo,
-    cardCharged: Set<Long>,
+    charged: Boolean,
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
+    if (!charged && !table.preBillPrinted) {
+        Box(Modifier.fillMaxWidth().height(BandHeight).background(c.textPrimary))
+        return
+    }
+    Box(Modifier.fillMaxWidth().height(RibbonHeight).background(c.accentWarning), contentAlignment = Alignment.Center) {
+        Text(
+            text = vueText(if (charged) "card_charged_badge" else "pre_bill"),
+            style = t.body.copy(fontSize = t.sizeSm, fontWeight = t.weightBold),
+            color = c.textOnAccent,
+            maxLines = 1,
+            modifier = Modifier.testTag("table_${table.tableNumber}_" + if (charged) "card" else "bill"),
+        )
+    }
+}
+
+/** The number of the table and, on an open one, the initial of the user who opened the order (UX audit T5). */
+@Composable
+private fun TableTop(table: TableInfo) {
+    val c = PiliTheme.colors
+    val t = PiliTheme.typography
     val occupied = table.status == STATUS_OCCUPIED
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = table.label,
-            style = t.figure.copy(fontSize = t.sizeXl * TABLE_NUMBER_SCALE, fontWeight = t.weightBold),
+            style = t.figure.copy(fontSize = t.sizeXl * TABLE_NUMBER_SCALE, lineHeight = NumberLineHeight, fontWeight = t.weightBold),
             color = if (occupied) c.textPrimary else c.textSecondary,
+            maxLines = 1,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            // A provisional bill is on the table (sign_pre_bill, P).
-            if (table.preBillPrinted) {
-                Tag(vueText("pre_bill"), Modifier.testTag("table_${table.tableNumber}_bill"))
-            }
-            // The customer's card was charged and no sale records it yet.
-            if (table.orderId?.let { it in cardCharged } == true) {
-                Tag(vueText("card_charged_badge"), Modifier.testTag("table_${table.tableNumber}_card"))
-            }
+        if (occupied) {
+            table.openedByInitial?.takeIf { it.isNotEmpty() }?.let { ServerBadge(it, "table_${table.tableNumber}_server") }
         }
     }
 }
@@ -415,6 +445,16 @@ private fun Tag(
     )
 }
 
+/** Whether a table open for [minutes] waited long enough to be shown in amber; [limit] 0 switches the mark off. */
+internal fun waitedLong(
+    minutes: Long,
+    limit: Long,
+): Boolean = limit > 0L && minutes >= limit
+
+/**
+ * What an open table says: its amount, whole; the time since it was opened, large and on a line of its own (amber from
+ * `tableWaitMinutes`); then the number of articles and the covers set from the cart header (UX audit T5).
+ */
 @Composable
 private fun OccupiedInfo(
     table: TableInfo,
@@ -422,37 +462,53 @@ private fun OccupiedInfo(
 ) {
     val c = PiliTheme.colors
     val t = PiliTheme.typography
-    val items = table.lineCount.toString() + " " + vueText("items_short")
-    val meta =
+    val number = table.tableNumber
+    val amount = formatEuro(table.totalCents)
+    val covers = table.covers?.takeIf { it > 0 }?.let { " \u00B7 " + vueText("table_covers_short", "n" to it) }.orEmpty()
+    Column {
+        Text(
+            text = amount,
+            style =
+                t.figure.copy(
+                    fontSize = if (amount.length > WIDE_AMOUNT_CHARS) t.sizeCode else t.sizeXl,
+                    lineHeight = AmountLineHeight,
+                    fontWeight = t.weightBold,
+                ),
+            color = c.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.testTag("table_${number}_total").lineBox(AmountLineHeight),
+        )
         table.openedAt?.let {
             val minutes = PosDateTime.minutesSince(it, state.now)
-            items + " · " + uiText(R.string.ui_tables_minutes, "minutes" to minutes)
-        } ?: items
-    // The covers set from the cart header (UX audit T5): "4 couv.".
-    val covers = table.covers?.takeIf { it > 0 }?.let { " \u00B7 " + vueText("table_covers_short", "n" to it) }.orEmpty()
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            val late = waitedLong(minutes, state.tableWaitMinutes)
             Text(
-                text = formatEuro(table.totalCents),
-                style = t.figure.copy(fontSize = t.sizeXl, fontWeight = t.weightBold),
-                color = c.textPrimary,
+                text = uiText(R.string.ui_tables_minutes, "minutes" to minutes),
+                style = t.body.copy(fontSize = t.sizeLg, lineHeight = WaitLineHeight, fontWeight = t.weightBold),
+                color = if (late) c.accentWarning else c.textPrimary,
                 maxLines = 1,
-                modifier = Modifier.testTag("table_${table.tableNumber}_total"),
+                modifier = Modifier.testTag("table_${number}_wait" + if (late) "_late" else "").lineBox(WaitLineHeight),
             )
-            // The initial of the user who opened the order (UX audit T5).
-            table.openedByInitial?.takeIf { it.isNotEmpty() }?.let { ServerBadge(it, "table_${table.tableNumber}_server") }
         }
         Text(
-            text = meta + covers,
-            style = t.figure.copy(fontSize = t.sizeMd),
+            text = table.lineCount.toString() + " " + vueText("items_short") + covers,
+            style = t.body.copy(lineHeight = MetaLineHeight),
             color = c.textSecondary,
-            // With the covers the line may wrap to a second one rather than lose them.
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("table_${table.tableNumber}_meta"),
+            maxLines = 1,
+            modifier = Modifier.testTag("table_${number}_meta").lineBox(MetaLineHeight),
         )
     }
 }
+
+private val NumberLineHeight = 42.sp
+private val AmountLineHeight = 34.sp
+private val WaitLineHeight = 26.sp
+private val MetaLineHeight = 24.sp
+
+/** Exactly one line of [height]: Chinese text asks for more than its line height, which would push the last line off the card. */
+@Composable
+private fun Modifier.lineBox(height: TextUnit): Modifier =
+    height(with(LocalDensity.current) { height.toDp() }).wrapContentHeight(Alignment.CenterVertically, unbounded = true)
 
 /** The round badge with the initial of the server (`server-badge` in `TablesView.vue`). */
 @Composable

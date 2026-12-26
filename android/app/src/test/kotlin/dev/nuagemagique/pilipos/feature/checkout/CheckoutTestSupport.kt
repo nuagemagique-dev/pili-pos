@@ -13,6 +13,7 @@ import dev.nuagemagique.pilipos.i18n.FdmTexts
 import dev.nuagemagique.pilipos.i18n.MessageCatalog
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.badge.ScanClaims
+import dev.nuagemagique.pilipos.ui.fdm.FdmStore
 import dev.nuagemagique.pilipos.ui.feedback.ErrorPresenter
 import dev.nuagemagique.pilipos.ui.feedback.ToastStore
 import dev.nuagemagique.pilipos.ui.format.CartAmounts
@@ -20,9 +21,11 @@ import dev.nuagemagique.pilipos.ui.state.DeliveryStore
 import dev.nuagemagique.pilipos.ui.state.EftStore
 import dev.nuagemagique.pilipos.ui.state.OrderStore
 import dev.nuagemagique.pilipos.ui.state.PosSettingsStore
+import dev.nuagemagique.pilipos.ui.state.ServiceAct
 import dev.nuagemagique.pilipos.ui.state.SessionStore
 import io.mockk.coEvery
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -256,6 +260,7 @@ internal class TestCheckoutEntry(
     private val amounts: CartAmounts,
     private val eft: EftStore,
     private val sales: CheckoutSaleStore,
+    private val fdm: FdmStore,
     private val scans: ScanClaims = FakeScanClaims(),
 ) : CheckoutEntryPoint {
     override fun gateway() = gateway
@@ -283,6 +288,8 @@ internal class TestCheckoutEntry(
     override fun scans() = scans
 
     override fun sales() = sales
+
+    override fun fdm() = fdm
 }
 
 /** An [AppNavigator] that records what it was asked. */
@@ -371,6 +378,7 @@ internal suspend fun TestScope.startCheckout(
     startOnCard: Boolean = false,
     startOnDishes: Boolean = false,
     scans: FakeScanClaims = FakeScanClaims(),
+    beforeModel: suspend (CheckoutEntryPoint) -> Unit = {},
 ): CheckoutRig {
     val gateway = f.gateway(this)
     val toasts = ToastStore(backgroundScope)
@@ -392,6 +400,7 @@ internal suspend fun TestScope.startCheckout(
         session.login(user.insz, "1234")
     }
     val sales = CheckoutSaleStore(gateway, order, eft, delivery, toasts, catalog, settings, backgroundScope)
+    val fdm = FdmStore(gateway, f.events, errors, toasts, FdmTexts(catalog), settings, backgroundScope)
     val entry =
         TestCheckoutEntry(
             gateway,
@@ -406,8 +415,10 @@ internal suspend fun TestScope.startCheckout(
             CartAmounts(helpers),
             eft,
             sales,
+            fdm,
             scans,
         )
+    beforeModel(entry)
     val model = CheckoutViewModel(entry, orderId, online, startOnCard, startOnDishes)
     val seen = mutableListOf<CheckoutEffect>()
     val collector = CoroutineScope(UnconfinedTestDispatcher(testScheduler)).launch { model.effects.collect { seen += it } }
@@ -421,3 +432,10 @@ internal fun vatRow(
     rate: Long,
     vatCents: Long,
 ): VatSplitRow = VatSplitRow(vat, rate, 0L, vatCents)
+
+/** What the order store tells the staff did in [r], from now on (the exercises of the lesson). */
+internal fun TestScope.actsOf(r: CheckoutRig): List<ServiceAct> {
+    val acts = mutableListOf<ServiceAct>()
+    backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { r.order.acts.toList(acts) }
+    return acts
+}

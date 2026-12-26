@@ -75,6 +75,7 @@
     <string name="err_staff_switch_off">设置中未开启一键切换员工。</string>
     <string name="err_staff_switch_payment">银行卡付款尚未完成：请先完成再切换员工。</string>
     <string name="err_quick_notes_too_many">快捷备注太多：最多{max}条。</string>
+    <string name="err_service_settings_invalid">等待时间：0（从不）或{min}到{max}分钟。</string>
     <string name="err_slip_printers_invalid">请检查打印机：每台需要不同的名称和不含空格的地址。</string>
     <string name="err_slip_not_printed">有厨房小票未打印。点击“厨房”指示灯重新打印。</string>
     <string name="err_note_unprintable">备注含有厨房打印机无法打印的字符（仅限字母、数字和重音符号）。</string>

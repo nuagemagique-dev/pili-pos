@@ -2528,3 +2528,15 @@ Some guards the review could break unnoticed cannot be reached through the comma
 never carries two till discounts at once, and a discount first settles the request that waits. The clock is not injected into
 the engine: its tests move the booking period instead. The answers of the kitchen printers and the instrumented UC runs of
 M182 to M184 stay to be checked on a device.
+
+## Simpler daily use (2026-12-26, owner's go on 13 points)
+
+- **SD-D1 One tap on "Carte" pays the whole order** once everything went to the kitchen; without a linked terminal the sale is
+  signed at that tap. The tap is kept in memory for 5 s and used once (`CheckoutSaleStore.armCard`), never in the route.
+- **SD-D2 The day's opening and closing are a guide over existing actions** (`feature/reports/DayFlow*`): M133, M141 and the Z are
+  signed as from their own buttons. The figures come from `get_open_day` and are read again on the tap that arms the Z. The shift of
+  the person who closes is not ended by the guide: the Z needs their session.
+- **SD-D3 The lesson "Premier service" observes, it never fakes.** `OrderStore.acts` tells what the engine accepted; `LessonStore`
+  ticks from it, lives in memory and goes away with the training mode, whose switch, PIN and open-order rule are unchanged.
+- **SD-D4 A slip that did not print is told on the order screen**, and the screen then stays on the order instead of going back to
+  the tables.

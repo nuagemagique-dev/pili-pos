@@ -1,5 +1,8 @@
+@file:Suppress("TooManyFunctions") // One composable per part of the day tab.
+
 package dev.nuagemagique.pilipos.feature.reports
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.PiliButton
 import dev.nuagemagique.pilipos.ui.components.PiliButtonVariant
 import dev.nuagemagique.pilipos.ui.components.paperProblemText
 import dev.nuagemagique.pilipos.ui.format.PosDateTime
+import dev.nuagemagique.pilipos.ui.text.uiText
 import dev.nuagemagique.pilipos.ui.text.vueText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import uniffi.pos_ffi.ZReportSummary
@@ -38,17 +43,21 @@ private val ZButtonWidth = 520.dp
  * cards, the answer of the last report, and the Z bar. The Z button needs two taps: the first arms it (the label
  * becomes the confirmation) and the second one, within five seconds, generates the report.
  * Test tags: `reports_z_notice`, `report_x`, `report_user_x`, `report_z_history`, `report_result`,
- * `report_result_failure`, `report_z_explain`, `report_z`, `report_z_open`, `report_z_unsettled`, `report_spinner`.
+ * `report_result_failure`, `report_z_explain`, `report_z`, `report_z_open`, `report_z_unsettled`, `report_spinner`,
+ * and for a manager the guided flows `day_flow_start_open`, `day_flow_start_close`.
  */
 @Composable
 internal fun DayTab(
     day: DayState,
     callbacks: DayCallbacks,
     modifier: Modifier = Modifier,
+    flows: DayFlowState = DayFlowState(),
+    flowCallbacks: DayFlowCallbacks = DayFlowCallbacks(),
 ) {
     val d = PiliTheme.dimens
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(d.spaceLg)) {
         if (day.zPending) ZNotice()
+        if (flows.manager) FlowButtons(flows.offerOpening, !day.busy, flowCallbacks)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.spaceLg)) {
             ReportCard(
                 title = vueText("report_x"),
@@ -77,6 +86,40 @@ internal fun DayTab(
         }
         day.lastReport?.let { ReportResultPanel(it) }
         ZBar(day, callbacks.onZ)
+    }
+}
+
+/** "Ouvrir la journée" while it is still to do, and "Fermer la journée"; the one of the moment is the main action. */
+@Composable
+private fun FlowButtons(
+    offerOpening: Boolean,
+    enabled: Boolean,
+    callbacks: DayFlowCallbacks,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceLg)) {
+        if (offerOpening) {
+            FlowButton(R.string.ui_reports_day_open, "day_flow_start_open", callbacks.onOpen, PiliButtonVariant.Primary, enabled)
+        }
+        val variant = if (offerOpening) PiliButtonVariant.Secondary else PiliButtonVariant.Primary
+        FlowButton(R.string.ui_reports_day_close, "day_flow_start_close", callbacks.onClose, variant, enabled)
+    }
+}
+
+@Composable
+private fun RowScope.FlowButton(
+    @StringRes title: Int,
+    tag: String,
+    onClick: () -> Unit,
+    variant: PiliButtonVariant,
+    enabled: Boolean,
+) {
+    PiliButton(
+        onClick = onClick,
+        variant = variant,
+        enabled = enabled,
+        modifier = Modifier.weight(1f).height(ZButtonHeight).testTag(tag),
+    ) {
+        Text(uiText(title), style = PiliTheme.typography.title.copy(fontSize = PiliTheme.typography.sizeLg), textAlign = TextAlign.Center)
     }
 }
 
@@ -141,7 +184,7 @@ private fun ReportCard(
 
 /** What the last report answered: the generated report and what became of its paper, or the text of the refusal. */
 @Composable
-private fun ReportResultPanel(outcome: ReportOutcome) {
+internal fun ReportResultPanel(outcome: ReportOutcome) {
     val c = PiliTheme.colors
     val shape = RoundedCornerShape(PiliTheme.dimens.radiusMd)
     val problem = paperProblemText(outcome.result?.paper)
@@ -174,7 +217,7 @@ private fun ZBar(
 ) {
     val d = PiliTheme.dimens
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(d.spaceMd)) {
-        if (day.openTables.isNotEmpty() || day.openTakeaways.isNotEmpty()) OpenOrdersWarning(day)
+        if (day.hasOpenOrders) OpenOrdersWarning(day)
         if (day.unsettled.isNotEmpty()) UnsettledWarning(day.unsettled)
         Row(
             Modifier.fillMaxWidth(),
@@ -197,6 +240,15 @@ private fun RowScope.ZExplainAndButton(
         color = PiliTheme.colors.textSecondary,
         modifier = Modifier.weight(1f).testTag("report_z_explain"),
     )
+    ZButton(day, onZ)
+}
+
+/** The Z button, here and at the end of "Fermer la journée": the first tap arms it, the second one within 5 s signs. */
+@Composable
+internal fun ZButton(
+    day: DayState,
+    onZ: () -> Unit,
+) {
     PiliButton(
         onClick = onZ,
         modifier = Modifier.width(ZButtonWidth).height(ZButtonHeight).testTag("report_z"),

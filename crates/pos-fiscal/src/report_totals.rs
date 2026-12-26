@@ -292,6 +292,42 @@ fn counts_in_payments(event: &ReportEvent) -> bool {
     is_sale(event) || event.is_payment_correction()
 }
 
+// ── Cash in the drawer ─────────────────────────────────────────────
+
+/// What moved cash in or out of the drawer, in eurocents.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CashMovements {
+    /// Cash of the sales, their rounding and the payment corrections
+    /// included, less the cash of the refunds.
+    pub sales_cents: i64,
+    /// Cash put in outside of a sale.
+    pub in_cents: i64,
+    /// Cash taken out outside of a sale, as a positive amount.
+    pub out_cents: i64,
+}
+
+/// The cash movements of `events` (N and F, or their training twins). A
+/// count of the drawer (`DRAWER_DECLARATION`) moves nothing. The caller
+/// chooses the labels: real and training events never belong together.
+pub fn cash_movements(events: &[ReportEvent]) -> CashMovements {
+    let mut sum = CashMovements::default();
+    let lines = events
+        .iter()
+        .filter_map(|e| e.request["financials"].as_array())
+        .flatten()
+        .filter(|l| l["type"] == "CASH");
+    for line in lines {
+        let amount = cents(&line["amount"]);
+        match line["amountType"].as_str() {
+            Some("DRAWER_DECLARATION") => {}
+            Some("MONEY_IN_OUT") if amount < 0 => sum.out_cents -= amount,
+            Some("MONEY_IN_OUT") => sum.in_cents += amount,
+            _ => sum.sales_cents += amount,
+        }
+    }
+    sum
+}
+
 // ── Turnover report ────────────────────────────────────────────────
 
 pub fn turnover(events: &[ReportEvent]) -> TurnoverInput {

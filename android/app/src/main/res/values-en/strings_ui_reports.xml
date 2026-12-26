@@ -11,4 +11,32 @@
     <string name="ui_reports_open_table">Table {table} · {amount}</string>
     <string name="ui_reports_open_takeaway">Takeaway {label} · {amount}</string>
     <string name="ui_reports_open_note">The Z is still possible: they count in the day they are paid.</string>
+    <string name="ui_reports_paid_other">Other</string>
+    <!-- Guided opening and closing of the day. -->
+    <string name="ui_reports_day_open">Open the day</string>
+    <string name="ui_reports_day_close">Close the day</string>
+    <string name="ui_reports_day_step_orders">Orders</string>
+    <string name="ui_reports_day_step_drawer">Drawer</string>
+    <string name="ui_reports_day_step_staff">Staff</string>
+    <string name="ui_reports_day_step_z">Closing</string>
+    <string name="ui_reports_day_quit">Leave</string>
+    <string name="ui_reports_day_skip">Skip this step</string>
+    <string name="ui_reports_day_next">Continue</string>
+    <string name="ui_reports_day_finish">Finish</string>
+    <string name="ui_reports_day_tables">See the tables</string>
+    <string name="ui_reports_day_save_count">Record the count</string>
+    <string name="ui_reports_day_clear">No open order, no payment waiting.</string>
+    <string name="ui_reports_day_counted">Counted in the drawer</string>
+    <string name="ui_reports_day_not_counted">Not counted</string>
+    <string name="ui_reports_day_empty_drawer">Empty drawer</string>
+    <string name="ui_reports_day_never_counted">The drawer was never counted: there is no expected amount to compare with.</string>
+    <string name="ui_reports_day_last_count">Last count ({at})</string>
+    <string name="ui_reports_day_cash_sales">Cash sales</string>
+    <string name="ui_reports_day_expected">Expected in the drawer</string>
+    <string name="ui_reports_day_gap">Difference</string>
+    <string name="ui_reports_day_gap_none">None</string>
+    <string name="ui_reports_day_staff_none">Nobody else is on shift.</string>
+    <string name="ui_reports_day_staff_self">Your shift ends with “End shift”, after the closing.</string>
+    <string name="ui_reports_day_sales">Sales of the day</string>
+    <string name="ui_reports_day_rounding">Cash rounding</string>
 </resources>

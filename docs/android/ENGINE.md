@@ -178,6 +178,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `generate_z_report` | `report` | `commands::report::do_generate_z_report` | async |
 | `get_allergen_sheet` | `allergens` | `commands::allergens::do_get_allergen_sheet` | sync |
 | `get_badge_settings` | `badges` | `commands::badges::do_get_badge_settings` | sync |
+| `get_cash_position` | `cash_position` | `commands::cash_position::do_get_cash_position` | sync |
 | `get_categories` | `menu` | `commands::menu::do_get_categories` | sync |
 | `get_current_user` | `auth` | `commands::auth::do_get_current_user` | sync |
 | `get_favourites_settings` | `favourites` | `commands::favourites::do_get_favourites_settings` | sync |
@@ -187,11 +188,13 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `get_item_modifiers` | `modifiers` | `commands::modifiers::do_get_item_modifiers_localized` | sync |
 | `get_kitchen_printing` | `kitchen_printing` | `commands::kitchen_printing::do_get_kitchen_printing` | sync |
 | `get_menu_items` | `menu` | `commands::menu::do_get_menu_items` | sync |
+| `get_open_day` | `open_day` | `commands::open_day::do_get_open_day` | sync |
 | `get_order` | `order` | `commands::order::do_get_order` | sync |
 | `get_order_covers` | `covers` | `commands::covers::do_get_order_covers` | sync |
 | `get_owner_alerts` | `alerts` | `commands::alerts::do_get_owner_alerts` | sync |
 | `get_quick_notes` | `quick_notes` | `commands::quick_notes::do_get_quick_notes` | sync |
 | `get_scale_status` | `scale` | `commands::scale::do_get_scale_status` | async |
+| `get_service_settings` | `service_settings` | `commands::service_settings::do_get_service_settings` | sync |
 | `get_settings` | `settings` | `commands::settings::do_get_settings` | sync |
 | `get_slip_printers` | `slip_printers` | `commands::slip_printers::do_get_slip_printers` | sync |
 | `get_staff_switch` | `staff_switch` | `commands::staff_switch::do_get_staff_switch` | sync |
@@ -283,6 +286,7 @@ The shell's own reads (`PILI_POS_CONFIG`, `PILI_KIOSK`, `.env` through `dotenvy`
 | `set_owner_alerts` | `alerts` | `commands::alerts::do_set_owner_alerts` | sync |
 | `set_pin` | `auth` | `commands::auth::do_set_pin` | sync |
 | `set_quick_notes` | `quick_notes` | `commands::quick_notes::do_set_quick_notes` | sync |
+| `set_service_settings` | `service_settings` | `commands::service_settings::do_set_service_settings` | sync |
 | `set_slip_printers` | `slip_printers` | `commands::slip_printers::do_set_slip_printers` | sync |
 | `set_sold_out` | `sold_out` | `commands::sold_out::do_set_sold_out` | sync |
 | `set_staff_switch` | `staff_switch` | `commands::staff_switch::do_set_staff_switch` | sync |

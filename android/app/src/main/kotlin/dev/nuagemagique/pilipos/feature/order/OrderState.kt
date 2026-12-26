@@ -125,6 +125,13 @@ internal sealed interface OrderDialog {
         val canDiscount: Boolean,
         val orderDiscounted: Boolean,
         val canCloseUnpaid: Boolean,
+        /** The table already got something that can be ordered again. */
+        val canRepeat: Boolean = false,
+    ) : OrderDialog
+
+    /** "Remettre une tournée": the products the table already got, the drinks picked again as they were. */
+    data class Round(
+        val rows: List<RoundRow>,
     ) : OrderDialog
 
     /**
@@ -224,6 +231,10 @@ internal data class OrderCartState(
     val canSetCovers: Boolean = false,
     /** What a takeaway paid on collection adds to the cart ("À emporter, payer au retrait"). */
     val pickup: PickupView = PickupView(),
+    /** The first quick notes, one tap away under the selected line ([LINE_QUICK_NOTES]). */
+    val quickNotes: List<String> = emptyList(),
+    /** An open table already got something that can be ordered again ("Remettre une tournée"). */
+    val canRepeat: Boolean = false,
 ) {
     /** The order goes to the kitchen before it is paid (`kitchenFirst` of `order.ts`): a table, or a takeaway paid on collection. */
     val kitchenFirst: Boolean get() = order?.orderType == OrderType.DINE_IN || pickup.payOnCollection
@@ -249,8 +260,11 @@ internal data class OrderCartState(
      */
     val kitchenPrimary: Boolean get() = kitchenFirst && (!canPay || sendableLineCount > 0)
 
+    /** The methods are one tap away in the cart; an order with parts already taken goes on in its checkout. */
+    val oneTapPay: Boolean get() = canPay && heldPartCount == 0
+
     /** The "Plus" button of the cart header has at least one action to offer. */
-    val hasMoreActions: Boolean get() = canTransfer || canDiscount || canCloseUnpaid
+    val hasMoreActions: Boolean get() = canTransfer || canDiscount || canCloseUnpaid || canRepeat
 }
 
 /** The "pay on collection" part of a takeaway's cart. */
@@ -267,7 +281,12 @@ internal data class PickupView(
 
 /** What the cart column can ask for. */
 internal data class OrderCartActions(
+    /** PAYER, or "Autre" beside the one-tap methods: the checkout opens to choose. */
     val onPay: () -> Unit = {},
+    /** "Carte": the whole total by card, without another tap. */
+    val onPayCard: () -> Unit = {},
+    /** "Espèces": the checkout opens on the cash given and its change. */
+    val onPayCash: () -> Unit = {},
     val onIncrement: (lineId: Long) -> Unit = {},
     val onDecrement: (lineId: Long) -> Unit = {},
     val onRemove: (lineId: Long) -> Unit = {},
@@ -280,6 +299,8 @@ internal data class OrderCartActions(
     val onOffer: (lineId: Long) -> Unit = {},
     val onRemoveLineDiscount: (lineId: Long) -> Unit = {},
     val onNote: (lineId: Long) -> Unit = {},
+    /** A quick note chip of a line: adds it to the note, or takes it off. */
+    val onQuickNote: (lineId: Long, chip: String) -> Unit = { _, _ -> },
     /** "Modifier" on a line with options: opens the options dialog on them. */
     val onEditOptions: (lineId: Long) -> Unit = {},
     /** The "Plus" button of the cart header: opens the menu of the rare cart actions. */

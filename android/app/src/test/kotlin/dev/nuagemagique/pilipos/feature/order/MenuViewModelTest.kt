@@ -1290,7 +1290,8 @@ class MenuViewModelTest {
             runCurrent()
 
             assertEquals(listOf("Sans wasabi", "Bien cuit"), (r.state.dialog as OrderDialog.Note).chips)
-            coVerify(exactly = 1) { f.engine.getQuickNotes() }
+            // Once for the chips under the cart lines when the screen opened, once for the dialog.
+            coVerify(exactly = 2) { f.engine.getQuickNotes() }
         }
 
     @Test

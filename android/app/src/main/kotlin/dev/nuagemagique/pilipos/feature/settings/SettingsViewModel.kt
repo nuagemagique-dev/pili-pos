@@ -230,6 +230,9 @@ internal class SettingsViewModel(
 
     // ── Training, language, product label ────────────────────────
 
+    /** The training mode was asked for by "Premier service". */
+    private var lessonWanted = false
+
     /**
      * The training switch: the first tap opens a confirmation dialog ("Activer le mode formation ?", UX review
      * 2026-12-18 section 8.1; it was a 5 s arm inside the switch), its confirm button calls this again and turns
@@ -239,6 +242,7 @@ internal class SettingsViewModel(
      */
     fun toggleTraining() {
         if (!own.value.trainingArmed) {
+            lessonWanted = false
             own.update { it.copy(trainingArmed = true) }
             return
         }
@@ -255,7 +259,7 @@ internal class SettingsViewModel(
 
     private fun startTraining() {
         viewModelScope.launch {
-            attempt { settings.setTrainingMode(true) }.onFailure { failure ->
+            attempt { settings.setTrainingMode(true) }.onSuccess { startWantedLesson() }.onFailure { failure ->
                 if (KeptPin.isRequired(failure)) {
                     own.update { it.copy(trainingPin = true) }
                 } else {
@@ -267,6 +271,7 @@ internal class SettingsViewModel(
 
     /** "Annuler" of the training confirmation: nothing changes. */
     fun cancelTraining() {
+        lessonWanted = false
         disarmTraining()
     }
 
@@ -277,10 +282,30 @@ internal class SettingsViewModel(
     /** The manager's PIN typed to turn training mode on; a refusal is thrown for the dialog to display. */
     suspend fun enableTraining(pin: String) {
         settings.setTrainingMode(true, pin)
+        startWantedLesson()
+    }
+
+    /**
+     * "Premier service": the lesson starts at once in training mode; otherwise it starts when the training mode does,
+     * after the question and the PIN of its own switch.
+     */
+    fun startLesson() {
+        if (settings.trainingMode.value) {
+            entry.lesson().start()
+        } else {
+            lessonWanted = true
+            own.update { it.copy(trainingArmed = true) }
+        }
+    }
+
+    private fun startWantedLesson() {
+        if (lessonWanted) entry.lesson().start()
+        lessonWanted = false
     }
 
     /** The training PIN dialog finished or was cancelled. */
     fun closeTrainingPin() {
+        lessonWanted = false
         own.update { it.copy(trainingPin = false) }
     }
 

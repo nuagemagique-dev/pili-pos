@@ -24,4 +24,8 @@
     <string name="ui_order_quick_not_spicy">不辣</string>
     <string name="ui_order_quick_no_onion">不要洋葱</string>
     <string name="ui_order_quick_takeaway">打包</string>
+    <!-- "Remettre une tournée": what the table already got, ordered again. -->
+    <string name="ui_order_round">再来一轮</string>
+    <string name="ui_order_round_add">添加 ({n})</string>
+    <string name="ui_order_round_none">没有可再点的：本桌的产品已停售。</string>
 </resources>

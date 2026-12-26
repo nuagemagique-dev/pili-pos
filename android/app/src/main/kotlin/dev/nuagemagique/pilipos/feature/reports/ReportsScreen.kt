@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
 import dev.nuagemagique.pilipos.nav.AppNavigator
 import dev.nuagemagique.pilipos.ui.di.rememberEntryPoint
 import dev.nuagemagique.pilipos.ui.format.LineAmount
@@ -50,7 +51,9 @@ internal fun ReportsRoute(
     val model = viewModel { ReportsViewModel(entry) }
     val invoiceModel = viewModel { InvoiceViewModel(entry) }
     val salesModel = viewModel { SalesViewModel(entry) }
+    val flowModel = viewModel { DayFlowViewModel(entry) }
     val state by model.state.collectAsState()
+    val flows by flowModel.state.collectAsState()
     val invoices by invoiceModel.state.collectAsState()
     val sales by salesModel.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -69,6 +72,8 @@ internal fun ReportsRoute(
     val amounts by produceState(emptyMap<Long, LineAmount>(), lines) { value = lineAmounts(entry.helpers(), lines) }
     val preview by produceState(RefundPreview(), selected) { value = refundPreview(entry.helpers(), selected) }
     LaunchedEffect(model, state.signedIn) { if (state.signedIn) model.load() }
+    LaunchedEffect(flowModel, flows.manager) { if (flows.manager) flowModel.refreshOffer() }
+    val flowCallbacks = dayFlowCallbacks(flowModel, model) { navigator.navigate(TablesRoutes.TABLES) }
     // The invoiceable sales and the invoices are read again whenever the tickets list is (tab opened, refund or copy signed).
     LaunchedEffect(invoiceModel, state.signedIn, state.tickets.loaded, state.tickets.rows) {
         if (state.signedIn && state.tickets.loaded) invoiceModel.load()
@@ -83,9 +88,20 @@ internal fun ReportsRoute(
         modifier = Modifier.testTag("placeholder_reports"),
         overlay = { ReportsOverlay(state, delivery, RefundUi(amounts, preview), callbacks, invoices) },
     ) {
-        ReportsContent(state, callbacks, invoices = invoices, sales = sales)
+        val flow = flows.flow
+        if (state.signedIn && flow != null) {
+            DayFlowContent(flow, state.day, flowCallbacks)
+        } else {
+            ReportsContent(state, callbacks, invoices = invoices, sales = sales, flows = DayFlows(flows, flowCallbacks))
+        }
     }
 }
+
+/** The guided flows of the day tab: what they show and what they do. */
+internal class DayFlows(
+    val state: DayFlowState = DayFlowState(),
+    val callbacks: DayFlowCallbacks = DayFlowCallbacks(),
+)
 
 /**
  * The reports screen, stateless: the four tabs (day, cash, tickets, sales; vouchers too when on) and the body of the
@@ -99,6 +115,7 @@ internal fun ReportsContent(
     modifier: Modifier = Modifier,
     invoices: InvoicesState = InvoicesState(),
     sales: SalesState = SalesState(),
+    flows: DayFlows = DayFlows(),
 ) {
     val d = PiliTheme.dimens
     if (!state.signedIn) {
@@ -114,7 +131,7 @@ internal fun ReportsContent(
         TabBar(state.tab, state.vouchers.enabled, callbacks.onTab)
         Box(Modifier.weight(1f).fillMaxWidth().testTag("reports_body")) {
             when (state.tab) {
-                ReportsTab.DAY -> DayTab(state.day, callbacks.day)
+                ReportsTab.DAY -> DayTab(state.day, callbacks.day, flows = flows.state, flowCallbacks = flows.callbacks)
                 ReportsTab.CASH -> CashTab(state.cash, callbacks.cash)
                 ReportsTab.TICKETS ->
                     TicketsTab(

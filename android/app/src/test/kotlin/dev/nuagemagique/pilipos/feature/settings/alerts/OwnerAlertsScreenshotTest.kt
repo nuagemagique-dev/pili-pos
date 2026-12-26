@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.nuagemagique.pilipos.feature.settings.SettingsCallbacks
 import dev.nuagemagique.pilipos.feature.settings.SettingsContent
+import dev.nuagemagique.pilipos.feature.settings.SettingsGroup
+import dev.nuagemagique.pilipos.feature.settings.SettingsSlots
 import dev.nuagemagique.pilipos.feature.settings.managerState
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
@@ -59,7 +61,8 @@ class OwnerAlertsScreenshotTest {
                             SettingsContent(
                                 managerState().copy(info = null, deliveries = emptyList(), rows = emptyList()),
                                 SettingsCallbacks(),
-                                alertsSection = { OwnerAlertsSection(alerts, OwnerAlertsCallbacks()) },
+                                slots = SettingsSlots(alerts = { OwnerAlertsSection(alerts, OwnerAlertsCallbacks()) }),
+                                initialGroup = SettingsGroup.ADVANCED,
                             )
                         },
                     )

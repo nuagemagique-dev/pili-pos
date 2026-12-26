@@ -25,12 +25,19 @@ internal const val REMOVE_UNDO_TTL_MS: Long = 5_000L
  * without options and for the notes of an online order (texts, not options).
  */
 internal fun lineOptionIds(raw: String?): List<Long> =
+    lineOptions(raw).flatMap { option -> List(option.optInt("quantity", 1)) { option.getLong("id") } }
+
+/** The names of the options recorded on a till line, "2 × Miso" for one picked twice. */
+internal fun lineOptionNames(raw: String?): List<String> =
+    lineOptions(raw).map { option ->
+        val count = option.optInt("quantity", 1)
+        if (count > 1) "$count × ${option.optString("name")}" else option.optString("name")
+    }
+
+private fun lineOptions(raw: String?): List<JSONObject> =
     try {
         val options = JSONArray(raw.orEmpty().ifBlank { "[]" })
-        (0 until options.length())
-            .mapNotNull { options.opt(it) as? JSONObject }
-            .filter { it.has("id") }
-            .flatMap { option -> List(option.optInt("quantity", 1)) { option.getLong("id") } }
+        (0 until options.length()).mapNotNull { options.opt(it) as? JSONObject }.filter { it.has("id") }
     } catch (_: JSONException) {
         emptyList()
     }
@@ -88,18 +95,61 @@ internal class LineEdits(
     private suspend fun orderAgain(line: CartLine) {
         if (!isCurrent(line.orderId)) return
         val item = product(line) ?: return
+        addLike(item, line, line.quantity, line.kitchenNote)
+    }
+
+    /** Orders [quantity] of [item] with the options and the typed price of [line]; false when the engine refused. */
+    private suspend fun addLike(
+        item: MenuItem,
+        line: CartLine,
+        quantity: Int,
+        note: String?,
+    ): Boolean {
         val options = lineOptionIds(line.modifiersJson)
-        order.addLineWith(item, line.quantity) { orderId ->
+        return order.addLineWith(item, quantity) { orderId ->
             entry.gateway().call { engine ->
                 val added: OrderLine =
                     if (options.isEmpty()) {
                         val price = line.unitPriceCents.takeIf { item.openPrice }
-                        engine.addOrderLine(AddOrderLineInput(orderId, item.id, line.quantity, null, price))
+                        engine.addOrderLine(AddOrderLineInput(orderId, item.id, quantity, null, price))
                     } else {
-                        engine.addOrderLineWithModifiers(AddWithModifiersInput(orderId, item.id, line.quantity, options))
+                        engine.addOrderLineWithModifiers(AddWithModifiersInput(orderId, item.id, quantity, options))
                     }
-                line.kitchenNote?.takeIf { it.isNotBlank() }?.let { engine.setLineNote(added.id, it) }
+                note?.takeIf { it.isNotBlank() }?.let { engine.setLineNote(added.id, it) }
                 added
+            }
+        }
+    }
+
+    /** "Remettre une tournée": what the table already got and the menu still sells, to pick from. */
+    fun askRound() {
+        scope.launch {
+            val language = entry.settings().language.value
+            attempt { entry.gateway().call { engine -> engine.getMenuItems(null, language.code) } }.fold(
+                onSuccess = { menu ->
+                    val rows = roundRows(order.lines.value, menu)
+                    if (rows.isEmpty()) {
+                        entry.toasts().show(entry.catalog().text(R.string.ui_order_round_none, language), ToastVariant.Warning)
+                    } else if (order.current.value?.id?.let(isCurrent) == true) {
+                        showDialog(OrderDialog.Round(rows))
+                    }
+                },
+                onFailure = { entry.errors().show(it, language) },
+            )
+        }
+    }
+
+    /**
+     * The round picked ([picked]: how many of each row): each one is a new line like the first time, without its note,
+     * and waits for "Envoyer en cuisine" as any other. A refused product is said and the others still go in.
+     */
+    fun addRound(
+        rows: List<RoundRow>,
+        picked: List<Int>,
+    ) {
+        scope.launch {
+            rows.zip(picked).filter { it.second > 0 }.forEach { (row, quantity) ->
+                if (isCurrent(row.line.orderId)) addLike(row.item, row.line, quantity, note = null)
             }
         }
     }

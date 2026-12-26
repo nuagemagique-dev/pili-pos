@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,14 +58,16 @@ private const val OPENED_TICK_MS = 30_000L
  * [CartMoreDialog]) and when the order was opened, the lines (a dine-in line not yet sent goes last under an amber
  * label), the engine total with the VAT included, and the footer actions. While a dine-in order has lines the
  * kitchen has not received ([OrderCartState.kitchenPrimary]) "Send to kitchen" is the Volt primary with a pill
- * ("2 lignes") and PAYER an outlined secondary showing the total; otherwise PAYER is the Volt primary. The total is
+ * ("2 lignes") and PAYER an outlined secondary showing the total; otherwise the methods are one tap away ("Carte" in
+ * Volt, "Espèces", "Autre"), or PAYER is the Volt primary while parts are already taken. The total is
  * the engine's `Order.totalCents` and a line's amount comes from `CartAmounts` (PD208); nothing is added here. The pay
  * and pre-bill buttons need the payment right; pay also needs at least one line; send to kitchen is disabled when
  * nothing is unsent or while it runs. Refusals are the screen's, shown by the view model through `ErrorPresenter`.
  *
  * Test tags: `cart_column`, `cart_title`, `cart_opened`, `cart_empty`, `cart_pending_label`, `cart_more`,
  * `cart_total`, `vat_summary`, `cart_send`, `cart_send_count`, `cart_send_primary`, `cart_send_pill`,
- * `cart_prebill`, `cart_pickup`, `cart_pickup_time`, `cart_close_cancelled`, `cart_pay`, `cart_pay_amount`,
+ * `cart_prebill`, `cart_pickup`, `cart_pickup_time`, `cart_close_cancelled`, `cart_pay`, `cart_pay_card`,
+ * `cart_pay_cash`, `cart_pay_amount`,
  * `cart_pay_secondary`, `cart_pay_secondary_amount`, and those of [OrderLineItem].
  */
 @Composable
@@ -104,6 +107,7 @@ internal fun OrderCartColumn(
             when {
                 state.canCloseCancelled -> CloseCancelledButton(state, actions)
                 state.kitchenPrimary -> KitchenPrimaryButton(state, actions)
+                state.oneTapPay -> PayMethods(state, actions)
                 state.canPay -> PayButton(state, actions)
             }
         }
@@ -226,6 +230,42 @@ private fun ActionRow(
         } else if (!state.canPay) {
             Box(Modifier.weight(1f))
         }
+    }
+}
+
+/**
+ * The payment of an ordinary order in one tap: "Carte" (Volt) takes the whole total, "Espèces" opens the pad of the
+ * cash given, "Autre" opens the checkout for everything else (split, vouchers, e-mail ticket).
+ */
+@Composable
+private fun PayMethods(
+    state: OrderCartState,
+    actions: OrderCartActions,
+) {
+    val enabled = state.rows.isNotEmpty()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm)) {
+        PayMethod("method_card", "cart_pay_card", enabled, actions.onPayCard, PiliButtonVariant.Primary)
+        PayMethod("method_cash", "cart_pay_cash", enabled, actions.onPayCash)
+        PayMethod("other", "cart_pay", enabled, actions.onPay)
+    }
+}
+
+@Composable
+private fun RowScope.PayMethod(
+    key: String,
+    tag: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    variant: PiliButtonVariant = PiliButtonVariant.Secondary,
+) {
+    val t = PiliTheme.typography
+    PiliButton(
+        onClick = onClick,
+        variant = variant,
+        enabled = enabled,
+        modifier = Modifier.weight(1f).height(PayHeight).testTag(tag),
+    ) {
+        Text(vueText(key), style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightHeavy), maxLines = 1)
     }
 }
 

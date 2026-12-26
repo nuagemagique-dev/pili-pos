@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -16,6 +17,7 @@ import dev.nuagemagique.pilipos.ui.state.DishUnits
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -199,6 +201,17 @@ class CheckoutDishesContentTest {
         compose.onNodeWithTag("checkout_dish_minus_1").assertIsNotEnabled()
 
         assertEquals(listOf("toggle:2", "step:1:1"), calls)
+    }
+
+    @Test
+    fun theNameOfADishNeverRunsUnderItsMinusAndPlus() {
+        val long = "Assortiment de sushis et de sashimis du chef pour deux personnes"
+        val summary = dishes.summary.copy(lines = listOf(lines[0].copy(name = long, nameFr = long), lines[1]))
+        show(dishes.copy(summary = summary))
+
+        val name = text("checkout_dish_name_1").getUnclippedBoundsInRoot()
+        val minus = compose.onNodeWithTag("checkout_dish_minus_1").getUnclippedBoundsInRoot()
+        assertTrue("name $name, minus $minus", name.right <= minus.left)
     }
 
     @Test

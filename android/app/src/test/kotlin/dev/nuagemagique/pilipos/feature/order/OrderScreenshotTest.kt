@@ -46,6 +46,7 @@ import java.time.Instant
 /** Goldens of the order screen at 1920 x 1080 dp: the menu with a cart, the options dialog, the empty state. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1920dp-h1080dp-mdpi")
+@Suppress("LargeClass") // One image per state of the screen.
 class OrderScreenshotTest {
     @get:Rule
     val rule = createComposeRule()
@@ -336,10 +337,40 @@ class OrderScreenshotTest {
     // The "Plus" menu of the cart header, opened by a manager (UX audit C3).
     @Test
     fun cartMoreMenu() {
-        val dialog = OrderDialog.CartMore(canTransfer = true, canDiscount = true, orderDiscounted = false, canCloseUnpaid = true)
+        val dialog =
+            OrderDialog.CartMore(
+                canTransfer = true,
+                canDiscount = true,
+                orderDiscounted = false,
+                canCloseUnpaid = true,
+                canRepeat = true,
+            )
         capture(
             OrderUiState(signedIn = true, menu = menu, cart = fullCart.copy(canTransfer = true, canDiscount = true), dialog = dialog),
             "order_cart_more",
+        )
+    }
+
+    // "Remettre une tournée": the drinks as they were, the dishes at zero.
+    @Test
+    fun round() {
+        val sent =
+            listOf(
+                cartLine(1, 30, "Sapporo 33 cl", quantity = 3, nameZh = "札幌啤酒").copy(vatCode = VatCode.A),
+                cartLine(2, 31, "Thé vert", quantity = 2, nameZh = "绿茶").copy(vatCode = VatCode.A),
+                cartLine(3, 10, "Nigiri saumon", quantity = 2, nameZh = "三文鱼寿司"),
+                cartLine(
+                    4,
+                    16,
+                    "Menu ramen",
+                    nameZh = "拉面套餐",
+                    modifiersJson = """[{"id":7,"name":"Miso","price_cents":0},{"id":8,"name":"Œuf","price_cents":100}]""",
+                ),
+            )
+        val rows = roundRows(sent, sent.map { menuItem(it.menuItemId, 1, it.name) })
+        capture(
+            OrderUiState(signedIn = true, menu = menu, cart = fullCart.copy(canRepeat = true), dialog = OrderDialog.Round(rows)),
+            "order_round",
         )
     }
 
@@ -488,6 +519,7 @@ class OrderScreenshotTest {
     // Two lines with a note: one still to send, one already in the kitchen; "Note" is filled on both.
     private val notedCart =
         fullCart.copy(
+            quickNotes = listOf("Sans wasabi", "Sans sésame", "Sans sauce", "Sauce à part", "Bien cuit"),
             rows =
                 listOf(
                     CartRow(
@@ -509,7 +541,7 @@ class OrderScreenshotTest {
                             unitPriceCents = 520,
                             nameZh = "金枪鱼寿司",
                             unsent = 3,
-                            kitchenNote = "allergie arachide",
+                            kitchenNote = "allergie arachide, sans wasabi",
                         ),
                         LineAmount.Total(1_560),
                         canNote = true,

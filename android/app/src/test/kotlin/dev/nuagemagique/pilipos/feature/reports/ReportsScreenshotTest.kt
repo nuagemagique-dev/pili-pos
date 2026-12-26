@@ -7,6 +7,7 @@ import dev.nuagemagique.pilipos.feature.tables.table
 import dev.nuagemagique.pilipos.feature.tables.takeaway
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
+import dev.nuagemagique.pilipos.ui.components.AmountEntryState
 import dev.nuagemagique.pilipos.ui.fdm.FdmUiState
 import dev.nuagemagique.pilipos.ui.format.LineAmount
 import dev.nuagemagique.pilipos.ui.scaffold.DeviceLights
@@ -43,12 +44,14 @@ class ReportsScreenshotTest {
     private val header = HeaderUiState(area = HeaderArea.REPORTS, userName = "Alice Dupont", roleKey = "role_admin", isManager = true)
     private val base = ReportsState(signedIn = true)
 
+    @Suppress("LongParameterList") // What each golden changes of the screen.
     private fun capture(
         state: ReportsState,
         name: String,
         delivery: ReportsDelivery = ReportsDelivery(),
         refund: RefundUi = RefundUi(),
         callbacks: ReportsCallbacks = ReportsCallbacks(),
+        flows: DayFlowState = DayFlowState(manager = true),
     ) {
         rule.setContent {
             PiliTheme {
@@ -62,7 +65,14 @@ class ReportsScreenshotTest {
                         clock = "12:30",
                         lights = { StatusLights(FdmUiState(connected = true), DeviceLights(FakeProbe()), hubriseVisible = false) },
                         overlay = { ReportsOverlay(state, delivery, refund, callbacks) },
-                    ) { ReportsContent(state, callbacks) }
+                    ) {
+                        val flow = flows.flow
+                        if (flow != null) {
+                            DayFlowContent(flow, state.day, DayFlowCallbacks())
+                        } else {
+                            ReportsContent(state, callbacks, flows = DayFlows(flows))
+                        }
+                    }
                 }
             }
         }
@@ -92,6 +102,65 @@ class ReportsScreenshotTest {
     }
 
     @Test
+    fun dayToOpen() = capture(base, "reports_day_to_open", flows = DayFlowState(manager = true, offerOpening = true))
+
+    private fun captureFlow(
+        flow: DayFlow,
+        name: String,
+        day: DayState = DayState(),
+    ) = capture(base.copy(day = day), name, flows = DayFlowState(manager = true, flow = flow))
+
+    @Test
+    fun dayFlowOrders() {
+        val open = listOf(table(4, orderId = 40L, lines = 2, totalCents = 4_730))
+        captureFlow(
+            DayFlow(DayFlowKind.CLOSE),
+            "reports_flow_orders",
+            DayState(openTables = open, unsettled = listOf(unsettled(1L, table = 4))),
+        )
+    }
+
+    @Test
+    fun dayFlowDrawer() {
+        val drawer = DrawerCount(drawerPosition(), AmountEntryState("32100"))
+        captureFlow(DayFlow(DayFlowKind.CLOSE, DayStep.DRAWER, setOf(DayStep.ORDERS), drawer), "reports_flow_drawer")
+    }
+
+    @Test
+    fun dayFlowStaff() {
+        val people =
+            listOf(
+                OnShift(OPERATOR_INSZ, "Alice Dupont", "2026-10-17T08:00:00Z", self = true),
+                OnShift("90010100123", "Bob Martin", "2026-10-17T09:30:00Z", self = false),
+            )
+        captureFlow(DayFlow(DayFlowKind.CLOSE, DayStep.STAFF, setOf(DayStep.DRAWER), onShift = people), "reports_flow_staff")
+    }
+
+    private val summed =
+        DayFlow(
+            DayFlowKind.CLOSE,
+            DayStep.Z,
+            setOf(DayStep.ORDERS, DayStep.DRAWER, DayStep.STAFF),
+            DrawerCount(drawerPosition(), signedCents = 32_100L, signedGapCents = -350L),
+            figures = openDay(otherCents = 6_400L, roundingCents = -2L),
+        )
+
+    @Test
+    fun dayFlowZ() = captureFlow(summed, "reports_flow_z", DayState(zArmed = true))
+
+    @Test
+    fun dayFlowClosed() {
+        val z = ReportOutcome(ReportKind.Z, reportResult(reportNo = 8L, type = "Z"))
+        captureFlow(summed, "reports_flow_closed", DayState(lastReport = z))
+    }
+
+    @Test
+    fun dayFlowOpening() {
+        val drawer = DrawerCount(drawerPosition(expected = 15_000L), AmountEntryState("15000"))
+        captureFlow(DayFlow(DayFlowKind.OPEN, drawer = drawer), "reports_flow_opening")
+    }
+
+    @Test
     fun cash() {
         val cash = CashState(direction = CashDirection.OUT, reason = "retrait", amountCents = 1_250L)
         capture(base.copy(tab = ReportsTab.CASH, cash = cash), "reports_cash")
@@ -101,9 +170,9 @@ class ReportsScreenshotTest {
     fun tickets() {
         val copyables =
             listOf(
-                copyable(5L, totalCents = -850L),
-                copyable(4L, label = "T", totalCents = 2_400L),
-                copyable(3L),
+                copyable(5L, totalCents = -850L, paymentMethods = listOf("cash")),
+                copyable(4L, label = "T", totalCents = 2_400L, paymentMethods = listOf("card")),
+                copyable(3L, paymentMethods = listOf("cash", "card")),
                 copyable(2L, label = "P"),
             )
         val refundables = listOf(refundable(4L), refundable(3L), refundable(1L))

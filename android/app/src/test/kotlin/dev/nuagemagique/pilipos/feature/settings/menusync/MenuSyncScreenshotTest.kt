@@ -7,6 +7,8 @@ import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.nuagemagique.pilipos.feature.settings.SettingsCallbacks
 import dev.nuagemagique.pilipos.feature.settings.SettingsContent
+import dev.nuagemagique.pilipos.feature.settings.SettingsGroup
+import dev.nuagemagique.pilipos.feature.settings.SettingsSlots
 import dev.nuagemagique.pilipos.feature.settings.managerState
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
@@ -60,7 +62,8 @@ class MenuSyncScreenshotTest {
                             SettingsContent(
                                 managerState().copy(info = null, deliveries = emptyList(), rows = emptyList()),
                                 SettingsCallbacks(),
-                                menuSyncSection = { MenuSyncSection(sync, MenuSyncCallbacks()) },
+                                slots = SettingsSlots(menuSync = { MenuSyncSection(sync, MenuSyncCallbacks()) }),
+                                initialGroup = SettingsGroup.MENU,
                             )
                         },
                     )

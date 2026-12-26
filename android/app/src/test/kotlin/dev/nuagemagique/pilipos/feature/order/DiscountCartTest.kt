@@ -174,7 +174,7 @@ class DiscountCartTest {
             ),
         )
 
-        compose.onNodeWithTag("cart_pay_amount", useUnmergedTree = true).assertTextContains("12,00", substring = true)
+        compose.onNodeWithTag("cart_total").assertTextContains("12,00", substring = true)
         compose.onNodeWithTag("vat_summary").assertTextContains("6% 0,68", substring = true)
     }
 }

@@ -1,8 +1,14 @@
 package dev.nuagemagique.pilipos.ui.scaffold
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -19,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
@@ -162,7 +169,7 @@ class AppHeaderTest {
 
     @Test
     fun theButtonsCallTheirActions() {
-        show(manager.copy(hubriseVisible = true))
+        show(manager.copy(area = HeaderArea.ORDER, hubriseVisible = true))
 
         compose.onNodeWithTag("header_nav_tables").performClick()
         compose.onNodeWithTag("header_nav_takeaway").performClick()
@@ -172,6 +179,16 @@ class AppHeaderTest {
         compose.onNodeWithTag("header_lock").performClick()
 
         assertEquals(listOf("tables", "takeaway", "online", "reports", "settings", "lock"), calls)
+    }
+
+    @Test
+    fun theTakeawayButtonIsNotRepeatedOnTheTablesScreen() {
+        show(manager.copy(area = HeaderArea.TABLES))
+        compose.onNodeWithTag("header_nav_takeaway").assertDoesNotExist()
+
+        state = state.copy(area = HeaderArea.REPORTS)
+        compose.waitForIdle()
+        compose.onNodeWithTag("header_nav_takeaway").assertIsDisplayed()
     }
 
     @Test
@@ -315,7 +332,34 @@ class AppHeaderTest {
         )
 
         compose.onNodeWithTag("header_takeaway_badge").assertTextContains("E-61 · Dupont", substring = true)
-        compose.onNodeWithTag("header_takeaway_customer").assertTextContains("Modifier le client")
+        compose.onNodeWithTag("header_takeaway_customer").assertContentDescriptionEquals("Modifier le client")
+    }
+
+    @Test
+    fun theButtonsAndTheLockStayWholeHoweverLongTheLeftPartIs() {
+        state =
+            manager.copy(
+                area = HeaderArea.ORDER,
+                takeawayOrder = true,
+                takeawayLabel = "E-61",
+                customerName = "Dominique Lefebvre-Martin",
+                customerEditable = true,
+                hubriseVisible = true,
+            )
+        compose.setContent {
+            PiliTheme {
+                ProvideUiText(AppLanguage.FR, catalog) {
+                    AppHeader(state, actions, clock = "14:05") { Box(Modifier.width(620.dp).height(56.dp).testTag("many_lights")) }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val wide = compose.onNodeWithTag("app_header").getUnclippedBoundsInRoot()
+        for (tag in listOf("header_nav_tables", "header_nav_online", "header_nav_reports", "header_nav_settings", "header_lock")) {
+            val box = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("$tag is cut", box.right <= wide.right && box.width >= 80.dp)
+        }
     }
 
     @Test

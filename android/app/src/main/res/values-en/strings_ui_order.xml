@@ -24,4 +24,8 @@
     <string name="ui_order_quick_not_spicy">Not spicy</string>
     <string name="ui_order_quick_no_onion">No onion</string>
     <string name="ui_order_quick_takeaway">To take away</string>
+    <!-- "Remettre une tournée": what the table already got, ordered again. -->
+    <string name="ui_order_round">Order another round</string>
+    <string name="ui_order_round_add">Add ({n})</string>
+    <string name="ui_order_round_none">Nothing to order again: the products of this table are no longer on sale.</string>
 </resources>

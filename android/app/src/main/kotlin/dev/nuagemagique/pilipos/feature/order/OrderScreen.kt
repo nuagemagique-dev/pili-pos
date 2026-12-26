@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.nuagemagique.pilipos.R
+import dev.nuagemagique.pilipos.feature.checkout.CheckoutEntryPoint
 import dev.nuagemagique.pilipos.feature.checkout.CheckoutRoutes
 import dev.nuagemagique.pilipos.feature.tables.TablesRoutes
 import dev.nuagemagique.pilipos.i18n.AppLanguage
@@ -81,6 +82,9 @@ internal data class OrderCallbacks(
     val onMoreDiscount: () -> Unit = {},
     val onMoreDiscountRemove: () -> Unit = {},
     val onMoreUnpaid: () -> Unit = {},
+    /** "Remettre une tournée" of the "Plus" menu, then how many of each of its rows. */
+    val onMoreRound: () -> Unit = {},
+    val onRound: (List<Int>) -> Unit = {},
     /** The covers typed on the pad of the cart header (0 clears them). */
     val onCoversSaved: (Int) -> Unit = {},
     /** The pickup time of a takeaway paid on collection (null for none): the order goes to the kitchen. */
@@ -157,6 +161,8 @@ internal fun OrderRoute(
             onMoreDiscount = { model.askDiscount() },
             onMoreDiscountRemove = { model.askRemoveDiscount() },
             onMoreUnpaid = model::askCloseUnpaid,
+            onMoreRound = model::askRound,
+            onRound = model::confirmRound,
             onTransferTarget = model::confirmTransfer,
             onDiscountChosen = model::chooseDiscount,
             onDiscountPin = model::confirmDiscountPin,
@@ -169,13 +175,24 @@ internal fun OrderRoute(
                 navigator.navigate(TablesRoutes.TABLES)
             },
         )
+    val sales = rememberEntryPoint<CheckoutEntryPoint>().sales()
+    val openCheckout: () -> Unit = {
+        sales.disarm()
+        state.order?.let { navigator.navigate(CheckoutRoutes.checkout(it.id)) }
+    }
     val cartActions =
         OrderCartActions(
-            onPay = { state.order?.let { navigator.navigate(CheckoutRoutes.checkout(it.id)) } },
+            onPay = openCheckout,
+            onPayCash = openCheckout,
+            onPayCard = {
+                state.order?.let {
+                    if (sales.armCard(it.id, it.totalCents)) navigator.navigate(CheckoutRoutes.checkout(it.id))
+                }
+            },
             onIncrement = model::incrementLine,
             onDecrement = model::decrementLine,
             onRemove = model::removeLine,
-            onSend = model::sendToKitchen,
+            onSend = { model.sendToKitchen { navigator.navigate(TablesRoutes.TABLES) } },
             onPreBill = model::printPreBill,
             onCloseUnpaid = model::askCloseUnpaid,
             onTransfer = model::askTransfer,
@@ -188,6 +205,7 @@ internal fun OrderRoute(
             onOffer = { model.askDiscount(it) },
             onRemoveLineDiscount = { model.askRemoveDiscount(it) },
             onNote = model::askNote,
+            onQuickNote = model::toggleQuickNote,
             onEditOptions = model::askOptions,
         )
     PosScaffold(
@@ -336,6 +354,7 @@ internal fun BoxScope.OrderDialogs(
                 changes = dialog.changes,
             )
         is OrderDialog.CartMore -> CartMoreDialog(dialog, callbacks)
+        is OrderDialog.Round -> RoundDialog(dialog.rows, language, onConfirm = callbacks.onRound, onCancel = callbacks.onDismiss)
         is OrderDialog.Covers -> CoversDialog(dialog, callbacks)
         is OrderDialog.Pickup -> PickupDialog(dialog.initial, onConfirm = callbacks.onPickupSaved, onCancel = callbacks.onDismiss)
         is OrderDialog.TablePicker ->

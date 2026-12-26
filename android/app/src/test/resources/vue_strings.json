@@ -2850,6 +2850,12 @@
       "zh": "电子秤无响应。请检查是否已开机并连接。",
       "area": "errors"
     },
+    "err_service_settings_invalid": {
+      "fr": "Temps d'attente : 0 (jamais) ou entre {min} et {max} minutes.",
+      "en": "Waiting time: 0 (never) or between {min} and {max} minutes.",
+      "zh": "等待时间：0（从不）或{min}到{max}分钟。",
+      "area": "errors"
+    },
     "err_sign_request_not_closable": {
       "fr": "Le FDM n'a pas refusé cette demande assez de fois ({refusals} sur {needed}) : elle reste en attente",
       "en": "The FDM has not refused this request often enough ({refusals} of {needed}): it stays pending",
@@ -8045,6 +8051,7 @@
     "staff_switch_off",
     "staff_switch_payment",
     "quick_notes_too_many",
+    "service_settings_invalid",
     "fdm_token_invalid",
     "slip_printers_invalid",
     "favourites_invalid",

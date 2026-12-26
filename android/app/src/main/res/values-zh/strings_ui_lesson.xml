@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The guided lesson "Premier service" (no Vue key: Android only). -->
+    <string name="ui_lesson_name">第一次营业</string>
+    <string name="ui_lesson_note">在培训模式下用五个练习学会使用收银机：点单、备注、更正、外带和分开付款。</string>
+    <string name="ui_lesson_start">开始课程</string>
+    <string name="ui_lesson_running">课程进行中</string>
+    <string name="ui_lesson_skip">跳过</string>
+    <string name="ui_lesson_quit">退出</string>
+    <string name="ui_lesson_table_title">桌位点单</string>
+    <string name="ui_lesson_table_hint">在“桌位”中打开一张空桌，添加两道菜，然后点“送厨房”。</string>
+    <string name="ui_lesson_note_title">厨房备注</string>
+    <string name="ui_lesson_note_hint">打开该桌，点购物车中的一道菜，再点“备注”。选择一条备注并保存。</string>
+    <string name="ui_lesson_correction_title">更正</string>
+    <string name="ui_lesson_correction_hint">在该桌的购物车中，删除一道已送厨房的菜。</string>
+    <string name="ui_lesson_takeaway_title">外带</string>
+    <string name="ui_lesson_takeaway_hint">在“桌位”中点“外带”，添加一道菜，然后收款。</string>
+    <string name="ui_lesson_split_title">分开付款</string>
+    <string name="ui_lesson_split_hint">打开一张已点菜的桌位，点“结账”，分成 2 等份，然后逐份收款。</string>
+    <string name="ui_lesson_over">课程结束：5 个练习完成了 {done} 个</string>
+    <string name="ui_lesson_over_manager">接待真正的客人之前请退出培训模式：培训中的销售不计入营业额。</string>
+    <string name="ui_lesson_over_staff">接待真正的客人之前，请让经理退出培训模式。</string>
+    <string name="ui_lesson_leave_training">退出培训模式</string>
+    <string name="ui_lesson_stay">继续培训</string>
+</resources>

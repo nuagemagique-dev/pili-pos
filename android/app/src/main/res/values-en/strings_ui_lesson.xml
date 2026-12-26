@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The guided lesson "Premier service" (no Vue key: Android only). -->
+    <string name="ui_lesson_name">First service</string>
+    <string name="ui_lesson_note">A lesson of five exercises to learn the POS, in training mode: an order, a note, a correction, a takeaway and a separate payment.</string>
+    <string name="ui_lesson_start">Start the lesson</string>
+    <string name="ui_lesson_running">Lesson in progress</string>
+    <string name="ui_lesson_skip">Skip</string>
+    <string name="ui_lesson_quit">Quit</string>
+    <string name="ui_lesson_table_title">Order at a table</string>
+    <string name="ui_lesson_table_hint">In “Tables”, open a free table, add two dishes, then tap “Send to kitchen”.</string>
+    <string name="ui_lesson_note_title">Note for the kitchen</string>
+    <string name="ui_lesson_note_hint">Open the table, tap a dish in the cart, then “Note”. Choose a note and save it.</string>
+    <string name="ui_lesson_correction_title">Correction</string>
+    <string name="ui_lesson_correction_hint">In the cart of the table, remove a dish the kitchen already has.</string>
+    <string name="ui_lesson_takeaway_title">Takeaway</string>
+    <string name="ui_lesson_takeaway_hint">In “Tables”, tap “Takeaway”, add a dish, then take the payment.</string>
+    <string name="ui_lesson_split_title">Separate payment</string>
+    <string name="ui_lesson_split_hint">Open a table with dishes, tap “PAY”, split into 2 equal parts, then take the payment of each part.</string>
+    <string name="ui_lesson_over">End of the lesson: {done} exercises done out of 5</string>
+    <string name="ui_lesson_over_manager">Leave the training mode before serving real customers: its sales do not count.</string>
+    <string name="ui_lesson_over_staff">Ask a manager to leave the training mode before serving real customers.</string>
+    <string name="ui_lesson_leave_training">Leave the training mode</string>
+    <string name="ui_lesson_stay">Stay in training</string>
+</resources>

@@ -53,7 +53,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.nuagemagique.pilipos.R
 import dev.nuagemagique.pilipos.ui.components.GIFT_VOUCHER_DEPARTMENT
 import dev.nuagemagique.pilipos.ui.components.PiliButton
@@ -190,7 +189,7 @@ private fun LineRow(
         RowTitle(row, state, open, Modifier.weight(1f))
         Text(
             text = amountText(row.amount),
-            style = t.figure.copy(fontSize = 19.sp, fontWeight = t.weightBold),
+            style = t.figure.copy(fontSize = t.sizeLg, fontWeight = t.weightBold),
             color = c.textPrimary,
             maxLines = 1,
             textAlign = TextAlign.End,
@@ -226,11 +225,11 @@ private fun RowTitle(
                 style =
                     if (names.isCode) {
                         t.figure.copy(
-                            fontSize = t.sizeLg,
+                            fontSize = t.sizeCode,
                             fontWeight = t.weightBold,
                         )
                     } else {
-                        t.figure.copy(fontSize = 15.sp)
+                        t.figure.copy(fontSize = t.sizeXs)
                     },
                 color = if (names.isCode) c.textPrimary else c.textSecondary,
                 maxLines = 1,
@@ -239,7 +238,7 @@ private fun RowTitle(
         }
         Text(
             text = name,
-            style = t.body.copy(fontSize = 19.sp, fontWeight = t.weightBold),
+            style = t.body.copy(fontSize = t.sizeLg, fontWeight = t.weightBold),
             color = c.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -250,7 +249,7 @@ private fun RowTitle(
 }
 
 private val BowlRowHeight = 44.dp
-private val AmountWidth = 78.dp
+private val AmountWidth = 84.dp
 private const val NAME_WEIGHT = 2f
 
 /** The kitchen mark of a dine-in line: a check once sent, an amber dot while not (`state-mark`). */
@@ -348,7 +347,7 @@ private fun RowScope.RowChip(
         text = text,
         style =
             t.body.copy(
-                fontSize = 15.sp,
+                fontSize = t.sizeSm,
                 fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                 fontWeight = if (bold) t.weightBold else t.weightNormal,
             ),
@@ -383,6 +382,7 @@ private fun LineDetail(
         verticalArrangement = Arrangement.spacedBy(d.spaceSm),
     ) {
         DetailInfo(row, state)
+        if (row.canNote && takesQuickNotes(row.line)) QuickNoteChips(row.line, state.quickNotes, actions)
         LineActions(row, actions)
     }
 }
@@ -467,7 +467,7 @@ private fun LineActions(
             PiliButton(
                 text = vueText("note_button"),
                 onClick = { actions.onNote(id) },
-                variant = if (line.kitchenNote.isNullOrEmpty()) PiliButtonVariant.Secondary else PiliButtonVariant.Primary,
+                variant = if (line.kitchenNote.isNullOrEmpty()) PiliButtonVariant.Secondary else PiliButtonVariant.Selected,
                 modifier = Modifier.testTag("cart_line_${id}_note"),
             )
         }

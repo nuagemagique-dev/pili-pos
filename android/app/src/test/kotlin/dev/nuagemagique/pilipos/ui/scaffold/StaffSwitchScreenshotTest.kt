@@ -17,6 +17,7 @@ import dev.nuagemagique.pilipos.feature.login.shift
 import dev.nuagemagique.pilipos.feature.login.user
 import dev.nuagemagique.pilipos.feature.settings.SettingsCallbacks
 import dev.nuagemagique.pilipos.feature.settings.SettingsContent
+import dev.nuagemagique.pilipos.feature.settings.SettingsSlots
 import dev.nuagemagique.pilipos.feature.settings.managerState
 import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchSection
 import dev.nuagemagique.pilipos.feature.settings.staffswitch.StaffSwitchUiState
@@ -139,7 +140,7 @@ class StaffSwitchScreenshotTest {
                 SettingsContent(
                     managerState().copy(info = null, deliveries = emptyList(), rows = emptyList()),
                     SettingsCallbacks(),
-                    managerPanels = { StaffSwitchSection(StaffSwitchUiState(enabled = true), onEnabled = {}) },
+                    slots = SettingsSlots(staffSwitch = { StaffSwitchSection(StaffSwitchUiState(enabled = true), onEnabled = {}) }),
                 )
             }
         }

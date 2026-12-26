@@ -125,6 +125,9 @@ internal data class DayState(
     /** True while a report is being generated. */
     val busy: Boolean get() = loadingKind != null
 
+    /** True while a table or a takeaway is not paid yet. */
+    val hasOpenOrders: Boolean get() = openTables.isNotEmpty() || openTakeaways.isNotEmpty()
+
     companion object {
         /** How long the Z button stays armed, in milliseconds (5 s in `ReportsView.vue`). */
         const val Z_ARM_WINDOW_MS: Long = 5000L
@@ -218,6 +221,8 @@ internal data class TicketRow(
     val label: String? = null,
     /** Why a sale cannot be refunded (the engine's error code), when a lookup by number says so. */
     val refundBlocked: String? = null,
+    /** How the sale was paid, as the engine lists it: `cash`, `card`, `other`; empty when nothing was paid. */
+    val paymentMethods: List<String> = emptyList(),
 ) {
     /**
      * True for a sale ticket whose payment may be corrected (`isSaleRow` of `ReportsView.vue`): a positive N or T
@@ -315,6 +320,7 @@ internal fun lookupRows(lookup: TicketLookup): List<TicketRow> =
             refundable = match.refundable,
             label = match.eventLabel,
             refundBlocked = match.refundBlocked,
+            paymentMethods = match.copyable?.paymentMethods.orEmpty(),
         )
     }
 

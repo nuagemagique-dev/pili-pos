@@ -136,10 +136,10 @@ internal fun StatusPill(
     Row(
         modifier =
             modifier
-                .height(PillHeight)
+                .heightIn(min = PillHeight)
                 .border(1.dp, PiliTheme.colors.border, RoundedCornerShape(PillHeight / 2))
                 .semantics(mergeDescendants = true) {}
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(PiliTheme.dimens.spaceSm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
