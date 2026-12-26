@@ -17,7 +17,7 @@
     <string name="ui_online_strip_one">Nouvelle commande en ligne à accepter</string>
     <string name="ui_online_strip_one_by">Nouvelle commande en ligne à accepter avant {time}</string>
     <string name="ui_online_strip_many">{count} nouvelles commandes en ligne à accepter</string>
-    <string name="ui_online_strip_login">Connectez-vous pour répondre.</string>
+    <string name="ui_online_strip_login">{waiting}. Connectez-vous pour répondre.</string>
     <!-- The late marks of the kitchen and ready cards, the cancellation, the link to the online orders server. -->
     <string name="ui_webshop_late_by">+{minutes} min</string>
     <string name="ui_webshop_cancel">Annuler</string>
