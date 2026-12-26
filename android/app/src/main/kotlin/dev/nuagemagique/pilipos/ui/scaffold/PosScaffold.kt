@@ -46,8 +46,8 @@ private const val CLOCK_TICK_MS = 10_000L
 
 /**
  * The frame of every staff screen: the header, the training banner, the lesson in progress and the idle lock countdown
- * under it and the [content], with the FDM blocking veil over the content of the sales screens (PD209: Reports, Settings and the online orders stay
- * reachable) and the [overlay] slot above everything for the dialogs of the screen (PD214).
+ * under it and the [content], with the FDM blocking veil over the content of the sales screens (PD209: Reports, Settings
+ * and the online orders stay reachable) and the [overlay] slot above everything for the dialogs of the screen (PD214).
  *
  * It takes its dependencies from [ScaffoldEntryPoint], builds [HeaderViewModel] with `viewModel { }` and performs the
  * moves the header asks for through [navigator]. It renders with the engine closed (no user, grey lights) and never
