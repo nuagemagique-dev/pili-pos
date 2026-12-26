@@ -96,12 +96,13 @@ private val DetailInset = 32.dp
  * line total from `CartAmounts.lineAmount`, or the quantity and the unit price as text for a line the VAT split leaves
  * out (code X); nothing is computed here.
  *
- * The detail of the selected line adds what the row truncates: the category (`_sub`), the price per kilo
- * (`_per_kilo`), the options (`_notes`), the whole kitchen note (`_kitchen_note_full`) and each public price change
- * (`_change_<n>`). A gift voucher line shows a badge instead of the stepper (`_voucher`) and has no note and
+ * The detail of the selected line adds what the row does not show: the category (`_sub`), the price per kilo
+ * (`_per_kilo`) and each public price change with its amount (`_change_<n>`). The options and the kitchen note are
+ * whole in the row, on more lines when they are long, so the detail does not say them again. A gift voucher line
+ * shows a badge instead of the stepper (`_voucher`) and has no note and
  * no offer; a weighing shows its weight (`_weight`) and cannot change quantity: to change it the line is removed and
  * the product weighed again. Test tags: `cart_line_<id>`, `_row`, `_state`, `_lead`, `_code`, `_name`,
- * `_kitchen_note`, `_change_chip`, `_amount`, `_flash` (present for 200 ms after an add reached the
+ * `_options`, `_kitchen_note`, `_change_chip`, `_amount`, `_flash` (present for 200 ms after an add reached the
  * line) and, in the detail, `_detail`, `_minus`, `_qty`, `_plus`, `_note`, `_offer`, `_remove_discount`,
  * `_remove`.
  */
@@ -374,7 +375,7 @@ private fun RowChip(
     )
 }
 
-/** The selected line: what the row truncates, then the actions. */
+/** The selected line: what the row does not show, then the actions. */
 @Composable
 private fun LineDetail(
     row: CartRow,
@@ -398,7 +399,7 @@ private fun LineDetail(
     }
 }
 
-/** What the row truncates: the category, the price per kilo, the options, the whole note and each price change. */
+/** What the row does not show: the category, the price per kilo and each price change with its amount. */
 @Composable
 private fun DetailInfo(
     row: CartRow,
@@ -411,7 +412,6 @@ private fun DetailInfo(
     val voucher = line.departmentId == GIFT_VOUCHER_DEPARTMENT
     val weight = line.weightGrams
     val category = if (voucher) null else lineCategory(line, state.language)
-    val options = lineDetail(line, state.language)
     Column(Modifier.padding(start = DetailInset)) {
         category?.let {
             Text(
@@ -427,22 +427,6 @@ private fun DetailInfo(
                 style = t.figure.copy(fontSize = t.sizeSm),
                 color = c.textSecondary,
                 modifier = Modifier.testTag("cart_line_${id}_per_kilo"),
-            )
-        }
-        if (options.isNotEmpty()) {
-            Text(
-                options,
-                style = t.body.copy(fontSize = t.sizeSm),
-                color = c.accentWarning,
-                modifier = Modifier.testTag("cart_line_${id}_notes"),
-            )
-        }
-        if (!line.kitchenNote.isNullOrEmpty()) {
-            Text(
-                text = line.kitchenNote.orEmpty(),
-                style = t.body.copy(fontSize = t.sizeSm, fontStyle = FontStyle.Italic),
-                color = c.textSecondary,
-                modifier = Modifier.testTag("cart_line_${id}_kitchen_note_full"),
             )
         }
         line.priceChanges.forEachIndexed { index, change ->

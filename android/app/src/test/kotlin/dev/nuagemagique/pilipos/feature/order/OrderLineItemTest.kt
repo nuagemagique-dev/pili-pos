@@ -1,6 +1,9 @@
 package dev.nuagemagique.pilipos.feature.order
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -18,8 +21,12 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.nuagemagique.pilipos.i18n.AppLanguage
 import dev.nuagemagique.pilipos.i18n.I18nTestSupport
@@ -29,6 +36,7 @@ import dev.nuagemagique.pilipos.ui.state.LineAdd
 import dev.nuagemagique.pilipos.ui.text.ProvideUiText
 import dev.nuagemagique.pilipos.ui.theme.PiliTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -66,6 +74,7 @@ class OrderLineItemTest {
         mode: ProductLabelMode = ProductLabelMode.NAME,
         selected: Boolean = true,
         dineIn: Boolean = false,
+        maxWidth: Dp = Dp.Unspecified,
     ) {
         val state =
             OrderCartState(
@@ -78,7 +87,7 @@ class OrderLineItemTest {
         compose.setContent {
             PiliTheme {
                 ProvideUiText(language, catalog) {
-                    Column {
+                    Column(Modifier.widthIn(max = maxWidth)) {
                         OrderLineItem(
                             row,
                             state,
@@ -325,7 +334,7 @@ class OrderLineItemTest {
     fun theNotesOfTheOptionsAreShownJoinedByADot() {
         show(row(1, notes = """["Sans sésame","Sauce soja"]"""))
 
-        compose.onNodeWithTag("cart_line_1_notes").assertTextEquals("Sans sésame · Sauce soja")
+        compose.onNodeWithTag("cart_line_1_options").assertTextEquals("Sans sésame · Sauce soja")
     }
 
     @Test
@@ -333,7 +342,7 @@ class OrderLineItemTest {
         show(row(1, notes = "[]"))
 
         compose.onNodeWithTag("cart_line_1").assertIsDisplayed()
-        compose.onNodeWithTag("cart_line_1_notes").assertDoesNotExist()
+        compose.onNodeWithTag("cart_line_1_options").assertDoesNotExist()
     }
 
     @Test
@@ -388,12 +397,38 @@ class OrderLineItemTest {
     }
 
     @Test
-    fun theChipsOfTheRowAreInlineAndTheDetailRepeatsTheWholeNote() {
-        val noted = cartLine(1, 10, "Maki saumon", kitchenNote = "sans wasabi, bien cuit, sauce à part")
-        show(CartRow(noted, LineAmount.Total(1_300)))
+    fun theOpenLineSaysItsOptionsAndItsNoteOnce() {
+        val line = cartLine(1, 10, "Maki saumon", kitchenNote = "sans wasabi", modifiersJson = """["Sans sésame","Sauce soja"]""")
+        show(CartRow(line, LineAmount.Total(1_300)))
 
-        compose.onNodeWithTag("cart_line_1_kitchen_note").assertExists()
-        compose.onNodeWithTag("cart_line_1_kitchen_note_full").assertTextEquals("sans wasabi, bien cuit, sauce à part")
+        compose.onAllNodesWithText("Sans sésame · Sauce soja").assertCountEquals(1)
+        compose.onAllNodesWithText("sans wasabi").assertCountEquals(1)
+    }
+
+    @Test
+    fun longOptionsAndALongNoteAreWholeInTheRow() {
+        val options = (1..14).map { "Supplément garniture numéro $it" }
+        val note = "sans wasabi, bien cuit, sauce à part, couper en huit, merci"
+        val json = options.joinToString(",", "[", "]") { "\"$it\"" }
+        val line = cartLine(1, 10, "Maki saumon", kitchenNote = note, modifiersJson = json)
+        show(CartRow(line, LineAmount.Total(1_300)), maxWidth = 480.dp)
+
+        assertWhole("cart_line_1_options", options.joinToString(" · "))
+        assertWhole("cart_line_1_kitchen_note", note)
+    }
+
+    /** The text is all there, on as many lines as it needs, and no line is cut. */
+    private fun assertWhole(
+        tag: String,
+        text: String,
+    ) {
+        val node = compose.onNodeWithTag(tag).assertTextEquals(text)
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertFalse("$tag is cut", layout.hasVisualOverflow)
+        assertFalse("$tag ends with an ellipsis", (0 until layout.lineCount).any(layout::isLineEllipsized))
+        assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
     }
 
     @Test
