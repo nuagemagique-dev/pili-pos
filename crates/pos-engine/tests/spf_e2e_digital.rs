@@ -40,7 +40,7 @@ use pos_engine::commands::refund::{RefundItem, do_refund_checkout_with};
 use pos_fiscal::types::{EventLabel, TicketMedium};
 use wiremock::MockServer;
 
-const TEST_INSZ: &str = "12345678901";
+const TEST_INSZ: &str = "12345678859";
 const CUSTOMER: &str = "client@example.be";
 
 fn seed_open_order(app: &TestApp) -> i64 {

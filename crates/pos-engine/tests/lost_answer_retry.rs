@@ -494,23 +494,27 @@ async fn retried_after_a_restart(when: Restart, fate: Fate) {
 
 #[tokio::test]
 async fn a_restart_after_the_tick_signs_nothing_twice() {
-    retried_after_a_restart(Restart::Archived, Fate::LoseAnswer).await;
+    Box::pin(retried_after_a_restart(Restart::Archived, Fate::LoseAnswer)).await;
 }
 
 #[tokio::test]
 async fn a_restart_before_the_tick_signs_nothing_twice() {
-    retried_after_a_restart(Restart::Open, Fate::LoseAnswer).await;
+    Box::pin(retried_after_a_restart(Restart::Open, Fate::LoseAnswer)).await;
 }
 
 #[tokio::test]
 async fn a_restart_and_a_retry_before_the_tick_sign_nothing_twice() {
-    retried_after_a_restart(Restart::OpenAndRetried, Fate::LoseAnswer).await;
+    Box::pin(retried_after_a_restart(
+        Restart::OpenAndRetried,
+        Fate::LoseAnswer,
+    ))
+    .await;
 }
 
 #[tokio::test]
 async fn a_request_lost_before_a_restart_is_signed_once() {
     for when in [Restart::Archived, Restart::Open, Restart::OpenAndRetried] {
-        retried_after_a_restart(when, Fate::LoseRequest).await;
+        Box::pin(retried_after_a_restart(when, Fate::LoseRequest)).await;
     }
 }
 

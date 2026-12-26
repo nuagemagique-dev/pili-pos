@@ -27,7 +27,7 @@ use pos_engine::commands::social::do_work_in;
 use pos_engine::commands::tables::do_sign_table_order;
 use pos_fiscal::types::EventLabel;
 
-const TEST_INSZ: &str = "12345678901";
+const TEST_INSZ: &str = "12345678859";
 
 fn seed_minimal_open_order(app: &TestApp) -> i64 {
     let conn = app.state.db.lock().unwrap();

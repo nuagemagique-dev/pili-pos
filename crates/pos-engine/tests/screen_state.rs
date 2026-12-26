@@ -24,7 +24,7 @@ use pos_engine::commands::order::do_list_cart_lines;
 use pos_engine::commands::social::{do_list_open_shifts, do_work_in, do_work_out};
 use pos_engine::commands::tables::{do_list_tables, do_sign_pre_bill, do_sign_table_order};
 
-const INSZ: &str = "12345678901";
+const INSZ: &str = "12345678859";
 
 /// A dine-in order at table 1 with one line of product 1, which has
 /// a French and a Chinese name.
@@ -32,7 +32,7 @@ fn seed_order(app: &TestApp) -> (i64, i64) {
     let conn = app.state.db.lock().unwrap();
     conn.execute_batch(
         "INSERT OR IGNORE INTO users (insz, name, role, active)
-            VALUES ('12345678901', 'Test', 'cashier', 1);
+            VALUES ('12345678859', 'Test', 'cashier', 1);
          INSERT OR IGNORE INTO categories (id, sort_order, active) VALUES (1, 0, 1);
          INSERT OR IGNORE INTO menu_items (id, category_id, price_cents, vat_code, sort_order, active)
             VALUES (1, 1, 1000, 'B', 0, 1);

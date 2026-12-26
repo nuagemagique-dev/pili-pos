@@ -154,7 +154,7 @@ jobs:
         run: npx playwright test --reporter=github
 
   # ── Layer 3: Integration (real binary + WebDriver) ────────────
-  # Runs only on the main branch (or a manual run). The certification
+  # Runs on every pull request too: a break shows before the merge. The certification
   # binary, its real SQLite database and IPC, driven over WebDriver:
   # tauri-driver + WebKitWebDriver, as Tauri documents for Linux
   # (ui/e2e/real-binary/).
@@ -162,7 +162,6 @@ jobs:
     name: Integration (real binary)
     runs-on: ubuntu-24.04-arm
     container: ubuntu:26.04
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     needs: [rust, playwright-e2e]
     steps:
       - name: Git for the checkout
@@ -244,6 +243,12 @@ jobs:
 
       - name: Check dossier against the code
         run: python3 scripts/check_dossier.py
+
+      # Every official test case has a test or a declared exclusion.
+      - name: Test case matrix
+        run: |
+          python3 scripts/test_uc_matrix.py
+          python3 scripts/uc_matrix.py
 
   # ── Linux release tooling: site bootstrap and declaration ──────
   # The first-boot playbook (deploy/ansible) against a throwaway Debian 13

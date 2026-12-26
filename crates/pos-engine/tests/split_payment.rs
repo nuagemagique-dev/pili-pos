@@ -243,7 +243,7 @@ async fn a_cash_rest_below_5_cents_is_signed_as_it_is() {
             .unwrap()
             .iter()
             .map(|f| {
-                let cents = (f["amount"].as_f64().unwrap() * 100.0).round() as i64;
+                let cents = pos_core::money::cents_from_eur(f["amount"].as_f64().unwrap());
                 (f["amountType"].as_str().unwrap().to_string(), cents)
             })
             .collect();

@@ -225,6 +225,32 @@ pub async fn do_copy_ticket_with(
     })
 }
 
+/// The control data of the sale a refund's `request` names.
+fn refunded_sale(
+    db: &rusqlite::Connection,
+    request: &serde_json::Value,
+) -> Option<OriginalControlData> {
+    let fdm_ref: FdmReference = serde_json::from_value(request["fdmRef"].clone()).ok()?;
+    let label = serde_json::to_value(fdm_ref.event_label)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default();
+    let short_signature = pos_db::queries::fiscal::find_by_fdm_ref(
+        db,
+        &fdm_ref.fdm_id,
+        &label,
+        fdm_ref.event_counter,
+        fdm_ref.total_counter,
+    )
+    .ok()
+    .flatten()
+    .and_then(|e| e.short_signature);
+    Some(OriginalControlData {
+        fdm_ref,
+        short_signature,
+    })
+}
+
 /// What signed event `event` printed: the ticket, invoice or report stored
 /// with its request, with the FDM's answer. Nothing of today's order, shop,
 /// user or software comes in: a copy is identical to its original (POS
@@ -281,29 +307,7 @@ pub(crate) fn original_ticket(
         let changes = super::price_changes::load(&db, order_id)?.1;
         #[cfg(not(feature = "hubrise"))]
         let changes = pos_fiscal::price_change::LineChanges::new();
-        // A refund names the sale it refunds.
-        let refunded = serde_json::from_value::<FdmReference>(request["fdmRef"].clone())
-            .ok()
-            .map(|fdm_ref| {
-                let label = serde_json::to_value(fdm_ref.event_label)
-                    .ok()
-                    .and_then(|v| v.as_str().map(str::to_string))
-                    .unwrap_or_default();
-                let short_signature = pos_db::queries::fiscal::find_by_fdm_ref(
-                    &db,
-                    &fdm_ref.fdm_id,
-                    &label,
-                    fdm_ref.event_counter,
-                    fdm_ref.total_counter,
-                )
-                .ok()
-                .flatten()
-                .and_then(|e| e.short_signature);
-                OriginalControlData {
-                    fdm_ref,
-                    short_signature,
-                }
-            });
+        let refunded = refunded_sale(&db, &request);
         (order, lines, changes, refunded)
     };
     let ticket_lines = pos_fiscal::price_change::ticket_lines(&lines, &changes);

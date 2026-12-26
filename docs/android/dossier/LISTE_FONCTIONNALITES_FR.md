@@ -188,7 +188,8 @@ Détail complet : `EXPORT_NOCTURNE_FR.md`.
   chèques-repas pour un montant exact, espèces pour le reste
   (`crates/pos-fiscal/src/payment.rs::settle`).
 - **Arrondi 5 cents légal belge** sur le reste payé en espèces
-  seulement (`crates/pos-fiscal/src/ticket.rs::round_to_5_cents`).
+  seulement ; un reste de moins de 5 cents n'est pas arrondi
+  (`crates/pos-fiscal/src/ticket.rs::round_to_5_cents`).
 - Ouverture automatique du tiroir-caisse via commande ESC/POS
   `0x1B 0x70 0x00 0x19 0xFA` quand une partie est payée en espèces.
 - Vente sans paiement (client parti sans payer) : Gérant avec PIN,

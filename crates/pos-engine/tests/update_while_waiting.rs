@@ -1,11 +1,6 @@
 //! An update installed while a request waits for its answer: the till sends
 //! again the bytes the previous version stored, and goes on.
 
-#![expect(
-    clippy::unwrap_used,
-    reason = "test code: a failed setup is the test's failure"
-)]
-
 use pos_core::user::UserRole;
 use pos_engine_testkit::acts::{ACTS, OPERATOR, act, prepare};
 use pos_engine_testkit::fdm_drop::{Fate, LossyFdm};

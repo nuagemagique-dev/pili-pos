@@ -452,6 +452,22 @@ fn sign_input_problem(mutation: &str, data: &serde_json::Value) -> Option<String
     problem
 }
 
+/// The refusal of a sign input this mock would not sign (`None`: it
+/// would), the checks of [`strict`] included.
+pub fn refusal_of(mutation: &str, data: &serde_json::Value) -> Option<serde_json::Value> {
+    lenient_refusal_of(mutation, data)
+        .or_else(|| strict::problem(data).map(|problem| invalid_request(&problem)))
+}
+
+/// [`refusal_of`] without the checks of [`strict`].
+fn lenient_refusal_of(mutation: &str, data: &serde_json::Value) -> Option<serde_json::Value> {
+    let sent_at = data.get("posDateTime").and_then(serde_json::Value::as_str);
+    if sent_at.is_some_and(|at| !pos_date_time_is_valid(at)) {
+        return Some(invalid_pos_date_time());
+    }
+    sign_input_problem(mutation, data).map(|problem| invalid_request(&problem))
+}
+
 fn check_fields(value: &serde_json::Value, path: &str, problem: &mut Option<String>) {
     if problem.is_some() {
         return;
@@ -637,19 +653,16 @@ fn answer(
         }
     }
 
-    let bad_date = parts.iter().any(|(_, data)| {
-        data.get("posDateTime")
-            .and_then(|v| v.as_str())
-            .is_some_and(|at| !pos_date_time_is_valid(at))
-    });
-    if bad_date {
-        return invalid_pos_date_time();
-    }
-    if let Some(problem) = parts.iter().find_map(|(mutation, data)| {
-        sign_input_problem(mutation, data)
-            .or_else(|| (!control.lenient).then(|| strict::problem(data)).flatten())
-    }) {
-        return invalid_request(&problem);
+    let check = if control.lenient {
+        lenient_refusal_of
+    } else {
+        refusal_of
+    };
+    if let Some(refusal) = parts
+        .iter()
+        .find_map(|(mutation, data)| check(mutation, data))
+    {
+        return refusal;
     }
 
     // Same key fields: the same content gets its first answer back,

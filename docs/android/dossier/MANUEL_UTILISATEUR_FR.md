@@ -601,7 +601,8 @@ ticket** (un seul événement N, même payée en plusieurs parts).
   toucher "Exact" ou un raccourci de billet. La caisse affiche le montant
   à rendre ("Rendu"). Le montant en espèces est **arrondi aux 5 cents**
   (règle belge) ; le montant exact avant arrondi reste affiché
-  ("exact 3,34 · arrondi 5 cts"). "Valider". (capture A22 : paiement en espèces).
+  ("exact 3,34 · arrondi 5 cts"). Un montant de moins de 5 cents n'est
+  pas arrondi. "Valider". (capture A22 : paiement en espèces).
 - **Carte** : le pavé propose le montant à payer ; le laisser ou taper
   un montant plus petit (jamais plus que le reste : "Plus que le reste à
   payer"). Sans terminal de paiement relié à la caisse : encaisser ce
@@ -1083,8 +1084,11 @@ clôturée : rien n'a été enregistré.").
 
 La carte "Réimprimer un Z" indique le dernier Z ("Dernier : Z #n ·
 date"). La toucher ouvre "Historique Z" (numéro et date de chaque Z
-passé). "Réimprimer" en produit une copie (événement C, §8) : choisir le
-support, "Valider". (capture A40 : Historique Z).
+passé). "Réimprimer" imprime tout de suite une copie du rapport de chiffre
+d'affaires ; "Réimprimer (utilisateurs)", une copie du rapport des
+utilisateurs. Chaque copie est signée par le FDM (événement C, §8), reprend
+le rapport tel qu'il a été imprimé et porte la mention "COPIE".
+(capture A40 : Historique Z).
 
 ### 10.4 Rapport de ventes (non fiscal)
 
@@ -1817,6 +1821,7 @@ Messages de la caisse elle-même :
 | Voyant "Terminal" rouge | La caisse ne joint pas le terminal de paiement. Vérifier son alimentation et son câble ou son réseau. Tant qu'il ne répond pas, les cartes se prennent à la main (saisie manuelle, §7.2) ; rien n'est débité par cette vérification. |
 | Voyant "Ticket" rouge, ou "Papier épuisé", "Capot ouvert", "Vérifiez l'imprimante" | Vérifier l'imprimante. Plus de papier : charger un rouleau thermique de 80 mm, puis toucher "Imprimer le ticket" sur l'écran de fin de vente (§7.3). Rien n'est réimprimé automatiquement. |
 | Imprimante hors ligne | La vente est quand même enregistrée. Toucher "Imprimer le ticket" une fois l'imprimante revenue (§7.3), ou faire plus tard une copie (§8). |
+| "Pas imprimé. Vérifiez l'imprimante, puis réimprimez." après une vente, une copie, une facture ou un rapport | L'événement est signé et enregistré : ne pas le refaire. Suivre le message (papier épuisé, capot ouvert, imprimante hors ligne), puis faire une copie (§8, §10.3). |
 | "Bon de commande non imprimé : prévenez le bar ou la cuisine." | Vérifier l'imprimante de la cuisine (voyant "Cuisine") ; la commande est enregistrée, prévenir le bar ou la cuisine (§6.1). |
 | "Pointage non enregistré" | Le FDM n'a pas répondu à la connexion ou à la fin de service. Prévenir le Gérant. |
 | Un badge n'est pas reconnu | Vérifier que le lecteur est « Lecteur USB » (ou « NFC intégré ») dans le panneau "Lecteur de badges" (§12.13), que le badge est lié (§12.3) et que le lecteur envoie Entrée à la fin ; élargir l'écart maximal entre caractères si le lecteur est lent. Sinon, se connecter par PIN. |

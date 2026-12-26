@@ -92,7 +92,7 @@ fn seed(state: &AppState) {
 }
 
 /// A manager with a valid INSZ (the login checks the checksum) and the
-/// test PIN, logged in. `TEST_OPERATOR` is not a valid INSZ.
+/// test PIN, logged in, who is not `TEST_OPERATOR`.
 const REAL_MANAGER: &str = "85073003328";
 
 fn real_manager(app: &TestApp) {
@@ -597,7 +597,7 @@ async fn opening_the_engine_without_the_key_revokes_the_badges() {
         let engine = open();
         let db = engine.db.lock().unwrap();
         db.execute_batch(
-            "INSERT INTO users (insz, name, role) VALUES ('12345678901', 'M', 'admin');
+            "INSERT INTO users (insz, name, role) VALUES ('12345678859', 'M', 'admin');
              INSERT INTO users (insz, name, role) VALUES ('12345678958', 'A', 'waiter');",
         )
         .unwrap();
@@ -1629,7 +1629,7 @@ async fn opening_the_engine_with_an_unreadable_key_revokes_nothing() {
         let engine = open().expect("open the engine");
         let db = engine.db.lock().unwrap();
         db.execute_batch(
-            "INSERT INTO users (insz, name, role) VALUES ('12345678901', 'M', 'admin');
+            "INSERT INTO users (insz, name, role) VALUES ('12345678859', 'M', 'admin');
              INSERT INTO users (insz, name, role) VALUES ('12345678958', 'A', 'waiter');",
         )
         .unwrap();

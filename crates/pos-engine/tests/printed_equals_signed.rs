@@ -76,9 +76,9 @@ async fn pay(app: &TestApp, order_id: i64, method: CheckoutPaymentMethod) -> i64
 /// corrected payment, an invoice, money in and out, a pre-bill, a training
 /// sale.
 async fn a_full_day(app: &TestApp) {
+    use CheckoutPaymentMethod::{Card, Cash};
     let me = || OPERATOR.to_string();
     let pin = || Some(PIN.to_string());
-    use CheckoutPaymentMethod::{Card, Cash};
 
     let sold = pay(
         app,

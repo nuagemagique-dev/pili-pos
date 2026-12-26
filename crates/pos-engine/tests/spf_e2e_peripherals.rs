@@ -38,7 +38,7 @@ use pos_fiscal::types::EventLabel;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-const INSZ: &str = "12345678901";
+const INSZ: &str = "12345678859";
 
 fn seed_catalogue(app: &TestApp) {
     let conn = app.state.db.lock().unwrap();

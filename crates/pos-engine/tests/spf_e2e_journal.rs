@@ -34,12 +34,12 @@ use pos_fiscal::types::EventLabel;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-const TEST_INSZ: &str = "12345678901";
+const TEST_INSZ: &str = "12345678859";
 
 fn seed_catalogue(app: &TestApp) {
     let conn = app.state.db.lock().unwrap();
     conn.execute_batch(
-        "INSERT OR IGNORE INTO users (insz, name, role, active) VALUES ('12345678901', 'Test', 'cashier', 1);
+        "INSERT OR IGNORE INTO users (insz, name, role, active) VALUES ('12345678859', 'Test', 'cashier', 1);
          INSERT OR IGNORE INTO categories (id, sort_order, active) VALUES (1, 0, 1);
          INSERT OR IGNORE INTO menu_items (id, category_id, price_cents, vat_code, sort_order, active)
              VALUES (1, 1, 1000, 'B', 0, 1);",

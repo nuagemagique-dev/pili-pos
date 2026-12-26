@@ -36,7 +36,7 @@ use pos_engine::commands::session::{
 use pos_engine::state::AppState;
 use pos_engine::{EngineEvent, EventSink};
 
-const INSZ: &str = "12345678901";
+const INSZ: &str = "12345678859";
 const TIMEOUT: Duration = Duration::from_millis(300);
 /// Long enough to prove that nothing happens.
 const QUIET: Duration = Duration::from_millis(1000);
@@ -161,7 +161,7 @@ fn seed_catalog(app: &TestApp) {
     let conn = app.state.db.lock().unwrap();
     conn.execute_batch(
         "INSERT OR IGNORE INTO users (insz, name, role, active)
-            VALUES ('12345678901', 'Test', 'cashier', 1);
+            VALUES ('12345678859', 'Test', 'cashier', 1);
          INSERT OR IGNORE INTO categories (id, sort_order, active) VALUES (1, 0, 1);
          INSERT OR IGNORE INTO menu_items (id, category_id, price_cents, vat_code, sort_order, active)
             VALUES (1, 1, 1000, 'B', 0, 1);",

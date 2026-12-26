@@ -247,11 +247,11 @@ async fn the_copies_of_a_z_are_its_two_papers() {
     let z = do_generate_z_report(&app.state, OPERATOR.into())
         .await
         .unwrap();
-    let printed = PaperOutcome {
+    let on_paper = PaperOutcome {
         printed: true,
         printer_warning: None,
     };
-    assert_eq!(z.paper, Some(printed));
+    assert_eq!(z.paper, Some(on_paper));
     let originals = new_papers(&printer, before, 2).await;
     let reports: Vec<i64> = events(&app)
         .into_iter()

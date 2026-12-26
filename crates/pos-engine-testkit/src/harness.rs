@@ -53,7 +53,7 @@ pub struct FiscalEventRow {
 
 /// The operator every `TestApp` is logged in as (an admin). Most suites
 /// sign their events in this name.
-pub const TEST_OPERATOR: &str = "12345678901";
+pub const TEST_OPERATOR: &str = "12345678859";
 
 /// In-process test app: an `AppState` + a wiremock server pretending
 /// to be the FDM. Tests drop both at end-of-scope.
@@ -528,6 +528,8 @@ pub async fn mock_raw_response(app: &TestApp, response_envelope: Value) {
 /// derives `shortSignature` from `digitalSignature` when the fixture
 /// carries one. Lines, VAT, totals, labels and counters stay the
 /// fixture's. Status queries and error envelopes pass through untouched.
+///
+/// A request the mock FDM would refuse is refused here too, with its words.
 #[derive(Debug)]
 pub struct EchoRequest(pub Value);
 
@@ -549,6 +551,11 @@ impl EchoRequest {
                 "signReportUserZ" if variables.get("user").is_some() => &variables["user"],
                 _ => &variables["data"],
             };
+            if result.get("digitalSignature").is_some()
+                && let Some(refusal) = pos_fdm_mock::refusal_of(field, input)
+            {
+                return refusal;
+            }
             echo_identity(result, input);
         }
         envelope

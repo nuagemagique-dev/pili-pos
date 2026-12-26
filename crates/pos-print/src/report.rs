@@ -152,21 +152,22 @@ fn count_row(p: &mut EscPosBuilder, label: &str, count: i64, amount_cents: i64) 
     p.text_columns(&format!("{label} {count}"), &fmt_price(amount_cents));
 }
 
-/// The training banner, the title ("Z CHIFFRE D'AFFAIRES") and, on a copy,
-/// the word COPIE.
-fn title(p: &mut EscPosBuilder, l: &Labels, text: &str, is_training: bool, is_copy: bool) {
+fn training_banner(p: &mut EscPosBuilder) {
     p.align(Alignment::Center);
-    if is_training {
-        p.style(TextStyle {
-            bold: true,
-            double_height: true,
-            double_width: true,
-            ..Default::default()
-        });
-        p.textln("TRAINING");
-        p.style_reset();
-        p.separator('=');
-    }
+    p.style(TextStyle {
+        bold: true,
+        double_height: true,
+        double_width: true,
+        ..Default::default()
+    });
+    p.textln("TRAINING");
+    p.style_reset();
+    p.separator('=');
+}
+
+/// The title ("Z CHIFFRE D'AFFAIRES") and, on a copy, the word COPIE.
+fn title(p: &mut EscPosBuilder, l: &Labels, text: &str, copy: Option<&ReportCopy>) {
+    p.align(Alignment::Center);
     p.style(TextStyle {
         bold: true,
         double_height: true,
@@ -174,7 +175,7 @@ fn title(p: &mut EscPosBuilder, l: &Labels, text: &str, is_training: bool, is_co
     });
     p.textln_wrapped(text);
     p.style_reset();
-    if is_copy {
+    if copy.is_some() {
         p.style(TextStyle {
             bold: true,
             ..Default::default()
@@ -267,12 +268,14 @@ pub fn format_report(data: &ReportPrintData, paper: PaperWidth) -> Vec<u8> {
     let d = &data.details;
 
     // "Z CHIFFRE D'AFFAIRES" (art. 29).
+    if data.is_training {
+        training_banner(&mut p);
+    }
     title(
         &mut p,
         l,
         &format!("{} {}", data.report_type, rl.turnover),
-        data.is_training,
-        data.copy.is_some(),
+        data.copy.as_ref(),
     );
     issuer(
         &mut p,
@@ -537,6 +540,48 @@ pub struct UserReportUser {
     pub social_events: Vec<(String, String)>,
 }
 
+/// One user: turnover, first and last event, registrations, payments.
+fn user_rows(
+    p: &mut EscPosBuilder,
+    rl: &ReportLabels,
+    user: &UserReportUser,
+    lang: ReceiptLanguage,
+) {
+    p.style(TextStyle {
+        bold: true,
+        ..Default::default()
+    });
+    if !user.name.is_empty() {
+        p.textln_wrapped(&user.name);
+    }
+    p.text_columns(&format!("INSZ {}", user.insz), &fmt_price(user.total_cents));
+    p.style_reset();
+    p.text_columns(
+        &format!("  {}", rl.first_event),
+        &fmt_datetime(&user.first_datetime),
+    );
+    p.text_columns(
+        &format!("  {}", rl.last_event),
+        &fmt_datetime(&user.last_datetime),
+    );
+    for (op, dt) in &user.social_events {
+        let label = match op.as_str() {
+            "WORK_IN" => format!("  {}", rl.punch_in),
+            "WORK_OUT" => format!("  {}", rl.punch_out),
+            other => other.to_string(),
+        };
+        p.text_columns(&label, &fmt_datetime(dt));
+    }
+    for pt in &user.payments {
+        let method = payment_label(&pt.method, lang);
+        p.text_columns(
+            &format!("  {} ({}x)", method, pt.count),
+            &fmt_price(pt.amount_cents),
+        );
+    }
+    p.separator('-');
+}
+
 /// Format a user report (per-operator turnover + presence) for the
 /// thermal printer, with the content of AM of 29 April 2024 art. 30.
 /// Printed as a second sequential ticket after the financial Z (M184)
@@ -546,12 +591,14 @@ pub fn format_user_report(data: &UserReportPrintData, paper: PaperWidth) -> Vec<
     let l = labels(data.lang);
     let rl = report_labels(data.lang);
 
+    if data.is_training {
+        training_banner(&mut p);
+    }
     title(
         &mut p,
         l,
         &format!("{} {}", data.report_type, rl.users),
-        data.is_training,
-        data.copy.is_some(),
+        data.copy.as_ref(),
     );
     issuer(
         &mut p,
@@ -585,39 +632,7 @@ pub fn format_user_report(data: &UserReportPrintData, paper: PaperWidth) -> Vec<
 
     // ── Each user (art. 30 f, g, h, i, j) ──────────────────────
     for user in &data.users {
-        p.style(TextStyle {
-            bold: true,
-            ..Default::default()
-        });
-        if !user.name.is_empty() {
-            p.textln_wrapped(&user.name);
-        }
-        p.text_columns(&format!("INSZ {}", user.insz), &fmt_price(user.total_cents));
-        p.style_reset();
-        p.text_columns(
-            &format!("  {}", rl.first_event),
-            &fmt_datetime(&user.first_datetime),
-        );
-        p.text_columns(
-            &format!("  {}", rl.last_event),
-            &fmt_datetime(&user.last_datetime),
-        );
-        for (op, dt) in &user.social_events {
-            let label = match op.as_str() {
-                "WORK_IN" => format!("  {}", rl.punch_in),
-                "WORK_OUT" => format!("  {}", rl.punch_out),
-                other => other.to_string(),
-            };
-            p.text_columns(&label, &fmt_datetime(dt));
-        }
-        for pt in &user.payments {
-            let method = payment_label(&pt.method, data.lang);
-            p.text_columns(
-                &format!("  {} ({}x)", method, pt.count),
-                &fmt_price(pt.amount_cents),
-            );
-        }
-        p.separator('-');
+        user_rows(&mut p, rl, user, data.lang);
     }
 
     let grand_total: i64 = data.users.iter().map(|u| u.total_cents).sum();
