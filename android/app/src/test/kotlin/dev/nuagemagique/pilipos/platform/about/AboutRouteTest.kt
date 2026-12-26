@@ -2,9 +2,9 @@ package dev.nuagemagique.pilipos.platform.about
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -42,6 +42,7 @@ class AboutRouteTest {
         compose.waitForIdle()
         compose.runOnUiThread { navigator.navigate(PlatformRoutes.ABOUT) }
         compose.onNodeWithTag("about_root").assertIsDisplayed()
-        compose.onNodeWithText("À propos").assertIsDisplayed()
+        // The back button is there while the report loads and after.
+        compose.onNodeWithTag("about_back").assertTextEquals("Retour")
     }
 }
