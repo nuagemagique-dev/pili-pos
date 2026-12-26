@@ -192,6 +192,10 @@ const NOT_SIGNED_CODES: &[&str] = &[
     HTTP_NOT_FOUND,
 ];
 
+/// The codes of [`NOT_SIGNED_CODES`] given before the FDM looks at the
+/// request ([`FdmError::refuses_only_this_sending`]).
+const THIS_SENDING_CODES: &[&str] = &["UNAUTHORIZED", "CLIENT_CERT_EXPIRED", HTTP_NOT_FOUND];
+
 /// module2's answer to a missing or wrong bearer token: no
 /// `extensions.code`, nothing signed. Read as `UNAUTHORIZED`.
 const TOKEN_REFUSED_MESSAGE: &str = "Not a valid Token";
@@ -261,6 +265,14 @@ impl FdmError {
             }
             _ => SignOutcome::Unknown,
         }
+    }
+
+    /// Whether the refusal is about this sending only (the token, the
+    /// certificate, the address), not about the request: it says nothing
+    /// about an earlier sending of the same request.
+    pub fn refuses_only_this_sending(&self) -> bool {
+        matches!(self, Self::Refused { codes, .. }
+            if codes.iter().any(|c| THIS_SENDING_CODES.contains(&c.as_str())))
     }
 
     /// The FDM's own word for the failure, to show the operator what it
@@ -697,6 +709,15 @@ impl FdmClient {
     /// [`PosConfig::problems`]: pos_core::config::PosConfig::problems
     pub fn config_problems(config: &pos_core::config::PosConfig) -> Vec<pos_core::config::Problem> {
         let mut problems = config.problems();
+        // Over http the certificate files would be left unused without a word.
+        if config.fdm_url.starts_with("http://")
+            && (config.fdm_ca_file.is_some() || config.fdm_client_cert_file.is_some())
+        {
+            problems.push(pos_core::config::Problem::new(
+                "fdm_url",
+                "fdm_url: https:// expected, the FDM's certificate files are set",
+            ));
+        }
         if config.fdm_url.starts_with("https://")
             && let Some(ca) = config.fdm_ca_file.as_deref()
         {

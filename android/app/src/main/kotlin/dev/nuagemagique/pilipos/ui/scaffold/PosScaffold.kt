@@ -223,7 +223,7 @@ internal fun PosScaffoldContent(
 
 /**
  * The own-PIN dialog (`PinDialog.vue` without `firstLogin`): the new PIN typed twice, saved by [HeaderPinActions.onSubmit].
- * While one tap switches staff the current PIN confirms it ([HeaderPinActions.onCurrentPin]).
+ * The current PIN confirms it, once there is one ([HeaderPinActions.onCurrentPin]).
  */
 @Composable
 private fun OwnPinDialog(
@@ -236,8 +236,8 @@ private fun OwnPinDialog(
         texts = pinTexts(if (confirming) header.userName + "\n" + uiText(R.string.ui_staff_current_pin) else header.userName),
         onSubmit = if (confirming) actions.onCurrentPin else actions.onSubmit,
         describeError = actions.describeError,
-        // The new PIN was only kept: the dialog goes on with the current one.
-        onDone = if (confirming || !header.pinNeedsCurrent) actions.onDone else ({}),
+        // The new PIN was only kept: the dialog goes on with the current one. A first PIN closed it already.
+        onDone = if (confirming) actions.onDone else ({}),
         onCancel = actions.onCancel,
     )
 }

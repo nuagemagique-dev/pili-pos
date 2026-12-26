@@ -44,7 +44,6 @@ class StaffSwitchScaffoldTest {
             roleKey = "role_admin",
             isManager = true,
             staffSwitch = true,
-            pinNeedsCurrent = true,
         )
     private var header by mutableStateOf(on)
 

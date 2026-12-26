@@ -965,17 +965,21 @@ class HeaderViewModelTest {
         }
 
     @Test
-    fun theOwnPinIsSavedWithoutAnOperatorPinAndConfirmedByAToast() =
+    fun theOwnPinIsConfirmedWithTheCurrentOneAndAToast() =
         runTest {
             val f = fixture()
             val r = start(f, HeaderArea.TABLES)
             r.login(admin)
-            coEvery { f.engine.setPin(ADMIN_INSZ, "4321", null) } returns Unit
+            coEvery { f.engine.setPin(ADMIN_INSZ, "4321", "1234") } returns Unit
 
             r.model.submitPin("4321")
             runCurrent()
+            assertTrue(r.state.pinConfirming)
+            coVerify(exactly = 0) { f.engine.setPin(any(), any(), any()) }
+            r.model.submitCurrentPin("1234")
+            runCurrent()
 
-            coVerify(exactly = 1) { f.engine.setPin(ADMIN_INSZ, "4321", null) }
+            coVerify(exactly = 1) { f.engine.setPin(ADMIN_INSZ, "4321", "1234") }
             assertEquals(r.text("pin_changed"), r.lastToast().message)
             assertEquals(ToastVariant.Success, r.lastToast().variant)
         }
@@ -988,9 +992,11 @@ class HeaderViewModelTest {
             r.login(admin)
             coEvery { f.engine.setPin(any(), any(), any()) } throws refusal
 
+            r.model.submitPin("4321")
+
             var failure: Throwable? = null
             try {
-                r.model.submitPin("4321")
+                r.model.submitCurrentPin("0000")
             } catch (e: PosException) {
                 failure = e
             }

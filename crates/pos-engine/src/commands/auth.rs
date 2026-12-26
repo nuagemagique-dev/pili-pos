@@ -264,9 +264,8 @@ pub fn do_create_user(state: &AppState, input: CreateUserInput) -> Result<User, 
 /// before storage - the plaintext never hits the DB.
 ///
 /// Set a PIN: the operator's own, or anyone's for a manager who
-/// confirms with their own PIN (`operator_pin`). With the staff switch
-/// option on, a session may have been opened by a tap: changing one's own
-/// PIN then needs the current one in `operator_pin` too.
+/// confirms with their own PIN (`operator_pin`). Changing one's own PIN
+/// needs the current one in `operator_pin` too, once there is one.
 pub fn do_set_pin(
     state: &AppState,
     insz: String,
@@ -298,7 +297,7 @@ pub fn do_set_pin(
     if other {
         let operator_pin = operator_pin.ok_or_else(|| errors::PIN_REQUIRED.to_string())?;
         access::confirmed_operator(state, &operator.insz, &operator_pin, Access::Admin)?;
-    } else if staff_switch::enabled(state)? && has_stored_pin(state, &insz)? {
+    } else if has_stored_pin(state, &insz)? {
         let current = operator_pin.ok_or_else(|| errors::PIN_REQUIRED.to_string())?;
         access::confirmed_operator(state, &insz, &current, Access::Staff)?;
     }

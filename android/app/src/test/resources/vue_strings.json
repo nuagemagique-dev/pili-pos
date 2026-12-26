@@ -5520,6 +5520,12 @@
       "zh": "确认PIN",
       "area": "core"
     },
+    "pin_confirm_current": {
+      "fr": "Confirmez avec votre PIN actuel",
+      "en": "Confirm with your current PIN",
+      "zh": "请输入您当前的PIN确认",
+      "area": "core"
+    },
     "pin_confirm_manager": {
       "fr": "Confirmez avec votre PIN de gérant",
       "en": "Confirm with your manager PIN",
