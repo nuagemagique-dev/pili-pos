@@ -44,6 +44,15 @@ class PosDateTimeTest {
     }
 
     @Test
+    fun theDayAndTheWeekdayAreBelgianOnesInTheLanguageOfTheScreen() {
+        val late = at("2026-12-24T23:30:00Z")
+        assertEquals("25/12", PosDateTime.formatDay(late))
+        assertEquals("vendredi", PosDateTime.formatWeekday(late, Locale.FRENCH))
+        assertEquals("Friday", PosDateTime.formatWeekday(late, Locale.ENGLISH))
+        assertEquals("星期五", PosDateTime.formatWeekday(late, Locale.CHINESE))
+    }
+
+    @Test
     fun summerTimeIsTwoHoursAheadOfUtc() {
         assertEquals(listOf("14:05", "15/07/2026", "15/07 14:05"), texts("2026-07-15T12:05:00Z"))
     }

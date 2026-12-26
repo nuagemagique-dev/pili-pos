@@ -361,6 +361,13 @@ Le mode training doit être **visuellement impossible à confondre** avec le mod
 - **Le commutateur est gardé** (audit R4). Dans Settings, un premier toucher arme seulement l'interrupteur (il devient rouge et pose la question « Activer le mode formation ? », ou « Désactiver le mode formation ? »), il se désarme seul après 5 s. Le second toucher dans les 5 s désactive le mode, ou ouvre le PIN du gérant pour l'activer (aide : « Les ventes suivantes ne seront pas comptées. »). Le moteur vérifie ce PIN (`set_training_mode` accepte `operatorPin`, obligatoire pour activer) : une session de gérant laissée ouverte ne suffit pas à lancer des ventes non comptées.
 - **« Premier service » (Android).** Une leçon de cinq exercices, lancée par un gérant dans Config, « Équipe », en mode formation seulement (elle passe par le commutateur et son PIN). Une bande sous la bannière dit quoi faire ; elle a sa propre rangée et ne cache rien. Un exercice est coché quand la caisse l'a vraiment fait. « Passer » saute un exercice, « Quitter » va à la fin, qui propose de quitter le mode formation.
 
+### Fin de service oubliée (Android, décembre 2026)
+
+- Après une connexion (PIN, badge ou un appui sur un nom), si la personne est encore en service depuis un jour précédent, une fenêtre demande à quelle heure elle a terminé. Le pavé prend l'heure sans deux-points (« 2230 » se lit 22:30). « Enregistrer mon départ » est le bouton principal ; « Plus tard » ne signe rien et la question revient à la prochaine connexion.
+- La fenêtre dit ce qui est signé : le départ puis l'arrivée du jour, à l'heure actuelle ; l'heure donnée sert seulement à la paie.
+- Une heure refusée ou un FDM qui ne répond pas s'affiche sous l'heure, qui reste là pour un nouvel essai. Une lecture qui échoue ne retient jamais la connexion.
+- Config, « Équipe », panneau « Départs oubliés » (gérant) : une ligne par service, « À compléter » écrit en toutes lettres (jamais la couleur seule), un appui ouvre le même pavé. Sans aucun oubli, une seule ligne discrète.
+
 ---
 
 ## 10. Typographie et CJK

@@ -122,6 +122,7 @@ internal fun stubReads(
 ) {
     coEvery { engine.listUsers() } returns users
     coEvery { engine.listOpenShifts() } returns emptyList()
+    coEvery { engine.listForgottenShifts() } returns emptyList()
     coEvery { engine.fdmHealth() } returns health()
     coEvery { engine.checkMailStatus() } returns mail()
     coEvery { engine.listTicketDeliveries(50L) } returns listOf(delivery(1L), delivery(2L))
