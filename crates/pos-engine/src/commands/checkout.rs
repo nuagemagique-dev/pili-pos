@@ -644,6 +644,14 @@ async fn query_fdm_status(
     state: &AppState,
     config: &pos_core::config::PosConfig,
 ) -> Result<serde_json::Value, String> {
+    if network_devices::is_auto(Role::Fdm, &config.fdm_url) {
+        // No address yet: nothing is sent to a machine that has this name.
+        network_devices::note(state, Role::Fdm, &config.fdm_url, false);
+        return Ok(serde_json::json!({
+            "connected": false,
+            "error": "no FDM chosen yet"
+        }));
+    }
     let fdm = state.fdm_client(config);
 
     // FDM messages come back localized to the operator's UI language

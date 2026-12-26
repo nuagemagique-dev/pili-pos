@@ -118,7 +118,7 @@ fn bare_response(doc: &Doc, root: &str, result: &str) -> String {
 }
 
 /// The `CardServiceResponse` of a payment that reached `phase`.
-fn card_response(p: &Payment, phase: Phase) -> String {
+fn card_response(p: &Payment, phase: Phase, terminal_id: &str) -> String {
     let head = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><CardServiceResponse RequestType=\"CardPayment\" \
          ApplicationSender=\"{}\" WorkstationID=\"{}\" RequestID=\"{}\"",
@@ -128,11 +128,12 @@ fn card_response(p: &Payment, phase: Phase) -> String {
     );
     match phase {
         Phase::Approved => format!(
-            "{head} OverallResult=\"Success\"><Terminal TerminalID=\"00000001\" TerminalBatch=\"1\" STAN=\"{:06}\"/>\
+            "{head} OverallResult=\"Success\"><Terminal TerminalID=\"{}\" TerminalBatch=\"1\" STAN=\"{:06}\"/>\
              <Tender><TotalAmount Currency=\"EUR\" PaymentAmount=\"{amount}\">{amount}</TotalAmount>\
              <Authorisation AcquirerID=\"1\" CardPAN=\"XXXXXXXXXXXX0119\" PANPrint=\"XXXXXXXXXXXX0119\" \
              TimeStamp=\"{}\" ActionCode=\"\" ApprovalCode=\"{:06}\" CardCircuit=\"{}\" ResponseCode=\"0\" \
              ResponseComment=\"Approved\"/></Tender><PrivateData></PrivateData></CardServiceResponse>",
+            esc(terminal_id),
             p.id,
             chrono::Local::now().format("%Y-%m-%dT%H:%M:%S"),
             auth_code(p),
@@ -151,7 +152,7 @@ fn card_response(p: &Payment, phase: Phase) -> String {
 
 /// Send the customer receipt to the till's channel 1 and wait for its
 /// `DeviceResponse`. A till that does not listen is not an error here.
-async fn print_receipt(peer: SocketAddr, device_port: u16, p: &Payment) {
+async fn print_receipt(peer: SocketAddr, device_port: u16, p: &Payment, terminal_id: &str) {
     if device_port == 0 {
         return;
     }
@@ -169,11 +170,12 @@ async fn print_receipt(peer: SocketAddr, device_port: u16, p: &Payment) {
         });
     let request = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DeviceRequest RequestType=\"Output\" \
-         ApplicationSender=\"{}\" WorkstationID=\"{}\" TerminalID=\"00000001\" RequestID=\"{}\" SequenceID=\"1\">\
+         ApplicationSender=\"{}\" WorkstationID=\"{}\" TerminalID=\"{}\" RequestID=\"{}\" SequenceID=\"1\">\
          <Output OutDeviceTarget=\"PrinterReceipt\" Immediate=\"true\">{lines}\
          <TextLine PaperCut=\"true\"></TextLine></Output></DeviceRequest>",
         esc(&p.sender),
         esc(&p.workstation),
+        esc(terminal_id),
         esc(&p.reference),
     );
     if write_frame(&mut stream, &request).await.is_ok() {
@@ -240,9 +242,11 @@ async fn payment(shared: &Shared, doc: &Doc, peer: SocketAddr) -> Option<String>
         ));
     };
     let device_port;
+    let terminal_id;
     let begun = {
         let mut inner = lock(shared);
         device_port = inner.device_port;
+        terminal_id = inner.opi_terminal_id.clone();
         let begun = inner.begin(
             Protocol::Opi,
             id,
@@ -267,9 +271,9 @@ async fn payment(shared: &Shared, doc: &Doc, peer: SocketAddr) -> Option<String>
         return None;
     }
     if phase == Phase::Approved {
-        print_receipt(peer, device_port, &payment).await;
+        print_receipt(peer, device_port, &payment, &terminal_id).await;
     }
-    Some(card_response(&payment, phase))
+    Some(card_response(&payment, phase, &terminal_id))
 }
 
 fn abort(shared: &Shared, doc: &Doc) -> String {
@@ -299,7 +303,7 @@ fn repeat(shared: &Shared, doc: &Doc) -> String {
     match last {
         Some(p) => {
             let phase = p.phase(std::time::Instant::now());
-            card_response(&p, phase)
+            card_response(&p, phase, &inner.opi_terminal_id)
         }
         None => bare_response(doc, "ServiceResponse", "Failure"),
     }

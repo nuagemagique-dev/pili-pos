@@ -259,7 +259,8 @@ fn local_socket(role: Role, address: &str) -> Option<SocketAddrV4> {
     scan::is_local(*socket.ip()).then_some(socket)
 }
 
-fn is_auto(role: Role, address: &str) -> bool {
+/// Whether `address` stands for an FDM still to be chosen ([`AUTO_HOST`]).
+pub(crate) fn is_auto(role: Role, address: &str) -> bool {
     role == Role::Fdm && Url::parse(address).is_ok_and(|u| u.host_str() == Some(AUTO_HOST))
 }
 
@@ -748,7 +749,8 @@ async fn search(state: &Arc<AppState>) -> Result<(), String> {
         return Ok(());
     }
 
-    let near: Vec<Ipv4Addr> = lost
+    // The other devices tell where the shop's network is, too.
+    let near: Vec<Ipv4Addr> = all
         .iter()
         .filter_map(|d| local_socket(d.role, &d.address))
         .map(|s| *s.ip())
@@ -793,7 +795,7 @@ async fn search(state: &Arc<AppState>) -> Result<(), String> {
         }
     }
 
-    let followed = follow(state, moves, None)?;
+    let followed = follow(state, with_shared(moves, &all), None)?;
     let mut replaced = Vec::new();
     {
         let mut memory = state.network.memory();
@@ -941,11 +943,15 @@ async fn ask_fdms(
         let http_tls = state.http_tls.clone();
         let expected = expected.map(str::to_string);
         asked.spawn(async move {
+            // Its certificate must bear out the name it announces.
+            let claimed = announced
+                .as_deref()
+                .filter(|_| address.starts_with("https://"));
             let identity = ask_fdm(
                 &config,
                 &http_tls,
                 &address,
-                expected.as_deref(),
+                expected.as_deref().or(claimed),
                 announced.as_deref(),
             )
             .await?;
@@ -1063,9 +1069,9 @@ fn free(
                 let in_use =
                     other.address == f.address && !lost.iter().any(|l| l.role == other.role);
                 let ours = known(stored, device.role, &device.address);
-                in_use
-                    || its.compare(&f.identity) == Likeness::Same
-                        && ours.compare(&its) != Likeness::Same
+                // A printer can have two roles, one of them moved already.
+                (in_use || its.compare(&f.identity) == Likeness::Same)
+                    && ours.compare(&f.identity) != Likeness::Same
             })
         })
         .collect();
@@ -1106,6 +1112,29 @@ fn choose(known: &Identity, found: Vec<Found>) -> Choice {
             })
             .collect(),
     )
+}
+
+/// `moves` and, for a printer that has several roles (one address), the
+/// same move for the others.
+fn with_shared(mut moves: Vec<Move>, all: &[Device]) -> Vec<Move> {
+    let mut shared = Vec::new();
+    for step in moves.iter().filter(|s| s.role.is_printer()) {
+        for device in all {
+            if device.role.is_printer()
+                && device.address == step.from
+                && !moves.iter().any(|m| m.role == device.role)
+            {
+                shared.push(Move {
+                    role: device.role,
+                    from: step.from.clone(),
+                    to: step.to.clone(),
+                    identity: step.identity.clone(),
+                });
+            }
+        }
+    }
+    moves.extend(shared);
+    moves
 }
 
 /// Use the new addresses, all at once: two printers may have swapped theirs.
@@ -1256,11 +1285,13 @@ pub async fn do_use_network_device(
     let operator = access::operator(state, Access::Cashier)?;
     let gone = || errors::NETWORK_DEVICE_GONE.to_string();
     let role = Role::of_name(&role).ok_or_else(gone)?;
-    let from = devices(state)?
-        .into_iter()
+    let all = devices(state)?;
+    let from = all
+        .iter()
         .find(|d| d.role == role)
         .ok_or_else(gone)?
-        .address;
+        .address
+        .clone();
     let identity = state
         .network
         .memory()
@@ -1275,7 +1306,7 @@ pub async fn do_use_network_device(
         to: address,
         identity,
     };
-    if follow(state, vec![chosen], Some(&operator.insz))?.is_empty() {
+    if follow(state, with_shared(vec![chosen], &all), Some(&operator.insz))?.is_empty() {
         return Err(gone());
     }
     if role == Role::Fdm {
