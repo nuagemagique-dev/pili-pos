@@ -87,7 +87,7 @@ Une fois la mise en service effectuée, toute modification de l'APK passe obliga
 
 ### 1.4 Tags git
 
-Le commit du build de certification est tagué `android-v1.0.0` (le nom du tag est la `versionName` de l'APK, vérifiée par le script de déclaration) ; le code de version est 10000. Le moteur fiscal est celui de l'étiquette de gel android-v1.0.0-rc3 (puis de l'étiquette finale `android-v1.0.0`), dont l'absence de modification est contrôlée par `scripts/android/check_android_frozen.sh` : À effectuer (EV-04 : commit de l'étiquette de gel android-v1.0.0-rc3, puis de l'étiquette finale android-v1.0.0). Le SHA git du tag est consigné dans le rapport de build et permet à tout moment de reproduire le build à l'identique à partir du dépôt source.
+Le commit du build de certification est tagué `android-v1.0.0` (le nom du tag est la `versionName` de l'APK, vérifiée par le script de déclaration) ; le code de version est 30000. Le moteur fiscal est celui de l'étiquette de gel android-v1.0.0-rc3 (puis de l'étiquette finale `android-v1.0.0`), dont l'absence de modification est contrôlée par `scripts/android/check_android_frozen.sh` : À effectuer (EV-04 : commit de l'étiquette de gel android-v1.0.0-rc3, puis de l'étiquette finale android-v1.0.0). Le SHA git du tag est consigné dans le rapport de build et permet à tout moment de reproduire le build à l'identique à partir du dépôt source.
 
 Toute mise à jour après la certification (correction de bug, nouvelle fonctionnalité) passe par :
 - Un nouveau tag `android-vX.Y.Z+1` et un code de version strictement supérieur.

@@ -4,9 +4,11 @@ Point-of-sale system for Belgian restaurants, built for the SCE 2.0 certificatio
 
 One Rust fiscal engine (`crates/pos-engine`) runs behind two front ends:
 
+Until the version filed for certification is frozen, the versions are 0.1.x; 1.0.x is kept for that version (`docs/android/DECISIONS.md`, VER-D1).
+
 | Product | Platform | UI | Status |
 |---|---|---|---|
-| `pili-pos-android` 1.0.0 | Android 13 (API 33), Sunmi D3 Pro, arm64 | Kotlin + Jetpack Compose, engine through UniFFI (`libpos_ffi.so`) | **Submitted for the v1 certification.** Dossier `docs/android/dossier`, freeze `android-v1.0.0-rc3` (`docs/android/ANDROID_FREEZE.md`) |
+| `pili-pos-android` 1.0.0 | Android 13 (API 33), Sunmi D3 Pro, arm64 | Kotlin + Jetpack Compose, engine through UniFFI (`libpos_ffi.so`) | **The version to submit for the v1 certification.** Dossier `docs/android/dossier`, freeze `android-v1.0.0-rc3` (`docs/android/ANDROID_FREEZE.md`) |
 | `pili-pos` 1.0.0 | Linux x86_64 kiosk terminal (Debian minimal, Cage) | Tauri v2 + Vue 3 | Builds and passes its tests, **not submitted for v1**. What it still needs: `src-tauri/LINUX_RELEASE_GAP.md` |
 
 Every fiscal and monetary rule lives in the engine; neither UI computes totals, counters or tickets. Parity scripts keep both UIs and their command layers in step (`scripts/android/check_command_parity.py`, `check_ui_parity.py`, `check_ipc_wrappers.py`).

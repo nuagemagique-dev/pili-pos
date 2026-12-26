@@ -365,7 +365,7 @@ Status: as built (P6-T9)
 **What `declare_android.sh` does**, printing `DECLARE | <step> | PASS|FAIL | <detail>` per step and `DECLARE | total | ...` last (exit 0 declared, 1 a check failed, 2 usage):
 - `tools`: apksigner, zipalign and aapt2 from build-tools 35.0.0 (pinned), keytool, minisign; `oras` and `gh` only without `--dry-run`. The keystore and the minisign key must lie outside any git work tree.
 - `version`: `X.Y.Z` only (MINOR and PATCH below 100); a `-dev` version is refused unless `--allow-dev` is given together with `--dry-run`; without `--dry-run` the local tag `android-vX.Y.Z` must exist.
-- `badging`: package `dev.nuagemagique.pilipos`, `versionName` equal to the version, `versionCode` equal to MAJOR*10000 + MINOR*100 + PATCH.
+- `badging`: package `dev.nuagemagique.pilipos`, `versionName` equal to the version, `versionCode` equal to 20000 + MAJOR*10000 + MINOR*100 + PATCH.
 - `zipalign`: `zipalign -c -P 16 -v 4` passes on the unsigned APK.
 - `key`: RSA of 2048 bits or more; an EC or DSA key is refused.
 - `sign`: `apksigner sign` on a copy with `--min-sdk-version 33`, v1 off, v2 and v3 requested (apksigner folds v2 into v3 at that minSdk), v4 off; then `apksigner verify --print-certs` (v1 false, v3 true, one signer); the signer SHA-256 is read from its output.

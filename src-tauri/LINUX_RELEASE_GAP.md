@@ -39,8 +39,8 @@ last section before relying on a number.
   therefore not the Linux product as it stands in the repository; a new Linux
   freeze is mandatory.**
 - The Linux version in `Cargo.toml`, `src-tauri/tauri.conf.json` and
-  `ui/package.json` is still `1.0.0`; the Linux `posSwVersion` is
-  `pili-pos/1.0.0` (`src-tauri/src/main.rs`, from `CARGO_PKG_VERSION`).
+  `ui/package.json` is `0.1.0` until a filing (VER-D1); the Linux `posSwVersion` is
+  `pili-pos/0.1.0` (`src-tauri/src/main.rs`, from `CARGO_PKG_VERSION`).
 
 ## 2. Changes made for the Android-only submission that Linux would mirror or undo
 
@@ -272,8 +272,7 @@ rc3 fixes:
 
 ## 6. Checklist to submit Linux
 
-1. Decide the scope with the user and bump versions if the filing is not
-   `1.0.0` (`Cargo.toml` `[workspace.package]`, `src-tauri/tauri.conf.json`,
+1. Decide the scope with the user and set the versions of the filing, `1.0.0` (`Cargo.toml` `[workspace.package]`, `src-tauri/tauri.conf.json`,
    `ui/package.json`; the Linux `posSwVersion` follows `CARGO_PKG_VERSION`).
    Note that `Cargo.toml` is shared with the frozen Android inputs: if Android
    `android-v1.0.0` is already tagged, a version bump changes its frozen path

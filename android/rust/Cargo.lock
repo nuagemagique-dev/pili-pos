@@ -2313,7 +2313,7 @@ dependencies = [
 
 [[package]]
 name = "pos-catalog"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "pos-core",
  "pos-db",
@@ -2326,7 +2326,7 @@ dependencies = [
 
 [[package]]
 name = "pos-core"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "pos-db"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2349,7 +2349,7 @@ dependencies = [
 
 [[package]]
 name = "pos-eft"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2366,7 +2366,7 @@ dependencies = [
 
 [[package]]
 name = "pos-eft-mock"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2381,7 +2381,7 @@ dependencies = [
 
 [[package]]
 name = "pos-engine"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "bcrypt",
@@ -2416,7 +2416,7 @@ dependencies = [
 
 [[package]]
 name = "pos-engine-testkit"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2448,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "pos-export"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "age",
  "anyhow",
@@ -2472,7 +2472,7 @@ dependencies = [
 
 [[package]]
 name = "pos-export-mock"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "hex",
@@ -2485,7 +2485,7 @@ dependencies = [
 
 [[package]]
 name = "pos-fdm-mock"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "axum-server",
@@ -2501,7 +2501,7 @@ dependencies = [
 
 [[package]]
 name = "pos-ffi"
-version = "1.0.17"
+version = "0.1.19"
 dependencies = [
  "anyhow",
  "axum",
@@ -2541,7 +2541,7 @@ dependencies = [
 
 [[package]]
 name = "pos-fiscal"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -2566,7 +2566,7 @@ dependencies = [
 
 [[package]]
 name = "pos-hubrise"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "pos-core",
  "pos-db",
@@ -2579,7 +2579,7 @@ dependencies = [
 
 [[package]]
 name = "pos-hubrise-mock"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "pos-hubrise-types"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2608,7 +2608,7 @@ dependencies = [
 
 [[package]]
 name = "pos-mail"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2627,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "pos-peppol"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2642,7 +2642,7 @@ dependencies = [
 
 [[package]]
 name = "pos-pili-api"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2665,7 +2665,7 @@ dependencies = [
 
 [[package]]
 name = "pos-pili-api-mock"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2682,7 +2682,7 @@ dependencies = [
 
 [[package]]
 name = "pos-print"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "pos-core",
  "pos-fiscal",
@@ -2696,7 +2696,7 @@ dependencies = [
 
 [[package]]
 name = "pos-printer-mock"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2711,7 +2711,7 @@ dependencies = [
 
 [[package]]
 name = "pos-scale"
-version = "1.0.0"
+version = "0.1.0"
 dependencies = [
  "pos-core",
  "tokio",

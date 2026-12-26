@@ -43,7 +43,7 @@ L'article 47 impose un numéro de version : « Ce numéro de version doit être 
 | Version | 1.0.0 |
 | posSwVersion envoyé au FDM | pili-pos-android/1.0.0 (22 caractères, la limite de la spécification est 36) |
 | Identifiant d'application | dev.nuagemagique.pilipos |
-| versionCode | 10000 (MAJOR x 10000 + MINOR x 100 + PATCH) |
+| versionCode | 30000 (20000 + MAJOR x 10000 + MINOR x 100 + PATCH) |
 | Étiquette git de la version | android-v1.0.0 (`PROFIL_ENTREPRISE_FR.md` §4.2) |
 | Artefact déclaré | l'APK signé, par son SHA-1 (`GARANTIE_MAJ_LANGUES_FR.md` §1.2) |
 
