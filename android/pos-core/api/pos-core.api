@@ -1,3 +1,37 @@
+public final class uniffi/pos_ffi/AcceptChoices {
+	public static final field Companion Luniffi/pos_ffi/AcceptChoices$Companion;
+	public fun <init> (Luniffi/pos_ffi/AcceptFrom;Ljava/util/List;J)V
+	public final fun component1 ()Luniffi/pos_ffi/AcceptFrom;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()J
+	public final fun copy (Luniffi/pos_ffi/AcceptFrom;Ljava/util/List;J)Luniffi/pos_ffi/AcceptChoices;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/AcceptChoices;Luniffi/pos_ffi/AcceptFrom;Ljava/util/List;JILjava/lang/Object;)Luniffi/pos_ffi/AcceptChoices;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrom ()Luniffi/pos_ffi/AcceptFrom;
+	public final fun getMinutes ()Ljava/util/List;
+	public final fun getProposed ()J
+	public fun hashCode ()I
+	public final fun setFrom (Luniffi/pos_ffi/AcceptFrom;)V
+	public final fun setMinutes (Ljava/util/List;)V
+	public final fun setProposed (J)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/AcceptChoices$Companion {
+}
+
+public final class uniffi/pos_ffi/AcceptFrom : java/lang/Enum {
+	public static final field Companion Luniffi/pos_ffi/AcceptFrom$Companion;
+	public static final field NOW Luniffi/pos_ffi/AcceptFrom;
+	public static final field PROMISED Luniffi/pos_ffi/AcceptFrom;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Luniffi/pos_ffi/AcceptFrom;
+	public static fun values ()[Luniffi/pos_ffi/AcceptFrom;
+}
+
+public final class uniffi/pos_ffi/AcceptFrom$Companion {
+}
+
 public final class uniffi/pos_ffi/AcceptRequest {
 	public static final field Companion Luniffi/pos_ffi/AcceptRequest$Companion;
 	public fun <init> (JLjava/lang/String;)V
@@ -1033,6 +1067,34 @@ public final class uniffi/pos_ffi/CallbackEvent {
 }
 
 public final class uniffi/pos_ffi/CallbackEvent$Companion {
+}
+
+public final class uniffi/pos_ffi/CancelRequest {
+	public static final field Companion Luniffi/pos_ffi/CancelRequest$Companion;
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/TicketDeliveryRequest;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Luniffi/pos_ffi/TicketDeliveryRequest;
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/TicketDeliveryRequest;)Luniffi/pos_ffi/CancelRequest;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/CancelRequest;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/TicketDeliveryRequest;ILjava/lang/Object;)Luniffi/pos_ffi/CancelRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDelivery ()Luniffi/pos_ffi/TicketDeliveryRequest;
+	public final fun getEmployeeInsz ()Ljava/lang/String;
+	public final fun getOrderId ()J
+	public final fun getPin ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun setDelivery (Luniffi/pos_ffi/TicketDeliveryRequest;)V
+	public final fun setEmployeeInsz (Ljava/lang/String;)V
+	public final fun setOrderId (J)V
+	public final fun setPin (Ljava/lang/String;)V
+	public final fun setReason (Ljava/lang/String;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/CancelRequest$Companion {
 }
 
 public final class uniffi/pos_ffi/CandidateMatch : java/lang/Enum {
@@ -2226,6 +2288,28 @@ public final class uniffi/pos_ffi/ExtensionItem {
 public final class uniffi/pos_ffi/ExtensionItem$Companion {
 }
 
+public final class uniffi/pos_ffi/ExtraLabel {
+	public static final field Companion Luniffi/pos_ffi/ExtraLabel$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Luniffi/pos_ffi/ExtraLabel;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/ExtraLabel;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Luniffi/pos_ffi/ExtraLabel;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNameEn ()Ljava/lang/String;
+	public final fun getNameZh ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun setName (Ljava/lang/String;)V
+	public final fun setNameEn (Ljava/lang/String;)V
+	public final fun setNameZh (Ljava/lang/String;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class uniffi/pos_ffi/ExtraLabel$Companion {
+}
+
 public final class uniffi/pos_ffi/FailedSlip {
 	public static final field Companion Luniffi/pos_ffi/FailedSlip$Companion;
 	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
@@ -2780,6 +2864,26 @@ public final class uniffi/pos_ffi/FfiConverterOptionalString : uniffi/pos_ffi/Ff
 	public fun read (Ljava/nio/ByteBuffer;)Ljava/lang/String;
 	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
 	public fun write (Ljava/lang/String;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterOptionalTypeAcceptChoices : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterOptionalTypeAcceptChoices;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/AcceptChoices;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/AcceptChoices;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/AcceptChoices;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/AcceptChoices;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/AcceptChoices;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/AcceptChoices;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/AcceptChoices;Ljava/nio/ByteBuffer;)V
 }
 
 public final class uniffi/pos_ffi/FfiConverterOptionalTypeAdminCategory : uniffi/pos_ffi/FfiConverterRustBuffer {
@@ -3918,6 +4022,26 @@ public final class uniffi/pos_ffi/FfiConverterSequenceTypeDeviceCandidate : unif
 
 public final class uniffi/pos_ffi/FfiConverterSequenceTypeEftPayment : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterSequenceTypeEftPayment;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Ljava/util/List;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/util/List;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/util/List;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Ljava/util/List;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Ljava/util/List;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Ljava/util/List;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Ljava/util/List;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterSequenceTypeExtraLabel : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterSequenceTypeExtraLabel;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
 	public fun allocationSize-I7RO_PI (Ljava/util/List;)J
 	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
@@ -5115,6 +5239,46 @@ public final class uniffi/pos_ffi/FfiConverterString : uniffi/pos_ffi/FfiConvert
 	public fun write (Ljava/lang/String;Ljava/nio/ByteBuffer;)V
 }
 
+public final class uniffi/pos_ffi/FfiConverterTypeAcceptChoices : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeAcceptChoices;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/AcceptChoices;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/AcceptChoices;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/AcceptChoices;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/AcceptChoices;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/AcceptChoices;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/AcceptChoices;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/AcceptChoices;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterTypeAcceptFrom : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeAcceptFrom;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/AcceptFrom;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/AcceptFrom;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/AcceptFrom;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/AcceptFrom;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/AcceptFrom;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/AcceptFrom;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/AcceptFrom;Ljava/nio/ByteBuffer;)V
+}
+
 public final class uniffi/pos_ffi/FfiConverterTypeAcceptRequest : uniffi/pos_ffi/FfiConverterRustBuffer {
 	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeAcceptRequest;
 	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
@@ -5753,6 +5917,26 @@ public final class uniffi/pos_ffi/FfiConverterTypeCallbackEvent : uniffi/pos_ffi
 	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/CallbackEvent;
 	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
 	public fun write (Luniffi/pos_ffi/CallbackEvent;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterTypeCancelRequest : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeCancelRequest;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/CancelRequest;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/CancelRequest;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/CancelRequest;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/CancelRequest;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/CancelRequest;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/CancelRequest;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/CancelRequest;Ljava/nio/ByteBuffer;)V
 }
 
 public final class uniffi/pos_ffi/FfiConverterTypeCandidateMatch : uniffi/pos_ffi/FfiConverterRustBuffer {
@@ -6471,6 +6655,26 @@ public final class uniffi/pos_ffi/FfiConverterTypeExtensionItem : uniffi/pos_ffi
 	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/ExtensionItem;
 	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
 	public fun write (Luniffi/pos_ffi/ExtensionItem;Ljava/nio/ByteBuffer;)V
+}
+
+public final class uniffi/pos_ffi/FfiConverterTypeExtraLabel : uniffi/pos_ffi/FfiConverterRustBuffer {
+	public static final field INSTANCE Luniffi/pos_ffi/FfiConverterTypeExtraLabel;
+	public synthetic fun allocationSize-I7RO_PI (Ljava/lang/Object;)J
+	public fun allocationSize-I7RO_PI (Luniffi/pos_ffi/ExtraLabel;)J
+	public synthetic fun lift (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun lift (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/ExtraLabel;
+	public synthetic fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Ljava/lang/Object;
+	public fun liftFromRustBuffer (Luniffi/pos_ffi/RustBuffer$ByValue;)Luniffi/pos_ffi/ExtraLabel;
+	public synthetic fun lower (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun lower (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lower (Luniffi/pos_ffi/ExtraLabel;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun lowerIntoRustBuffer (Ljava/lang/Object;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public fun lowerIntoRustBuffer (Luniffi/pos_ffi/ExtraLabel;)Luniffi/pos_ffi/RustBuffer$ByValue;
+	public synthetic fun read (Ljava/nio/ByteBuffer;)Ljava/lang/Object;
+	public fun read (Ljava/nio/ByteBuffer;)Luniffi/pos_ffi/ExtraLabel;
+	public synthetic fun write (Ljava/lang/Object;Ljava/nio/ByteBuffer;)V
+	public fun write (Luniffi/pos_ffi/ExtraLabel;Ljava/nio/ByteBuffer;)V
 }
 
 public final class uniffi/pos_ffi/FfiConverterTypeFailedSlip : uniffi/pos_ffi/FfiConverterRustBuffer {
@@ -11173,6 +11377,7 @@ public class uniffi/pos_ffi/PosEngine : java/lang/AutoCloseable, uniffi/pos_ffi/
 	public fun useNetworkDevice (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun userActivity (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun webshopAcceptOrder (Luniffi/pos_ffi/AcceptRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun webshopCancelOrder (Luniffi/pos_ffi/CancelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun webshopCloseCancelledOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun webshopCompleteOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun webshopHandoverOrder (Luniffi/pos_ffi/HandoverRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -11370,6 +11575,7 @@ public abstract interface class uniffi/pos_ffi/PosEngineInterface {
 	public abstract fun useNetworkDevice (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun userActivity (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun webshopAcceptOrder (Luniffi/pos_ffi/AcceptRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun webshopCancelOrder (Luniffi/pos_ffi/CancelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun webshopCloseCancelledOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun webshopCompleteOrder (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun webshopHandoverOrder (Luniffi/pos_ffi/HandoverRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -13794,19 +14000,30 @@ public final class uniffi/pos_ffi/WebshopOrderItem$Companion {
 
 public final class uniffi/pos_ffi/WebshopOrderSummary {
 	public static final field Companion Luniffi/pos_ffi/WebshopOrderSummary$Companion;
-	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;)V
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/AcceptChoices;Ljava/util/List;ZZLuniffi/pos_ffi/WebshopState;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/AcceptChoices;Ljava/util/List;ZZLuniffi/pos_ffi/WebshopState;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component10 ()Ljava/util/List;
 	public final fun component11 ()Ljava/lang/String;
 	public final fun component12 ()Ljava/lang/String;
 	public final fun component13 ()Ljava/lang/String;
 	public final fun component14 ()Ljava/lang/String;
-	public final fun component15 ()Ljava/lang/String;
-	public final fun component16 ()Ljava/lang/String;
-	public final fun component17 ()Ljava/lang/String;
+	public final fun component15 ()Ljava/util/List;
+	public final fun component16 ()Ljava/lang/Long;
+	public final fun component17 ()Ljava/lang/Long;
 	public final fun component18 ()Ljava/lang/String;
-	public final fun component19 ()Luniffi/pos_ffi/WebshopState;
+	public final fun component19 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
+	public final fun component20 ()Ljava/lang/String;
+	public final fun component21 ()Ljava/lang/String;
+	public final fun component22 ()Ljava/lang/String;
+	public final fun component23 ()Ljava/lang/String;
+	public final fun component24 ()Ljava/lang/String;
+	public final fun component25 ()Luniffi/pos_ffi/AcceptChoices;
+	public final fun component26 ()Ljava/util/List;
+	public final fun component27 ()Z
+	public final fun component28 ()Z
+	public final fun component29 ()Luniffi/pos_ffi/WebshopState;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Ljava/lang/String;
@@ -13814,9 +14031,14 @@ public final class uniffi/pos_ffi/WebshopOrderSummary {
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()J
 	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;)Luniffi/pos_ffi/WebshopOrderSummary;
-	public static synthetic fun copy$default (Luniffi/pos_ffi/WebshopOrderSummary;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/WebshopState;ILjava/lang/Object;)Luniffi/pos_ffi/WebshopOrderSummary;
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/AcceptChoices;Ljava/util/List;ZZLuniffi/pos_ffi/WebshopState;)Luniffi/pos_ffi/WebshopOrderSummary;
+	public static synthetic fun copy$default (Luniffi/pos_ffi/WebshopOrderSummary;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Luniffi/pos_ffi/AcceptChoices;Ljava/util/List;ZZLuniffi/pos_ffi/WebshopState;ILjava/lang/Object;)Luniffi/pos_ffi/WebshopOrderSummary;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAcceptChoices ()Luniffi/pos_ffi/AcceptChoices;
+	public final fun getAnswerBy ()Ljava/lang/String;
+	public final fun getCanCancel ()Z
+	public final fun getCashChangeCents ()Ljava/lang/Long;
+	public final fun getCashTenderedCents ()Ljava/lang/Long;
 	public final fun getConfirmedTime ()Ljava/lang/String;
 	public final fun getCreatedAt ()Ljava/lang/String;
 	public final fun getCustomerAddress1 ()Ljava/lang/String;
@@ -13824,12 +14046,17 @@ public final class uniffi/pos_ffi/WebshopOrderSummary {
 	public final fun getCustomerCity ()Ljava/lang/String;
 	public final fun getCustomerName ()Ljava/lang/String;
 	public final fun getCustomerNotes ()Ljava/lang/String;
+	public final fun getCustomerPhone ()Ljava/lang/String;
 	public final fun getCustomerPostalCode ()Ljava/lang/String;
+	public final fun getDelayChoices ()Ljava/util/List;
+	public final fun getExtras ()Ljava/util/List;
 	public final fun getHubriseOrderId ()Ljava/lang/String;
 	public final fun getHubriseStatus ()Ljava/lang/String;
 	public final fun getId ()J
 	public final fun getItems ()Ljava/util/List;
+	public final fun getKitchenSlipMissing ()Z
 	public final fun getOrderNumber ()Ljava/lang/String;
+	public final fun getPhoneAccessCode ()Ljava/lang/String;
 	public final fun getRequestedTime ()Ljava/lang/String;
 	public final fun getServiceType ()Ljava/lang/String;
 	public final fun getSource ()Ljava/lang/String;
@@ -13837,6 +14064,11 @@ public final class uniffi/pos_ffi/WebshopOrderSummary {
 	public final fun getTotalCents ()J
 	public final fun getWebshop ()Luniffi/pos_ffi/WebshopState;
 	public fun hashCode ()I
+	public final fun setAcceptChoices (Luniffi/pos_ffi/AcceptChoices;)V
+	public final fun setAnswerBy (Ljava/lang/String;)V
+	public final fun setCanCancel (Z)V
+	public final fun setCashChangeCents (Ljava/lang/Long;)V
+	public final fun setCashTenderedCents (Ljava/lang/Long;)V
 	public final fun setConfirmedTime (Ljava/lang/String;)V
 	public final fun setCreatedAt (Ljava/lang/String;)V
 	public final fun setCustomerAddress1 (Ljava/lang/String;)V
@@ -13844,12 +14076,17 @@ public final class uniffi/pos_ffi/WebshopOrderSummary {
 	public final fun setCustomerCity (Ljava/lang/String;)V
 	public final fun setCustomerName (Ljava/lang/String;)V
 	public final fun setCustomerNotes (Ljava/lang/String;)V
+	public final fun setCustomerPhone (Ljava/lang/String;)V
 	public final fun setCustomerPostalCode (Ljava/lang/String;)V
+	public final fun setDelayChoices (Ljava/util/List;)V
+	public final fun setExtras (Ljava/util/List;)V
 	public final fun setHubriseOrderId (Ljava/lang/String;)V
 	public final fun setHubriseStatus (Ljava/lang/String;)V
 	public final fun setId (J)V
 	public final fun setItems (Ljava/util/List;)V
+	public final fun setKitchenSlipMissing (Z)V
 	public final fun setOrderNumber (Ljava/lang/String;)V
+	public final fun setPhoneAccessCode (Ljava/lang/String;)V
 	public final fun setRequestedTime (Ljava/lang/String;)V
 	public final fun setServiceType (Ljava/lang/String;)V
 	public final fun setSource (Ljava/lang/String;)V
